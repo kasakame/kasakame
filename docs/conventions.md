@@ -53,7 +53,8 @@ information.
   `smart_contracts/**/*.algo.spec.ts`; `frontend` relaxes `no-unsafe-return`;
   `sdk` relaxes `no-unsafe-return` and `no-unsafe-assignment`; `cli` relaxes
   `no-unsafe-assignment`; `backend` keeps tests strict and imports `vitest`
-  explicitly.
+  explicitly. The base also turns `no-empty-function` off in the test globs each
+  project passes, because empty mock bodies are intentional.
 - **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
   checks focused and disabled tests, missing assertions, conditional expects, and
   duplicate titles. The version is pinned until the TypeScript 6 upgrade; 1.6
@@ -111,6 +112,21 @@ modules.
   `default` clause as covering the remaining union members, so a switch without a
   default names every case. `require-array-sort-compare` requires a comparator on
   non-string arrays.
+- **Small correctness rails.** Core rules with no current hits catch specific
+  mistakes: `array-callback-return`, `no-alert`, `no-multi-assign`,
+  `no-new-wrappers`, `no-object-constructor`, `no-proto`, `no-return-assign`,
+  `no-script-url`, `no-template-curly-in-string`, `no-unassigned-vars`,
+  `no-unmodified-loop-condition`, `no-unreachable-loop`, `no-useless-assignment`,
+  `no-useless-call`, `no-warning-comments`, `prefer-object-has-own`,
+  `prefer-regex-literals`, `radix`, and `no-restricted-globals` for
+  `isNaN`/`isFinite`.
+- **Type rails.** `consistent-type-assertions` bans `{ ... } as T`;
+  `no-restricted-types` bans the `object` type; `prefer-readonly` marks stable
+  fields; `no-unused-private-class-members` removes dead fields;
+  `no-confusing-non-null-assertion` catches `!` in comparisons;
+  `ban-tslint-comment`, `prefer-enum-initializers`, and `no-useless-empty-export`
+  remove leftovers. `no-empty-function` runs on source and is off in the test
+  globs, where empty mocks are intentional.
 - **Imports are checked.** `eslint-plugin-import` enforces `no-duplicates`,
   `no-named-as-default`, and `no-named-as-default-member` at `error` severity.
   Resolution rules such as `no-unresolved` stay off: `tsc --noEmit` validates
