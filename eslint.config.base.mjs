@@ -5,7 +5,7 @@ import path from 'node:path'
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
  * @param {string} projectDir Absolute project directory.
- * @param {object} [options] Project-specific files, globals, ignores, test relaxations, and extra blocks.
+ * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, extra plugins and rules, and overrides.
  * @returns {import('eslint').Linter.Config[]} Flat config blocks.
  */
 export function createBaseConfig(projectDir, options = {}) {
@@ -25,7 +25,10 @@ export function createBaseConfig(projectDir, options = {}) {
     ignores = [],
     allowDefaultProject = ['eslint.config.mjs'],
     testFiles,
+    testPlugins = {},
     testRules = {},
+    extraPlugins = {},
+    extraRules = {},
     overrides = [],
   } = options
 
@@ -33,11 +36,12 @@ export function createBaseConfig(projectDir, options = {}) {
     ? [
         {
           files: testFiles,
+          plugins: testPlugins,
           languageOptions: {
             globals: { ...projectGlobals, ...globals.vitest },
           },
           rules: {
-            // Each project opts into only the relaxations its tests need.
+            // Test preset rules and the relaxations each project opts into.
             ...testRules,
           },
         },
@@ -87,6 +91,11 @@ export function createBaseConfig(projectDir, options = {}) {
         'import/no-named-as-default': 'error',
         'import/no-named-as-default-member': 'error',
       },
+    },
+    {
+      files,
+      plugins: extraPlugins,
+      rules: extraRules,
     },
     ...testConfig,
     ...overrides,

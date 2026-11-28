@@ -18,8 +18,8 @@ ignores, and framework rules.
   JSDoc, import safety, `eqeqeq`, the non-null assertion ban, unused-variable
   handling with `_`-prefixed arguments, and `eslint-config-prettier` last.
 - **What each project owns.** File extensions, globals, ignore paths,
-  `allowDefaultProject` entries, test-file globs and relaxations, and framework
-  blocks.
+  `allowDefaultProject` entries, test-file globs and relaxations, test plugin
+  registrations, extra rule blocks, and framework blocks.
 
 ## Project differences
 
@@ -54,6 +54,11 @@ information.
   `sdk` relaxes `no-unsafe-return` and `no-unsafe-assignment`; `cli` relaxes
   `no-unsafe-assignment`; `backend` keeps tests strict and imports `vitest`
   explicitly.
+- **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
+  checks focused and disabled tests, missing assertions, conditional expects, and
+  duplicate titles. The version is pinned until the TypeScript 6 upgrade; 1.6
+  requires TypeScript 6. Contract tests pass `assertFunctionNames` for the shared
+  flow helpers, and the CLI passes the `expectCli*` helpers.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
@@ -112,6 +117,10 @@ modules.
   module resolution, and the default node resolver cannot read exports-only
   packages. Import **ordering** belongs to `prettier-plugin-organize-imports`,
   not an ESLint rule, so the formatter and linter agree.
+- **ESLint directives need a reason.** `@eslint-community/eslint-plugin-eslint-comments`
+  bans blanket disables and requires a description after `--` on every directive.
+  The plugin runs in `contracts`, `sdk`, and `cli`; `frontend` and `backend`
+  follow in their tickets.
 - **JSDoc is required on public and exported declarations.**
   `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset, with
   `require-jsdoc` and `require-returns` scoped through `publicOnly` so internal
