@@ -21,7 +21,7 @@ export default createBaseConfig(import.meta.dirname, {
         ...react.configs.recommended.rules,
         // Classic React 18 hooks rules; this project does not use the React Compiler.
         'react-hooks/rules-of-hooks': 'error',
-        'react-hooks/exhaustive-deps': 'warn',
+        'react-hooks/exhaustive-deps': 'error',
         'react/prop-types': 'off',
         'react/react-in-jsx-scope': 'off',
       },

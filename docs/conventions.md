@@ -43,12 +43,13 @@ information.
 - **`tsconfigRootDir` is the project directory.** The base sets it from the
   `projectDir` argument, so editors and CI resolve the same project.
 - **`allowDefaultProject` lists tool config files that no tsconfig includes.**
-  It covers `eslint.config.mjs`, the Vitest configs, and the Vitest setup files.
-  A Vite config that has its own tsconfig stays in that project.
+  It covers `eslint.config.mjs` and the Vitest configs. The Vitest setup files are
+  included in their project tsconfigs and lint with type information. A Vite
+  config that has its own tsconfig stays in that project.
 - **Test files opt into Vitest globals.** The base relaxes the five common
   `no-unsafe-*` rules for the test globs each project passes, because Vitest mocks
   return `any`. `contracts` adds the simulator-specific rules; `backend` keeps
-  tests strict.
+  tests strict and imports `vitest` explicitly.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
@@ -95,7 +96,12 @@ modules.
 ## Rules
 
 - **Cheap safety rails.** `eqeqeq` requires `===`/`!==`.
-  `@typescript-eslint/no-non-null-assertion` bans `!`.
+  `@typescript-eslint/no-non-null-assertion` bans `!`, and an unused
+  `eslint-disable` directive fails the lint.
+- **Switches and sorts are checked.** `switch-exhaustiveness-check` treats a
+  `default` clause as covering the remaining union members, so a switch without a
+  default names every case. `require-array-sort-compare` requires a comparator on
+  non-string arrays.
 - **Imports are checked.** `eslint-plugin-import` enforces `no-duplicates`,
   `no-named-as-default`, and `no-named-as-default-member` at `error` severity.
   Resolution rules such as `no-unresolved` stay off: `tsc --noEmit` validates
@@ -114,7 +120,7 @@ modules.
 ## Frontend rules
 
 React rules run on JSX/TSX only. The config enables `react-hooks/rules-of-hooks`
-at `error`, keeps `react-hooks/exhaustive-deps` at `warn`, and turns off
+and `react-hooks/exhaustive-deps` at `error` and turns off
 `react/prop-types` and `react/react-in-jsx-scope` because the components are typed
 and use the new JSX transform. The config skips the React Compiler rules because
 the frontend does not use the compiler.

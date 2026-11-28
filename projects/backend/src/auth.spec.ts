@@ -183,7 +183,7 @@ describe('wallet-signature auth', () => {
       app.inject({ method: 'POST', url: '/auth/verify', payload }),
     ])
 
-    expect(verified.map((response) => response.statusCode).sort()).toEqual([200, 400])
+    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toEqual([200, 400])
   })
 
   it('rejects an unknown challenge nonce', async () => {
@@ -539,7 +539,7 @@ describe('transaction-signature auth', () => {
       app.inject({ method: 'POST', url: '/auth/verify-txn', payload }),
     ])
 
-    expect(verified.map((response) => response.statusCode).sort()).toEqual([200, 400])
+    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toEqual([200, 400])
   })
 
   it('rejects an expired signed payment challenge', async () => {
