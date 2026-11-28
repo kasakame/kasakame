@@ -42,7 +42,6 @@ export default defineConfig({
       VITE_KMD_TOKEN: 'a'.repeat(64),
       VITE_KMD_WALLET: 'unencrypted-default-wallet',
       VITE_KMD_PASSWORD: '',
-      VITE_ENVIRONMENT: 'local',
     },
     coverage: {
       provider: 'v8',
