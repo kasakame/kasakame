@@ -668,27 +668,35 @@ workflows:
 - `validate-version.ts` - the dispatch version against `package.json`, semver,
   and the `next`/`latest` dist-tag.
 - `assert-unpublished.ts` - the npm registry check.
-- `pack-smoke.ts` - pack, install in a clean consumer, and run the smoke entry.
-- `check-tarball.ts` - pack a package, verify the tarball, and run its consumer
-  smoke.
+- `pack-smoke.ts` - install a package tarball in a clean consumer and run its
+  smoke entry.
+- `check-tarball.ts` - pack a package and run both the content check and the
+  consumer smoke.
 - `verify-tarball.ts` - required and forbidden files, package metadata, and
   `main`/`types`/`bin`/`exports` targets.
+- `packages.ts` - the expected files, forbidden paths, smoke entry, and SDK
+  contracts version for each package.
 - `publish.ts` - provenance, public access, dist-tag, an optional tarball, and
   dry runs.
 - `verify-published.ts` - poll npm until the version is visible.
 
-PR lanes pack and verify the published packages. `compile-contracts` runs the
-contracts `test:pack`; `check-constants`, `build-sdk`, and `check-cli` run their
-package `test:pack` after the build. Each check packs the tarball once, runs
-`verify-tarball.ts`, and installs it in a clean consumer with `pack-smoke.ts`.
-The checks fail on a missing README, LICENSE, entry point, expected artifact
-folder, forbidden source path, or a broken install, export, bin, or peer.
+PR lanes pack and verify all four published packages. `check-constants`,
+`compile-contracts`, `build-sdk`, and `check-cli` run the package's `test:pack`
+after the build. That script packs the tarball once, runs `verify-tarball.ts`,
+and installs it in a clean consumer with `pack-smoke.ts`; the package scripts
+pass only the current directory, and `packages.ts` supplies the rest. The checks
+fail on a missing README, LICENSE, entry point, expected artifact folder,
+forbidden source path, or a broken install, export, bin, or peer.
+
+The release workflows use the same package config through
+`verify-tarball <package> <tarball>` and `pack-smoke <package> <tarball>`, so PR
+and release checks cannot drift.
 
 The smoke entry points live in `projects/utils/smoke/`: `constants.ts` imports
 the runtime values and the `/source` entry, `sdk.ts` imports the public API and
 checks `SPECS_VERSION`, `cli.ts` runs `kasakame --help`, and `contracts.ts` reads
 the four artifact folders. Package-specific packaging stays in the package:
-`projects/contracts/scripts/packaging/{stage-package,check-package}.ts` and
+`projects/contracts/scripts/packaging/stage-package.ts` and
 `projects/sdk/scripts/codegen.ts`.
 
 ### Versions and release order
