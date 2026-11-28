@@ -104,9 +104,7 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/verify-tarball.ts "$tarball" projects/sdk \
-            dist/ \
-            --forbid src/ --forbid test/ --forbid scripts/
+          node projects/utils/release/verify-tarball.ts sdk "$tarball"
 
       - name: Dry-run the publish
         run: |
@@ -221,7 +219,7 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/pack-smoke.ts projects/sdk projects/utils/smoke/sdk.ts --tarball "$tarball"
+          node projects/utils/release/pack-smoke.ts sdk "$tarball"
 
   publish:
     name: Publish to npm
