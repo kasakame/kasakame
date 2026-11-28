@@ -1,5 +1,7 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
+import { bytesToHex } from 'algosdk'
+import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { fetchVaultBox } from '../transactions/vault.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
@@ -9,7 +11,63 @@ const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 
 /**
- * Build a campaign header from an indexer application: global state for live campaigns, history for deleted ones (creation txn, recovered total, best-effort status).
+ * Whether an indexer transaction's first app arg carries the given ARC-4 selector.
+ *
+ * @param transaction Indexer transaction.
+ * @param selector ARC-4 selector hex.
+ * @returns True when the first argument starts with the selector.
+ */
+function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: string): boolean {
+  const arg = transaction.applicationTransaction?.applicationArgs?.[0]
+  return arg !== undefined && arg.length >= 4 && bytesToHex(arg.subarray(0, 4)) === selector
+}
+
+/**
+ * Find a transaction's inner app call carrying a selector.
+ *
+ * @param transaction Parent transaction.
+ * @param selector ARC-4 selector hex.
+ * @returns The matching inner transaction, or undefined.
+ */
+function innerCall(transaction: algosdk.indexerModels.Transaction, selector: string): algosdk.indexerModels.Transaction | undefined {
+  return transaction.innerTxns?.find((inner) => hasSelector(inner, selector))
+}
+
+/**
+ * Recover a claimed campaign's total from the transactions that deleted it; undefined when it was not claimed or history is missing.
+ *
+ * @param application Deleted campaign application.
+ * @param deadlineSeconds Decoded campaign deadline, or 0 when the creation args are unavailable.
+ * @returns The claim payout, or undefined when the delete transaction does not prove a claim.
+ */
+async function claimedFromHistory(application: algosdk.indexerModels.Application, deadlineSeconds: bigint): Promise<bigint | undefined> {
+  const { indexer } = getSdkConfig().algorand.client
+  const deletedAtRound = application.deletedAtRound
+  if (deletedAtRound === undefined) return undefined
+  const block = await indexer.lookupBlock(deletedAtRound).do()
+  const deleteCall = (block.transactions ?? []).find(
+    (transaction) =>
+      transaction.applicationTransaction?.applicationId === application.id && transaction.applicationTransaction.onCompletion === 'delete',
+  )
+  if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE) === undefined) return undefined
+  // Without a decoded deadline the search would start at genesis; the claimed fact alone is enough then.
+  if (deadlineSeconds <= 0n) return 0n
+  // A claimed campaign has only its claim and delete after the deadline, so one page covers them.
+  const response = await indexer
+    .searchForTransactions()
+    .applicationID(application.id)
+    .afterTime(new Date(Number(deadlineSeconds - 1n) * 1000))
+    .limit(1000)
+    .do()
+  const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM))
+  const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM)
+  const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
+  const amount = payment?.paymentTransaction?.amount
+  return amount === undefined ? 0n : amount
+}
+
+/**
+ * Build a campaign header from an indexer application: global state for live campaigns; creation history, the vault box, and the claim history for deleted ones.
  *
  * @param application Indexer application, live or deleted.
  * @returns The campaign header.
@@ -56,6 +114,12 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
     if (box !== undefined) {
       raisedMicroAlgos = box.paidIn - box.paidOut
       status = box.status === VAULT_BOX_STATUS_OPEN ? 'open' : box.status === VAULT_BOX_STATUS_FAILED ? 'failed' : 'claimed'
+    } else {
+      const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
+      if (claimedPayout !== undefined) {
+        raisedMicroAlgos = claimedPayout
+        status = 'claimed'
+      }
     }
   }
 

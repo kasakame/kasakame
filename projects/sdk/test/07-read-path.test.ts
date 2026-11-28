@@ -4,6 +4,7 @@ import { advanceTime } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import {
   cancelPledge,
+  claim,
   clearCachedCampaigns,
   deleteCampaign,
   enumerateCampaigns,
@@ -39,7 +40,7 @@ describe('SDK read path (localnet)', () => {
     stack = await setupSdkStack(fixture)
   })
 
-  test('SDK-070 live, deleted, and finalized reads', { tags: ['happy', 'always'] }, async () => {
+  test('SDK-070 live, deleted, claimed, and finalized reads', { tags: ['happy', 'always'] }, async () => {
     const creator = await session(fixture, 50n)
     const backer = await session(fixture, 50n)
     const deadline = (await fetchChainTimestamp()) + TEST_DEADLINE_SECONDS
@@ -59,6 +60,14 @@ describe('SDK read path (localnet)', () => {
     await cancelPledge(liveId, backer, cancelled)
     expect(await fetchMyPledge(liveId, backer.address)).toEqual(remainingAmount)
 
+    const claimedGoal = 2n * MICRO_ALGOS_PER_ALGO
+    const { appId: claimedId } = await createTestCampaign(creator, claimedGoal, {
+      deadline,
+      title: 'SDK read claimed',
+      uri: 'ipfs://sdk-read-claimed',
+    })
+    await pledge(claimedId, backer, claimedGoal)
+
     const failedGoal = 10n * MICRO_ALGOS_PER_ALGO
     const { appId: failedId } = await createTestCampaign(creator, failedGoal, {
       deadline,
@@ -68,6 +77,8 @@ describe('SDK read path (localnet)', () => {
     const failedAmount = 2n * MICRO_ALGOS_PER_ALGO
     await pledge(failedId, backer, failedAmount)
     await advancePastDeadline(fixture)
+    await claim(claimedId, creator)
+    await deleteCampaign(claimedId, creator)
     await deleteCampaign(failedId, creator)
     await waitForIndexerCatchUp()
 
@@ -75,6 +86,7 @@ describe('SDK read path (localnet)', () => {
     const listed = await listCampaigns(backer.address)
     expect(listed.campaigns.map((campaign) => campaign.id)).toContain(liveId)
     expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(failedId)
+    expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(claimedId)
     expect(listed.campaigns.find((campaign) => campaign.id === liveId)?.myPledgeMicroAlgos).toEqual(remainingAmount)
     expect(getCachedCampaigns()?.campaigns.map((campaign) => campaign.id)).toEqual(listed.campaigns.map((campaign) => campaign.id))
     clearCachedCampaigns()
@@ -106,9 +118,24 @@ describe('SDK read path (localnet)', () => {
       deleted: true,
     })
 
+    const claimed = await getCampaign(claimedId, now)
+    expect(claimed).toMatchObject({
+      id: claimedId,
+      title: 'SDK read claimed',
+      metadataUri: 'ipfs://sdk-read-claimed',
+      goalMicroAlgos: claimedGoal,
+      raisedMicroAlgos: claimedGoal,
+      deadlineSeconds: deadline,
+      status: 'successful',
+      claimed: true,
+      deleted: true,
+    })
+    expect(await fetchVaultBox(claimedId)).toBeUndefined()
+
     const enumerated = await enumerateCampaigns()
     expect(enumerated.has(liveId)).toBe(true)
     expect(enumerated.has(failedId)).toBe(true)
+    expect(enumerated.has(claimedId)).toBe(false)
 
     const config = await fetchVaultConfig()
     expect(config.window).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
@@ -127,5 +154,6 @@ describe('SDK read path (localnet)', () => {
     const afterFinalize = await enumerateCampaigns()
     expect(afterFinalize.has(failedId)).toBe(false)
     expect(afterFinalize.has(liveId)).toBe(true)
+    expect(afterFinalize.has(claimedId)).toBe(false)
   })
 })

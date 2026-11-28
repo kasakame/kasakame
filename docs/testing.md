@@ -614,7 +614,7 @@ write helpers against a live chain.
 | `test/04-large-tree.test.ts` | `SDK-040` | `scale`, `always` | N=255 deep path (14 elements), the heaviest shape the contract ladder exercises |
 | `test/05-permissionless-cleanup.test.ts` | `SDK-050` | `happy`, `always` | stranger `settleOpen`, the vault refund route, a residual `finalize` sweep, and `releaseClaimed` before the creator's delete |
 | `test/06-create-recovery.test.ts` | `SDK-060`/`SDK-061` | `happy`, `bad`, `always` | unbound Registry returns `registered: false`, binding then retrying `registerCampaign` (including an idempotent retry), cleanup returning the deposit and app MBR, and a mismatched program hash failing before app creation |
-| `test/07-read-path.test.ts` | `SDK-070` | `happy`, `always` | `listCampaigns`, `getCampaign`, `enumerateCampaigns`, `fetchMyPledge`, `fetchVaultConfig`, and the cache across live, deleted, and finalized campaigns |
+| `test/07-read-path.test.ts` | `SDK-070` | `happy`, `always` | `listCampaigns`, `getCampaign`, `enumerateCampaigns`, `fetchMyPledge`, `fetchVaultConfig`, and the cache across live, deleted, claimed, and finalized campaigns |
 | `test/08-group-builders.test.ts` | `SDK-080` | `happy`, `always` | `pledgeGroup` and both `refundGroup` routes built, inspected, and submitted through a fresh composer |
 | `test/09-multi-backer.test.ts` | `SDK-090` | `happy`, `always` | interleaved leaves across three backers, per-backer positions and totals, cancels, campaign refunds, delete, and the remaining vault refunds |
 | `test/10-bad-path-smoke.test.ts` | `SDK-100`..`SDK-102` | `bad`, `always` | creator `pledge`, post-deadline `cancelPledge`, and pre-deadline `refund` rejections leave the tree and vault box unchanged |

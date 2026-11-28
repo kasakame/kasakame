@@ -1,6 +1,7 @@
 import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -14,6 +15,7 @@ vi.mock('../runtime/config.js', () => ({
         indexer: {
           lookupApplications: (...args: unknown[]) => lookupApplicationsMock(...args),
           lookupBlock: (...args: unknown[]) => lookupBlockMock(...args),
+          searchForTransactions: (...args: unknown[]) => searchForTransactionsMock(...args),
         },
       },
     },
@@ -22,9 +24,10 @@ vi.mock('../runtime/config.js', () => ({
   }),
 }))
 
-const { lookupApplicationsMock, lookupBlockMock } = vi.hoisted(() => ({
+const { lookupApplicationsMock, lookupBlockMock, searchForTransactionsMock } = vi.hoisted(() => ({
   lookupApplicationsMock: vi.fn(),
   lookupBlockMock: vi.fn(),
+  searchForTransactionsMock: vi.fn(),
 }))
 
 vi.mock('../transactions/vault.js', () => ({
@@ -47,9 +50,65 @@ function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexe
   return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
 }
 
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2)
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16)
+  }
+  return bytes
+}
+
+function selectorArg(selector: string): { applicationArgs: Uint8Array[] } {
+  return { applicationArgs: [hexBytes(selector)] }
+}
+
+function transactionSearch(getTransactions: () => unknown[]): unknown {
+  const builder = {
+    applicationID: () => builder,
+    afterTime: () => builder,
+    limit: () => builder,
+    do: () => Promise.resolve({ transactions: getTransactions() }),
+  }
+  return builder
+}
+
+function deletedApplication(overrides: { createdAtRound?: bigint; deletedAtRound?: bigint } = {}) {
+  return {
+    id: 42n,
+    deleted: true,
+    ...(overrides.createdAtRound === undefined ? {} : { createdAtRound: overrides.createdAtRound }),
+    ...(overrides.deletedAtRound === undefined ? {} : { deletedAtRound: overrides.deletedAtRound }),
+    params: { creator: 'SENDER', approvalProgram: new Uint8Array(), clearStateProgram: new Uint8Array(), globalState: [] },
+  }
+}
+
+const CREATION_ARGS = [
+  new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd]),
+  new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1]),
+  new Uint8Array([0, 16, ...new TextEncoder().encode('Deleted campaign')]),
+  new Uint8Array([0, 8, ...new TextEncoder().encode('ipfs://x')]),
+  new Uint8Array([0, 0, 0, 0, 0, 0x98, 0x96, 0x80]),
+  new Uint8Array([0, 0, 0, 0, 0, 0, 0x07, 0xd0]),
+]
+
+function deletionBlock(innerTxns: unknown[]): unknown {
+  return { transactions: [{ applicationTransaction: { applicationId: 42n, onCompletion: 'delete' }, innerTxns }] }
+}
+
 describe('fetchCampaignHeader', () => {
   let lookupApplicationsDoMock: ReturnType<typeof vi.fn>
   let lookupBlockDoMock: ReturnType<typeof vi.fn>
+
+  function mockDeletedCampaign(options: { createdAtRound?: bigint; deletedAtRound?: bigint; deletion: unknown }): void {
+    lookupApplicationsDoMock.mockResolvedValue({ application: deletedApplication(options) })
+    if (options.createdAtRound !== undefined) {
+      lookupBlockDoMock.mockResolvedValueOnce({
+        transactions: [{ createdApplicationIndex: 42n, applicationTransaction: { applicationArgs: CREATION_ARGS } }],
+      })
+    }
+    lookupBlockDoMock.mockResolvedValueOnce(options.deletion)
+    fetchVaultBoxMock.mockResolvedValue(undefined)
+  }
 
   beforeEach(() => {
     lookupApplicationsDoMock = vi.fn()
@@ -79,6 +138,7 @@ describe('fetchCampaignHeader', () => {
     const lookupBlockChain = { do: lookupBlockDoMock }
     lookupApplicationsMock.mockImplementation(() => lookupApplicationChain)
     lookupBlockMock.mockImplementation(() => lookupBlockChain)
+    searchForTransactionsMock.mockImplementation(() => transactionSearch(() => []))
   })
 
   it('reads a live campaign from global state', async () => {
@@ -353,5 +413,126 @@ describe('fetchCampaignHeader', () => {
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
     expect(fetchVaultBoxMock).toHaveBeenCalledWith(42n)
+  })
+
+  it('recovers a claimed campaign from its delete and claim transactions when the vault box is gone', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: {
+        transactions: [
+          {
+            applicationTransaction: { applicationId: 42n, onCompletion: 'delete' },
+            innerTxns: [
+              { paymentTransaction: { amount: 0n } },
+              { applicationTransaction: { applicationArgs: [new Uint8Array([1, 2])] } },
+              { applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) },
+            ],
+          },
+        ],
+      },
+    })
+    searchForTransactionsMock.mockImplementation(() =>
+      transactionSearch(() => [
+        {
+          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM),
+          innerTxns: [
+            {
+              applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM),
+              innerTxns: [{ paymentTransaction: { amount: 7_000_000n } }],
+            },
+          ],
+        },
+      ]),
+    )
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual({
+      id: 42n,
+      creator: 'SENDER',
+      title: 'Deleted campaign',
+      metadataUri: 'ipfs://x',
+      goalMicroAlgos: 10_000_000n,
+      deadlineSeconds: 2_000n,
+      raisedMicroAlgos: 7_000_000n,
+      status: 'claimed',
+      deleted: true,
+    })
+    expect(searchForTransactionsMock).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the open fallback when the delete transaction is not a claimed delete', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg('09200848') }]),
+    })
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(searchForTransactionsMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the open fallback when the deletion block has no delete transaction', async () => {
+    mockDeletedCampaign({ createdAtRound: 100n, deletedAtRound: 200n, deletion: {} })
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(searchForTransactionsMock).not.toHaveBeenCalled()
+  })
+
+  it('recovers claimed status with a zero total when the deadline is unknown', async () => {
+    mockDeletedCampaign({
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
+    })
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n, title: '', goalMicroAlgos: 0n }))
+    expect(searchForTransactionsMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps claimed status with a zero total when the claim transaction is missing', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
+    })
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+  })
+
+  it('keeps claimed status with a zero total when payClaim is missing', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
+    })
+    searchForTransactionsMock.mockImplementation(() =>
+      transactionSearch(() => [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM) }]),
+    )
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+  })
+
+  it('keeps claimed status with a zero total when the payout payment is missing', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
+    })
+    searchForTransactionsMock.mockImplementation(() =>
+      transactionSearch(() => [
+        {
+          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM),
+          innerTxns: [{ applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM) }],
+        },
+      ]),
+    )
+
+    const header = await fetchCampaignHeader(42n)
+    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 })

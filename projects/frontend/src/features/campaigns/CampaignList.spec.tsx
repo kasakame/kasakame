@@ -226,6 +226,19 @@ describe('CampaignList', () => {
     expect(onSelectCampaign).toHaveBeenCalledWith(9n)
   })
 
+  it('skips claimed headers with a recovered total', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
+    fetchCampaignHeaderMock.mockResolvedValue({ ...deletedHeader(9n), status: 'claimed' })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(fetchCampaignHeaderMock).toHaveBeenCalledWith(9n)
+    })
+    expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
+  })
+
   it('skips live ids, healthy headers, zero-raised and failed header lookups', async () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n]))

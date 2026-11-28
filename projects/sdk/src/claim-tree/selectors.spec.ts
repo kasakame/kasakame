@@ -3,7 +3,15 @@ import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import { APP_SPEC as campaignSpec } from '../generated/CampaignClient.js'
 import { APP_SPEC as vaultSpec } from '../generated/ClaimsVaultClient.js'
-import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from './selectors.js'
+import {
+  SELECTOR_CAMPAIGN_CLAIM,
+  SELECTOR_CANCEL,
+  SELECTOR_PLEDGE,
+  SELECTOR_REFUND,
+  SELECTOR_VAULT_NOTIFY_DELETE,
+  SELECTOR_VAULT_PAY_CLAIM,
+  SELECTOR_VAULT_REFUND,
+} from './selectors.js'
 
 /**
  * Compute an ARC-4 selector from the generated client's embedded ARC-56 method, not from a hand-written signature.
@@ -28,6 +36,9 @@ describe('tree selectors', () => {
     expect(selectorFor(campaignSpec, 'pledge')).toBe(SELECTOR_PLEDGE)
     expect(selectorFor(campaignSpec, 'cancelPledge')).toBe(SELECTOR_CANCEL)
     expect(selectorFor(campaignSpec, 'refund')).toBe(SELECTOR_REFUND)
+    expect(selectorFor(campaignSpec, 'claim')).toBe(SELECTOR_CAMPAIGN_CLAIM)
     expect(selectorFor(vaultSpec, 'refund')).toBe(SELECTOR_VAULT_REFUND)
+    expect(selectorFor(vaultSpec, 'payClaim')).toBe(SELECTOR_VAULT_PAY_CLAIM)
+    expect(selectorFor(vaultSpec, 'notifyDelete')).toBe(SELECTOR_VAULT_NOTIFY_DELETE)
   })
 })
