@@ -218,6 +218,7 @@ describe('login', () => {
 
   it('propagates a wallet rejection', async () => {
     const pending = login({ bridge: 'https://bridge', storagePath: sessionPath })
+    // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the wallet event triggers the rejection.
     const assertion = expect(pending).rejects.toThrow('User rejected the pairing')
     await vi.waitFor(() => {
       expect(lastClient().on).toHaveBeenCalled()
@@ -230,6 +231,7 @@ describe('login', () => {
 
   it('stops when the wallet disconnects during pairing', async () => {
     const pending = login({ bridge: 'https://bridge', storagePath: sessionPath })
+    // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the wallet event triggers the rejection.
     const assertion = expect(pending).rejects.toThrow('The wallet disconnected')
     await vi.waitFor(() => {
       expect(lastClient().on).toHaveBeenCalled()
@@ -243,6 +245,7 @@ describe('login', () => {
     vi.useFakeTimers()
     try {
       const pending = login({ bridge: 'https://bridge', storagePath: sessionPath })
+      // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the wallet event triggers the rejection.
       const assertion = expect(pending).rejects.toThrow('Timed out waiting for the wallet')
       await vi.advanceTimersByTimeAsync(5 * 60_000)
 
