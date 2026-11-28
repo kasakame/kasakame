@@ -48,6 +48,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run --exclude 'test/**'",
     "test:watch": "vitest --exclude 'test/**'",
+    "test:pack": "node ../../projects/utils/release/check-tarball.ts . ../../projects/utils/smoke/cli.ts dist/ --forbid src/ --forbid test/ --forbid scripts/",
     "test:coverage": "vitest run --coverage --exclude 'test/**'",
     "test:integration": "npm run build && vitest run --no-file-parallelism test",
     "lint": "eslint .",

@@ -64,6 +64,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run --exclude 'test/**'",
     "test:watch": "vitest --exclude 'test/**'",
+    "test:pack": "EXPECTED_SPECS_VERSION=$(node -p \"require('../contracts/package.json').version\") node ../../projects/utils/release/check-tarball.ts . ../../projects/utils/smoke/sdk.ts dist/ --forbid src/ --forbid test/ --forbid scripts/",
     "test:integration": "vitest run --no-file-parallelism test",
     "test:integration:logs": "KASAKAME_TEST_LOG=debug npm run test:integration",
     "test:coverage": "vitest run --coverage --exclude 'test/**'",

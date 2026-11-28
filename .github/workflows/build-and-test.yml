@@ -307,10 +307,7 @@ jobs:
           SDK_SPECS: ${{ needs.changes.outputs.run_compile_contracts == 'true' && 'local' || 'release' }}
 
       - name: Check the npm package contents
-        run: |
-          tarball=$(npm pack --pack-destination "$RUNNER_TEMP" --silent | tail -n 1)
-          test -f "$RUNNER_TEMP/$tarball"
-          node ../../projects/utils/release/verify-tarball.ts "$RUNNER_TEMP/$tarball" . dist/ --forbid src/ --forbid test/ --forbid scripts/
+        run: npm run test:pack
         working-directory: projects/sdk
 
       - name: Upload generated clients
@@ -490,10 +487,7 @@ jobs:
 
       - name: Check the npm package contents
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          tarball=$(npm pack --pack-destination "$RUNNER_TEMP" --silent | tail -n 1)
-          test -f "$RUNNER_TEMP/$tarball"
-          node ../../projects/utils/release/verify-tarball.ts "$RUNNER_TEMP/$tarball" . dist/ --forbid src/ --forbid test/ --forbid scripts/
+        run: npm run test:pack
         working-directory: projects/cli
 
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations or tests.
@@ -582,10 +576,7 @@ jobs:
         run: test -z "$(git status --porcelain -- projects/constants/dist)"
       - name: Check the npm package contents
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          tarball=$(npm pack --pack-destination "$RUNNER_TEMP" --silent | tail -n 1)
-          test -f "$RUNNER_TEMP/$tarball"
-          node ../../projects/utils/release/verify-tarball.ts "$RUNNER_TEMP/$tarball" . dist/ src/index.ts --forbid test/ --forbid scripts/
+        run: npm run test:pack
         working-directory: projects/constants
       - name: Check formatting
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

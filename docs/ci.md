@@ -669,6 +669,8 @@ workflows:
   and the `next`/`latest` dist-tag.
 - `assert-unpublished.ts` - the npm registry check.
 - `pack-smoke.ts` - pack, install in a clean consumer, and run the smoke entry.
+- `check-tarball.ts` - pack a package, verify the tarball, and run its consumer
+  smoke.
 - `verify-tarball.ts` - required and forbidden files, package metadata, and
   `main`/`types`/`bin`/`exports` targets.
 - `publish.ts` - provenance, public access, dist-tag, an optional tarball, and
@@ -676,11 +678,11 @@ workflows:
 - `verify-published.ts` - poll npm until the version is visible.
 
 PR lanes pack and verify the published packages. `compile-contracts` runs the
-contracts `test:pack`; `check-constants`, `build-sdk`, and `check-cli` pack their
-tarballs and run `verify-tarball.ts` after the build. The checks fail on a
-missing README, LICENSE, entry point, expected artifact folder, or a forbidden
-source path. `pack-smoke.ts` stays release-only because it installs the tarball
-in a clean consumer.
+contracts `test:pack`; `check-constants`, `build-sdk`, and `check-cli` run their
+package `test:pack` after the build. Each check packs the tarball once, runs
+`verify-tarball.ts`, and installs it in a clean consumer with `pack-smoke.ts`.
+The checks fail on a missing README, LICENSE, entry point, expected artifact
+folder, forbidden source path, or a broken install, export, bin, or peer.
 
 The smoke entry points live in `projects/utils/smoke/`: `constants.ts` imports
 the runtime values and the `/source` entry, `sdk.ts` imports the public API and
