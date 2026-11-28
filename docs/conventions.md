@@ -127,6 +127,9 @@ modules.
   `ban-tslint-comment`, `prefer-enum-initializers`, and `no-useless-empty-export`
   remove leftovers. `no-empty-function` runs on source and is off in the test
   globs, where empty mocks are intentional.
+- **Double assertions are banned in source.** `no-restricted-syntax` rejects
+  `x as unknown as T`; validate the value or add a type guard. Test files and
+  fixtures may still use double assertions for partial mocks.
 - **Imports are checked.** `eslint-plugin-import` enforces `no-duplicates`,
   `no-named-as-default`, and `no-named-as-default-member` at `error` severity.
   Resolution rules such as `no-unresolved` stay off: `tsc --noEmit` validates

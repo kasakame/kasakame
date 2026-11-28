@@ -125,6 +125,20 @@ export function createBaseConfig(projectDir, options = {}) {
       },
     },
     {
+      // Double assertions bypass the type checker; tests may use them for partial mocks.
+      files,
+      ignores: testFiles ?? [],
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: 'TSAsExpression > TSAsExpression',
+            message: 'Double type assertion. Validate the value or use a type guard.',
+          },
+        ],
+      },
+    },
+    {
       files,
       plugins: extraPlugins,
       rules: extraRules,
