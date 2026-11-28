@@ -790,10 +790,31 @@ grouped per project. Major updates of shared tooling get one pull request per
 dependency across projects; project-specific majors stay individual. The
 default three-day cooldown applies to version updates.
 
-Security updates use one `security-updates` group for patch and minor fixes;
-major security fixes stay individual. The major-version ignores apply to
-security updates too, so a fix that requires one of those majors waits for the
-upgrade tracked in #65.
+Security updates stay ungrouped, so Dependabot can deduplicate each one
+against open version pull requests; major security fixes and the major-version
+ignores still apply. The frontend pins `ws` and `bn.js` through `overrides` to
+the patched 7.5.x and 4.12.x releases.
+
+A few advisories stay open because the fix needs a parent major that is not
+available yet:
+
+- `decode-uri-component` (frontend runtime): WalletConnect v1's
+  `query-string@6` requires the CommonJS 0.2 API. The patched 0.5.1 is
+  ESM-only, so an override breaks `require`, and Defly still ships
+  WalletConnect v1 through `@txnlab/use-wallet-defly`. Accepted: the exposure
+  is parsing a wallet URI in the browser (a client-side denial of service), and
+  the fix waits for a WalletConnect v2 wallet stack.
+- `glob` (backend runtime): `node-pg-migrate@9` pins `glob@~13`; the patched
+  release is glob 14. Accepted until `node-pg-migrate` allows the major;
+  migrations scan trusted local files.
+- `minimatch` (backend runtime, contracts development): the parents pin `^10`;
+  the patched release is 11. Accepted with `glob`, and in contracts until
+  `puya-ts` moves.
+- `elliptic` (frontend and contracts development): no patched version exists.
+  Low severity in build and test tooling only.
+
+Revisit these when the parents allow the fixed majors; do not force major
+overrides. They stay tracked under #65.
 
 Dependabot PRs run the normal change-filtered lanes, so a dependency update
 gets the same checks as any other change. A shared update touches several
