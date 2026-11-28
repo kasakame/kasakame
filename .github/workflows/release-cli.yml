@@ -51,12 +51,12 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         # The script writes version and tag to GITHUB_OUTPUT.
-        run: node projects/utils/release/validate-version.ts projects/cli/package.json "$INPUT_VERSION"
+        run: node projects/utils/release/publish/validate-version.ts projects/cli/package.json "$INPUT_VERSION"
 
       - name: Check the version is unpublished
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: node projects/utils/release/assert-unpublished.ts "@kasakame/cli" "$VERSION"
+        run: node projects/utils/release/publish/assert-unpublished.ts "@kasakame/cli" "$VERSION"
 
       - name: Lint
         run: npm run lint
@@ -93,13 +93,13 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/verify-tarball.ts cli "$tarball"
+          node projects/utils/release/packaging/verify-tarball.ts cli "$tarball"
 
       - name: Dry-run the publish
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/publish.ts projects/cli --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
+          node projects/utils/release/publish/publish.ts projects/cli --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
 
       - name: Upload the tested tarball
         uses: actions/upload-artifact@v7
@@ -132,7 +132,7 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/pack-smoke.ts cli "$tarball"
+          node projects/utils/release/packaging/pack-smoke.ts cli "$tarball"
 
   publish:
     name: Publish to npm
@@ -176,7 +176,7 @@ jobs:
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
           echo "publishing @kasakame/cli@${{ needs.prep.outputs.version }} from $tarball with dist-tag $TAG using OIDC"
-          node projects/utils/release/publish.ts projects/cli --tag "$TAG" --tarball "$tarball" --ignore-scripts
+          node projects/utils/release/publish/publish.ts projects/cli --tag "$TAG" --tarball "$tarball" --ignore-scripts
 
       - name: Skip publish (dry run)
         if: ${{ inputs.dry_run }}
@@ -187,4 +187,4 @@ jobs:
         env:
           VERSION: ${{ needs.prep.outputs.version }}
         # npm stages a new package ("being processed") before it is visible.
-        run: node projects/utils/release/verify-published.ts "@kasakame/cli" "$VERSION"
+        run: node projects/utils/release/publish/verify-published.ts "@kasakame/cli" "$VERSION"

@@ -3,7 +3,7 @@ import process from 'node:process'
 
 const [name, version] = process.argv.slice(2)
 if (!name || !version) {
-  console.error('usage: node projects/utils/release/verify-published.ts <package> <version>')
+  console.error('usage: node projects/utils/release/publish/verify-published.ts <package> <version>')
   process.exit(2)
 }
 
