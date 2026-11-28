@@ -16,7 +16,7 @@
     "declaration": true,
     "sourceMap": true,
     "outDir": "./dist/",
-    "rootDir": "./src/"
+    "rootDir": "."
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }
