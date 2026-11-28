@@ -37,12 +37,7 @@ export function createBaseConfig(projectDir, options = {}) {
             globals: { ...projectGlobals, ...globals.vitest },
           },
           rules: {
-            // Vitest mocks return any; keep test files from fighting the type-checker.
-            '@typescript-eslint/no-unsafe-assignment': 'off',
-            '@typescript-eslint/no-unsafe-return': 'off',
-            '@typescript-eslint/no-unsafe-member-access': 'off',
-            '@typescript-eslint/no-unsafe-call': 'off',
-            '@typescript-eslint/no-unsafe-argument': 'off',
+            // Each project opts into only the relaxations its tests need.
             ...testRules,
           },
         },
