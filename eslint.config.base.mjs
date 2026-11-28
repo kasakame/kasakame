@@ -61,9 +61,13 @@ export function createBaseConfig(projectDir, options = {}) {
           tsconfigRootDir: projectDir,
         },
       },
+      linterOptions: { reportUnusedDisableDirectives: 'error' },
       rules: {
         '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
         '@typescript-eslint/consistent-type-imports': 'error',
+        '@typescript-eslint/require-array-sort-compare': 'error',
+        // A default clause owns the remaining union members.
+        '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
         eqeqeq: 'error',
         '@typescript-eslint/no-non-null-assertion': 'error',
       },

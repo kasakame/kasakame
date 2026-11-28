@@ -2,7 +2,7 @@ import { createBaseConfig } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['smart_contracts/artifacts/', '.algokit/'],
-  allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts', 'vitest.setup.ts'],
+  allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts'],
   testFiles: ['**/*.spec.ts', '**/*.test.ts'],
   testRules: {
     '@typescript-eslint/no-unsafe-enum-assignment': 'off',
