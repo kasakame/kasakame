@@ -5,6 +5,8 @@ export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transa
 export const blockCache = new Map<bigint, Promise<{ transactions?: algosdk.indexerModels.Transaction[] }>>()
 // Keep concurrent block reads small enough that a large replay does not trip the indexer rate limit.
 export const BLOCK_LOOKUP_CHUNK = 16
+// Per-map count bound; the vault entry stays hot because every campaign read touches it.
+export const TREE_CACHE_MAX_ENTRIES = 32
 
 /**
  * Drop memoized indexer reads; the SDK's write helpers call it around proof-carrying submissions, plain reads reuse the cache.
@@ -24,9 +26,18 @@ export function clearTreeCache(): void {
  */
 export function cached<T>(cache: Map<bigint, Promise<T>>, key: bigint, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key)
-  if (hit !== undefined) return hit
+  if (hit !== undefined) {
+    // Promote the hit so the shared vault history survives eviction.
+    cache.delete(key)
+    cache.set(key, hit)
+    return hit
+  }
   const pending = load()
   cache.set(key, pending)
+  if (cache.size > TREE_CACHE_MAX_ENTRIES) {
+    // The map grew past the bound, so its first key is the least recently used.
+    cache.delete(cache.keys().next().value as bigint)
+  }
   void pending.catch(() => {
     cache.delete(key)
   })
