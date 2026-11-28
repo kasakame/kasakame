@@ -64,7 +64,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run --exclude 'test/**'",
     "test:watch": "vitest --exclude 'test/**'",
-    "test:pack": "node ../../projects/utils/release/check-tarball.ts",
+    "test:pack": "node ../../projects/utils/release/packaging/check-tarball.ts",
     "test:integration": "vitest run --no-file-parallelism test",
     "test:integration:logs": "KASAKAME_TEST_LOG=debug npm run test:integration",
     "test:coverage": "vitest run --coverage --exclude 'test/**'",

@@ -4,7 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 
 /** Repository root, resolved from this file so the commands work from any directory. */
-export const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
+export const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..')
 
 /** Package-specific tarball expectations. */
 export interface PackageCheck {
@@ -12,7 +12,7 @@ export interface PackageCheck {
   dir: string
   /** Expected package name. */
   name: string
-  /** Smoke entry under projects/utils/smoke. */
+  /** Smoke entry under projects/utils/release/smoke. */
   smoke: string
   /** Tarball paths that must exist. */
   expected: string[]
@@ -124,7 +124,7 @@ export function packTarball(packageDir: string, destination: string): string {
  * @returns The absolute smoke script path.
  */
 export function smokeEntry(config: PackageCheck): string {
-  return path.join(REPO_ROOT, 'projects/utils/smoke', config.smoke)
+  return path.join(REPO_ROOT, 'projects/utils/release/smoke', config.smoke)
 }
 
 /**
