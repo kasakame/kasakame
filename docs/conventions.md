@@ -23,15 +23,15 @@ ignores, and framework rules.
 
 ## Project differences
 
-| Project     | Specific overrides                                                                                                                                                                                                                                                    |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests relax two extra unsafe rules because the simulator vendors its own `algorand-typescript` enums and creates contracts through `ctx.contract.create`. |
-| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx`.                                                                                                               |
-| `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `src/**/test-fixtures.ts`.                                                                                                                                                 |
-| `cli`       | Published Node package. Test relaxations cover the `test/**/*.ts` helpers.                                                                                                                                                                                            |
-| `backend`   | Fastify service. Ignores `migrations/`. Tests keep the strict unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                  |
-| `constants` | Published runtime values. No tests or scripts, so it uses the base config unchanged.                                                                                                                                                                                  |
-| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config unchanged.                                                                                                                                                       |
+| Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`. |
+| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx` and relax `no-unsafe-return`.                                                                                                                                                                        |
+| `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
+| `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
+| `backend`   | Fastify service. Ignores `migrations/`. Tests keep the strict unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                                                                                                        |
+| `constants` | Published runtime values. No tests or scripts, so it uses the base config unchanged.                                                                                                                                                                                                                                                                        |
+| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config unchanged.                                                                                                                                                                                                                                             |
 
 ## Type-aware linting
 
@@ -46,10 +46,14 @@ information.
   It covers `eslint.config.mjs` and the Vitest configs. The Vitest setup files are
   included in their project tsconfigs and lint with type information. A Vite
   config that has its own tsconfig stays in that project.
-- **Test files opt into Vitest globals.** The base relaxes the five common
-  `no-unsafe-*` rules for the test globs each project passes, because Vitest mocks
-  return `any`. `contracts` adds the simulator-specific rules; `backend` keeps
-  tests strict and imports `vitest` explicitly.
+- **Test files opt into Vitest globals and only the relaxations they need.**
+  The base adds the Vitest globals to the test globs each project passes; each
+  project passes its exact `no-unsafe-*` relaxations. `contracts` keeps the five
+  common rules and relaxes the two simulator rules only in
+  `smart_contracts/**/*.algo.spec.ts`; `frontend` relaxes `no-unsafe-return`;
+  `sdk` relaxes `no-unsafe-return` and `no-unsafe-assignment`; `cli` relaxes
+  `no-unsafe-assignment`; `backend` keeps tests strict and imports `vitest`
+  explicitly.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the

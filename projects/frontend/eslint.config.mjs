@@ -8,6 +8,9 @@ export default createBaseConfig(import.meta.dirname, {
   files: ['**/*.{js,mjs,cjs,ts,tsx}'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
+  testRules: {
+    '@typescript-eslint/no-unsafe-return': 'off',
+  },
   overrides: [
     {
       files: ['src/**/*.{ts,tsx}'],
