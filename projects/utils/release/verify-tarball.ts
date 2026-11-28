@@ -55,6 +55,26 @@ const files = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
 for (const required of ['package.json', 'README.md', 'LICENSE']) {
   assert.ok(files.includes(required), `tarball is missing ${required}`)
 }
+
+// Only relative entry targets are files; bare specifiers stay external.
+const entryPoints = new Set<string>()
+const collectEntryPoints = (value: unknown): void => {
+  if (typeof value === 'string') {
+    if (value.startsWith('./')) entryPoints.add(value.slice(2))
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectEntryPoints(item)
+    return
+  }
+  if (typeof value === 'object' && value !== null) {
+    for (const item of Object.values(value)) collectEntryPoints(item)
+  }
+}
+for (const field of ['main', 'types', 'bin', 'exports'] as const) collectEntryPoints(packageJson[field])
+for (const entry of entryPoints) {
+  assert.ok(files.includes(entry), `tarball is missing entry point ${entry}`)
+}
 for (const wanted of expected) {
   const matches = wanted.endsWith('/') ? files.some((file) => file.startsWith(wanted)) : files.includes(wanted)
   assert.ok(matches, `tarball is missing ${wanted}`)
