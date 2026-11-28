@@ -125,9 +125,8 @@ export function createBaseConfig(projectDir, options = {}) {
       },
     },
     {
-      // Double assertions bypass the type checker; tests may use them for partial mocks.
+      // Double assertions bypass the type checker; each exception carries a reason.
       files,
-      ignores: testFiles ?? [],
       rules: {
         'no-restricted-syntax': [
           'error',

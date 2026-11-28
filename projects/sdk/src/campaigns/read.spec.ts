@@ -28,6 +28,7 @@ vi.mock('../transactions/vault.js', () => ({
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 function fakeAlgorand(): AlgorandClient {
+  // eslint-disable-next-line no-restricted-syntax -- partial fake for the read path; only the indexer and clock are used.
   return {
     client: {
       indexer: indexerMock,
