@@ -1,6 +1,6 @@
 import { puyaTsTransformer } from '@algorandfoundation/algorand-typescript-testing/vitest-transformer'
 import typescript from '@rollup/plugin-typescript'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
 import type { TestSpecification } from 'vitest/node'
 import { BaseSequencer } from 'vitest/node'
 
@@ -12,8 +12,8 @@ class PathOrderSequencer extends BaseSequencer {
    * @param files The test files to order.
    * @returns The files sorted by module path.
    */
-  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    return [...files].sort((left, right) => left.moduleId.localeCompare(right.moduleId))
+  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    return Promise.resolve([...files].sort((left, right) => left.moduleId.localeCompare(right.moduleId)))
   }
 }
 
@@ -49,6 +49,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    // Rollup plugin types come from the copy Vitest bundles; the cast aligns the plugin slot.
     typescript({
       tsconfig: './tsconfig.json',
       // The contract tsconfig emits CommonJS; Vitest needs ESM so runtime-helpers resolves through the exports map.
@@ -56,6 +57,6 @@ export default defineConfig({
       transformers: {
         before: [puyaTsTransformer],
       },
-    }),
+    }) as Plugin,
   ],
 })

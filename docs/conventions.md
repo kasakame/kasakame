@@ -1,92 +1,159 @@
 # Conventions
 
-Lint, format, and TypeScript compiler configuration. Agents can also read
-`eslint.config.mjs`, `tsconfig.json`, and `.prettierrc.json` directly; this page
-documents the rules and the reasoning behind them.
+Lint, format, and TypeScript compiler rules for every project. The shared ESLint
+base lives at the repo root; each project keeps only its own file globs, globals,
+ignores, and framework rules.
 
-- **Lint & format are required.** ESLint (flat config, `typescript-eslint`,
-  `eslint-plugin-jsdoc`, `eslint-plugin-import`) and Prettier run per project via
-  `npm run lint` / `npm run format`. Keep sources lint- and format-clean; configs are
-  shared from the repo-root `.prettierrc.json`.
-- **Type-aware linting is on.** `typescript-eslint` uses the `strictTypeChecked`
-  preset via `projectService`, so rules like `no-floating-promises`,
-  `no-misused-promises`, `no-unnecessary-condition`, and the `no-unsafe-*` family run
-  with full type information. The `no-unsafe-*` rules are relaxed in test files (Vitest
-  mocks return `any`, and the simulator vendors its own `algorand-typescript` copy, so
-  its enums are nominally distinct from the project's). Config files outside any
-  `tsconfig.json` are listed in
-  `allowDefaultProject`.
-- **Cheap safety rails.** `eqeqeq` (always use `===`/`!==`) and
-  `@typescript-eslint/no-non-null-assertion` (no `!` assertions) are both at `error`
-  severity.
-- **`noImplicitOverride` is on.** `tsconfig.json` in both projects enables
-  `noImplicitOverride`, so any member that overrides a base-class member must be marked
-   with the `override` keyword (for example, `override render()` in `ErrorBoundary`).
-- **`noUnusedLocals`/`noUnusedParameters` are on.** `tsconfig.json` in both projects
-  enables them, so unused variables/parameters are caught by `tsc --noEmit`, not just
-  ESLint. Generated client files are exempt: contracts exclude
-  `smart_contracts/artifacts` from `tsc`; the SDK prepends `// @ts-nocheck` to its
-  gitignored `src/generated/` clients via `scripts/codegen.ts` (it imports them, and
-  `exclude` does not remove imported files from the program, so the prefix is the
-  per-file opt-out).
-- **`verbatimModuleSyntax` is on (contracts).** The contracts `tsconfig.json` enables
-  it, so type-only imports must be written `import type` and the compiler no longer
-  elides them silently. The frontend omits it and relies on
+## Lint and format
+
+- **Run per project.** `npm run lint` and `npm run format` run in each project.
+  Prettier configuration is shared from `.prettierrc.json`.
+- **Shared base.** `eslint.config.base.mjs` exports
+  `createBaseConfig(projectDir, options)`, and every
+  `projects/*/eslint.config.mjs` calls it. The base resolves `@eslint/js`,
+  `typescript-eslint`, `eslint-plugin-jsdoc`, `eslint-plugin-import`,
+  `eslint-config-prettier`, `globals`, and `eslint/config` from the project's own
+  install, so the repo needs no root `node_modules`.
+- **What the base owns.** Recommended JavaScript rules, `strictTypeChecked`,
+  JSDoc, import safety, `eqeqeq`, the non-null assertion ban, unused-variable
+  handling with `_`-prefixed arguments, and `eslint-config-prettier` last.
+- **What each project owns.** File extensions, globals, ignore paths,
+  `allowDefaultProject` entries, test-file globs and relaxations, and framework
+  blocks.
+
+## Project differences
+
+| Project     | Specific overrides                                                                                                                                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests relax two extra unsafe rules because the simulator vendors its own `algorand-typescript` enums and creates contracts through `ctx.contract.create`. |
+| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx`.                                                                                                               |
+| `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `src/**/test-fixtures.ts`.                                                                                                                                                 |
+| `cli`       | Published Node package. Test relaxations cover the `test/**/*.ts` helpers.                                                                                                                                                                                            |
+| `backend`   | Fastify service. Ignores `migrations/`. Tests keep the strict unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                  |
+| `constants` | Published runtime values. No tests or scripts, so it uses the base config unchanged.                                                                                                                                                                                  |
+| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config unchanged.                                                                                                                                                       |
+
+## Type-aware linting
+
+`typescript-eslint` runs the `strictTypeChecked` preset through
+`projectService`, so `no-floating-promises`, `no-misused-promises`,
+`no-unnecessary-condition`, and the `no-unsafe-*` family use full type
+information.
+
+- **`tsconfigRootDir` is the project directory.** The base sets it from the
+  `projectDir` argument, so editors and CI resolve the same project.
+- **`allowDefaultProject` lists tool config files that no tsconfig includes.**
+  It covers `eslint.config.mjs`, the Vitest configs, and the Vitest setup files.
+  A Vite config that has its own tsconfig stays in that project.
+- **Test files opt into Vitest globals.** The base relaxes the five common
+  `no-unsafe-*` rules for the test globs each project passes, because Vitest mocks
+  return `any`. `contracts` adds the simulator-specific rules; `backend` keeps
+  tests strict.
+- **Generated files stay out of the program.** `contracts` excludes
+  `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
+  and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
+  SDK imports them.
+
+## Scripts and config files
+
+Executable scripts use TypeScript and run with Node 24 type stripping, for
+example `node scripts/codegen.ts` or `node scripts/mint-token.ts`. Every
+`scripts/` folder, including `projects/contracts/scripts/packaging/`, belongs to
+its project `tsconfig`, so ESLint type-checks it. The backend keeps its build
+output layout with `tsconfig.build.json`, which includes `src` while the main
+`tsconfig.json` adds `scripts`. Backend migrations keep their `.cjs` names because
+node-pg-migrate records applied filenames; ESLint ignores that folder.
+
+`.mjs` remains for tool config files such as `eslint.config.mjs`. These files are
+listed in `allowDefaultProject` and linted without a full project.
+
+## TypeScript compiler
+
+Every project enables `strict`, `noUnusedLocals`, `noUnusedParameters`,
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`,
+`noFallthroughCasesInSwitch`, `forceConsistentCasingInFileNames`, and
+`skipLibCheck`. All projects except `backend` also enable `noImplicitReturns`.
+The frontend enables `jsx: react-jsx`; `backend`, `sdk`, and `cli` use NodeNext
+modules.
+
+- **`verbatimModuleSyntax` is on in `contracts`, `constants`, and `utils`.**
+  Type-only imports must be written `import type`. The other projects rely on
   `@typescript-eslint/consistent-type-imports`.
-- **`noUncheckedIndexedAccess` is on.** `tsconfig.json` in both projects enables it,
-  so `arr[i]` and record access yield `T | undefined` and require explicit guards,
-  defaults, or optional chaining before use.
-- **`exactOptionalPropertyTypes` is on.** `tsconfig.json` in both projects enables
-  it, so an optional property means "may be absent" rather than "`T | undefined`".
-  Fields that can genuinely be `undefined` are declared `T | undefined` explicitly.
+- **`allowImportingTsExtensions` is on in `utils`.** The Node-run scripts import
+  TypeScript files by extension.
+- **Unused code is caught twice.** `tsc --noEmit` catches unused locals and
+  parameters, and ESLint repeats the check with the `_` argument exception.
+- **`noImplicitOverride` applies everywhere.** Mark any member that overrides a
+  base-class member with `override` (for example, `override render()` in
+  `ErrorBoundary`).
+- **`noUncheckedIndexedAccess` applies everywhere.** `arr[i]` and record access
+  yield `T | undefined`; add a guard, default, or optional chain before use.
+- **`exactOptionalPropertyTypes` applies everywhere.** An optional property means
+  "may be absent", not "`T | undefined`". Declare genuinely undefined fields as
+  `T | undefined`.
+
+## Rules
+
+- **Cheap safety rails.** `eqeqeq` requires `===`/`!==`.
+  `@typescript-eslint/no-non-null-assertion` bans `!`.
 - **Imports are checked.** `eslint-plugin-import` enforces `no-duplicates`,
   `no-named-as-default`, and `no-named-as-default-member` at `error` severity.
-  Resolution-based rules (`no-unresolved` etc.) are intentionally off - `tsc --noEmit`
-  already validates module resolution, and the default `eslint-import-resolver-node`
-  cannot read `exports`-only packages. Import **ordering** is owned by
-  `prettier-plugin-organize-imports` (enabled in the shared `.prettierrc.json`), not by
-  an ESLint rule, so the formatter and linter never disagree.
-- **Tailwind classes are linted (frontend only).** `eslint-plugin-tailwindcss` runs on
-  `**/*.tsx` with `cssConfigPath` pointing at the v4 stylesheet
-  (`src/styles/App.css`), so custom `@theme` colors resolve instead of reading as
-  typos. Enabled rules: `classnames-order`, `no-contradicting-classname`,
-  `no-custom-classname`, `enforces-shorthand`, `no-unnecessary-arbitrary-value`,
-  `enforces-canonical-classname`, `enforces-negative-arbitrary-values`,
-  `important-modifier-suffix`
-  (all `error`, all autofixable via `npm run lint:fix`). Class **ordering** lives
-  here, not in Prettier - the official `prettier-plugin-tailwindcss` conflicts with
-  `organize-imports`/`jsdoc` (shared parser hooks) and reflows unrelated comments,
-  so it is deliberately not installed.
-- **Sizes live in the theme, in rem.** Repeated values become `@theme` tokens
-  (`--text-badge`, `--tracking-label`, `--width-modal`, ...) instead of arbitrary
-  values; sizing uses `rem` so it follows the user's font-size settings, with `px`
-  reserved for deliberate fixed geometry (1px hairlines) and `em` where sizing must
-  stay relative to the element. `no-unnecessary-arbitrary-value` enforces the
-  convertible cases; the remaining arbitrary values (`grid-cols-[repeat(...)]`,
-  `content-['']`, `font-[inherit]`) are one-offs with no scale equivalent and stay.
-  `no-arbitrary-value` stays off on purpose: it has no whitelist and would ban those
-  legitimate cases.
-- **JSDoc is required on public/exported declarations.** The jsdoc plugin runs the
-  `flat/recommended-typescript-error` preset (all rules at `error` severity), with
-  `require-jsdoc` and `require-returns` scoped via `publicOnly` so internal helpers are
-  exempt. Document exported functions, classes, and interfaces; keep `@param`/`@returns`
-  descriptions in the same style as the surrounding code.
-- **JSDoc is formatted by Prettier.** `prettier-plugin-jsdoc` is enabled in the shared
-  repo-root `.prettierrc.json`. It inserts one blank line between the description and
-  the first tag, which `jsdoc/tag-lines` is configured to match (`startLines: 1`), so
-  `npm run format` and `npm run lint` agree.
+  Resolution rules such as `no-unresolved` stay off: `tsc --noEmit` validates
+  module resolution, and the default node resolver cannot read exports-only
+  packages. Import **ordering** belongs to `prettier-plugin-organize-imports`,
+  not an ESLint rule, so the formatter and linter agree.
+- **JSDoc is required on public and exported declarations.**
+  `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset, with
+  `require-jsdoc` and `require-returns` scoped through `publicOnly` so internal
+  helpers stay exempt. Document exported functions, classes, and interfaces and
+  keep `@param`/`@returns` in the surrounding style.
+- **JSDoc is formatted by Prettier.** `prettier-plugin-jsdoc` inserts one blank
+  line between the description and the first tag, and `jsdoc/tag-lines` uses
+  `startLines: 1` to match.
+
+## Frontend rules
+
+React rules run on JSX/TSX only. The config enables `react-hooks/rules-of-hooks`
+at `error`, keeps `react-hooks/exhaustive-deps` at `warn`, and turns off
+`react/prop-types` and `react/react-in-jsx-scope` because the components are typed
+and use the new JSX transform. The config skips the React Compiler rules because
+the frontend does not use the compiler.
+
+**Tailwind classes are linted on `**/*.tsx`.** `eslint-plugin-tailwindcss` points
+`cssConfigPath` at the v4 stylesheet (`src/styles/App.css`), so custom `@theme`
+colors resolve instead of reading as typos. Enabled rules:
+`classnames-order`, `no-contradicting-classname`, `no-custom-classname`,
+`enforces-shorthand`, `no-unnecessary-arbitrary-value`,
+`enforces-canonical-classname`, `enforces-negative-arbitrary-values`, and
+`important-modifier-suffix`, all at `error` and autofixable with
+`npm run lint:fix`. Class **ordering** lives here; the official
+`prettier-plugin-tailwindcss` conflicts with the shared formatter plugins, so it
+is not installed.
+
+Sizes live in the theme, in rem. Repeated values become `@theme` tokens
+(`--text-badge`, `--tracking-label`, `--width-modal`, and others) instead of
+arbitrary values. Sizing uses `rem` so it follows the user's font-size settings,
+with `px` for deliberate fixed geometry such as 1px hairlines and `em` where
+sizing stays relative to the element. `no-unnecessary-arbitrary-value` enforces
+the convertible cases. The remaining arbitrary values
+(`grid-cols-[repeat(...)]`, `content-['']`, `font-[inherit]`) have no scale
+equivalent and stay. `no-arbitrary-value` stays off because it has no whitelist
+and would ban those legitimate cases.
+
+## Comments, Markdown, and shell
+
 - **Comments carry one line of prose.** One line is enough. If it needs two,
-  reconsider whether it is needed at all. Consecutive `//`/`#` comments and
-  block comments stay on one line and at most 200 characters; JSDoc
+  reconsider whether it is needed at all. Consecutive `//`/`#` comments and block
+  comments stay on one line and at most 200 characters; JSDoc
   `@param`/`@returns` tags may stack. Run
   `node projects/utils/scripts/check-comments.ts` from the repo root, or
   `npm run check:comments` in `projects/utils`; `--report` prints the per-area
-  baseline. Generated output and commented-out config assignments (`# KEY=`)
-  are skipped.
-- **Markdown is linted too.** Run `npx --yes markdownlint-cli2@0.23.2` (from the repo
-  root) to lint every `*.md` file; add `--fix` to autofix. Rules, globs, and ignores
-  all live in a single `.markdownlint-cli2.jsonc`, shared with the VS Code extension.
-  The version is pinned in the command (no root `package.json` needed).
+  baseline. Generated output and commented-out config assignments (`# KEY=`) are
+  skipped.
+- **Markdown is linted too.** Run `npx --yes markdownlint-cli2@0.23.2` from the
+  repo root to lint every `*.md` file; add `--fix` to autofix. Rules, globs, and
+  ignores live in `.markdownlint-cli2.jsonc`, shared with the VS Code extension.
+  The version is pinned in the command; the repo has no root `package.json`.
 - **Shell scripts are linted repo-wide.** Run
   `git ls-files -z '*.sh' '*.bash' | xargs -0 -r shellcheck` (needs `shellcheck`
   installed) to check every tracked `.sh`/`.bash` file. Workflow `run:` blocks are
