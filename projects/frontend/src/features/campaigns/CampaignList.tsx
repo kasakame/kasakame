@@ -38,7 +38,10 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           [...all].filter((id) => !live.has(id)).map((id) => fetchCampaignHeader(id).catch(() => undefined)),
         )
         const deleted = headers
-          .filter((header): header is CampaignHeader => header !== undefined && header.deleted && header.raisedMicroAlgos > 0n)
+          .filter(
+            (header): header is CampaignHeader =>
+              header !== undefined && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
+          )
           .map((header) => campaignFromHeader(header, now))
         if (!cancelled) setDeletedCampaigns(deleted)
       } catch {
