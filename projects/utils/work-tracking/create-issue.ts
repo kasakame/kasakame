@@ -47,7 +47,7 @@ interface VerifyIssue {
   issueType: IssueType | null
   parent: { number: number } | null
   issueFieldValues: { nodes: IssueFieldValue[] }
-  projectItems: { nodes: Array<{ project: { number: number } }> }
+  projectItems: { nodes: { project: { number: number } }[] }
 }
 
 interface VerifyData {
@@ -56,7 +56,7 @@ interface VerifyData {
 
 interface GraphQlEnvelope {
   data?: unknown
-  errors?: Array<{ message: string }>
+  errors?: { message: string }[]
 }
 
 const usage = `Usage:
@@ -80,7 +80,7 @@ function fail(message: string): never {
 
 const errorStderr = (error: unknown): string => {
   if (typeof error === 'object' && error !== null && 'stderr' in error) {
-    const stderr = (error as { stderr?: unknown }).stderr
+    const { stderr } = error as { stderr?: unknown }
     if (typeof stderr === 'string') return stderr.trim()
     if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
   }
@@ -151,9 +151,9 @@ if (repoOwner !== config.org) fail(`repo owner ${repoOwner} does not match org $
 const typeValue = options.type
 if (!typeValue || !isIssueType(typeValue)) fail(`--type must be one of: ${TYPES.join(', ')}`)
 const type = typeValue
-const title = options.title
+const { title } = options
 if (!title) fail('--title is required')
-const body = options.body
+const { body } = options
 const bodyFile = options['body-file']
 if (!body && !bodyFile) fail('--body or --body-file is required')
 const parentNumber = options.parent
@@ -216,13 +216,14 @@ if (options.milestone) createArgs.push('--milestone', options.milestone)
 const created = runGh(createArgs)
 const match = created.match(/https:\/\/github\.com\/[^\s]+\/issues\/(\d+)/)
 if (!match) fail(`could not read the new issue URL from: ${created}`)
-const issueNumber = match[1]
+const [, issueNumber] = match
 if (!issueNumber) fail(`could not read the new issue number from: ${created}`)
 const number = Number(issueNumber)
-const url = match[0]
+const [url] = match
+if (!url) fail(`could not read the new issue URL from: ${created}`)
 
 if (nativeFields) {
-  const issue = (graphql(issueQuery(config.org, repoName, number)) as IssueQueryData).repository.issue
+  const { issue } = (graphql(issueQuery(config.org, repoName, number)) as IssueQueryData).repository
   if (!issue) fail(`issue #${String(number)} was created but could not be read back`)
   const fieldInputs = [nativeFields.component, nativeFields.priority, nativeFields.effort].map(
     (field) => `{ fieldId: "${field.field.id}", singleSelectOptionId: "${field.option.id}" }`,

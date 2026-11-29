@@ -32,7 +32,7 @@ function isNotFound(error: unknown): boolean {
  * @returns The campaign app id.
  */
 export function requireAppId(options: CliOptions, command: string): bigint {
-  const appId = options.appId
+  const { appId } = options
   if (appId === undefined) {
     throw new Error(`${command} requires exactly one app id`)
   }

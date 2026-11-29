@@ -10,6 +10,17 @@ import type { CampaignHeader } from './view.js'
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 
+function vaultStatus(status: number): CampaignHeader['status'] {
+  if (status === VAULT_BOX_STATUS_OPEN) return 'open'
+  if (status === VAULT_BOX_STATUS_FAILED) return 'failed'
+  return 'claimed'
+}
+
+function creatorString(rawCreator: string | algosdk.Address | undefined): string {
+  if (rawCreator === undefined) return ''
+  return typeof rawCreator === 'string' ? rawCreator : rawCreator.toString()
+}
+
 // Indexer page sizes and fixed ABI shapes.
 const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
@@ -48,7 +59,7 @@ function innerCall(transaction: algosdk.indexerModels.Transaction, selector: str
  */
 async function claimedFromHistory(application: algosdk.indexerModels.Application, deadlineSeconds: bigint): Promise<bigint | undefined> {
   const { indexer } = getSdkConfig().algorand.client
-  const deletedAtRound = application.deletedAtRound
+  const { deletedAtRound } = application
   if (deletedAtRound === undefined) return undefined
   const block = await indexer.lookupBlock(deletedAtRound).do()
   const deleteCall = (block.transactions ?? []).find(
@@ -105,24 +116,29 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   let metadataUri = ''
   let goalMicroAlgos = 0n
   let deadlineSeconds = 0n
-  const createdAtRound = application.createdAtRound
+  const { createdAtRound } = application
   if (createdAtRound !== undefined) {
     const block = await indexer.lookupBlock(createdAtRound).do()
     const creation = (block.transactions ?? []).find((tx) => tx.createdApplicationIndex === application.id)
     const args = creation?.applicationTransaction?.applicationArgs
     // On-chain args carry the 4-byte ARC-4 method selector first; the decode helper takes the tuple without it.
     if (args !== undefined && args.length >= CREATE_ARGS) {
-      const decoded = decodeCreateArgs(args.slice(1))
-      title = decoded.title
-      metadataUri = decoded.metadataUri
-      goalMicroAlgos = decoded.goal
-      deadlineSeconds = decoded.deadline
+      const {
+        title: decodedTitle,
+        metadataUri: decodedMetadataUri,
+        goal: decodedGoal,
+        deadline: decodedDeadline,
+      } = decodeCreateArgs(args.slice(1))
+      title = decodedTitle
+      metadataUri = decodedMetadataUri
+      goalMicroAlgos = decodedGoal
+      deadlineSeconds = decodedDeadline
     }
   }
   const fields = { title, metadataUri, goalMicroAlgos, deadlineSeconds }
   const box = await fetchVaultBox(application.id)
   if (box !== undefined) {
-    const status = box.status === VAULT_BOX_STATUS_OPEN ? 'open' : box.status === VAULT_BOX_STATUS_FAILED ? 'failed' : 'claimed'
+    const status = vaultStatus(box.status)
     return { ...fields, raisedMicroAlgos: box.paidIn - box.paidOut, status }
   }
   const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
@@ -139,7 +155,7 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
   const deleted = application.deleted === true
   const rawCreator = application.params.creator
   /* v8 ignore next - the indexer always returns a creator string; the Address-object branch is defensive */
-  const creator = rawCreator === undefined ? '' : typeof rawCreator === 'string' ? rawCreator : rawCreator.toString()
+  const creator = creatorString(rawCreator)
   const fields = deleted ? await deletedFields(application, getSdkConfig().algorand.client.indexer) : liveFields(application)
   return { id: application.id, creator, deleted, ...fields }
 }
@@ -152,7 +168,7 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
   const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-  const application = response.application
+  const { application } = response
   if (!application) return undefined
   return headerFromApplication(application)
 }

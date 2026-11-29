@@ -16,7 +16,7 @@ const UINT64_BYTES = 8
  * @returns The 32-byte program hash the Registry verifies at `register`.
  */
 function campaignProgramHash(): Uint8Array {
-  const byteCode = APP_SPEC.byteCode
+  const { byteCode } = APP_SPEC
   if (byteCode === undefined) {
     throwSdkError(new SdkError('validation', 'Campaign spec has no byteCode; run codegen first', { operation: 'verifyDeployment' }))
   }

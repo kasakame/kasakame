@@ -43,8 +43,8 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   /* v8 ignore next */
   if (!detail.campaign) return null
 
-  const campaign = detail.campaign
-  const nowSeconds = detail.nowSeconds
+  const { campaign } = detail
+  const { nowSeconds } = detail
   const title = campaign.title || `Campaign #${campaign.id.toString()}`
 
   // Deleted on-chain (global state gone): no actions except vault-direct refunds of live leaves.

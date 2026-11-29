@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto'
 const SELECTOR_HEX_LENGTH = 8
 
 /**
+ * Compute an ARC-4 method selector.
+ *
  * @param signature An ARC-4 method signature.
  * @returns The 4-byte selector as hex.
  */

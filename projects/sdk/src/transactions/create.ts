@@ -97,7 +97,7 @@ export async function createCampaign(
     }),
   )
 
-  const appId = sendResult.result.appId
+  const { appId } = sendResult.result
   const appAddress = sendResult.result.appAddress.toString()
   const confirmation = writeConfirmation(sendResult.result)
 

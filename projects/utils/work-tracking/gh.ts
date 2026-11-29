@@ -3,7 +3,7 @@ import process from 'node:process'
 
 interface GraphQlEnvelope {
   data?: unknown
-  errors?: Array<{ message: string }>
+  errors?: { message: string }[]
 }
 
 /**
@@ -24,7 +24,7 @@ export function fail(message: string): never {
  */
 export function errorMessage(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'stderr' in error) {
-    const stderr = (error as { stderr?: unknown }).stderr
+    const { stderr } = error as { stderr?: unknown }
     if (typeof stderr === 'string') return stderr.trim()
     if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
   }

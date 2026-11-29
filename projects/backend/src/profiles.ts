@@ -38,7 +38,7 @@ function textField(body: Record<string, unknown>, field: string, max: number): s
   if (value === undefined) return undefined
   if (value === null) return null
   if (typeof value !== 'string' || value.length > max) {
-    throw new Error(field + ' must be a string up to ' + String(max) + ' chars')
+    throw new Error(`${field} must be a string up to ${String(max)} chars`)
   }
   return value
 }
@@ -96,8 +96,8 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     throw new Error('nothing to update')
   }
   const columns = fields.map(([column]) => column).join(', ')
-  const placeholders = fields.map((_, index) => '$' + String(index + SQL_PARAM_OFFSET)).join(', ')
-  const sets = fields.map(([column], index) => column + ' = $' + String(index + SQL_PARAM_OFFSET)).join(', ')
+  const placeholders = fields.map((_, index) => `$${String(index + SQL_PARAM_OFFSET)}`).join(', ')
+  const sets = fields.map(([column], index) => `${column} = $${String(index + SQL_PARAM_OFFSET)}`).join(', ')
   const { rows } = await pool().query<Profile>(
     `INSERT INTO profiles (address, ${columns}, updated_at) VALUES ($1, ${placeholders}, now())
      ON CONFLICT (address) DO UPDATE SET ${sets}, updated_at = now()
@@ -152,8 +152,8 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     throw new Error('nothing to update')
   }
   const columns = fields.map(([column]) => column).join(', ')
-  const placeholders = fields.map((_, index) => '$' + String(index + SQL_PARAM_OFFSET)).join(', ')
-  const sets = fields.map(([column], index) => column + ' = $' + String(index + SQL_PARAM_OFFSET)).join(', ')
+  const placeholders = fields.map((_, index) => `$${String(index + SQL_PARAM_OFFSET)}`).join(', ')
+  const sets = fields.map(([column], index) => `${column} = $${String(index + SQL_PARAM_OFFSET)}`).join(', ')
   const { rows } = await pool().query<Settings>(
     `INSERT INTO settings (address, ${columns}, updated_at) VALUES ($1, ${placeholders}, now())
      ON CONFLICT (address) DO UPDATE SET ${sets}, updated_at = now()

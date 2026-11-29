@@ -134,10 +134,7 @@ export function decodeCreateArgs(args: Uint8Array[]): {
   deadline: bigint
 } {
   // args[0] = vault (uint64); not needed in the header.
-  const titleArg = args[1]
-  const metadataUriArg = args[2]
-  const goalArg = args[3]
-  const deadlineArg = args[4]
+  const [, titleArg, metadataUriArg, goalArg, deadlineArg] = args
   /* v8 ignore next - args.length >= 5 is guaranteed by the caller, so the fallback is unreachable */
   if (titleArg === undefined || metadataUriArg === undefined || goalArg === undefined || deadlineArg === undefined) {
     return { title: '', metadataUri: '', goal: 0n, deadline: 0n }

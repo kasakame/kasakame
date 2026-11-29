@@ -146,6 +146,19 @@ modules.
   `ban-tslint-comment`, `prefer-enum-initializers`, and `no-useless-empty-export`
   remove leftovers. `no-empty-function` runs on source and is off in the test
   globs, where empty mocks are intentional.
+- **Source follows one style.** Object shapes use `interface`; unions and aliases
+  use `type`; names are PascalCase with no `I` prefix. Source enforces
+  `array-type` (`T[]`), `consistent-type-definitions`, `consistent-type-exports`,
+  `consistent-generic-constructors`, `consistent-indexed-object-style` (`Record`),
+  `method-signature-style` (property signatures), `prefer-for-of`,
+  `prefer-includes`, `prefer-string-starts-ends-with`, `prefer-destructuring`,
+  `prefer-template`, `no-negated-condition`, `no-nested-ternary`,
+  `no-unneeded-ternary`, `no-else-return`, `no-lonely-if`, `object-shorthand`,
+  `logical-assignment-operators`, the useless-* family, `no-implicit-coercion`,
+  `no-inferrable-types`, `no-import-type-side-effects`, and
+  `jsdoc/require-description`. Tests keep their existing style.
+  `smart_contracts/**/*.algo.ts` is exempt because its compiled program shape is
+  pinned by the size and program-hash checks.
 - **Double assertions are banned.** `no-restricted-syntax` rejects
   `x as unknown as T`; validate the value or add a type guard. Existing test
   doubles and simulator bridges carry a one-line reason; new double assertions

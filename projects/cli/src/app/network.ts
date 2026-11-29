@@ -2,7 +2,13 @@ import { AlgorandClient, Config } from '@algorandfoundation/algokit-utils'
 import { warningConsoleLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import type { SdkLogger } from '@kasakame/sdk'
 import { configureSdk, createLevelLogger } from '@kasakame/sdk'
-import type { CliOptions } from './options.js'
+import type { CliOptions, NetworkName } from './options.js'
+
+function algorandFor(network: NetworkName): AlgorandClient {
+  if (network === 'testnet') return AlgorandClient.testNet()
+  if (network === 'localnet') return AlgorandClient.defaultLocalNet()
+  return AlgorandClient.fromEnvironment()
+}
 
 const verboseLogger: SdkLogger = {
   debug: (event, context) => {
@@ -36,18 +42,13 @@ export function configureNetwork(options: CliOptions): void {
     throw new Error('Custom network requires ALGOD_SERVER and INDEXER_SERVER')
   }
 
-  const algorand =
-    options.network === 'testnet'
-      ? AlgorandClient.testNet()
-      : options.network === 'localnet'
-        ? AlgorandClient.defaultLocalNet()
-        : AlgorandClient.fromEnvironment()
+  const algorand = algorandFor(options.network)
 
   const config = {
     algorand,
     registryAppId: options.registryAppId ?? 0n,
     vaultAppId: options.vaultAppId ?? 0n,
   }
-  if (options.logLevel !== undefined) configureSdk(config, createLevelLogger(options.logLevel, verboseLogger))
-  else configureSdk(config)
+  if (options.logLevel === undefined) configureSdk(config)
+  else configureSdk(config, createLevelLogger(options.logLevel, verboseLogger))
 }

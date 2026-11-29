@@ -42,6 +42,34 @@ const SOURCE_BUDGET_RULES = {
   'max-nested-callbacks': ['error', 4],
 }
 
+/** Source style rules follow one house style: interfaces for object shapes, T[] arrays, property signatures, and explicit type exports. */
+const SOURCE_STYLE_RULES = {
+  '@typescript-eslint/array-type': ['error', { default: 'array' }],
+  '@typescript-eslint/consistent-type-definitions': ['error', 'interface'],
+  '@typescript-eslint/consistent-type-exports': 'error',
+  '@typescript-eslint/consistent-generic-constructors': 'error',
+  '@typescript-eslint/consistent-indexed-object-style': ['error', 'record'],
+  '@typescript-eslint/method-signature-style': ['error', 'property'],
+  '@typescript-eslint/prefer-for-of': 'error',
+  '@typescript-eslint/prefer-includes': 'error',
+  '@typescript-eslint/prefer-string-starts-ends-with': 'error',
+  'prefer-destructuring': 'error',
+  'prefer-template': 'error',
+  'no-negated-condition': 'error',
+  'no-nested-ternary': 'error',
+  'no-unneeded-ternary': 'error',
+  'no-else-return': 'error',
+  'no-lonely-if': 'error',
+  'object-shorthand': 'error',
+  'logical-assignment-operators': 'error',
+  'no-useless-concat': 'error',
+  'no-useless-rename': 'error',
+  'no-useless-return': 'error',
+  'no-implicit-coercion': 'error',
+  '@typescript-eslint/no-inferrable-types': 'error',
+  '@typescript-eslint/no-import-type-side-effects': 'error',
+}
+
 /**
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
@@ -71,6 +99,7 @@ export function createBaseConfig(projectDir, options = {}) {
     extraPlugins = {},
     extraRules = {},
     sonarjs = false,
+    styleIgnores = [],
     overrides = [],
   } = options
 
@@ -206,6 +235,16 @@ export function createBaseConfig(projectDir, options = {}) {
       // Budgets catch outliers in source; test fixtures and cases stay free to be long and branchy.
       ignores: testFiles ?? [],
       rules: SOURCE_BUDGET_RULES,
+    },
+    {
+      files,
+      // Tests keep their existing style; source follows the house style.
+      ignores: [...(testFiles ?? []), ...styleIgnores],
+      plugins: { jsdoc },
+      rules: {
+        ...SOURCE_STYLE_RULES,
+        'jsdoc/require-description': 'error',
+      },
     },
     {
       files,
