@@ -17,6 +17,7 @@ const HTTP_INTERNAL_SERVER_ERROR = 500
 const HTTP_BAD_GATEWAY = 502
 
 function authenticatedAddress(request: FastifyRequest): string {
+  /* v8 ignore next - authenticate rejects the request before any protected handler runs. */
   if (request.address === undefined) throw new Error('request is not authenticated')
   return request.address
 }
