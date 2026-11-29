@@ -5,6 +5,7 @@ import { createBaseConfig } from '../../eslint.config.base.mjs'
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['src/generated/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+  sonarjs: true,
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'src/**/test-fixtures.ts'],
   testPlugins: { vitest },
   testRules: {

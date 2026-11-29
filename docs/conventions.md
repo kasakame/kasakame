@@ -30,8 +30,8 @@ ignores, and framework rules.
 | `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
 | `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
 | `backend`   | Fastify service. Ignores `migrations/`. Tests keep the strict unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                                                                                                        |
-| `constants` | Published runtime values. No tests or scripts, so it uses the base config unchanged.                                                                                                                                                                                                                                                                        |
-| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config unchanged.                                                                                                                                                                                                                                             |
+| `constants` | Published runtime values. No tests or scripts; enables SonarJS.                                                                                                                                                                                                                                                                                             |
+| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config with SonarJS enabled.                                                                                                                                                                                                                                  |
 
 ## Type-aware linting
 
@@ -139,6 +139,17 @@ modules.
   module resolution, and the default node resolver cannot read exports-only
   packages. Import **ordering** belongs to `prettier-plugin-organize-imports`,
   not an ESLint rule, so the formatter and linter agree.
+- **SonarJS runs a curated set.** `eslint-plugin-sonarjs` 4.2.3 runs in
+  `contracts`, `sdk`, `cli`, `utils`, and `constants` with duplication and
+  structure checks: `no-identical-functions`, `no-duplicated-branches`,
+  `no-all-duplicated-branches`, `no-identical-conditions`, `no-collapsible-if`,
+  `no-element-overwrite`, `no-extra-arguments`, `no-ignored-return`,
+  `no-unused-collection`, `prefer-immediate-return`,
+  `prefer-single-boolean-return`, `cognitive-complexity` at 20, and
+  `no-nested-functions` at 6. Source, tests, and scripts run the same set; the
+  functions that exceeded the threshold were split instead of suppressed.
+  `no-clear-text-protocols`, `function-return-type`, and `super-linear-regex`
+  stay off for the localhost, React component, and `/0+$/` false positives.
 - **Published source declares its boundaries.** `sdk`, `cli`, and `constants`
   enforce `explicit-module-boundary-types` and `no-extraneous-dependencies` on
   `src`, excluding specs, fixtures, and test helpers. Backend follows in its

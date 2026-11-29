@@ -28,6 +28,8 @@ interface FileStats {
   violations: number
 }
 
+type CommentViolation = { file: string; block: CommentBlock }
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
 const report = args.includes('--report')
@@ -98,67 +100,86 @@ function widestLine(raw: string[], startLine: number): { line: number | null; le
   return { line, length }
 }
 
+function lineBlock(parts: string[], rawParts: string[], start: number): CommentBlock {
+  const prose = parts.filter((part) => !LINE_DIRECTIVE.test(part))
+  const proseViolation = prose.length > 1
+  const widest = widestLine(rawParts, start + 1)
+  return {
+    kind: 'line',
+    line: start + 1,
+    lines: parts.length,
+    text: parts[0] ?? '',
+    proseViolation,
+    violation: proseViolation || widest.line !== null,
+    longLine: widest.line,
+    longLength: widest.length,
+  }
+}
+
+function delimitedBlock(raw: string[], start: number, kind: BlockKind, proseViolation: boolean): CommentBlock {
+  const widest = widestLine(raw, start + 1)
+  return {
+    kind,
+    line: start + 1,
+    lines: raw.length,
+    text: raw[0]?.trimStart() ?? '',
+    proseViolation,
+    violation: proseViolation || widest.line !== null,
+    longLine: widest.line,
+    longLength: widest.length,
+  }
+}
+
+function scanLineRun(lines: string[], start: number): { block: CommentBlock; next: number } {
+  const parts: string[] = []
+  const rawParts: string[] = []
+  let index = start
+  while (index < lines.length) {
+    const full = lines[index] ?? ''
+    const next = full.trimStart()
+    if (!next.startsWith('//')) break
+    parts.push(next)
+    rawParts.push(full)
+    index += 1
+  }
+  return { block: lineBlock(parts, rawParts, start), next: index }
+}
+
+function scanDelimitedRun(lines: string[], start: number): { block: CommentBlock; next: number } | undefined {
+  const trimmed = (lines[start] ?? '').trimStart()
+  if (!trimmed.startsWith('/*')) return undefined
+  const isJsdoc = trimmed.startsWith('/**')
+  const raw: string[] = [lines[start] ?? '']
+  const rest = trimmed.slice(2)
+  let index = start + 1
+  if (!rest.includes('*/')) {
+    while (index < lines.length) {
+      const current = lines[index] ?? ''
+      raw.push(current)
+      index += 1
+      if (current.includes('*/')) break
+    }
+  }
+  const proseViolation = isJsdoc ? jsdocDescriptionLines(raw) > 1 : raw.length > 1
+  return { block: delimitedBlock(raw, start, isJsdoc ? 'jsdoc' : 'block', proseViolation), next: index }
+}
+
 function scanSlash(source: string): CommentBlock[] {
   const lines = source.split('\n')
   const blocks: CommentBlock[] = []
   let index = 0
   while (index < lines.length) {
-    const line = lines[index] ?? ''
-    const trimmed = line.trimStart()
+    const trimmed = (lines[index] ?? '').trimStart()
     if (trimmed.startsWith('//')) {
-      const start = index
-      const parts: string[] = []
-      const rawParts: string[] = []
-      while (index < lines.length) {
-        const full = lines[index] ?? ''
-        const next = full.trimStart()
-        if (!next.startsWith('//')) break
-        parts.push(next)
-        rawParts.push(full)
-        index += 1
-      }
-      const prose = parts.filter((part) => !LINE_DIRECTIVE.test(part))
-      const proseViolation = prose.length > 1
-      const widest = widestLine(rawParts, start + 1)
-      blocks.push({
-        kind: 'line',
-        line: start + 1,
-        lines: parts.length,
-        text: parts[0] ?? '',
-        proseViolation,
-        violation: proseViolation || widest.line !== null,
-        longLine: widest.line,
-        longLength: widest.length,
-      })
+      const run = scanLineRun(lines, index)
+      blocks.push(run.block)
+      index = run.next
       continue
     }
-    if (trimmed.startsWith('/*')) {
-      const start = index
-      const isJsdoc = trimmed.startsWith('/**')
-      const raw: string[] = [line]
-      const rest = trimmed.slice(2)
-      index += 1
-      if (!rest.includes('*/')) {
-        while (index < lines.length) {
-          const current = lines[index] ?? ''
-          raw.push(current)
-          index += 1
-          if (current.includes('*/')) break
-        }
-      }
-      const isSingleLine = raw.length === 1
-      const proseViolation = isJsdoc ? jsdocDescriptionLines(raw) > 1 : !isSingleLine
-      const widest = widestLine(raw, start + 1)
-      blocks.push({
-        kind: isJsdoc ? 'jsdoc' : 'block',
-        line: start + 1,
-        lines: raw.length,
-        text: raw[0]?.trimStart() ?? '',
-        proseViolation,
-        violation: proseViolation || widest.line !== null,
-        longLine: widest.line,
-        longLength: widest.length,
-      })
+    const run = scanDelimitedRun(lines, index)
+    if (run !== undefined) {
+      blocks.push(run.block)
+      index = run.next
       continue
     }
     index += 1
@@ -289,6 +310,35 @@ function selfTestRun(): void {
   console.log('self-test ok')
 }
 
+function recordFile(stats: Map<string, FileStats>, violations: CommentViolation[], file: string, source: string): void {
+  const blocks = scanSource(file, source)
+  const area = areaOf(file)
+  const entry = stats.get(area) ?? {
+    commentLines: 0,
+    files: 0,
+    lines: 0,
+    longLines: 0,
+    multiBlocks: 0,
+    multiLines: 0,
+    violations: 0,
+  }
+  entry.files += 1
+  entry.lines += source.split('\n').length
+  for (const block of blocks) {
+    entry.commentLines += block.lines
+    if (block.lines > 1) {
+      entry.multiBlocks += 1
+      entry.multiLines += block.lines
+    }
+    if (block.longLine !== null) entry.longLines += 1
+    if (block.violation) {
+      entry.violations += 1
+      violations.push({ file, block })
+    }
+  }
+  stats.set(area, entry)
+}
+
 function main(): void {
   if (selfTest) {
     selfTestRun()
@@ -296,36 +346,9 @@ function main(): void {
   }
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean).filter(isTrackedSource)
   const stats = new Map<string, FileStats>()
-  const violations: Array<{ file: string; block: CommentBlock }> = []
+  const violations: CommentViolation[] = []
   for (const file of files) {
-    const full = path.join(root, file)
-    const source = fs.readFileSync(full, 'utf8')
-    const blocks = scanSource(file, source)
-    const area = areaOf(file)
-    const entry = stats.get(area) ?? {
-      commentLines: 0,
-      files: 0,
-      lines: 0,
-      longLines: 0,
-      multiBlocks: 0,
-      multiLines: 0,
-      violations: 0,
-    }
-    entry.files += 1
-    entry.lines += source.split('\n').length
-    for (const block of blocks) {
-      entry.commentLines += block.lines
-      if (block.lines > 1) {
-        entry.multiBlocks += 1
-        entry.multiLines += block.lines
-      }
-      if (block.longLine !== null) entry.longLines += 1
-      if (block.violation) {
-        entry.violations += 1
-        violations.push({ file, block })
-      }
-    }
-    stats.set(area, entry)
+    recordFile(stats, violations, file, fs.readFileSync(path.join(root, file), 'utf8'))
   }
   if (report) {
     formatTable(stats)

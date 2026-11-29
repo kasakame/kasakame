@@ -66,6 +66,63 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   return amount === undefined ? 0n : amount
 }
 
+/** Header fields recovered from chain state or history. */
+type HeaderFields = Omit<CampaignHeader, 'id' | 'creator' | 'deleted'>
+
+/**
+ * Header fields from a live campaign's global state.
+ *
+ * @param application Indexer application.
+ * @returns The decoded fields.
+ */
+function liveFields(application: algosdk.indexerModels.Application): HeaderFields {
+  const state = decodeGlobalState(application)
+  return {
+    title: state.title ?? '',
+    metadataUri: state.metadataUri ?? '',
+    goalMicroAlgos: state.goal ?? 0n,
+    deadlineSeconds: state.deadline ?? 0n,
+    raisedMicroAlgos: state.raised ?? 0n,
+    status: campaignStatusFromRaw(state.status),
+  }
+}
+
+/**
+ * Header fields from a deleted campaign's creation history, vault box, and claim history.
+ *
+ * @param application Deleted indexer application.
+ * @param indexer Indexer client.
+ * @returns The recovered fields.
+ */
+async function deletedFields(application: algosdk.indexerModels.Application, indexer: algosdk.Indexer): Promise<HeaderFields> {
+  let title = ''
+  let metadataUri = ''
+  let goalMicroAlgos = 0n
+  let deadlineSeconds = 0n
+  const createdAtRound = application.createdAtRound
+  if (createdAtRound !== undefined) {
+    const block = await indexer.lookupBlock(createdAtRound).do()
+    const creation = (block.transactions ?? []).find((tx) => tx.createdApplicationIndex === application.id)
+    const args = creation?.applicationTransaction?.applicationArgs
+    // On-chain args carry the 4-byte ARC-4 method selector first; the decode helper takes the tuple without it.
+    if (args !== undefined && args.length >= 6) {
+      const decoded = decodeCreateArgs(args.slice(1))
+      title = decoded.title
+      metadataUri = decoded.metadataUri
+      goalMicroAlgos = decoded.goal
+      deadlineSeconds = decoded.deadline
+    }
+  }
+  const fields = { title, metadataUri, goalMicroAlgos, deadlineSeconds }
+  const box = await fetchVaultBox(application.id)
+  if (box !== undefined) {
+    const status = box.status === VAULT_BOX_STATUS_OPEN ? 'open' : box.status === VAULT_BOX_STATUS_FAILED ? 'failed' : 'claimed'
+    return { ...fields, raisedMicroAlgos: box.paidIn - box.paidOut, status }
+  }
+  const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
+  return { ...fields, raisedMicroAlgos: claimedPayout ?? 0n, status: claimedPayout === undefined ? 'open' : 'claimed' }
+}
+
 /**
  * Build a campaign header from an indexer application: global state for live campaigns; creation history, the vault box, and the claim history for deleted ones.
  *
@@ -73,67 +130,12 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
  * @returns The campaign header.
  */
 export async function headerFromApplication(application: algosdk.indexerModels.Application): Promise<CampaignHeader> {
-  const indexer = getSdkConfig().algorand.client.indexer
   const deleted = application.deleted === true
   const rawCreator = application.params.creator
   /* v8 ignore next - the indexer always returns a creator string; the Address-object branch is defensive */
   const creator = rawCreator === undefined ? '' : typeof rawCreator === 'string' ? rawCreator : rawCreator.toString()
-
-  let title = ''
-  let metadataUri = ''
-  let goalMicroAlgos = 0n
-  let deadlineSeconds = 0n
-  let raisedMicroAlgos = 0n
-  let status: CampaignHeader['status'] = 'open'
-
-  if (!deleted) {
-    const state = decodeGlobalState(application)
-    title = state.title ?? ''
-    metadataUri = state.metadataUri ?? ''
-    goalMicroAlgos = state.goal ?? 0n
-    deadlineSeconds = state.deadline ?? 0n
-    raisedMicroAlgos = state.raised ?? 0n
-    status = campaignStatusFromRaw(state.status)
-  } else {
-    const createdAtRound = application.createdAtRound
-    if (createdAtRound !== undefined) {
-      const block = await indexer.lookupBlock(createdAtRound).do()
-      const transactions = block.transactions ?? []
-      const creation = transactions.find((tx) => tx.createdApplicationIndex !== undefined && tx.createdApplicationIndex === application.id)
-      const args = creation?.applicationTransaction?.applicationArgs
-      // On-chain args carry the 4-byte ARC-4 method selector first; the decode helper takes the tuple without it.
-      if (args !== undefined && args.length >= 6) {
-        const decoded = decodeCreateArgs(args.slice(1))
-        title = decoded.title
-        metadataUri = decoded.metadataUri
-        goalMicroAlgos = decoded.goal
-        deadlineSeconds = decoded.deadline
-      }
-    }
-    const box = await fetchVaultBox(application.id)
-    if (box !== undefined) {
-      raisedMicroAlgos = box.paidIn - box.paidOut
-      status = box.status === VAULT_BOX_STATUS_OPEN ? 'open' : box.status === VAULT_BOX_STATUS_FAILED ? 'failed' : 'claimed'
-    } else {
-      const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
-      if (claimedPayout !== undefined) {
-        raisedMicroAlgos = claimedPayout
-        status = 'claimed'
-      }
-    }
-  }
-
-  return {
-    id: application.id,
-    creator,
-    title,
-    metadataUri,
-    goalMicroAlgos,
-    deadlineSeconds,
-    raisedMicroAlgos,
-    status,
-    deleted,
-  }
+  const fields = deleted ? await deletedFields(application, getSdkConfig().algorand.client.indexer) : liveFields(application)
+  return { id: application.id, creator, deleted, ...fields }
 }
 
 /**

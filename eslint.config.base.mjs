@@ -1,11 +1,27 @@
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
+const SONAR_RULES = {
+  'sonarjs/cognitive-complexity': ['error', 20],
+  'sonarjs/no-all-duplicated-branches': 'error',
+  'sonarjs/no-collapsible-if': 'error',
+  'sonarjs/no-duplicated-branches': 'error',
+  'sonarjs/no-element-overwrite': 'error',
+  'sonarjs/no-extra-arguments': 'error',
+  'sonarjs/no-identical-conditions': 'error',
+  'sonarjs/no-identical-functions': 'error',
+  'sonarjs/no-ignored-return': 'error',
+  'sonarjs/no-nested-functions': ['error', { threshold: 6 }],
+  'sonarjs/no-unused-collection': 'error',
+  'sonarjs/prefer-immediate-return': 'error',
+  'sonarjs/prefer-single-boolean-return': 'error',
+}
+
 /**
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
  * @param {string} projectDir Absolute project directory.
- * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, extra plugins and rules, and overrides.
+ * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, extra plugins and rules, SonarJS, and overrides.
  * @returns {import('eslint').Linter.Config[]} Flat config blocks.
  */
 export function createBaseConfig(projectDir, options = {}) {
@@ -29,8 +45,12 @@ export function createBaseConfig(projectDir, options = {}) {
     testRules = {},
     extraPlugins = {},
     extraRules = {},
+    sonarjs = false,
     overrides = [],
   } = options
+
+  const sonarjsModule = sonarjs ? require('eslint-plugin-sonarjs') : null
+  const sonarjsPlugin = sonarjsModule ? (sonarjsModule.default ?? sonarjsModule) : null
 
   const testConfig = testFiles
     ? [
@@ -152,6 +172,15 @@ export function createBaseConfig(projectDir, options = {}) {
       plugins: extraPlugins,
       rules: extraRules,
     },
+    ...(sonarjsPlugin
+      ? [
+          {
+            files,
+            plugins: { sonarjs: sonarjsPlugin },
+            rules: SONAR_RULES,
+          },
+        ]
+      : []),
     ...testConfig,
     ...overrides,
     prettier,
