@@ -11,6 +11,7 @@ const testingLibraryReact = testingLibrary.configs['flat/react']
 export default createBaseConfig(import.meta.dirname, {
   files: ['**/*.{js,mjs,cjs,ts,tsx}'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+  sonarjs: true,
   testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
   testPlugins: { vitest, 'testing-library': testingLibrary },
   testRules: {

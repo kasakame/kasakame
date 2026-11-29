@@ -26,10 +26,10 @@ ignores, and framework rules.
 | Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`. |
-| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx` with typed mocks.                                                                                                                                                                                    |
+| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                                   |
 | `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
 | `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
-| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                                                             |
+| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. Enables SonarJS. `tsconfig.build.json` builds `src` only.                                                                                                                                                                            |
 | `constants` | Published runtime values. No tests or scripts; enables SonarJS.                                                                                                                                                                                                                                                                                             |
 | `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config with SonarJS enabled.                                                                                                                                                                                                                                  |
 
@@ -164,16 +164,17 @@ modules.
   packages. Import **ordering** belongs to `prettier-plugin-organize-imports`,
   not an ESLint rule, so the formatter and linter agree.
 - **SonarJS runs a curated set.** `eslint-plugin-sonarjs` 4.2.3 runs in
-  `contracts`, `sdk`, `cli`, `utils`, and `constants` with duplication and
-  structure checks: `no-identical-functions`, `no-duplicated-branches`,
-  `no-all-duplicated-branches`, `no-identical-conditions`, `no-collapsible-if`,
-  `no-element-overwrite`, `no-extra-arguments`, `no-ignored-return`,
-  `no-unused-collection`, `prefer-immediate-return`,
-  `prefer-single-boolean-return`, `cognitive-complexity` at 15, and
-  `no-nested-functions` at 5. Source, tests, and scripts run the same set; the
-  functions that exceeded the thresholds were split instead of suppressed.
-  `no-clear-text-protocols`, `function-return-type`, and `super-linear-regex`
-  stay off for the localhost, React component, and `/0+$/` false positives.
+  `contracts`, `sdk`, `cli`, `frontend`, `backend`, `utils`, and `constants` with
+  duplication and structure checks: `no-identical-functions`,
+  `no-duplicated-branches`, `no-all-duplicated-branches`,
+  `no-identical-conditions`, `no-collapsible-if`, `no-element-overwrite`,
+  `no-extra-arguments`, `no-ignored-return`, `no-unused-collection`,
+  `prefer-immediate-return`, `prefer-single-boolean-return`,
+  `cognitive-complexity` at 15, and `no-nested-functions` at 5. Source, tests,
+  and scripts run the same set; the functions that exceeded the thresholds were
+  split instead of suppressed. `no-clear-text-protocols`, `function-return-type`,
+  and `super-linear-regex` stay off for the localhost, React component, and
+  `/0+$/` false positives.
 - **Source size budgets keep functions reviewable.** Non-test files enforce
   `complexity` at 20, `max-depth` at 4, `max-lines` at 350 code lines,
   `max-lines-per-function` at 250 code lines, `max-params` at 5,

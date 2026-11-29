@@ -16,6 +16,10 @@ interface CampaignListProps {
   onSelectCampaign: (id: bigint) => void
 }
 
+function withPledge(campaigns: CampaignViewModel[], id: bigint, total: bigint): CampaignViewModel[] {
+  return campaigns.map((existing) => (existing.id === id ? { ...existing, myPledgeMicroAlgos: total } : existing))
+}
+
 const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const { activeAddress } = useWallet()
   const [campaigns, setCampaigns] = useState<CampaignViewModel[]>([])
@@ -70,9 +74,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
               result.campaigns.map(async (campaign) => {
                 const total = await fetchMyPledge(campaign.id, viewer).catch(() => undefined)
                 if (!cancelled && total !== undefined) {
-                  setCampaigns((previous) =>
-                    previous.map((existing) => (existing.id === campaign.id ? { ...existing, myPledgeMicroAlgos: total } : existing)),
-                  )
+                  setCampaigns((previous) => withPledge(previous, campaign.id, total))
                 }
               }),
             )
