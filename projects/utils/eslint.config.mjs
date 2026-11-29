@@ -1,8 +1,20 @@
-import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
+import n from 'eslint-plugin-n'
+import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   sonarjs: true,
   overrides: [
+    {
+      files: ['**/*.ts'],
+      plugins: { n },
+      rules: {
+        ...NODE_RULES,
+        // Release scripts are entry points; their exit codes are part of the interface.
+        'n/no-process-exit': 'off',
+        // Tooling scripts use synchronous filesystem calls deliberately.
+        'n/no-sync': 'off',
+      },
+    },
     {
       files: ['testing/**/*.ts'],
       rules: {

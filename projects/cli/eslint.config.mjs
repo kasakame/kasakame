@@ -1,6 +1,7 @@
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
-import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
+import n from 'eslint-plugin-n'
+import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
@@ -22,11 +23,22 @@ export default createBaseConfig(import.meta.dirname, {
     {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
+      plugins: { n },
       rules: {
+        ...NODE_RULES,
+        // The CLI reads its mnemonic and session file synchronously at startup; no server event loop to block.
+        'n/no-sync': 'off',
         '@typescript-eslint/explicit-module-boundary-types': 'error',
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
         'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
+      },
+    },
+    {
+      files: ['src/index.ts'],
+      rules: {
+        // The entry point maps the run result to the process exit code.
+        'n/no-process-exit': 'off',
       },
     },
   ],
