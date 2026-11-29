@@ -80,6 +80,11 @@ vi.mock('./PledgeForm', () => ({
   default: ({ onPledged }: { onPledged: () => void }) => <button onClick={onPledged}>PLEDGE_FORM</button>,
 }))
 
+function vaultConfig(window: bigint, sweepTarget: string) {
+  // The local SDK adds `registryAppId`; the published package omits it, and a non-fresh object is assignable to both.
+  return { registryAppId: 0n, window, sweepTarget }
+}
+
 const nowSeconds = BigInt(Math.floor(Date.now() / 1000))
 
 function viewModel(
@@ -173,7 +178,7 @@ describe('CampaignDetail', () => {
   it('shows the refund window banner for settled failed campaigns', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
-    fetchVaultConfigMock.mockResolvedValue({ window: 200n, sweepTarget: 'TARGET' })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText(/Refunds are open until/)).toBeInTheDocument()
@@ -440,7 +445,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: 1_000_000n }))
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 1_000_000n, paidOut: 0n, status: VAULT_BOX_STATUS_FAILED, settledAt: 5_000n })
-    fetchVaultConfigMock.mockResolvedValue({ window: 3_600n, sweepTarget: 'SWEEP' })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(3_600n, 'SWEEP'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText(/Refunds are open until/)).toBeInTheDocument()
@@ -461,7 +466,7 @@ describe('CampaignDetail', () => {
     } satisfies CampaignViewModel)
     fetchMyLeavesMock.mockResolvedValue([{ position: 3, amount: 1_000_000n, txidHex: 'aa' }])
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 1_000_000n, paidOut: 0n, status: VAULT_BOX_STATUS_FAILED, settledAt: 5_000n })
-    fetchVaultConfigMock.mockResolvedValue({ window: 3_600n, sweepTarget: 'SWEEP' })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(3_600n, 'SWEEP'))
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
     const user = userEvent.setup()
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
