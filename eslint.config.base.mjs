@@ -156,6 +156,7 @@ export function createBaseConfig(projectDir, options = {}) {
         '@typescript-eslint/require-array-sort-compare': 'error',
         // A default clause owns the remaining union members.
         '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
+        '@typescript-eslint/strict-void-return': 'error',
         'array-callback-return': 'error',
         'no-alert': 'error',
         'no-multi-assign': 'error',

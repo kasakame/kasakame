@@ -159,6 +159,9 @@ modules.
   `jsdoc/require-description`. Tests keep their existing style.
   `smart_contracts/**/*.algo.ts` is exempt because its compiled program shape is
   pinned by the size and program-hash checks.
+- **Void callbacks return nothing.** `strict-void-return` rejects callbacks that
+  return a value or promise where a `void` function is expected; use `void` for
+  fire-and-forget work or a block. It complements `no-misused-promises`.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape

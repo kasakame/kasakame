@@ -3,6 +3,7 @@ import { REGISTRY_BOX_PREFIX, VAULT_BOX_STATUS_CLAIMED_HEX } from '@kasakame/con
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureSdk } from '../runtime/config.js'
+import type { SdkLogger } from '../runtime/log.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
@@ -189,12 +190,12 @@ describe('listCampaigns', () => {
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
-    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    const warn = vi.fn<SdkLogger['warn']>()
     setSdkLogger({
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
+      debug: vi.fn<SdkLogger['debug']>(),
+      info: vi.fn<SdkLogger['info']>(),
       warn,
-      error: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<SdkLogger['error']>(),
     })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(42n) }, { name: registrationBoxName(43n) }]),
@@ -209,12 +210,12 @@ describe('listCampaigns', () => {
   })
 
   it('logs a non-Error lookup failure and skips a missing application', async () => {
-    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    const warn = vi.fn<SdkLogger['warn']>()
     setSdkLogger({
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
+      debug: vi.fn<SdkLogger['debug']>(),
+      info: vi.fn<SdkLogger['info']>(),
       warn,
-      error: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<SdkLogger['error']>(),
     })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(44n) }, { name: registrationBoxName(45n) }]),
