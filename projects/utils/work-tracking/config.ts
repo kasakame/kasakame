@@ -84,13 +84,17 @@ export const loadWorkTracking = (): WorkTrackingConfig => {
   try {
     raw = readFileSync(CONFIG_URL, 'utf8')
   } catch (error) {
-    throw new Error(`cannot read ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`cannot read ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch (error) {
-    throw new Error(`cannot parse ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`cannot parse ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
   }
   if (!isConfig(parsed)) throw new Error(`${CONFIG_URL.pathname} does not match the work-tracking schema`)
   return parsed

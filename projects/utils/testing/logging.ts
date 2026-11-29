@@ -14,6 +14,7 @@ const LOGGERS = new Map<string, Logger>([
  * @throws {Error} When `KASAKAME_TEST_LOG` is not `silent`, `info`, or `debug`.
  */
 export function configureTestLogging(): void {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty variable means the default silent level.
   const level = process.env.KASAKAME_TEST_LOG || 'silent'
   const logger = LOGGERS.get(level)
   if (logger === undefined) {

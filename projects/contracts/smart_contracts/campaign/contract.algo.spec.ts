@@ -133,11 +133,11 @@ describe('Campaign', () => {
    * @returns The concatenated blob.
    */
   function pathBlob(k: number): Buffer {
-    const path = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
+    const authPath = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
     return Buffer.concat([
-      ...path.siblings.map((s) => Buffer.from(s, 'hex')),
-      ...(path.top === null ? [] : [Buffer.from(path.top, 'hex')]),
-      ...path.lower.map((s) => Buffer.from(s, 'hex')),
+      ...authPath.siblings.map((s) => Buffer.from(s, 'hex')),
+      ...(authPath.top === null ? [] : [Buffer.from(authPath.top, 'hex')]),
+      ...authPath.lower.map((s) => Buffer.from(s, 'hex')),
     ])
   }
 
@@ -305,9 +305,9 @@ describe('Campaign', () => {
       const contract = createCampaign()
       const backers = [ctx.any.account(), ctx.any.account(), ctx.any.account()]
 
-      const backerA = backers[0] === undefined ? ctx.defaultSender : backers[0]
-      const backerB = backers[1] === undefined ? ctx.defaultSender : backers[1]
-      const backerC = backers[2] === undefined ? ctx.defaultSender : backers[2]
+      const backerA = backers[0] ?? ctx.defaultSender
+      const backerB = backers[1] ?? ctx.defaultSender
+      const backerC = backers[2] ?? ctx.defaultSender
       pledgeAs(contract, backerA, 3_000_000)
       pledgeAs(contract, backerB, 1_000_000)
       pledgeAs(contract, backerA, 2_000_000)

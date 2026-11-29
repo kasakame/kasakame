@@ -33,7 +33,7 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
   const txid = hexToBytes(leaf.txidHex)
   const composer = algorand.send.newGroup()
   const box = await fetchVaultBox(appId)
-  const vaultRoute = box !== undefined && box.status === VAULT_BOX_STATUS_FAILED
+  const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
   sdkLogger().debug('refund.route', { appId: appId.toString(), route: vaultRoute ? 'vault' : 'campaign' })
   if (vaultRoute) {
     const vaultClient = vaultClientFor(session)

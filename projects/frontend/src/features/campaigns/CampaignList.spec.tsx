@@ -145,7 +145,9 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText(/Your pledge/)).not.toBeInTheDocument()
   })
 
@@ -164,7 +166,9 @@ describe('CampaignList', () => {
 
     if (resolvePledge === undefined) throw new Error('pledges were not requested')
     resolvePledge(250_000n)
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
   })
 
   it('calls onSelectCampaign when a card is clicked', async () => {
@@ -185,10 +189,14 @@ describe('CampaignList', () => {
     )
     const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
     // Let the effect reach listCampaigns before unmounting.
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     resolveList?.({ campaigns, nowSeconds: 1_000_000_000n })
     expect(screen.queryByText('#1')).not.toBeInTheDocument()
   })
@@ -201,10 +209,14 @@ describe('CampaignList', () => {
     )
     const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
     // Let the effect reach listCampaigns so the component observes the rejection: an unobserved one fails the run as unhandled.
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     rejectList?.(new Error('boom'))
     expect(screen.queryByText(/Failed to load campaigns/)).not.toBeInTheDocument()
   })
@@ -264,7 +276,9 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
   })
 
@@ -292,6 +306,8 @@ describe('CampaignList', () => {
 
     if (resolveEnumerate === undefined) throw new Error('enumeration was not requested')
     resolveEnumerate(new Set([9n]))
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
   })
 })

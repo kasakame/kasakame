@@ -125,7 +125,8 @@ function pairedPayment(
   for (const candidate of txns.slice(0, callIndex).reverse()) {
     if (candidate.sender !== sender) continue
     const payFields = candidate.paymentTransaction
-    if (payFields === undefined || payFields.receiver !== vaultAddress) continue
+    if (payFields === undefined) continue
+    if (payFields.receiver !== vaultAddress) continue
     if (payFields.amount <= 0n) continue
     if (candidate.id === undefined) continue
     return { id: candidate.id, amount: payFields.amount }

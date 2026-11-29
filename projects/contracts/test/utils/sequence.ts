@@ -156,6 +156,7 @@ export async function runSequence(fixture: AlgorandFixture, stack: ContractStack
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(
       `${describeScale(config)} seed=${seed.toString()} step=${actions.length.toString()}\nactions=${actions.join(' ')}\n${message}`,
+      { cause: error },
     )
   }
 }

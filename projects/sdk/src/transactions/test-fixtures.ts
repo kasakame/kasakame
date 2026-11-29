@@ -216,7 +216,7 @@ export function resetMocks(): void {
   sendCreateMock.mockResolvedValue({
     result: { appId: 9n, appAddress: { toString: () => 'ESCROW' }, txIds: ['CREATE'], confirmation: { confirmedRound: 99n } },
   })
-  for (const mock of [
+  for (const sendMock of [
     sendRegisterMock,
     sendUnregisterMock,
     sendClaimMock,
@@ -226,6 +226,6 @@ export function resetMocks(): void {
     sendFinalizeMock,
     sendReleaseClaimedMock,
   ]) {
-    mock.mockResolvedValue({ confirmation: { confirmedRound: 99n }, txIds: ['CLIENT'] })
+    sendMock.mockResolvedValue({ confirmation: { confirmedRound: 99n }, txIds: ['CLIENT'] })
   }
 }

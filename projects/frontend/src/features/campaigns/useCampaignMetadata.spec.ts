@@ -59,7 +59,9 @@ describe('useCampaignMetadata', () => {
 
     if (resolveFetch === undefined) throw new Error('fetch was not called')
     resolveFetch({ ok: true, json: () => Promise.resolve({ description: 'A story' }) })
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(result.current).toBeNull()
   })
 
@@ -78,7 +80,9 @@ describe('useCampaignMetadata', () => {
 
     if (rejectFetch === undefined) throw new Error('fetch was not called')
     rejectFetch(new Error('offline'))
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(result.current).toBeNull()
   })
 })

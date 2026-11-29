@@ -180,7 +180,10 @@ export function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transactio
     throw new Error('expected a single key signature')
   }
   const payment = txn.payment
-  if (payment === undefined || payment.receiver.toString() !== txn.sender.toString()) {
+  if (payment === undefined) {
+    throw new Error('expected a self payment')
+  }
+  if (payment.receiver.toString() !== txn.sender.toString()) {
     throw new Error('expected a self payment')
   }
   if (payment.amount !== BigInt(0)) {
@@ -293,7 +296,7 @@ export async function verifyTransactionChallenge(address: string, signedTxn: str
  */
 export async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const header = request.headers.authorization
-  const token = header !== undefined && header.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined
+  const token = header?.startsWith('Bearer ') === true ? header.slice('Bearer '.length) : undefined
   if (token === undefined) {
     await reply.code(401).send({ error: 'missing token' })
     return
@@ -303,6 +306,7 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
     if (typeof payload.address !== 'string' || payload.address === '') {
       throw new Error('token has no address')
     }
+    // eslint-disable-next-line require-atomic-updates -- the request object belongs to this handler invocation.
     request.address = payload.address
   } catch {
     await reply.code(401).send({ error: 'invalid token' })
