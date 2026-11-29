@@ -168,6 +168,16 @@ modules.
   modules. `no-process-exit` is on except for the CLI entry point; `no-sync` is
   on for SDK and backend source and off for the CLI startup/session I/O and the
   utils scripts, where synchronous work is deliberate.
+- **Unicorn rules modernize common APIs.** `eslint-plugin-unicorn` 60 is pinned
+  until the ESLint 10 upgrade allows v80. The selected rules cover Node protocol
+  imports, `forEach`, redundant `undefined`, typed errors, `Set`/`Map` lookups,
+  array find/some, string `slice`/`replaceAll`/trim methods, number properties,
+  built-in `instanceof`, array construction, `globalThis`, `Date.now`,
+  structured clone, join separators, useless spreads, and promise
+  resolve/reject. `no-null`, `prefer-module`, and `prefer-ternary` stay off.
+  `no-useless-undefined` checks variable and return positions but not arguments
+  or arrow results, where TypeScript signatures need an explicit `undefined`.
+  Contract `.algo.ts` files are outside the style scope.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape

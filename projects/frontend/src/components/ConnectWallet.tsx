@@ -22,7 +22,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
 
   const isKmd = (wallet: Wallet) => wallet.id === KMD_WALLET_ID
   // Only Exodus is extension-gated (window.algorand); Pera/Defly also support mobile, so their failures surface through the connect error below.
-  const isAvailable = (wallet: Wallet) => wallet.id !== EXODUS_WALLET_ID || (typeof window !== 'undefined' && window.algorand !== undefined)
+  const isAvailable = (wallet: Wallet) => wallet.id !== EXODUS_WALLET_ID || globalThis.window.algorand !== undefined
 
   const unavailableHint = 'Exodus browser extension not detected - install it to use Exodus'
 
@@ -107,7 +107,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                   } else {
                     // Required for logout/cleanup of inactive providers, e.g. logging into the LocalNet wallet then switching network.
                     localStorage.removeItem('@txnlab/use-wallet:v5')
-                    window.location.reload()
+                    globalThis.location.reload()
                   }
                   // Drop the backend session too - it belongs to the disconnected address.
                   clearSession()

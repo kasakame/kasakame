@@ -279,7 +279,7 @@ describe('login', () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
     vi.stubGlobal(
       'fetch',
-      vi.fn<(...args: unknown[]) => unknown>(async () => Promise.reject(new Error('offline'))),
+      vi.fn<(...args: unknown[]) => unknown>(() => Promise.reject(new Error('offline'))),
     )
 
     await login({ storagePath: sessionPath })

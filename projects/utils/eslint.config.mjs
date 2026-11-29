@@ -3,6 +3,7 @@ import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.con
 
 export default createBaseConfig(import.meta.dirname, {
   sonarjs: true,
+  unicorn: true,
   overrides: [
     {
       files: ['**/*.ts'],

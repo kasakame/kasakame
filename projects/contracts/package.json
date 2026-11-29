@@ -66,10 +66,10 @@
     "test:cap:claimed": "vitest run --no-color test/99-cap-claimed.test.ts"
   },
   "devDependencies": {
-    "@algorandfoundation/algorand-typescript": "^1.0.1",
     "@algorandfoundation/algokit-client-generator": "^6.0.2",
     "@algorandfoundation/algokit-utils": "^9.2.3",
     "@algorandfoundation/algokit-utils-debug": "^1.0.4",
+    "@algorandfoundation/algorand-typescript": "^1.0.1",
     "@algorandfoundation/algorand-typescript-testing": "^1.2.0",
     "@algorandfoundation/puya-ts": "^1.0.1",
     "@algorandfoundation/xhd-wallet-api": "^1.0.3",
@@ -88,6 +88,7 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^65.5.0",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-unicorn": "^60.0.0",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "prettier-plugin-jsdoc": "^1.8.1",

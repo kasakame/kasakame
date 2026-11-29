@@ -5,6 +5,7 @@ export default createBaseConfig(import.meta.dirname, {
   ignores: ['migrations/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
+  unicorn: true,
   testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
   overrides: [
     {

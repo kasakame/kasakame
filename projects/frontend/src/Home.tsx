@@ -40,12 +40,12 @@ const Home = () => {
   const { activeAddress } = useWallet()
 
   const navigate = useCallback((next: View) => {
-    window.history.pushState(next, '')
+    globalThis.history.pushState(next, '')
     setView(next)
   }, [])
 
   const goBack = useCallback(() => {
-    window.history.back()
+    globalThis.history.back()
   }, [])
 
   const navigateHome = useCallback(() => {
@@ -69,9 +69,9 @@ const Home = () => {
       setView(viewOf(event.state))
     }
 
-    window.addEventListener('popstate', handlePopState)
+    globalThis.addEventListener('popstate', handlePopState)
     return () => {
-      window.removeEventListener('popstate', handlePopState)
+      globalThis.removeEventListener('popstate', handlePopState)
     }
   }, [])
 

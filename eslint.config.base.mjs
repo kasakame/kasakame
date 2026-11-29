@@ -40,6 +40,31 @@ export const NODE_RULES = {
   'n/no-sync': 'error',
 }
 
+/** Unicorn rules selected from v60; `no-instanceof-array` is named `no-instanceof-builtins` in v60. */
+export const UNICORN_RULES = {
+  'unicorn/prefer-node-protocol': 'error',
+  'unicorn/no-array-for-each': 'error',
+  // TypeScript signatures need an explicit undefined argument or arrow result; other redundant undefined stays banned.
+  'unicorn/no-useless-undefined': ['error', { checkArguments: false, checkArrowFunctionBody: false }],
+  'unicorn/throw-new-error': 'error',
+  'unicorn/prefer-set-has': 'error',
+  'unicorn/prefer-array-find': 'error',
+  'unicorn/prefer-array-some': 'error',
+  'unicorn/prefer-string-slice': 'error',
+  'unicorn/prefer-string-replace-all': 'error',
+  'unicorn/prefer-string-trim-start-end': 'error',
+  'unicorn/prefer-number-properties': 'error',
+  'unicorn/no-instanceof-builtins': 'error',
+  'unicorn/no-new-array': 'error',
+  'unicorn/prefer-global-this': 'error',
+  'unicorn/prefer-date-now': 'error',
+  'unicorn/prefer-structured-clone': 'error',
+  'unicorn/prefer-type-error': 'error',
+  'unicorn/require-array-join-separator': 'error',
+  'unicorn/no-useless-spread': 'error',
+  'unicorn/no-useless-promise-resolve-reject': 'error',
+}
+
 /** Source-size budgets catch monolithic functions and files without splitting cohesive units; SonarJS cognitive complexity stays at its plugin default of 15. */
 const SOURCE_BUDGET_RULES = {
   complexity: ['error', 20],
@@ -108,12 +133,15 @@ export function createBaseConfig(projectDir, options = {}) {
     extraPlugins = {},
     extraRules = {},
     sonarjs = false,
+    unicorn = false,
     styleIgnores = [],
     overrides = [],
   } = options
 
   const sonarjsModule = sonarjs ? require('eslint-plugin-sonarjs') : null
   const sonarjsPlugin = sonarjsModule ? (sonarjsModule.default ?? sonarjsModule) : null
+  const unicornModule = unicorn ? require('eslint-plugin-unicorn') : null
+  const unicornPlugin = unicornModule ? (unicornModule.default ?? unicornModule) : null
 
   const testConfig = testFiles
     ? [
@@ -267,6 +295,16 @@ export function createBaseConfig(projectDir, options = {}) {
             files,
             plugins: { sonarjs: sonarjsPlugin },
             rules: SONAR_RULES,
+          },
+        ]
+      : []),
+    ...(unicornPlugin
+      ? [
+          {
+            files,
+            ignores: styleIgnores,
+            plugins: { unicorn: unicornPlugin },
+            rules: UNICORN_RULES,
           },
         ]
       : []),
