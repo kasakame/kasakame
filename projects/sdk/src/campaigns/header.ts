@@ -10,6 +10,12 @@ import type { CampaignHeader } from './view.js'
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 
+// Indexer page sizes and fixed ABI shapes.
+const SELECTOR_BYTES = 4
+const INDEXER_PAGE_LIMIT = 1000
+const CREATE_ARGS = 6
+const MILLIS_PER_SECOND = 1000
+
 /**
  * Whether an indexer transaction's first app arg carries the given ARC-4 selector.
  *
@@ -19,7 +25,7 @@ const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
  */
 function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: string): boolean {
   const arg = transaction.applicationTransaction?.applicationArgs?.[0]
-  return arg !== undefined && arg.length >= 4 && bytesToHex(arg.subarray(0, 4)) === selector
+  return arg !== undefined && arg.length >= SELECTOR_BYTES && bytesToHex(arg.subarray(0, SELECTOR_BYTES)) === selector
 }
 
 /**
@@ -56,8 +62,8 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   const response = await indexer
     .searchForTransactions()
     .applicationID(application.id)
-    .afterTime(new Date(Number(deadlineSeconds - 1n) * 1000))
-    .limit(1000)
+    .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
+    .limit(INDEXER_PAGE_LIMIT)
     .do()
   const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM))
   const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM)
@@ -105,7 +111,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     const creation = (block.transactions ?? []).find((tx) => tx.createdApplicationIndex === application.id)
     const args = creation?.applicationTransaction?.applicationArgs
     // On-chain args carry the 4-byte ARC-4 method selector first; the decode helper takes the tuple without it.
-    if (args !== undefined && args.length >= 6) {
+    if (args !== undefined && args.length >= CREATE_ARGS) {
       const decoded = decodeCreateArgs(args.slice(1))
       title = decoded.title
       metadataUri = decoded.metadataUri

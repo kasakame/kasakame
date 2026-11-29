@@ -52,6 +52,7 @@ interface LeafState {
 const NETWORK_FEE_ALGO = '≈0.004–0.018 ALGO'
 const CLAIM_FEE_ALGO = '≈0.003 ALGO'
 const DELETE_FEE_ALGO = '≈0.005 ALGO'
+const PERCENT = 100
 
 const ConfirmationLine = ({ confirmation }: { confirmation: WriteConfirmation | null }) => {
   const txId = confirmation?.txIds[0]
@@ -201,7 +202,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   /* v8 ignore next */
   if (!campaign) return null
 
-  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * 100n) / campaign.goalMicroAlgos) : 0
+  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const connected = Boolean(activeWallet && activeAddress && transactionSigner)
   const isCreator = connected && campaign.creator !== '' && activeAddress === campaign.creator
   const leaves = leafState.address === (activeAddress ?? null) ? leafState.items : []
@@ -355,7 +356,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         {metadata?.category && <p className="mb-4 text-sm text-muted">Category: {metadata.category}</p>}
 
         <div className="mb-3 h-2 overflow-hidden rounded-full bg-line">
-          <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, 100))}%` }} />
+          <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, PERCENT))}%` }} />
         </div>
         <p className="text-sm text-muted">
           {formatAlgo(campaign.raisedMicroAlgos)} ALGO raised of {formatAlgo(campaign.goalMicroAlgos)} ALGO goal

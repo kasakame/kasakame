@@ -11,7 +11,9 @@ declare module 'fastify' {
   }
 }
 
-const CHALLENGE_TTL_MS = 5 * 60 * 1000
+const CHALLENGE_TTL_MS = 300_000
+const NONCE_BYTES = 16
+const HTTP_UNAUTHORIZED = 401
 const MIN_SECRET_BYTES = 32
 const PLACEHOLDER_SECRETS = new Set(['change-me', 'changeme', 'replace-me', 'secret', 'test-secret', 'your-secret-here'])
 const TOKEN_TTL = '7d'
@@ -116,7 +118,7 @@ export function assertSessionSecret(): void {
  * @returns The nonce and expiry.
  */
 export async function createChallenge(address: string): Promise<Challenge> {
-  const nonceBytes = new Uint8Array(16)
+  const nonceBytes = new Uint8Array(NONCE_BYTES)
   crypto.getRandomValues(nonceBytes)
   const nonce = Buffer.from(nonceBytes).toString('hex')
   const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS)
@@ -298,7 +300,7 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
   const header = request.headers.authorization
   const token = header?.startsWith('Bearer ') === true ? header.slice('Bearer '.length) : undefined
   if (token === undefined) {
-    await reply.code(401).send({ error: 'missing token' })
+    await reply.code(HTTP_UNAUTHORIZED).send({ error: 'missing token' })
     return
   }
   try {
@@ -309,6 +311,6 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
     // eslint-disable-next-line require-atomic-updates -- the request object belongs to this handler invocation.
     request.address = payload.address
   } catch {
-    await reply.code(401).send({ error: 'invalid token' })
+    await reply.code(HTTP_UNAUTHORIZED).send({ error: 'invalid token' })
   }
 }

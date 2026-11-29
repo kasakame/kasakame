@@ -63,11 +63,13 @@ function algo25Account(words: string, address: string | undefined): Account {
  */
 export async function mnemonicAddress(file: string | undefined, env: NodeJS.ProcessEnv = process.env, address?: string): Promise<string> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === 24) {
+  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
     return peraAddress(words, peraTarget(address))
   }
   return algo25Account(words, address).addr.toString()
 }
+
+const PERA_WORD_COUNT = 24
 
 /**
  * Decode a 25-word Algo25 or 24-word Pera Universal Wallet mnemonic into an SDK wallet session; a 24-word phrase uses `address` to pick the signing account.
@@ -83,7 +85,7 @@ export async function mnemonicSession(
   address?: string,
 ): Promise<WalletSession> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === 24) {
+  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
     return peraSession(words, peraTarget(address))
   }
 

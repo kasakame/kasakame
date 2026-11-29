@@ -1,6 +1,6 @@
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
-import { createBaseConfig } from '../../eslint.config.base.mjs'
+import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
@@ -24,6 +24,7 @@ export default createBaseConfig(import.meta.dirname, {
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
       rules: {
         '@typescript-eslint/explicit-module-boundary-types': 'error',
+        '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
         'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
       },

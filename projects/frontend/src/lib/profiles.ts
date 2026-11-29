@@ -1,6 +1,9 @@
 import type { SignTxn } from './backend'
 import { backendUrl, ensureSession } from './backend'
 
+const HTTP_OK = 200
+const HTTP_NOT_FOUND = 404
+
 /** A public creator profile as served by the backend; the email stays private. */
 export interface UserProfile {
   address: string
@@ -83,7 +86,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  if (response.status === 404) {
+  if (response.status === HTTP_NOT_FOUND) {
     cache.set(address, null)
     return null
   }
@@ -143,7 +146,7 @@ export async function fetchMyProfile({
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  if (response.status === 404) return null
+  if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
@@ -267,7 +270,7 @@ export async function saveProfile({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  if (response.status !== 200) throw new Error('Saving failed. Try again.')
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const profile: MyProfile = {
@@ -336,7 +339,7 @@ export async function saveSettings({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  if (response.status !== 200) throw new Error('Saving failed. Try again.')
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const settings: UserSettings = {

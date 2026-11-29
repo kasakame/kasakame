@@ -2,6 +2,13 @@ import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import type { CampaignHeader, CampaignStatus, WriteConfirmation } from '@kasakame/sdk'
 import type { CliOptions } from '../../app/options.js'
 
+// ISO-8601 slice positions for `YYYY-MM-DD HH:MM`, and ALGO's six decimals.
+const MILLIS_PER_SECOND = 1000
+const ISO_DATE_END = 10
+const ISO_TIME_START = 11
+const ISO_MINUTE_END = 16
+const ALGO_DECIMALS = 6
+
 /**
  * Status label for a campaign table row.
  *
@@ -75,8 +82,8 @@ export function printTable(title: string, empty: string, headers: string[], rows
  * @returns The formatted deadline.
  */
 export function formatDeadline(seconds: bigint): string {
-  const iso = new Date(Number(seconds) * 1000).toISOString()
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+  const iso = new Date(Number(seconds) * MILLIS_PER_SECOND).toISOString()
+  return `${iso.slice(0, ISO_DATE_END)} ${iso.slice(ISO_TIME_START, ISO_MINUTE_END)} UTC`
 }
 
 /**
@@ -133,7 +140,7 @@ export function pledges(count: number): string {
  * @returns The ALGO amount.
  */
 export function formatAlgo(microAlgos: bigint): string {
-  const fraction = (microAlgos % MICRO_ALGOS_PER_ALGO).toString().padStart(6, '0').replace(/0+$/, '')
+  const fraction = (microAlgos % MICRO_ALGOS_PER_ALGO).toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/, '')
   const whole = (microAlgos / MICRO_ALGOS_PER_ALGO).toString()
   return fraction === '' ? whole : `${whole}.${fraction}`
 }

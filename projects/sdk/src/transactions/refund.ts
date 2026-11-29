@@ -11,7 +11,7 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import { classifyChainError, isCampaignRoutingError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
-import { minimumFee, spendExtraFee } from './fees.js'
+import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from './vault.js'
 
 /**
@@ -53,7 +53,7 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
         sender: session.address,
         appReferences: [vaultAppId],
         boxReferences: vaultBoxRef(appId),
-        extraFee: microAlgos(spendExtraFee(tree, leaf.position, 2, minFee)),
+        extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
       }),
     )
   }

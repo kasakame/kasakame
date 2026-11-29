@@ -17,6 +17,20 @@ const SONAR_RULES = {
   'sonarjs/prefer-single-boolean-return': 'error',
 }
 
+/** Shared no-magic-numbers options: source literals outside this allowlist become named constants. */
+export const NO_MAGIC_NUMBERS = [
+  'error',
+  {
+    ignore: [0, 1, -1, '0n', '1n', '-1n'],
+    ignoreArrayIndexes: true,
+    ignoreDefaultValues: true,
+    ignoreEnums: true,
+    ignoreNumericLiteralTypes: true,
+    ignoreReadonlyClassProperties: true,
+    ignoreTypeIndexes: true,
+  },
+]
+
 /**
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
