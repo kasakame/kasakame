@@ -3,11 +3,11 @@ import { disconnectQuietly } from './transaction'
 
 describe('disconnectQuietly', () => {
   it('disconnects quietly', async () => {
-    const disconnect = vi.fn().mockResolvedValue(undefined)
+    const disconnect = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     await expect(disconnectQuietly({ disconnect })).resolves.toBeUndefined()
     expect(disconnect).toHaveBeenCalledOnce()
 
-    const failing = vi.fn().mockRejectedValue(new Error('already dead'))
+    const failing = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('already dead'))
     await expect(disconnectQuietly({ disconnect: failing })).resolves.toBeUndefined()
 
     await expect(disconnectQuietly(null)).resolves.toBeUndefined()

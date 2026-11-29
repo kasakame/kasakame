@@ -20,7 +20,9 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
     console.log(`${target} not visible yet (attempt ${String(attempt)}/${String(attempts)}); waiting`)
   }
   if (attempt < attempts) {
-    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await new Promise((resolve) => {
+      setTimeout(resolve, delayMs)
+    })
   }
 }
 

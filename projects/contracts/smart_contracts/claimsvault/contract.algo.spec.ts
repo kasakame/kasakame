@@ -140,7 +140,7 @@ describe('ClaimsVault', () => {
       paidOut: raw.subarray(8, 16).readBigUInt64BE(),
       root: raw.subarray(16, 48).toString('hex'),
       n: raw.subarray(48, 56).readBigUInt64BE(),
-      status: raw[56] === undefined ? 0 : raw[56],
+      status: raw[56] ?? 0,
       settledAt: raw.subarray(57, 65).readBigUInt64BE(),
     }
   }
@@ -1024,11 +1024,11 @@ describe('ClaimsVault', () => {
      * @returns The concatenated blob.
      */
     function pathBlob(k: number): Buffer {
-      const path = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
+      const authPath = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
       return Buffer.concat([
-        ...path.siblings.map((s) => Buffer.from(s, 'hex')),
-        ...(path.top === null ? [] : [Buffer.from(path.top, 'hex')]),
-        ...path.lower.map((s) => Buffer.from(s, 'hex')),
+        ...authPath.siblings.map((s) => Buffer.from(s, 'hex')),
+        ...(authPath.top === null ? [] : [Buffer.from(authPath.top, 'hex')]),
+        ...authPath.lower.map((s) => Buffer.from(s, 'hex')),
       ])
     }
 
@@ -1145,8 +1145,8 @@ describe('ClaimsVault', () => {
     test('rejects a payout above verified inflows', () => {
       const vault = createVault()
       const { backers, txids } = failedBoxWithTree(vault, 100)
-      const txid = txids[0] === undefined ? '' : txids[0]
-      const backer = backers[0] === undefined ? ctx.defaultSender : backers[0]
+      const txid = txids[0] ?? ''
+      const backer = backers[0] ?? ctx.defaultSender
       // Shrink the box's paidIn below the leaf amount: the proof verifies, the guard must not.
       const box = readBox(vault, CAMPAIGN_APP_ID)
       writeBox(vault, CAMPAIGN_APP_ID, {
@@ -1173,8 +1173,8 @@ describe('ClaimsVault', () => {
 
       // k=2: r=0 with a higher peak (hasTop); k=1 and k=0: r=1, c=1; paths are rebuilt from the oracle after every null.
       for (const k of [2, 1, 0]) {
-        const txid = txids[k] === undefined ? '' : txids[k]
-        const backer = backers[k] === undefined ? ctx.defaultSender : backers[k]
+        const txid = txids[k] ?? ''
+        const backer = backers[k] ?? ctx.defaultSender
         ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
           vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(pathBlob(k)))
         })
@@ -1193,8 +1193,8 @@ describe('ClaimsVault', () => {
     test('refunds at N=6 k=0 (even popcount input, r=2, no top)', () => {
       const vault = createVault()
       const { backers, txids } = failedBoxWithTree(vault, 100, 6)
-      const txid = txids[0] === undefined ? '' : txids[0]
-      const backer = backers[0] === undefined ? ctx.defaultSender : backers[0]
+      const txid = txids[0] ?? ''
+      const backer = backers[0] ?? ctx.defaultSender
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
         vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(pathBlob(0)))

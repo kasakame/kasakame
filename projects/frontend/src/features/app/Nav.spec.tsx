@@ -1,11 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WalletConnect, WalletManagerMock } from '../../test/wallet'
+import { mockNetwork, mockWallet } from '../../test/wallet'
 import Nav from './Nav'
 
-const useWalletMock = vi.fn()
-const useNetworkMock = vi.fn()
-const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn() }))
+const useWalletMock = mockWallet()
+const useNetworkMock = mockNetwork()
+const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -13,7 +15,7 @@ vi.mock('@txnlab/use-wallet-react', () => ({
 }))
 
 vi.mock('../../lib/wallets', () => ({
-  getWalletManager: (...args: unknown[]) => getWalletManagerMock(...args),
+  getWalletManager: () => getWalletManagerMock(),
 }))
 
 const defaultProps = {
@@ -60,7 +62,7 @@ describe('Nav', () => {
   })
 
   it('calls onNavigateHome when the brand is clicked', async () => {
-    const onNavigateHome = vi.fn()
+    const onNavigateHome = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<Nav {...defaultProps} onNavigateHome={onNavigateHome} />)
     await user.click(screen.getByText('kasakame'))
@@ -75,7 +77,7 @@ describe('Nav', () => {
   })
 
   it('reopens the menu when connecting fails', async () => {
-    const connect = vi.fn().mockRejectedValue(new Error('no extension'))
+    const connect = vi.fn<WalletConnect>().mockRejectedValue(new Error('no extension'))
     useWalletMock.mockReturnValue({
       activeAddress: null,
       wallets: [{ id: 'pera', metadata: { name: 'Pera Wallet', icon: '' }, connect, isActive: false }],
@@ -100,7 +102,7 @@ describe('Nav', () => {
   })
 
   it('hides the menu when a provider flow starts', async () => {
-    const connect = vi.fn().mockResolvedValue([{ address: 'ADDRESS' }])
+    const connect = vi.fn<WalletConnect>().mockResolvedValue([{ address: 'ADDRESS' }])
     useWalletMock.mockReturnValue({
       activeAddress: null,
       wallets: [{ id: 'pera', metadata: { name: 'Pera Wallet', icon: '' }, connect, isActive: false }],
@@ -157,11 +159,11 @@ describe('Nav', () => {
 
   it('opens the menu and navigates to each section', async () => {
     const props = {
-      onNavigateHome: vi.fn(),
-      onNavigateProfile: vi.fn(),
-      onNavigatePledges: vi.fn(),
-      onNavigateProjects: vi.fn(),
-      onNavigateSettings: vi.fn(),
+      onNavigateHome: vi.fn<() => void>(),
+      onNavigateProfile: vi.fn<() => void>(),
+      onNavigatePledges: vi.fn<() => void>(),
+      onNavigateProjects: vi.fn<() => void>(),
+      onNavigateSettings: vi.fn<() => void>(),
     }
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
     const user = userEvent.setup()
@@ -201,8 +203,8 @@ describe('Nav', () => {
   })
 
   it('revalidates the bridge when the tab becomes visible', async () => {
-    const resumeSession = vi.fn().mockResolvedValue(['ADDRESS'])
-    getWalletManagerMock.mockReturnValue({ getWallet: (key: unknown) => (key === 'defly' ? { resumeSession } : undefined) })
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockResolvedValue(['ADDRESS'])
+    getWalletManagerMock.mockReturnValue({ getWallet: (key: string) => (key === 'defly' ? { resumeSession } : undefined) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
     render(<Nav {...defaultProps} />)
@@ -214,7 +216,7 @@ describe('Nav', () => {
   })
 
   it('skips revalidation while the tab is hidden', async () => {
-    const resumeSession = vi.fn().mockResolvedValue(['ADDRESS'])
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockResolvedValue(['ADDRESS'])
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     hideTab()
@@ -228,7 +230,7 @@ describe('Nav', () => {
   })
 
   it('stays silent when revalidation finds a dead bridge', async () => {
-    const resumeSession = vi.fn().mockRejectedValue(new Error('No accounts found!'))
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockRejectedValue(new Error('No accounts found!'))
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
@@ -242,7 +244,7 @@ describe('Nav', () => {
   })
 
   it('stops revalidating after unmount', async () => {
-    const resumeSession = vi.fn().mockResolvedValue(['ADDRESS'])
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockResolvedValue(['ADDRESS'])
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()

@@ -18,6 +18,23 @@ type View =
   | { kind: 'projects' }
   | { kind: 'settings' }
 
+function viewOf(state: unknown): View {
+  if (typeof state !== 'object' || state === null || !('kind' in state)) return { kind: 'list' }
+  switch (state.kind) {
+    case 'list':
+    case 'create':
+    case 'profile':
+    case 'pledges':
+    case 'projects':
+    case 'settings':
+      return { kind: state.kind }
+    case 'detail':
+      return 'appId' in state && typeof state.appId === 'bigint' ? { kind: 'detail', appId: state.appId } : { kind: 'list' }
+    default:
+      return { kind: 'list' }
+  }
+}
+
 const Home = () => {
   const [view, setView] = useState<View>({ kind: 'list' })
   const { activeAddress } = useWallet()
@@ -49,7 +66,7 @@ const Home = () => {
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      setView((event.state as View | null) ?? { kind: 'list' })
+      setView(viewOf(event.state))
     }
 
     window.addEventListener('popstate', handlePopState)

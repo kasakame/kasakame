@@ -15,8 +15,10 @@ const badgeBg: Record<CampaignViewModel['status'], string> = {
   failed: 'bg-badge-failed',
 }
 
+const PERCENT = 100
+
 const CampaignCard = ({ campaign, nowSeconds, onSelect }: CampaignCardProps) => {
-  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * 100n) / campaign.goalMicroAlgos) : 0
+  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const pledgeLine =
     campaign.myPledgeMicroAlgos !== undefined && campaign.myPledgeMicroAlgos > 0n
       ? `Your pledge: ${formatAlgo(campaign.myPledgeMicroAlgos)} ALGO`
@@ -49,7 +51,7 @@ const CampaignCard = ({ campaign, nowSeconds, onSelect }: CampaignCardProps) => 
       <CampaignImage metadataUri={campaign.metadataUri} title={campaign.title} className="mb-3 h-40 w-full rounded-md object-cover" />
 
       <div className="mb-3 h-2 overflow-hidden rounded-full bg-line">
-        <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, 100))}%` }} />
+        <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, PERCENT))}%` }} />
       </div>
 
       <dl className="m-0 grid grid-cols-2 gap-2">

@@ -1,7 +1,8 @@
 import { ScopeType } from '@txnlab/use-wallet'
 import algosdk from 'algosdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CoverUpload, MetadataUpload, SignIn } from './backend'
+import { mockFetch } from '../test/fetch'
+import type { CoverUpload, MetadataUpload, SignIn, SignTxn } from './backend'
 import {
   adaptSignData,
   adaptSignTransaction,
@@ -13,7 +14,7 @@ import {
   uploadMetadata,
 } from './backend'
 
-const { algodParamsMock } = vi.hoisted(() => ({ algodParamsMock: vi.fn() }))
+const { algodParamsMock } = vi.hoisted(() => ({ algodParamsMock: vi.fn<() => Promise<algosdk.SuggestedParams>>() }))
 
 vi.mock('./algorand', () => ({
   algorand: { client: { algod: { getTransactionParams: () => ({ do: () => algodParamsMock() }) } } },
@@ -52,9 +53,15 @@ describe('backendUrl', () => {
 
 describe('adaptSignData', () => {
   it('calls signData with the ARC-60 shape and maps the response', async () => {
-    const signData = vi.fn().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]), extra: true })
+    const signData = vi.fn<Parameters<typeof adaptSignData>[0]>().mockResolvedValue({
+      data: '',
+      signer: new Uint8Array(),
+      domain: '',
+      signature: new Uint8Array([1]),
+      authenticatorData: new Uint8Array([2]),
+    })
 
-    await expect(adaptSignData(signData)('cGF5bG9hZA==')).resolves.toEqual({
+    await expect(adaptSignData(signData)('cGF5bG9hZA==')).resolves.toStrictEqual({
       signature: new Uint8Array([1]),
       authenticatorData: new Uint8Array([2]),
     })
@@ -81,14 +88,13 @@ describe('ensureSession', () => {
   }
 
   function signInFlow(token: string) {
-    return vi
-      .fn()
+    return mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'n' }))
       .mockResolvedValueOnce(okJson({ token }))
   }
 
   it('reuses the token for the same address without signing again', async () => {
-    const sign = vi.fn().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
+    const sign = vi.fn<SignIn['sign']>().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
     vi.stubGlobal('fetch', signInFlow('session'))
 
     await expect(ensureSession(sessionInput({ sign }))).resolves.toBe('session')
@@ -97,7 +103,7 @@ describe('ensureSession', () => {
   })
 
   it('signs in fresh for a different address', async () => {
-    const sign = vi.fn().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
+    const sign = vi.fn<SignIn['sign']>().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
     vi.stubGlobal('fetch', signInFlow('session-a'))
     await expect(ensureSession(sessionInput({ sign, address: 'ADDRESS-A' }))).resolves.toBe('session-a')
 
@@ -106,17 +112,16 @@ describe('ensureSession', () => {
     await expect(ensureSession(sessionInput({ sign, address: 'ADDRESS-B' }))).resolves.toBe('session-b')
 
     expect(sign).toHaveBeenCalledTimes(2)
-    const challengeInit = (secondFetch.mock.calls[0]?.[1] ?? {}) as { body?: unknown }
-    expect(challengeInit.body).toContain('"address":"ADDRESS-B"')
+    const challengeInit = secondFetch.mock.calls[0]?.[1]
+    expect(challengeInit?.body).toContain('"address":"ADDRESS-B"')
   })
 
   it('falls back to the transaction proof when message signing is unsupported', async () => {
-    const sign = vi.fn().mockRejectedValue(new Error('Method not supported: signData'))
-    const signTxn = vi.fn().mockResolvedValue(new Uint8Array([7]))
+    const sign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Method not supported: signData'))
+    const signTxn = vi.fn<SignTxn>().mockResolvedValue(new Uint8Array([7]))
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'n' }))
         .mockResolvedValueOnce(okJson({ nonce: 'n' }))
         .mockResolvedValueOnce(okJson({ token: 'session' })),
@@ -135,9 +140,9 @@ describe('ensureSession', () => {
   })
 
   it('rethrows dismissals without falling back', async () => {
-    const sign = vi.fn().mockRejectedValue(new Error('Operation cancelled by user'))
-    const signTxn = vi.fn()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(okJson({ nonce: 'n' })))
+    const sign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Operation cancelled by user'))
+    const signTxn = vi.fn<SignTxn>()
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'n' })))
 
     await expect(ensureSession(sessionInput({ sign, signTxn, getParams: () => Promise.resolve(fakeParams()) }))).rejects.toThrow(
       'Operation cancelled by user',
@@ -146,8 +151,8 @@ describe('ensureSession', () => {
   })
 
   it('rethrows capability errors without a transaction signer', async () => {
-    const sign = vi.fn().mockRejectedValue(new Error('Method not supported: signData'))
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(okJson({ nonce: 'n' })))
+    const sign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Method not supported: signData'))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'n' })))
 
     await expect(ensureSession(sessionInput({ sign }))).rejects.toThrow('Method not supported')
   })
@@ -169,14 +174,14 @@ function fakeParams(): algosdk.SuggestedParams {
 describe('adaptSignTransaction', () => {
   it('returns the first signed blob', async () => {
     const unsigned = new Uint8Array([0])
-    const signTransactions = vi.fn().mockResolvedValue([new Uint8Array([1, 2])])
+    const signTransactions = vi.fn<Parameters<typeof adaptSignTransaction>[0]>().mockResolvedValue([new Uint8Array([1, 2])])
 
-    await expect(adaptSignTransaction(signTransactions)(unsigned)).resolves.toEqual(new Uint8Array([1, 2]))
+    await expect(adaptSignTransaction(signTransactions)(unsigned)).resolves.toStrictEqual(new Uint8Array([1, 2]))
     expect(signTransactions).toHaveBeenCalledWith([unsigned], [0])
   })
 
   it('rejects empty results', async () => {
-    const signTransactions = vi.fn().mockResolvedValue([null])
+    const signTransactions = vi.fn<Parameters<typeof adaptSignTransaction>[0]>().mockResolvedValue([null])
 
     await expect(adaptSignTransaction(signTransactions)(new Uint8Array([0]))).rejects.toThrow('Sign-in failed')
   })
@@ -194,8 +199,7 @@ describe('signInWithTransaction', () => {
       seen.push(unsigned)
       return Promise.resolve(new Uint8Array([9, 9, 9]))
     }
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
     vi.stubGlobal('fetch', fetchMock)
@@ -216,15 +220,15 @@ describe('signInWithTransaction', () => {
     expect(unsigned.payment?.amount).toBe(BigInt(0))
     expect(Buffer.from(unsigned.note).toString('utf8')).toBe(`kasakame login ${location.host} abc123`)
 
-    const calls = fetchMock.mock.calls as unknown[][]
+    const calls = fetchMock.mock.calls
     expect(calls[1]?.[0]).toBe('http://backend/auth/verify-txn')
-    const verifyInit = calls[1]?.[1] as { body?: unknown } | undefined
+    const verifyInit = calls[1]?.[1]
     expect(verifyInit?.body).toContain(`"address":"${txnAddress}"`)
     expect(verifyInit?.body).toContain('"signedTxn":"CQkJ"')
   })
 
   it('reports an unreachable backend on challenge', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ status: 500, json: () => Promise.resolve(null) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 500, json: () => Promise.resolve(null) }))
 
     await expect(
       signInWithTransaction({
@@ -240,8 +244,7 @@ describe('signInWithTransaction', () => {
   it('reports a rejected proof on verify', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'n' }))
         .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve(null) }),
     )
@@ -262,8 +265,7 @@ describe('signInWithTransaction', () => {
     const signTxn = () => Promise.resolve(new Uint8Array([7]))
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'n' }))
         .mockResolvedValueOnce(okJson({ token: 'session' })),
     )
@@ -282,24 +284,23 @@ describe('uploadCover', () => {
   })
 
   it('signs in and returns the ipfs URI', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadCover(uploadInput())).resolves.toBe('ipfs://QmCover')
-    const calls = fetchMock.mock.calls as unknown[][]
+    const calls = fetchMock.mock.calls
     expect(calls[0]?.[0]).toBe('http://backend/auth/challenge')
     expect(calls[2]?.[0]).toBe('http://backend/uploads?filename=cover.png')
-    const verifyInit = calls[1]?.[1] as { body?: unknown } | undefined
+    const verifyInit = calls[1]?.[1]
     expect(verifyInit?.body).toContain('\\"nonce\\":\\"abc123\\"')
     expect(verifyInit?.body).toContain('\\"chain_id\\":\\"algorand:testnet\\"')
     // [4, 5, 6] in base64.
     expect(verifyInit?.body).toContain('"authenticatorData":"BAUG"')
-    const uploadInit = calls[2]?.[1] as { headers?: unknown; body?: unknown } | undefined
-    expect(uploadInit?.headers).toEqual({ authorization: 'Bearer session', 'content-type': 'image/png' })
+    const uploadInit = calls[2]?.[1]
+    expect(uploadInit?.headers).toStrictEqual({ authorization: 'Bearer session', 'content-type': 'image/png' })
     expect(uploadInit?.body).toBeInstanceOf(File)
   })
 
@@ -311,8 +312,7 @@ describe('uploadCover', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' })),
@@ -320,42 +320,40 @@ describe('uploadCover', () => {
 
     await uploadCover(uploadInput({ sign }))
     expect(payloads).toHaveLength(1)
-    const siwa = JSON.parse(atob(String(payloads[0]))) as Record<string, unknown>
+    const siwa: unknown = JSON.parse(atob(String(payloads[0])))
     expect(siwa).toMatchObject({
       account_address: 'ADDRESS',
       type: 'ed25519',
       version: '1',
       nonce: 'abc123',
       chain_id: 'algorand:testnet',
+      domain: location.host,
+      uri: location.origin,
     })
-    expect(siwa.domain).toBe(location.host)
-    expect(siwa.uri).toBe(location.origin)
   })
 
   it('falls back to localnet without a chain id', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadCover(uploadInput({ chainId: undefined }))).resolves.toBe('ipfs://QmCover')
-    const calls = fetchMock.mock.calls as unknown[][]
-    const verifyInit = calls[1]?.[1] as { body?: unknown } | undefined
+    const calls = fetchMock.mock.calls
+    const verifyInit = calls[1]?.[1]
     expect(verifyInit?.body).toContain('\\"chain_id\\":\\"algorand:localnet\\"')
   })
 
   it('encodes special characters in the filename', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await uploadCover(uploadInput({ file: new File(['bytes'], 'Kyogre art (1).png', { type: 'image/png' }) }))
-    const calls = fetchMock.mock.calls as unknown[][]
+    const calls = fetchMock.mock.calls
     expect(calls[2]?.[0]).toBe('http://backend/uploads?filename=Kyogre%20art%20(1).png')
   })
 
@@ -367,8 +365,7 @@ describe('uploadCover', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
@@ -388,8 +385,7 @@ describe('uploadCover', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'stale' }))
         .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) }),
@@ -398,8 +394,7 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('Session expired')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' })),
@@ -410,16 +405,15 @@ describe('uploadCover', () => {
 
   it('sends the wallet signature as base64', async () => {
     const sign = () => Promise.resolve({ signature: Uint8Array.from([72, 69, 76, 76, 79]), authenticatorData: new Uint8Array([4, 5, 6]) })
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await uploadCover(uploadInput({ sign }))
-    const calls = fetchMock.mock.calls as unknown[][]
-    const verifyInit = calls[1]?.[1] as { body?: unknown } | undefined
+    const calls = fetchMock.mock.calls
+    const verifyInit = calls[1]?.[1]
     // 'HELLO' in base64.
     expect(verifyInit?.body).toContain('SEVMTE8=')
   })
@@ -429,20 +423,19 @@ describe('uploadCover', () => {
   })
 
   it('throws when the challenge is unreachable', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(new Error('offline')))
     await expect(uploadCover(uploadInput())).rejects.toThrow('Could not start the upload')
   })
 
   it('throws on a malformed challenge', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200, json: () => Promise.reject(new Error('not json')) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ status: 200, json: () => Promise.reject(new Error('not json')) }))
     await expect(uploadCover(uploadInput())).rejects.toThrow('Could not start the upload')
   })
 
   it('throws when verification fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve({}) }),
     )
@@ -452,8 +445,7 @@ describe('uploadCover', () => {
   it('throws on a malformed session', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({})),
     )
@@ -461,7 +453,7 @@ describe('uploadCover', () => {
   })
 
   it('lets wallet rejections propagate', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ nonce: 'abc123' })))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ nonce: 'abc123' })))
     const sign = () => Promise.reject(new Error('rejected in wallet'))
     await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('rejected in wallet')
   })
@@ -469,8 +461,7 @@ describe('uploadCover', () => {
   it('throws when pinning fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
@@ -481,8 +472,7 @@ describe('uploadCover', () => {
   it('throws on a malformed pin response', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({})),
@@ -493,8 +483,7 @@ describe('uploadCover', () => {
   it('throws when the upload is unreachable', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockRejectedValueOnce(new Error('offline')),
@@ -524,32 +513,32 @@ describe('uploadMetadata', () => {
   })
 
   it('pins metadata and returns the ipfs URI', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmMeta' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadMetadata(metadataInput())).resolves.toBe('ipfs://QmMeta')
-    const calls = fetchMock.mock.calls as unknown[][]
+    const calls = fetchMock.mock.calls
     expect(calls[2]?.[0]).toBe('http://backend/uploads/metadata')
-    const metaInit = calls[2]?.[1] as { body?: unknown } | undefined
-    expect(metaInit?.body).toEqual(JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover', description: 'A story', category: 'Games' }))
+    const metaInit = calls[2]?.[1]
+    expect(metaInit?.body).toStrictEqual(
+      JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover', description: 'A story', category: 'Games' }),
+    )
   })
 
   it('omits blank optional fields', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
       .mockResolvedValueOnce(okJson({ token: 'session' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmMeta' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadMetadata(metadataInput({ description: '', category: '' }))).resolves.toBe('ipfs://QmMeta')
-    const calls = fetchMock.mock.calls as unknown[][]
-    const metaInit = calls[2]?.[1] as { body?: unknown } | undefined
-    expect(metaInit?.body).toEqual(JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover' }))
+    const calls = fetchMock.mock.calls
+    const metaInit = calls[2]?.[1]
+    expect(metaInit?.body).toStrictEqual(JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover' }))
   })
 
   it('falls back to localnet without a chain id', async () => {
@@ -560,16 +549,15 @@ describe('uploadMetadata', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmMeta' })),
     )
 
     await uploadMetadata(metadataInput({ chainId: undefined, sign }))
-    const siwa = JSON.parse(atob(String(payloads[0]))) as { chain_id?: unknown }
-    expect(siwa.chain_id).toBe('algorand:localnet')
+    const siwa: unknown = JSON.parse(atob(String(payloads[0])))
+    expect(siwa).toMatchObject({ chain_id: 'algorand:localnet' })
   })
 
   it('throws when the backend is not configured', async () => {
@@ -577,20 +565,19 @@ describe('uploadMetadata', () => {
   })
 
   it('throws when the challenge is unreachable', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(new Error('offline')))
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Could not start the metadata upload')
   })
 
   it('throws on a malformed challenge', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200, json: () => Promise.reject(new Error('not json')) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ status: 200, json: () => Promise.reject(new Error('not json')) }))
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Could not start the metadata upload')
   })
 
   it('throws when verification fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve({}) }),
     )
@@ -598,7 +585,7 @@ describe('uploadMetadata', () => {
   })
 
   it('lets wallet rejections propagate', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ nonce: 'abc123' })))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ nonce: 'abc123' })))
     const sign = () => Promise.reject(new Error('rejected in wallet'))
     await expect(uploadMetadata(metadataInput({ sign }))).rejects.toThrow('rejected in wallet')
   })
@@ -606,8 +593,7 @@ describe('uploadMetadata', () => {
   it('throws when pinning fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
@@ -618,8 +604,7 @@ describe('uploadMetadata', () => {
   it('throws when the upload is unreachable', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockRejectedValueOnce(new Error('offline')),
@@ -635,8 +620,7 @@ describe('uploadMetadata', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'stale' }))
         .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) }),
@@ -645,8 +629,7 @@ describe('uploadMetadata', () => {
     await expect(uploadMetadata(metadataInput({ sign }))).rejects.toThrow('Session expired')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
         .mockResolvedValueOnce(okJson({ token: 'session' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmMeta' })),
