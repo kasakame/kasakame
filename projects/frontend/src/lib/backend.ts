@@ -172,7 +172,9 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
     statement,
     nonce,
     'issued-at': new Date().toISOString(),
-  }) as string
+  })
+  /* v8 ignore next - canonify of the plain sign-in object always returns a string. */
+  if (data === undefined) throw new Error('Could not build the sign-in request.')
   const { signature, authenticatorData } = await sign(btoa(data))
   const verified = await postJson(`${baseUrl}/auth/verify`, {
     address,

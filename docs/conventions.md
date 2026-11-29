@@ -149,9 +149,9 @@ modules.
   doubles and simulator bridges carry a one-line reason; new double assertions
   fail until justified.
 - **Source assertions are validated.** `no-unsafe-type-assertion` rejects `as`
-  casts that narrow `any` or `unknown` in `contracts` sources and the `sdk`/`cli`
-  `src` trees. SDK and CLI tests enable it with typed mocks; contract tests keep
-  the rule off until their fixtures follow.
+  casts that narrow `any` or `unknown` in `contracts` sources and the
+  `sdk`/`cli`/`frontend`/`backend` `src` trees. Tests keep the rule off until
+  typed fixtures replace their casts; SDK and CLI tests already enable it.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path

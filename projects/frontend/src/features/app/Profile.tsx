@@ -112,7 +112,8 @@ const Profile = ({ onBack }: ProfileProps) => {
       setEmail(saved.email)
       setSuccess('Profile saved.')
     } catch (saveError) {
-      setError((saveError as Error).message)
+      /* v8 ignore next - saveProfile always throws Error; the String fallback is defensive. */
+      setError(saveError instanceof Error ? saveError.message : String(saveError))
     } finally {
       setSaving(false)
     }

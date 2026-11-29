@@ -65,6 +65,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
+  const { notify_funded, notify_failed, theme } = json
+  if (typeof notify_funded !== 'boolean' || typeof notify_failed !== 'boolean' || typeof theme !== 'string') return undefined
+  return { address, notify_funded, notify_failed, theme }
+}
+
 function textField(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }
@@ -207,12 +213,8 @@ export async function fetchSettings({
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
-  const settings: UserSettings = {
-    address,
-    notify_funded: json.notify_funded as boolean,
-    notify_failed: json.notify_failed as boolean,
-    theme: json.theme as string,
-  }
+  const settings = settingsFromJson(json, address)
+  if (settings === undefined) throw new Error('Could not load settings. Please try again.')
   settingsCache.set(address, settings)
   return settings
 }
@@ -342,12 +344,8 @@ export async function saveSettings({
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
-  const settings: UserSettings = {
-    address,
-    notify_funded: json.notify_funded as boolean,
-    notify_failed: json.notify_failed as boolean,
-    theme: json.theme as string,
-  }
+  const settings = settingsFromJson(json, address)
+  if (settings === undefined) throw new Error('Saving failed. Try again.')
   settingsCache.set(address, settings)
   return settings
 }

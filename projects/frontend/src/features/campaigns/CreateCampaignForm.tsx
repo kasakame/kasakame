@@ -153,7 +153,8 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             category,
           })
         } catch (error) {
-          setMessage((error as Error).message)
+          /* v8 ignore next - upload helpers throw Error; the String fallback is defensive. */
+          setMessage(error instanceof Error ? error.message : String(error))
           return
         }
       }
@@ -226,9 +227,8 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           type="file"
           accept="image/*"
           onChange={(e) => {
-            // Change events always carry a FileList (possibly empty) - the cast only satisfies the nullable DOM type.
-            const files = e.target.files as FileList
-            setImageFile(files[0] ?? null)
+            // Change events carry a FileList, but the DOM type is nullable.
+            setImageFile(e.target.files?.[0] ?? null)
           }}
           className="hidden"
         />

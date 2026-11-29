@@ -9,6 +9,14 @@ export default createBaseConfig(import.meta.dirname, {
       ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
+        '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      },
+    },
+    {
+      files: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+      rules: {
+        // Tests keep unsafe casts until their typed fixtures replace them.
+        '@typescript-eslint/no-unsafe-type-assertion': 'off',
       },
     },
   ],

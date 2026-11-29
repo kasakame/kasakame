@@ -4,7 +4,10 @@ import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import './styles/App.css'
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+const root = document.getElementById('root')
+if (root === null) throw new Error('root element not found')
+
+ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <ErrorBoundary>
       <App />
