@@ -6,7 +6,7 @@ export default createBaseConfig(import.meta.dirname, {
   ignores: ['smart_contracts/artifacts/', '.algokit/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts'],
   sonarjs: true,
-  testFiles: ['**/*.spec.ts', '**/*.test.ts'],
+  testFiles: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
@@ -27,6 +27,15 @@ export default createBaseConfig(import.meta.dirname, {
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      },
+    },
+    {
+      files: ['smart_contracts/**/*.algo.ts'],
+      rules: {
+        // AVM methods are constrained by the ABI and the pinned compiled size, not style; a signature or statement split changes the program.
+        'max-lines': 'off',
+        'max-params': 'off',
+        'max-statements': 'off',
       },
     },
     {

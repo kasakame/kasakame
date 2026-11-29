@@ -31,6 +31,17 @@ export const NO_MAGIC_NUMBERS = [
   },
 ]
 
+/** Source-size budgets catch monolithic functions and files without splitting cohesive units; SonarJS cognitive complexity stays at its plugin default of 15. */
+const SOURCE_BUDGET_RULES = {
+  complexity: ['error', 20],
+  'max-depth': ['error', 4],
+  'max-lines': ['error', { max: 350, skipBlankLines: true, skipComments: true }],
+  'max-lines-per-function': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+  'max-params': ['error', 5],
+  'max-statements': ['error', 40],
+  'max-nested-callbacks': ['error', 4],
+}
+
 /**
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
@@ -188,6 +199,12 @@ export function createBaseConfig(projectDir, options = {}) {
           },
         ],
       },
+    },
+    {
+      files,
+      // Budgets catch outliers in source; test fixtures and cases stay free to be long and branchy.
+      ignores: testFiles ?? [],
+      rules: SOURCE_BUDGET_RULES,
     },
     {
       files,

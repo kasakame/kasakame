@@ -25,6 +25,15 @@ interface LiveLeaf extends BackerLeaf {
   backer: string
 }
 
+interface ReclaimContext {
+  sessions: Map<string, WalletSession>
+  vaultId: bigint
+  vaultAddress: string
+  now: bigint
+  report: (message: string) => void
+  leftover: (message: string) => void
+}
+
 function decodeMnemonic(value: string): ReturnType<typeof algosdk.mnemonicToSecretKey> | undefined {
   try {
     return algosdk.mnemonicToSecretKey(value)
@@ -57,86 +66,93 @@ function targetAppIds(): bigint[] {
   return state.campaigns.map((entry) => BigInt(entry.appId))
 }
 
+async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
+  const id = appId.toString()
+  const campaign = await getCampaign(appId, ctx.now)
+  if (campaign === undefined) {
+    ctx.leftover(`#${id}: not found or not a campaign app`)
+    return
+  }
+  if (campaign.deleted === true) {
+    ctx.leftover(`#${id}: already deleted on-chain; its registration deposit is stranded (unregister needs the app state)`)
+    return
+  }
+
+  const pledges = await fetchPledges(appId, ctx.vaultAddress)
+  const spent = new Set((await fetchSpends(appId, ctx.vaultId)).map((spend) => spend.position))
+  const leaves: LiveLeaf[] = pledges
+    .map((pledge, index) => ({ ...pledge, position: index }))
+    .filter((pledge) => !spent.has(pledge.position))
+  const known = leaves.filter((leaf) => ctx.sessions.has(leaf.backer))
+  const unknown = leaves.filter((leaf) => !ctx.sessions.has(leaf.backer))
+  for (const leaf of unknown) {
+    ctx.leftover(`#${id}: live pledge ${formatAlgo(leaf.amount)} ALGO by ${leaf.backer} (no keys - refund via UI)`)
+  }
+
+  const creatorSession = ctx.sessions.get(campaign.creator)
+  const run = async (label: string, action: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await action()
+      ctx.report(`#${id}: ${label}`)
+      return true
+    } catch (error) {
+      ctx.leftover(`#${id}: ${label} failed (${error instanceof Error ? error.message : String(error)})`)
+      return false
+    }
+  }
+
+  if (campaign.status === 'open' && ctx.now < campaign.deadlineSeconds) {
+    for (const leaf of known) {
+      const session = ctx.sessions.get(leaf.backer)
+      if (session !== undefined) {
+        await run(`cancelled ${formatAlgo(leaf.amount)} ALGO pledge`, () => cancelPledge(appId, session, leaf))
+      }
+    }
+  } else if (campaign.status === 'successful' || (campaign.status === 'open' && campaign.raisedMicroAlgos >= campaign.goalMicroAlgos)) {
+    if (creatorSession !== undefined) {
+      await run('claimed to creator', () => claim(appId, creatorSession))
+    } else {
+      ctx.leftover(`#${id}: funded but creator ${campaign.creator} has no keys`)
+    }
+  } else {
+    for (const leaf of known) {
+      const session = ctx.sessions.get(leaf.backer)
+      if (session !== undefined) {
+        await run(`refunded ${formatAlgo(leaf.amount)} ALGO pledge`, () => refund(appId, session, leaf))
+      }
+    }
+  }
+
+  if (creatorSession !== undefined) {
+    await run('deleted and unregistered', () => deleteCampaign(appId, creatorSession))
+  } else {
+    ctx.leftover(`#${id}: creator ${campaign.creator} has no keys (cannot delete/unregister)`)
+  }
+}
+
 void (async () => {
   const sessions = knownSessions()
   if (sessions.size === 0) {
     throw new Error('No *_MNEMONIC env vars found (source ../contracts/.env.testnet first).')
   }
   const vaultId = appIdFromEnv('VITE_VAULT_APP_ID')
-  const vaultAddress = getApplicationAddress(vaultId).toString()
-  const now = await fetchChainTimestamp()
   let leftovers = 0
-
-  const report = (message: string): void => {
-    console.log(message)
-  }
-  const leftover = (message: string): void => {
-    leftovers += 1
-    console.log(`LEFTOVER: ${message}`)
+  const ctx: ReclaimContext = {
+    sessions,
+    vaultId,
+    vaultAddress: getApplicationAddress(vaultId).toString(),
+    now: await fetchChainTimestamp(),
+    report: (message) => {
+      console.log(message)
+    },
+    leftover: (message) => {
+      leftovers += 1
+      console.log(`LEFTOVER: ${message}`)
+    },
   }
 
   for (const appId of targetAppIds()) {
-    const id = appId.toString()
-    const campaign = await getCampaign(appId, now)
-    if (campaign === undefined) {
-      leftover(`#${id}: not found or not a campaign app`)
-      continue
-    }
-    if (campaign.deleted === true) {
-      leftover(`#${id}: already deleted on-chain; its registration deposit is stranded (unregister needs the app state)`)
-      continue
-    }
-
-    const pledges = await fetchPledges(appId, vaultAddress)
-    const spent = new Set((await fetchSpends(appId, vaultId)).map((spend) => spend.position))
-    const leaves: LiveLeaf[] = pledges
-      .map((pledge, index) => ({ ...pledge, position: index }))
-      .filter((pledge) => !spent.has(pledge.position))
-    const known = leaves.filter((leaf) => sessions.has(leaf.backer))
-    const unknown = leaves.filter((leaf) => !sessions.has(leaf.backer))
-    for (const leaf of unknown) {
-      leftover(`#${id}: live pledge ${formatAlgo(leaf.amount)} ALGO by ${leaf.backer} (no keys - refund via UI)`)
-    }
-
-    const creatorSession = sessions.get(campaign.creator)
-    const run = async (label: string, action: () => Promise<unknown>): Promise<boolean> => {
-      try {
-        await action()
-        report(`#${id}: ${label}`)
-        return true
-      } catch (error) {
-        leftover(`#${id}: ${label} failed (${(error as Error).message})`)
-        return false
-      }
-    }
-
-    if (campaign.status === 'open' && now < campaign.deadlineSeconds) {
-      for (const leaf of known) {
-        const session = sessions.get(leaf.backer)
-        if (session !== undefined) {
-          await run(`cancelled ${formatAlgo(leaf.amount)} ALGO pledge`, () => cancelPledge(appId, session, leaf))
-        }
-      }
-    } else if (campaign.status === 'successful' || (campaign.status === 'open' && campaign.raisedMicroAlgos >= campaign.goalMicroAlgos)) {
-      if (creatorSession !== undefined) {
-        await run('claimed to creator', () => claim(appId, creatorSession))
-      } else {
-        leftover(`#${id}: funded but creator ${campaign.creator} has no keys`)
-      }
-    } else {
-      for (const leaf of known) {
-        const session = sessions.get(leaf.backer)
-        if (session !== undefined) {
-          await run(`refunded ${formatAlgo(leaf.amount)} ALGO pledge`, () => refund(appId, session, leaf))
-        }
-      }
-    }
-
-    if (creatorSession !== undefined) {
-      await run('deleted and unregistered', () => deleteCampaign(appId, creatorSession))
-    } else {
-      leftover(`#${id}: creator ${campaign.creator} has no keys (cannot delete/unregister)`)
-    }
+    await reclaimApp(appId, ctx)
   }
 
   if (leftovers > 0) {
