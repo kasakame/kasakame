@@ -52,7 +52,9 @@ export function treePathFor(state: TreeState, k: number): AuthPath {
   nodes.forEach((row, l) => {
     if (l >= r) return
     // Index provably in range (r counts only levels whose sibling block exists).
-    const [sib] = row.slice(Number((BigInt(k) >> BigInt(l)) ^ 1n)) as [Uint8Array]
+    const sib = row[Number((BigInt(k) >> BigInt(l)) ^ 1n)]
+    /* v8 ignore next - the index is provably in range */
+    if (sib === undefined) throw new RangeError('missing sibling')
     siblings.push(sib)
   })
   const peaks = peaksWithLevels(n, nodes)

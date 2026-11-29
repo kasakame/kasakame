@@ -15,8 +15,11 @@ export async function resolveBridge(options: WalletConnectOptions): Promise<stri
   if (options.bridge !== undefined) return options.bridge
   try {
     const response = await withTimeout(fetch(BRIDGE_CONFIG_URL), BRIDGE_TIMEOUT_MS, 'Timed out reading the WalletConnect bridge list')
-    const config = (await response.json()) as { servers?: string[] }
-    const servers = config.servers ?? []
+    const config: unknown = await response.json()
+    const servers =
+      config !== null && typeof config === 'object' && 'servers' in config && Array.isArray(config.servers)
+        ? config.servers.filter((server): server is string => typeof server === 'string')
+        : []
     const index = Math.floor(Math.random() * servers.length)
     return servers[index] ?? FALLBACK_BRIDGE
   } catch {
