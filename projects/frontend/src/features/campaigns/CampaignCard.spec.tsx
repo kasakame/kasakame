@@ -34,7 +34,7 @@ describe('CampaignCard', () => {
   })
 
   it('calls onSelect with the campaign id when clicked', async () => {
-    const onSelect = vi.fn()
+    const onSelect = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignCard campaign={campaign} nowSeconds={9_999_999_999n} onSelect={onSelect} />)
     await user.click(screen.getByRole('button'))

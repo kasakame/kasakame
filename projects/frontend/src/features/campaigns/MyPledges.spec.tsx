@@ -1,30 +1,34 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchChainTimestamp } from '../../lib/algorand'
 import type { CampaignHeader, CampaignViewModel } from '../../lib/campaign'
+import { enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../lib/campaign'
+import { required } from '../../test/required'
+import { mockWallet } from '../../test/wallet'
 import MyPledges from './MyPledges'
 
-const useWalletMock = vi.fn()
-const enumerateCampaignsMock = vi.fn()
-const fetchCampaignHeaderMock = vi.fn()
-const fetchMyLeavesMock = vi.fn()
-const fetchChainTimestampMock = vi.fn()
+const useWalletMock = mockWallet()
+const enumerateCampaignsMock = vi.mocked(enumerateCampaigns)
+const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
+const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
+const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
 vi.mock('../../lib/algorand', () => ({
-  fetchChainTimestamp: (...args: unknown[]) => fetchChainTimestampMock(...args),
+  fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
 vi.mock('../../lib/campaign', async () => {
   const actual = await vi.importActual('../../lib/campaign')
   return {
     ...actual,
-    enumerateCampaigns: (...args: unknown[]) => enumerateCampaignsMock(...args),
-    fetchCampaignHeader: (...args: unknown[]) => fetchCampaignHeaderMock(...args),
-    fetchMyLeaves: (...args: unknown[]) => fetchMyLeavesMock(...args),
+    enumerateCampaigns: vi.fn<typeof enumerateCampaigns>(),
+    fetchCampaignHeader: vi.fn<typeof fetchCampaignHeader>(),
+    fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
   }
 })
 
@@ -73,7 +77,7 @@ beforeEach(() => {
 describe('MyPledges', () => {
   it('prompts to connect when disconnected and goes back', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
-    const onBack = vi.fn()
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<MyPledges onSelectCampaign={() => {}} onBack={onBack} />)
 
@@ -148,8 +152,8 @@ describe('MyPledges', () => {
 
     await screen.findByText('CARD_5')
     const order = screen.getAllByText(/^CARD_\d+$/).map((element) => element.textContent)
-    expect([...order.slice(0, 2)].sort()).toEqual(['CARD_2', 'CARD_3'])
-    expect(order.slice(2)).toEqual(['CARD_6', 'CARD_1', 'CARD_4', 'CARD_5'])
+    expect([...order.slice(0, 2)].sort()).toStrictEqual(['CARD_2', 'CARD_3'])
+    expect(order.slice(2)).toStrictEqual(['CARD_6', 'CARD_1', 'CARD_4', 'CARD_5'])
   })
 
   it('skips campaigns whose reads fail', async () => {
@@ -194,8 +198,7 @@ describe('MyPledges', () => {
 
     expect(await screen.findByText(/Loading your pledges/)).toBeInTheDocument()
 
-    if (resolveLeaves === undefined) throw new Error('leaves were not requested')
-    resolveLeaves([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
     expect(screen.queryByText(/Loading your pledges/)).not.toBeInTheDocument()
   })
@@ -204,7 +207,7 @@ describe('MyPledges', () => {
     enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
     fetchCampaignHeaderMock.mockResolvedValue(header(1n))
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
-    const onSelectCampaign = vi.fn()
+    const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<MyPledges onSelectCampaign={onSelectCampaign} onBack={() => {}} />)
 
@@ -268,8 +271,7 @@ describe('MyPledges', () => {
     })
     unmount()
 
-    if (resolveLeaves === undefined) throw new Error('leaves were not requested')
-    resolveLeaves([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     await new Promise((r) => {
       setTimeout(r, 0)
     })

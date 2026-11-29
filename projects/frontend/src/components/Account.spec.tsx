@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { required } from '../test/required'
+import { mockWallet } from '../test/wallet'
+import type { getAlgodConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 import Account from './Account'
 
-const useWalletMock = vi.fn()
-const getAlgodConfigMock = vi.fn()
-const getInformationMock = vi.fn()
+const useWalletMock = mockWallet()
+const getAlgodConfigMock = vi.fn<typeof getAlgodConfigFromViteEnvironment>()
+const getInformationMock = vi.fn<(address: string) => Promise<{ balance: { microAlgo: bigint } }>>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -15,7 +18,7 @@ vi.mock('../utils/network/getAlgoClientConfigs', () => ({
 }))
 
 vi.mock('../lib/algorand', () => ({
-  algorand: { account: { getInformation: (...args: unknown[]) => getInformationMock(...args) } },
+  algorand: { account: { getInformation: (...args: [string]) => getInformationMock(...args) } },
 }))
 
 describe('Account', () => {
@@ -79,8 +82,7 @@ describe('Account', () => {
     const { unmount } = render(<Account />)
     unmount()
 
-    if (resolveLookup === undefined) throw new Error('lookup was not called')
-    resolveLookup({ balance: { microAlgo: 5_000_000n } })
+    required(resolveLookup, 'lookup was not called')({ balance: { microAlgo: 5_000_000n } })
     await new Promise((r) => {
       setTimeout(r, 0)
     })

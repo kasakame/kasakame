@@ -16,9 +16,12 @@ export default createBaseConfig(import.meta.dirname, {
   testRules: {
     ...vitest.configs.recommended.rules,
     ...testingLibraryReact.rules,
-    '@typescript-eslint/no-unsafe-return': 'off',
-    // Tests keep unsafe casts until their typed fixtures replace them.
-    '@typescript-eslint/no-unsafe-type-assertion': 'off',
+    'vitest/require-mock-type-parameters': 'error',
+    'vitest/no-conditional-tests': 'error',
+    'vitest/no-conditional-in-test': 'error',
+    'vitest/no-conditional-expect': 'error',
+    'vitest/prefer-strict-equal': 'error',
+    '@typescript-eslint/no-unsafe-type-assertion': 'error',
   },
   overrides: [
     {
