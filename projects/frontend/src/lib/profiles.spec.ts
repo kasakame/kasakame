@@ -543,6 +543,19 @@ describe('saveSettings', () => {
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')
   })
 
+  it('throws on malformed settings fields', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
+        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ notify_funded: 'yes', notify_failed: true, theme: 'dark' })),
+    )
+    await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')
+  })
+
   it('throws when nothing to update', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     await expect(

@@ -105,7 +105,8 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     [address, ...fields.map(([, value]) => value)],
   )
   const [profile] = rows
-  return profile as Profile
+  if (profile === undefined) throw new Error('profile upsert returned no row')
+  return profile
 }
 
 /**
@@ -160,5 +161,6 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     [address, ...fields.map(([, value]) => value)],
   )
   const [settings] = rows
-  return settings as Settings
+  if (settings === undefined) throw new Error('settings upsert returned no row')
+  return settings
 }

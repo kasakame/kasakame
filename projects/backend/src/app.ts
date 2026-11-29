@@ -16,6 +16,11 @@ const HTTP_TOO_MANY_REQUESTS = 429
 const HTTP_INTERNAL_SERVER_ERROR = 500
 const HTTP_BAD_GATEWAY = 502
 
+function authenticatedAddress(request: FastifyRequest): string {
+  if (request.address === undefined) throw new Error('request is not authenticated')
+  return request.address
+}
+
 /**
  * Build the Fastify application with all routes. Exported for inject-based tests.
  *
@@ -124,7 +129,7 @@ export function buildApp() {
 
   // Owner-only: the email is never part of the public profile response.
   app.get('/profiles/me', { preHandler: authenticate }, async (request, reply) => {
-    const profile = await getProfile(request.address as string)
+    const profile = await getProfile(authenticatedAddress(request))
     if (profile === null) {
       await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
       return
@@ -134,19 +139,19 @@ export function buildApp() {
 
   app.put('/profiles', { preHandler: authenticate }, async (request, reply) => {
     try {
-      await reply.send(await upsertProfile(request.address as string, request.body))
+      await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
     } catch {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
     }
   })
 
   app.get('/settings', { preHandler: authenticate }, async (request) => {
-    return getSettings(request.address as string)
+    return getSettings(authenticatedAddress(request))
   })
 
   app.put('/settings', { preHandler: authenticate }, async (request, reply) => {
     try {
-      await reply.send(await upsertSettings(request.address as string, request.body))
+      await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
     } catch {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
     }

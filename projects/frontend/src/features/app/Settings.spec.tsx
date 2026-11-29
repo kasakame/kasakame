@@ -67,6 +67,26 @@ describe('Settings', () => {
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
   })
 
+  it('falls back to the system theme for an unknown value', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ notify_funded: true, notify_failed: true, theme: 'neon' }),
+        }),
+    )
+    render(<Settings onBack={() => {}} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
+    })
+  })
+
   it('saves toggled settings and shows success', async () => {
     vi.stubGlobal(
       'fetch',
