@@ -31,6 +31,15 @@ export const NO_MAGIC_NUMBERS = [
   },
 ]
 
+/** Node rules for the four Node projects; scripts and tests keep their own scope. */
+export const NODE_RULES = {
+  'n/no-deprecated-api': 'error',
+  'n/no-unpublished-import': 'error',
+  'n/no-extraneous-import': 'error',
+  'n/no-process-exit': 'error',
+  'n/no-sync': 'error',
+}
+
 /** Source-size budgets catch monolithic functions and files without splitting cohesive units; SonarJS cognitive complexity stays at its plugin default of 15. */
 const SOURCE_BUDGET_RULES = {
   complexity: ['error', 20],

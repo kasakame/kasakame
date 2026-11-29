@@ -162,6 +162,12 @@ modules.
 - **Void callbacks return nothing.** `strict-void-return` rejects callbacks that
   return a value or promise where a `void` function is expected; use `void` for
   fire-and-forget work or a block. It complements `no-misused-promises`.
+- **Node projects use `eslint-plugin-n`.** `cli`, `backend`, `sdk`, and `utils`
+  enable `no-deprecated-api`, `no-unpublished-import`, and
+  `no-extraneous-import`; `no-missing-import` stays off because `tsc` resolves
+  modules. `no-process-exit` is on except for the CLI entry point; `no-sync` is
+  on for SDK and backend source and off for the CLI startup/session I/O and the
+  utils scripts, where synchronous work is deliberate.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape
