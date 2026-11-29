@@ -114,9 +114,10 @@ function boxSearchBuilder(getBoxes: () => { name: Uint8Array }[]): unknown {
 function registrationBoxName(appId: bigint): Uint8Array {
   const name = new Uint8Array(9)
   name[0] = REGISTRY_BOX_PREFIX.charCodeAt(0)
+  let value = appId
   for (let i = 8; i >= 1; i--) {
-    name[i] = Number(appId & 0xffn)
-    appId >>= 8n
+    name[i] = Number(value & 0xffn)
+    value >>= 8n
   }
   return name
 }

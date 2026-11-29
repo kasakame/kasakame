@@ -35,6 +35,7 @@ export async function setup(): Promise<void> {
     await admin.end()
   }
   const testUrl = withDatabase(appUrl, 'kasakame_test')
+  // eslint-disable-next-line require-atomic-updates -- global setup runs once before any test worker.
   process.env.DATABASE_URL = testUrl
   process.env.SESSION_SECRET ??= 'test-secret-0123456789abcdef0123456789'
   const { runner } = await import('node-pg-migrate')

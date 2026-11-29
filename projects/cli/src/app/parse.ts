@@ -5,6 +5,9 @@ import type { CliOptions, CommandName, NetworkName, SignerName } from './options
 const TESTNET_VAULT_APP_ID = 774437570n
 const TESTNET_REGISTRY_APP_ID = 774437557n
 
+// A transaction command takes the command plus one app id.
+const TRANSACTION_POSITIONALS = 2
+
 interface ParsedValues {
   network?: string
   vault?: string
@@ -117,7 +120,7 @@ function resolveAppIds(values: ParsedValues, positionals: string[], command: Com
   let appId: bigint | undefined
   if (transaction) {
     const rawAppId = positionals[1]
-    if (rawAppId === undefined || positionals.length !== 2) {
+    if (rawAppId === undefined || positionals.length !== TRANSACTION_POSITIONALS) {
       throw new Error(`${command} requires exactly one app id`)
     }
     appId = parsePositiveAppId(rawAppId, 'App id')

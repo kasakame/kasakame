@@ -3,7 +3,7 @@ import { resolveBridge } from './bridge.js'
 import { ALGORAND_CHAIN_ID, createConnector, createSigner, describeSession, withTimeout } from './client.js'
 import type { LoginResult, WalletConnectOptions, WalletConnection, WalletSessionInfo } from './types.js'
 
-const APPROVAL_TIMEOUT_MS = 5 * 60_000
+const APPROVAL_TIMEOUT_MS = 300_000
 
 /**
  * Open the stored wallet session as the SDK's `WalletSession`.

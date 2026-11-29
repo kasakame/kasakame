@@ -8,11 +8,11 @@ describe('explorerTxUrl', () => {
 
   it('builds a TestNet transaction URL', () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
-    expect(explorerTxUrl('TX')).toEqual('https://lora.algokit.io/testnet/tx/TX')
+    expect(explorerTxUrl('TX')).toStrictEqual('https://lora.algokit.io/testnet/tx/TX')
   })
 
   it('defaults an empty network to LocalNet', () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', '')
-    expect(explorerTxUrl('TX')).toEqual('https://lora.algokit.io/localnet/tx/TX')
+    expect(explorerTxUrl('TX')).toStrictEqual('https://lora.algokit.io/localnet/tx/TX')
   })
 })

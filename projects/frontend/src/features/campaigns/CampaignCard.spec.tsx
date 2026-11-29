@@ -34,7 +34,7 @@ describe('CampaignCard', () => {
   })
 
   it('calls onSelect with the campaign id when clicked', async () => {
-    const onSelect = vi.fn()
+    const onSelect = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignCard campaign={campaign} nowSeconds={9_999_999_999n} onSelect={onSelect} />)
     await user.click(screen.getByRole('button'))
@@ -46,6 +46,7 @@ describe('CampaignCard', () => {
       <CampaignCard campaign={{ ...campaign, myPledgeMicroAlgos: undefined }} nowSeconds={9_999_999_999n} onSelect={() => {}} />,
     )
     expect(screen.queryByText(/Your pledge/)).not.toBeInTheDocument()
+    // eslint-disable-next-line testing-library/no-node-access, testing-library/no-container -- layout-only placeholder with no accessible text.
     expect(container.querySelector('p')).toHaveClass('invisible')
   })
 

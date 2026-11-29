@@ -2,7 +2,16 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CampaignHeader, CampaignViewModel } from '../../lib/campaign'
-import { clearCachedCampaigns, setCachedCampaigns } from '../../lib/campaign'
+import {
+  clearCachedCampaigns,
+  enumerateCampaigns,
+  fetchCampaignHeader,
+  fetchMyPledge,
+  listCampaigns,
+  setCachedCampaigns,
+} from '../../lib/campaign'
+import { required } from '../../test/required'
+import { mockWallet } from '../../test/wallet'
 import CampaignList from './CampaignList'
 
 // Capture the resolver so the promise settles on demand, letting a test unmount before the async result arrives (covers the `cancelled` guard).
@@ -13,21 +22,22 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-const enumerateCampaignsMock = vi.fn()
-const fetchCampaignHeaderMock = vi.fn()
-
 vi.mock('../../lib/campaign', async () => {
   const actual = await vi.importActual('../../lib/campaign')
   return {
     ...actual,
-    listCampaigns: (...args: unknown[]) => listCampaignsMock(...args),
-    fetchMyPledge: (...args: unknown[]) => fetchMyPledgeMock(...args),
-    enumerateCampaigns: (...args: unknown[]) => enumerateCampaignsMock(...args),
-    fetchCampaignHeader: (...args: unknown[]) => fetchCampaignHeaderMock(...args),
+    listCampaigns: vi.fn<typeof listCampaigns>(),
+    fetchMyPledge: vi.fn<typeof fetchMyPledge>(),
+    enumerateCampaigns: vi.fn<typeof enumerateCampaigns>(),
+    fetchCampaignHeader: vi.fn<typeof fetchCampaignHeader>(),
   }
 })
 
-const useWalletMock = vi.fn()
+const listCampaignsMock = vi.mocked(listCampaigns)
+const fetchMyPledgeMock = vi.mocked(fetchMyPledge)
+const enumerateCampaignsMock = vi.mocked(enumerateCampaigns)
+const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
+const useWalletMock = mockWallet()
 beforeEach(() => {
   clearCachedCampaigns()
   useWalletMock.mockReturnValue({ activeAddress: null })
@@ -75,9 +85,6 @@ const campaigns: CampaignViewModel[] = [
   },
 ]
 
-const listCampaignsMock = vi.fn()
-const fetchMyPledgeMock = vi.fn()
-
 describe('CampaignList', () => {
   it('renders campaign cards when campaigns are loaded', async () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
@@ -113,8 +120,7 @@ describe('CampaignList', () => {
     expect(screen.getByText('#1')).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaigns/)).not.toBeInTheDocument()
 
-    if (resolveRefresh === undefined) throw new Error('refresh was not requested')
-    resolveRefresh({ campaigns, nowSeconds: 2_000_000_000n })
+    required(resolveRefresh, 'refresh was not requested')({ campaigns, nowSeconds: 2_000_000_000n })
   })
 
   it('renders cards fast, then streams pledge totals in', async () => {
@@ -133,8 +139,7 @@ describe('CampaignList', () => {
     expect(listCampaignsMock).toHaveBeenCalledWith()
     expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
 
-    if (resolvePledge === undefined) throw new Error('pledges were not requested')
-    resolvePledge(250_000n)
+    required(resolvePledge, 'pledges were not requested')(250_000n)
     expect(await screen.findAllByText(/Your pledge/)).toHaveLength(2)
   })
 
@@ -145,7 +150,9 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText(/Your pledge/)).not.toBeInTheDocument()
   })
 
@@ -162,14 +169,15 @@ describe('CampaignList', () => {
     expect(await screen.findByText('#1')).toBeInTheDocument()
     unmount()
 
-    if (resolvePledge === undefined) throw new Error('pledges were not requested')
-    resolvePledge(250_000n)
-    await new Promise((r) => setTimeout(r, 0))
+    required(resolvePledge, 'pledges were not requested')(250_000n)
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
   })
 
   it('calls onSelectCampaign when a card is clicked', async () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
-    const onSelectCampaign = vi.fn()
+    const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
 
@@ -185,10 +193,14 @@ describe('CampaignList', () => {
     )
     const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
     // Let the effect reach listCampaigns before unmounting.
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     resolveList?.({ campaigns, nowSeconds: 1_000_000_000n })
     expect(screen.queryByText('#1')).not.toBeInTheDocument()
   })
@@ -201,10 +213,14 @@ describe('CampaignList', () => {
     )
     const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
     // Let the effect reach listCampaigns so the component observes the rejection: an unobserved one fails the run as unhandled.
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     rejectList?.(new Error('boom'))
     expect(screen.queryByText(/Failed to load campaigns/)).not.toBeInTheDocument()
   })
@@ -213,7 +229,7 @@ describe('CampaignList', () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
-    const onSelectCampaign = vi.fn()
+    const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
 
@@ -264,7 +280,9 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
   })
 
@@ -290,8 +308,9 @@ describe('CampaignList', () => {
     expect(await screen.findByText('#1')).toBeInTheDocument()
     unmount()
 
-    if (resolveEnumerate === undefined) throw new Error('enumeration was not requested')
-    resolveEnumerate(new Set([9n]))
-    await new Promise((r) => setTimeout(r, 0))
+    required(resolveEnumerate, 'enumeration was not requested')(new Set([9n]))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
   })
 })

@@ -11,10 +11,18 @@ import { frontendSdkLogger } from './log'
 const algodConfig = getAlgodConfigFromViteEnvironment()
 const indexerConfig = getIndexerConfigFromViteEnvironment()
 
+function isIndexerTokenHeader(value: unknown): value is algosdk.IndexerTokenHeader {
+  /* v8 ignore next 3 - the Vite config always supplies a string token. */
+  return typeof value === 'object' && value !== null && 'X-Indexer-API-Token' in value && typeof value['X-Indexer-API-Token'] === 'string'
+}
+
 function buildIndexerToken(): algosdk.IndexerTokenHeader | string {
   const token = indexerConfig.token
-  // `TokenHeader` is an object form ({ 'X-Indexer-API-Token': ... }); strings pass through.
-  return typeof token === 'string' ? token : (token as algosdk.IndexerTokenHeader)
+  if (typeof token === 'string') return token
+  /* v8 ignore next - the Vite config always supplies a string token. */
+  if (isIndexerTokenHeader(token)) return token
+  /* v8 ignore next - the Vite config always supplies a string token. */
+  throw new Error('Indexer token must be a string or an X-Indexer-API-Token header')
 }
 
 export const indexer = new algosdk.Indexer(buildIndexerToken(), indexerConfig.server, indexerConfig.port)

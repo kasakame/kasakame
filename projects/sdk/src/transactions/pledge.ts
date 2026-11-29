@@ -11,7 +11,7 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import { SdkError, classifyChainError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
-import { minimumFee, spendExtraFee } from './fees.js'
+import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { registrationBox } from './register.js'
 import { vaultAddress, vaultBoxRef } from './vault.js'
 
@@ -147,7 +147,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
       sender: session.address,
       appReferences: [vaultAppId],
       boxReferences: vaultBoxRef(appId),
-      extraFee: microAlgos(spendExtraFee(tree, leaf.position, 2, minFee)),
+      extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
     })
     return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
   }

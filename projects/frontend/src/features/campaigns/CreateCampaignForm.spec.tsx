@@ -2,39 +2,46 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchChainTimestamp } from '../../lib/algorand'
 import { clearSession } from '../../lib/backend'
 import { toDateTimeLocal } from '../../lib/format'
+import { logError } from '../../lib/log'
+import { createCampaign, registerCampaign } from '../../lib/transaction'
+import { mockFetch } from '../../test/fetch'
+import { record, required } from '../../test/required'
+import type { WalletSignData } from '../../test/wallet'
+import { mockNetwork, mockWallet } from '../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
 
 const CHAIN_NOW = 1_000_000_020n
 const VALID_DEADLINE = CHAIN_NOW + 30n * 86_400n
 
-const createCampaignMock = vi.fn()
-const registerCampaignMock = vi.fn()
-const fetchChainTimestampMock = vi.fn()
-const logErrorMock = vi.fn()
-const signDataMock = vi.fn()
+const createCampaignMock = vi.mocked(createCampaign)
+const registerCampaignMock = vi.mocked(registerCampaign)
+const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
+const logErrorMock = vi.mocked(logError)
+const signDataMock = vi.fn<WalletSignData>()
 
 vi.mock('../../lib/log', () => ({
-  logError: (...args: unknown[]) => logErrorMock(...args),
+  logError: vi.fn<typeof logError>(),
 }))
 
 vi.mock('../../lib/transaction', async () => {
   const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../lib/transaction')
   return {
-    createCampaign: (...args: unknown[]) => createCampaignMock(...args),
-    registerCampaign: (...args: unknown[]) => registerCampaignMock(...args),
+    createCampaign: vi.fn<typeof createCampaign>(),
+    registerCampaign: vi.fn<typeof registerCampaign>(),
     disconnectQuietly: actual.disconnectQuietly,
   }
 })
 
 vi.mock('../../lib/algorand', () => ({
-  fetchChainTimestamp: (...args: unknown[]) => fetchChainTimestampMock(...args),
+  fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
-const useWalletMock = vi.fn()
-const useNetworkMock = vi.fn()
-const disconnectMock = vi.fn()
+const useWalletMock = mockWallet()
+const useNetworkMock = mockNetwork()
+const disconnectMock = vi.fn<() => Promise<void>>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -45,11 +52,17 @@ describe('CreateCampaignForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     disconnectMock.mockResolvedValue(undefined)
-    signDataMock.mockResolvedValue({ signature: new Uint8Array([7, 8]), authenticatorData: new Uint8Array([9]) })
+    signDataMock.mockResolvedValue({
+      data: '',
+      signer: new Uint8Array(),
+      domain: '',
+      signature: new Uint8Array([7, 8]),
+      authenticatorData: new Uint8Array([9]),
+    })
     useWalletMock.mockReturnValue({
       activeAddress: 'ADDRESS',
       activeWallet: { disconnect: disconnectMock, canSignData: true },
-      signData: (...args: unknown[]) => signDataMock(...args),
+      signData: signDataMock,
       transactionSigner: {},
     })
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
@@ -72,15 +85,14 @@ describe('CreateCampaignForm', () => {
 
   it('creates a campaign and calls onCreated with the new app id', { timeout: 20_000 }, async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
     vi.stubGlobal('fetch', fetchMock)
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true })
-    const onCreated = vi.fn()
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
@@ -92,8 +104,8 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    const calls = fetchMock.mock.calls as unknown[][]
-    const metaInit = calls[3]?.[1] as { body?: unknown } | undefined
+    const calls = fetchMock.mock.calls
+    const metaInit = calls[3]?.[1]
     expect(metaInit?.body).toContain('"name":"My first novel"')
     expect(metaInit?.body).toContain('"description":"A tale of algorithms"')
     expect(metaInit?.body).toContain('"image":"ipfs://QmCover"')
@@ -115,10 +127,11 @@ describe('CreateCampaignForm', () => {
       appId: 99n,
       appAddress: 'ESCROW',
       registered: false,
+      txIds: ['TX'],
       registerError: 'not an official kasakame campaign',
     })
-    registerCampaignMock.mockResolvedValue(undefined)
-    const onCreated = vi.fn()
+    registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
@@ -136,9 +149,9 @@ describe('CreateCampaignForm', () => {
   })
 
   it('keeps the retry action when registration retry fails', async () => {
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
     registerCampaignMock.mockRejectedValue(new Error('boom'))
-    const onCreated = vi.fn()
+    const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
@@ -153,8 +166,8 @@ describe('CreateCampaignForm', () => {
   })
 
   it('creates a campaign without a cover', async () => {
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true })
-    const onCreated = vi.fn()
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
@@ -210,8 +223,7 @@ describe('CreateCampaignForm', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
@@ -242,8 +254,8 @@ describe('CreateCampaignForm', () => {
   })
 
   it('accepts a deadline at the picker minimum', async () => {
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true })
-    const onCreated = vi.fn()
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
@@ -276,6 +288,8 @@ describe('CreateCampaignForm', () => {
 
     await waitFor(() => {
       expect(input).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 86_400n + 300n))
+    })
+    await waitFor(() => {
       expect(input).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * 86_400n))
     })
   })
@@ -298,7 +312,7 @@ describe('CreateCampaignForm', () => {
 
   it('uses the default deadline when the chain time failed on load', async () => {
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -362,7 +376,7 @@ describe('CreateCampaignForm', () => {
   })
 
   it('calls onCancel', async () => {
-    const onCancel = vi.fn()
+    const onCancel = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={onCancel} />)
 
@@ -374,14 +388,13 @@ describe('CreateCampaignForm', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
     )
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -390,12 +403,14 @@ describe('CreateCampaignForm', () => {
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    const calls = signDataMock.mock.calls as unknown[][]
-    const payload = calls[0]?.[0] as string
-    const siwa = JSON.parse(atob(payload)) as { nonce?: unknown; account_address?: unknown; chain_id?: unknown }
-    expect(siwa.nonce).toBeTruthy()
-    expect(siwa.account_address).toBe('ADDRESS')
-    expect(siwa.chain_id).toBe('algorand:testnet')
+    const calls = signDataMock.mock.calls
+    const payload = calls[0]?.[0]
+    const siwa: unknown = JSON.parse(atob(required(payload, 'signData was not called')))
+    expect(siwa).toMatchObject({
+      account_address: 'ADDRESS',
+      chain_id: 'algorand:testnet',
+    })
+    expect(record(siwa, 'sign-in payload has no nonce').nonce).toBeTruthy()
     expect(signDataMock).toHaveBeenCalledWith(payload, { encoding: 'base64', scope: ScopeType.AUTH })
   })
 
@@ -403,8 +418,7 @@ describe('CreateCampaignForm', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
@@ -423,7 +437,7 @@ describe('CreateCampaignForm', () => {
 
   it('shows a message when the cover upload fails', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 400, json: () => Promise.resolve({}) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ status: 400, json: () => Promise.resolve({}) }))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -437,7 +451,7 @@ describe('CreateCampaignForm', () => {
 
   it('shows a message when signing fails', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
     signDataMock.mockRejectedValueOnce(new Error('rejected in wallet'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)

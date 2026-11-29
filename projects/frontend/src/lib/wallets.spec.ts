@@ -10,7 +10,7 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id)).toEqual(['kmd'])
+    expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
     expect(getWalletManager()).toBe(manager)
   })
 
@@ -19,7 +19,7 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id).sort()).toEqual(['defly', 'exodus', 'pera'])
+    expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
     expect(getWalletManager()).toBe(manager)
   })
 
@@ -65,6 +65,6 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id)).toEqual(['kmd'])
+    expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
   })
 })

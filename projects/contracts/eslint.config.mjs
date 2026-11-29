@@ -1,6 +1,6 @@
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
-import { createBaseConfig } from '../../eslint.config.base.mjs'
+import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['smart_contracts/artifacts/', '.algokit/'],
@@ -25,6 +25,7 @@ export default createBaseConfig(import.meta.dirname, {
       files: ['smart_contracts/**/*.ts'],
       ignores: ['smart_contracts/**/*.spec.ts'],
       rules: {
+        '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
       },
     },

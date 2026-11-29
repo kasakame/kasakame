@@ -3,6 +3,13 @@ import type algosdk from 'algosdk'
 import { encodeAddress } from 'algosdk'
 import { u64beDecode } from '../claim-tree/index.js'
 
+// Box name and ARC-4 prefix sizes.
+const BOX_NAME_BYTES = 9
+const APP_ID_BYTES = 8
+const BITS_PER_BYTE = 8
+const BITS_PER_BYTE_BIG = 8n
+const UINT16_BYTES = 2
+
 /**
  * Decode a box name carrying an 8-byte big-endian app id after a single-byte prefix.
  *
@@ -11,11 +18,11 @@ import { u64beDecode } from '../claim-tree/index.js'
  * @returns The campaign app id, or undefined when the name doesn't match.
  */
 export function decodeBoxAppId(name: Uint8Array, prefix: number): bigint | undefined {
-  if (name.length !== 9 || name[0] !== prefix) return undefined
+  if (name.length !== BOX_NAME_BYTES || name[0] !== prefix) return undefined
   let id = 0n
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= APP_ID_BYTES; i++) {
     /* v8 ignore next */
-    id = (id << 8n) | BigInt(name[i] ?? 0)
+    id = (id << BITS_PER_BYTE_BIG) | BigInt(name[i] ?? 0)
   }
   return id
 }
@@ -111,7 +118,7 @@ export function campaignStatusFromRaw(status: bigint | undefined): 'open' | 'fai
  */
 function readU16BE(bytes: Uint8Array, offset: number): number {
   /* v8 ignore next - offset is always 0 with 2+ byte args in practice; the fallback satisfies noUncheckedIndexedAccess */
-  return ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0)
+  return ((bytes[offset] ?? 0) << BITS_PER_BYTE) | (bytes[offset + 1] ?? 0)
 }
 
 /**
@@ -138,8 +145,8 @@ export function decodeCreateArgs(args: Uint8Array[]): {
   const titleLen = readU16BE(titleArg, 0)
   const uriLen = readU16BE(metadataUriArg, 0)
   return {
-    title: utf8.decode(titleArg.slice(2, 2 + titleLen)),
-    metadataUri: utf8.decode(metadataUriArg.slice(2, 2 + uriLen)),
+    title: utf8.decode(titleArg.slice(UINT16_BYTES, UINT16_BYTES + titleLen)),
+    metadataUri: utf8.decode(metadataUriArg.slice(UINT16_BYTES, UINT16_BYTES + uriLen)),
     goal: u64beDecode(goalArg),
     deadline: u64beDecode(deadlineArg),
   }
