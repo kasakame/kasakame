@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commandContext } from './test-fixtures.js'
 import { runWhoami } from './whoami.js'
 
-const whoamiMock = vi.hoisted(() => vi.fn())
-const mnemonicAddressMock = vi.hoisted(() => vi.fn())
+const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
 vi.mock('../auth/mnemonic/index.js', () => ({ mnemonicAddress: mnemonicAddressMock }))

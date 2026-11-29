@@ -51,15 +51,17 @@ information.
   project passes its exact `no-unsafe-*` relaxations. `contracts` keeps the five
   common rules and relaxes the two simulator rules only in
   `smart_contracts/**/*.algo.spec.ts`; `frontend` relaxes `no-unsafe-return`;
-  `sdk` relaxes `no-unsafe-return` and `no-unsafe-assignment`; `cli` relaxes
-  `no-unsafe-assignment`; `backend` keeps tests strict and imports `vitest`
-  explicitly. The base also turns `no-empty-function` off in the test globs each
-  project passes, because empty mock bodies are intentional.
+  `sdk` and `cli` keep the strict unsafe rules with typed mocks; `backend` keeps
+  tests strict and imports `vitest` explicitly. The base also turns
+  `no-empty-function` off in the test globs each project passes, because empty
+  mock bodies are intentional.
 - **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
   checks focused and disabled tests, missing assertions, conditional expects, and
-  duplicate titles. The version is pinned until the TypeScript 6 upgrade; 1.6
-  requires TypeScript 6. Contract tests pass `assertFunctionNames` for the shared
-  flow helpers, and the CLI passes the `expectCli*` helpers.
+  duplicate titles. `sdk` and `cli` raise `require-mock-type-parameters` to error,
+  so every `vi.fn` declares its signature. The version is pinned until the
+  TypeScript 6 upgrade; 1.6 requires TypeScript 6. Contract tests pass
+  `assertFunctionNames` for the shared flow helpers, and the CLI passes the
+  `expectCli*` helpers.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
@@ -133,7 +135,8 @@ modules.
   fail until justified.
 - **Source assertions are validated.** `no-unsafe-type-assertion` rejects `as`
   casts that narrow `any` or `unknown` in `contracts` sources and the `sdk`/`cli`
-  `src` trees. Tests keep the rule off until typed mocks replace their bridges.
+  `src` trees. SDK and CLI tests enable it with typed mocks; contract tests keep
+  the rule off until their fixtures follow.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path

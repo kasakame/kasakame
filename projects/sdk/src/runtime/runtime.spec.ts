@@ -5,12 +5,12 @@ import { configureSdk, getSdkConfig } from './config.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
 import { sdkLogger, setSdkLogger } from './log.js'
 
-const algodStatus = vi.fn()
-const algodBlock = vi.fn()
-const healthCheck = vi.fn()
+const algodStatus = vi.fn<(...args: unknown[]) => unknown>()
+const algodBlock = vi.fn<(...args: unknown[]) => unknown>()
+const healthCheck = vi.fn<(...args: unknown[]) => unknown>()
 
 function fakeAlgorand(): AlgorandClient {
-  // eslint-disable-next-line no-restricted-syntax -- partial fake for the runtime clock; only algod status and block are used.
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake for the runtime clock; only algod status and block are used.
   return {
     client: {
       algod: {
@@ -38,7 +38,12 @@ describe('configureSdk', () => {
   })
 
   it('installs the structured logger and resets it when omitted', () => {
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const logger = {
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    }
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n }, logger)
     expect(sdkLogger()).toBe(logger)
 
@@ -74,8 +79,13 @@ describe('chain plumbing', () => {
   })
 
   it('swallows a post-write catch-up failure', async () => {
-    const warn = vi.fn()
-    setSdkLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() })
+    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    setSdkLogger({
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn,
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    })
     algodStatus.mockRejectedValueOnce(new Error('algod unreachable'))
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
@@ -84,8 +94,13 @@ describe('chain plumbing', () => {
   })
 
   it('stringifies a non-Error post-write catch-up failure', async () => {
-    const warn = vi.fn()
-    setSdkLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() })
+    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    setSdkLogger({
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn,
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    })
     algodStatus.mockRejectedValueOnce('offline')
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
@@ -131,8 +146,13 @@ describe('waitForIndexerRound', () => {
   })
 
   it('gives up after the timeout', async () => {
-    const warn = vi.fn()
-    setSdkLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() })
+    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    setSdkLogger({
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn,
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    })
     healthCheck.mockResolvedValue({ round: 1n })
 
     let resolved = false

@@ -16,11 +16,11 @@ import {
 } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  fetchVaultBox: vi.fn(),
-  settleOpen: vi.fn(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  settleOpen: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext
