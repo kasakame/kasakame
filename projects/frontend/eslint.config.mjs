@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import tailwindcss from 'eslint-plugin-tailwindcss'
 import testingLibrary from 'eslint-plugin-testing-library'
 import globals from 'globals'
-import { createBaseConfig } from '../../eslint.config.base.mjs'
+import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
 
 const testingLibraryReact = testingLibrary.configs['flat/react']
 
@@ -22,6 +22,13 @@ export default createBaseConfig(import.meta.dirname, {
     {
       files: ['src/**/*.{ts,tsx}'],
       languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    },
+    {
+      files: ['src/**/*.{ts,tsx}'],
+      ignores: ['**/*.spec.ts', '**/*.spec.tsx'],
+      rules: {
+        '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
+      },
     },
     {
       files: ['**/*.{jsx,tsx}'],

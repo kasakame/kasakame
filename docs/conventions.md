@@ -129,6 +129,14 @@ modules.
   exceptions are the dynamic-import shim in `deploy/deployer.ts`, the
   empty-string fallbacks for the mnemonic and test log level, and the
   request/global session assignments the atomic-updates rule cannot model.
+- **Numeric literals are named in source.** `@typescript-eslint/no-magic-numbers`
+  runs on `contracts` sources, the `src` trees of `sdk`, `cli`, `frontend`, and
+  `backend`, and `utils/testing`. The allowlist covers `0`, `1`, `-1` (number and
+  bigint forms), array indexes, default values, enums, numeric literal types,
+  readonly class properties, and type indexes. Tests, scripts, configs, and
+  `projects/constants/src/index.ts` are exempt: their literals are test data or
+  the protocol values themselves. Protocol sizes use the shared constants where
+  installed; other domain values are named module constants.
 - **Type rails.** `consistent-type-assertions` bans `{ ... } as T`;
   `no-restricted-types` bans the `object` type; `prefer-readonly` marks stable
   fields; `no-unused-private-class-members` removes dead fields;

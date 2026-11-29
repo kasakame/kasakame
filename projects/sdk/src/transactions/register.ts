@@ -9,6 +9,10 @@ import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import { classifyChainError, classifySubmission, isAlreadyRegisteredError, logWriteConfirmed, throwSdkError } from './errors.js'
 
+// Byte mask and uint64 width for the big-endian app-id key.
+const BYTE_MASK = 0xffn
+const UINT64_BYTES_BIG = 8n
+
 /**
  * The Registry's registration box for a campaign (prefix 'r' + 8-byte big-endian app id), needed by the inner `isRegistered` check.
  *
@@ -19,8 +23,8 @@ export function registrationBox(appId: bigint): { appId: bigint; name: Uint8Arra
   let remaining = appId
   const appIdBytes = new Uint8Array(APP_ID_BYTES)
   for (let i = APP_ID_BYTES - 1; i >= 0; i--) {
-    appIdBytes[i] = Number(remaining & 0xffn)
-    remaining >>= 8n
+    appIdBytes[i] = Number(remaining & BYTE_MASK)
+    remaining >>= UINT64_BYTES_BIG
   }
   return [{ appId: getSdkConfig().registryAppId, name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), ...appIdBytes]) }]
 }

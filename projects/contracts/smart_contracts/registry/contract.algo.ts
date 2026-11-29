@@ -35,6 +35,9 @@ const CAMPAIGN_OPEN = Uint64(CAMPAIGN_STATUS_OPEN)
 const CAMPAIGN_FAILED = Uint64(CAMPAIGN_STATUS_FAILED)
 const CAMPAIGN_CLAIMED = Uint64(CAMPAIGN_STATUS_CLAIMED)
 
+// SHA-256 program hash length.
+const HASH_BYTES = 32
+
 // ARC-4 selector for Campaign.delete()void; unregister must be followed by it in the same atomic group.
 const CAMPAIGN_DELETE_SELECTOR = Bytes.fromHex('24378d3c')
 
@@ -69,8 +72,8 @@ export class Registry extends Contract {
   create(campaignProgramHash: bytes, vaultProgramHash: bytes, expectedSweepTarget: Account, expectedRefundWindow: uint64): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Txn.applicationId.id === 0, 'must be called on app creation')
-    assert(campaignProgramHash.length === Uint64(32), 'campaign program hash must be 32 bytes')
-    assert(vaultProgramHash.length === Uint64(32), 'vault program hash must be 32 bytes')
+    assert(campaignProgramHash.length === Uint64(HASH_BYTES), 'campaign program hash must be 32 bytes')
+    assert(vaultProgramHash.length === Uint64(HASH_BYTES), 'vault program hash must be 32 bytes')
     assert(expectedSweepTarget !== Global.zeroAddress, 'sweep target must not be zero')
     assert(expectedSweepTarget !== Global.currentApplicationAddress, 'sweep target must not be the registry')
     // Bind the vault window to the same range as ClaimsVault: 30 days to 10 years.
@@ -94,7 +97,7 @@ export class Registry extends Contract {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(this.vault.value === Uint64(0), 'vault already bound')
     assert(vault.id !== Uint64(0), 'vault required')
-    assert(this.vaultProgramHash.value.length === Uint64(32), 'vault program hash not configured')
+    assert(this.vaultProgramHash.value.length === Uint64(HASH_BYTES), 'vault program hash not configured')
 
     const vaultRegistry = op.AppGlobal.getExUint64(vault, Bytes('registry'))
     assert(vaultRegistry[1] && vaultRegistry[0] === Global.currentApplicationId.id, 'vault is not bound to this registry')
@@ -123,7 +126,7 @@ export class Registry extends Contract {
   register(app: Application, payment: gtxn.PaymentTxn): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Txn.groupIndex === Global.groupSize - Uint64(1), 'register must be the final transaction in the group')
-    assert(this.campaignProgramHash.value.length === Uint64(32), 'official program hash not configured')
+    assert(this.campaignProgramHash.value.length === Uint64(HASH_BYTES), 'official program hash not configured')
     assert(this.vault.value !== Uint64(0), 'official vault not configured')
     assert(app.creator === Txn.sender, 'only the campaign creator can register')
     assert(payment.sender === Txn.sender, 'payment must come from the caller')

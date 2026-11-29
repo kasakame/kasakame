@@ -7,6 +7,9 @@ import type { PledgeRecord } from '../tree.js'
 import { u64beDecode } from '../tree.js'
 import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, cached } from './cache.js'
 
+const SELECTOR_BYTES = 4
+const INDEXER_PAGE_LIMIT = 1000
+
 /** A confirmed pledge call with its paired payment, in chain order. */
 export interface PledgeEvent extends PledgeRecord {
   /** Confirmed round of the pledge group. */
@@ -27,8 +30,8 @@ export interface SpendEvent {
  */
 function selectorOf(args: Uint8Array[] | undefined): string | undefined {
   const first = args?.[0]
-  if (!first || first.length < 4) return undefined
-  return bytesToHex(first.subarray(0, 4))
+  if (!first || first.length < SELECTOR_BYTES) return undefined
+  return bytesToHex(first.subarray(0, SELECTOR_BYTES))
 }
 
 /**
@@ -43,7 +46,7 @@ async function searchAppCalls(appId: bigint): Promise<algosdk.indexerModels.Tran
     const calls: algosdk.indexerModels.Transaction[] = []
     let nextToken: string | undefined
     do {
-      let query = indexer.searchForTransactions().applicationID(appId).limit(1000)
+      let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const response = await query.do()
       calls.push(...response.transactions)

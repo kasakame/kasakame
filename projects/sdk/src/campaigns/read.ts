@@ -10,6 +10,8 @@ import { headerFromApplication } from './header.js'
 import type { CampaignViewModel } from './view.js'
 import { campaignFromHeader, toCampaignViewModel } from './view.js'
 
+const APPLICATION_PAGE_LIMIT = 100
+
 /**
  * Fetch the connected wallet's live pledge total for a campaign: the sum of their unspent leaves, rebuilt from history (see `claim-tree/`).
  *
@@ -38,7 +40,7 @@ export async function listCampaigns(viewerAddress?: string): Promise<{ campaigns
     const applications: algosdk.indexerModels.Application[] = []
     let nextToken: string | undefined
     do {
-      let query = indexer.searchForApplications().limit(100)
+      let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const response = await query.do()
       applications.push(...response.applications)
