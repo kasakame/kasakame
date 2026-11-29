@@ -16,6 +16,7 @@
     "check-types": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lint:docs": "cd ../.. && npm exec --prefix projects/utils -- eslint --config projects/utils/eslint.markdown.config.mjs docs README.md projects/*/README.md",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "check:comments": "node scripts/check-comments.ts",
@@ -31,6 +32,7 @@
   "devDependencies": {
     "@algorandfoundation/algokit-utils": "^9.2.3",
     "@eslint/js": "^9.39.5",
+    "@eslint/markdown": "^9.0.0",
     "@types/node": "^24.0.0",
     "algosdk": "^3.9.0",
     "eslint": "^9.39.5",

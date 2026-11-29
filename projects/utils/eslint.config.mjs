@@ -2,6 +2,7 @@ import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
+  allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs'],
   sonarjs: true,
   unicorn: true,
   overrides: [

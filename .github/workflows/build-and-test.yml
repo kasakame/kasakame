@@ -102,6 +102,7 @@ jobs:
             markdown:
               - '**/*.md'
               - '.markdownlint-cli2.jsonc'
+              - 'projects/utils/eslint.markdown.config.mjs'
             shell:
               - '**/*.sh'
               - '**/*.bash'
@@ -166,9 +167,22 @@ jobs:
         run: |
           shellcheck --version
           git ls-files -z '*.sh' '*.bash' | xargs -0 -r shellcheck -x
+      - name: Set up Node.js
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: projects/utils/package-lock.json
+      - name: Install docs lint dependencies
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        run: npm ci --prefix projects/utils
       - name: Run markdownlint
         if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
         run: npx --yes markdownlint-cli2@0.23.2
+      - name: Run ESLint on docs
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        run: npm run lint:docs --prefix projects/utils
 
   # Compile the contracts once, only when they changed; the artifact feeds `build-sdk` and `integration-test-contracts`.
   compile-contracts:

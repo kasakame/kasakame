@@ -199,6 +199,12 @@ modules.
   the session and mnemonic paths the user names; one timing-attack false
   positive carries an inline reason. The frontend runs
   `eslint-plugin-no-unsanitized` (`method` and `property`) and has no findings.
+- **Fenced TypeScript and JavaScript blocks are linted.** `npm run lint:docs
+  --prefix projects/utils` processes `docs/**/*.md`, the root `README.md`, and
+  every `projects/*/README.md` with `@eslint/markdown`, then applies the
+  non-type-checked `typescript-eslint` recommended rules to `ts` blocks and the
+  ESLint recommended rules to `js` blocks. Unused variables and `no-undef` are
+  off because snippets are fragments. Prose stays with markdownlint.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape
