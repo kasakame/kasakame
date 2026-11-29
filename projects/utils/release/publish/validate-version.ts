@@ -8,7 +8,7 @@ if (!packagePath || !inputVersion) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8')) as { version?: unknown }
-const version = packageJson.version
+const { version } = packageJson
 if (typeof version !== 'string' || version.length === 0) {
   console.error(`${packagePath} has no version`)
   process.exit(1)

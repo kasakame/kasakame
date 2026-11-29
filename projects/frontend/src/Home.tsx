@@ -94,7 +94,7 @@ const Home = () => {
                 type="button"
                 className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!activeAddress}
-                title={!activeAddress ? 'Connect your wallet to create a campaign' : undefined}
+                title={activeAddress ? undefined : 'Connect your wallet to create a campaign'}
                 onClick={() => {
                   navigate({ kind: 'create' })
                 }}

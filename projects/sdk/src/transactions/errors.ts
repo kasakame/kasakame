@@ -52,6 +52,8 @@ export class SdkError extends Error {
   readonly details?: unknown
 
   /**
+   * Build a typed SDK failure.
+   *
    * @param type The failure category.
    * @param message The original failure message.
    * @param options Optional code, operation context, cause, and raw details.
@@ -200,11 +202,11 @@ function errorCodeFor(text: string): string | undefined {
  */
 function logicDetails(error: unknown): { message: string; txId?: string } | undefined {
   if (typeof error !== 'object' || error === null) return undefined
-  const led: unknown = (error as { led?: unknown }).led
+  const { led } = error as { led?: unknown }
   if (typeof led !== 'object' || led === null) return undefined
   const message = (led as { msg?: unknown }).msg
   if (typeof message !== 'string') return undefined
-  const txId = (led as { txId?: unknown }).txId
+  const { txId } = led as { txId?: unknown }
   return { message, ...(typeof txId === 'string' ? { txId } : {}) }
 }
 
@@ -295,7 +297,7 @@ export function isStaleProofError(error: unknown): boolean {
  * @returns True when re-reading the vault box and rebuilding the refund once is correct.
  */
 export function isCampaignRoutingError(error: unknown): boolean {
-  const type = classifyChainError(error).type
+  const { type } = classifyChainError(error)
   return type === 'routing' || type === 'not-found'
 }
 

@@ -10,6 +10,8 @@ const VAULT_BOX_STATUS_OFFSET = 56
 const VAULT_BOX_SETTLED_AT_OFFSET = 57
 
 /**
+ * Build the vault's campaign-box reference.
+ *
  * @param vaultId The vault app id.
  * @param appId The campaign app id.
  * @returns The vault's campaign-box reference.
@@ -19,6 +21,8 @@ export function vaultBoxRef(vaultId: bigint, appId: bigint): { appId: bigint; na
 }
 
 /**
+ * Build the Registry's registration-box reference.
+ *
  * @param registryId The Registry app id.
  * @param appId The campaign app id.
  * @returns The registration-box reference.

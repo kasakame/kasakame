@@ -35,16 +35,16 @@ export async function listCampaigns(viewerAddress?: string): Promise<{ campaigns
   const registryId = getSdkConfig().registryAppId
   if (registryId <= 0n) {
     // No registry: fall back to scanning indexed applications for our global-state keys (no app-name filter exists); only viable on small chains (docs/frontend.md).
-    const indexer = getSdkConfig().algorand.client.indexer
+    const { indexer } = getSdkConfig().algorand.client
     const now = await fetchChainTimestamp()
     const applications: algosdk.indexerModels.Application[] = []
     let nextToken: string | undefined
     do {
       let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const response = await query.do()
-      applications.push(...response.applications)
-      nextToken = response.nextToken
+      const { applications: page, nextToken: token } = await query.do()
+      applications.push(...page)
+      nextToken = token
     } while (nextToken !== undefined)
 
     const campaigns: CampaignViewModel[] = []

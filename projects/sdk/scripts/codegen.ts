@@ -33,7 +33,7 @@ function findSpecs(root: string): string[] {
  * @returns The package version.
  */
 function contractsVersionFromPackage(packageJsonPath: string): string {
-  const version = (JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as { version?: unknown }).version
+  const { version } = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as { version?: unknown }
   if (typeof version !== 'string' || version.length === 0) {
     throw new Error(`no version in ${packageJsonPath}`)
   }

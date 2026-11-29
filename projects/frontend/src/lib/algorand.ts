@@ -17,7 +17,7 @@ function isIndexerTokenHeader(value: unknown): value is algosdk.IndexerTokenHead
 }
 
 function buildIndexerToken(): algosdk.IndexerTokenHeader | string {
-  const token = indexerConfig.token
+  const { token } = indexerConfig
   if (typeof token === 'string') return token
   /* v8 ignore next - the Vite config always supplies a string token. */
   if (isIndexerTokenHeader(token)) return token

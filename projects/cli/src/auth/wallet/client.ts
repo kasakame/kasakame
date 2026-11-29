@@ -64,7 +64,7 @@ export function createConnector(bridge: string, storagePath: string | undefined)
  * @returns The address and wallet name.
  */
 export function describeSession(client: SessionView): WalletSessionInfo {
-  const address = client.accounts[0]
+  const [address] = client.accounts
   if (address === undefined || !isValidAddress(address)) {
     throw new Error('Wallet session has no valid Algorand account')
   }

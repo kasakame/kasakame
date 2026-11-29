@@ -75,7 +75,7 @@ export const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title
       <div>
         <dt className="text-xs tracking-label text-muted uppercase">Your pledge</dt>
         <dd className="m-0 text-sm font-semibold">
-          {campaign.myPledgeMicroAlgos !== undefined ? `${formatAlgo(campaign.myPledgeMicroAlgos)} ALGO` : '-'}
+          {campaign.myPledgeMicroAlgos === undefined ? '-' : `${formatAlgo(campaign.myPledgeMicroAlgos)} ALGO`}
         </dd>
       </div>
     </dl>
