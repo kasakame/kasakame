@@ -1,6 +1,7 @@
 import vitest from '@vitest/eslint-plugin'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefreshPlugin from 'eslint-plugin-react-refresh'
 import tailwindcss from 'eslint-plugin-tailwindcss'
 import testingLibrary from 'eslint-plugin-testing-library'
 import globals from 'globals'
@@ -48,7 +49,7 @@ export default createBaseConfig(import.meta.dirname, {
     },
     {
       files: ['**/*.{jsx,tsx}'],
-      plugins: { react, 'react-hooks': reactHooks },
+      plugins: { react, 'react-hooks': reactHooks, 'react-refresh': reactRefreshPlugin },
       settings: { react: { version: 'detect' } },
       rules: {
         ...react.configs.recommended.rules,
@@ -57,6 +58,17 @@ export default createBaseConfig(import.meta.dirname, {
         'react-hooks/exhaustive-deps': 'error',
         'react/prop-types': 'off',
         'react/react-in-jsx-scope': 'off',
+        'react/jsx-fragments': ['error', 'syntax'],
+        // Off: the remaining guards are strings, objects, or booleans whose falsy values render nothing; revisit if a numeric guard appears.
+        'react/jsx-no-leaked-render': 'off',
+        'react/jsx-no-script-url': 'error',
+        'react/no-array-index-key': 'error',
+        'react/no-danger': 'error',
+        'react/no-namespace': 'error',
+        'react/no-unstable-nested-components': 'error',
+        'react/self-closing-comp': 'error',
+        'react/void-dom-elements-no-children': 'error',
+        'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
       },
     },
     {
