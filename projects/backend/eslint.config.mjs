@@ -1,5 +1,6 @@
 import n from 'eslint-plugin-n'
-import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
+import security from 'eslint-plugin-security'
+import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES, SECURITY_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['migrations/'],
@@ -11,9 +12,10 @@ export default createBaseConfig(import.meta.dirname, {
     {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
-      plugins: { n },
+      plugins: { n, security },
       rules: {
         ...NODE_RULES,
+        ...SECURITY_RULES,
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
         'no-console': 'error',

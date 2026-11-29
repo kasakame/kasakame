@@ -190,6 +190,15 @@ modules.
   ESLint 10 while the repo runs ESLint 9, and its recommended preset duplicates
   these rules and includes React Compiler rules the project does not use, so it
   is not adopted.
+- **Security rules cover Node hazards and DOM sinks.** `backend` and the `cli`
+  run `eslint-plugin-security` on source for unsafe regexes, dynamic
+  `RegExp`/`require`/`fs` paths, `eval`, child processes, weak randomness,
+  timing comparisons, and Trojan Source characters. `detect-object-injection`
+  is off because all six hits are array indexes or fixed field lists;
+  `detect-non-literal-fs-filename` is off in the CLI because its four hits are
+  the session and mnemonic paths the user names; one timing-attack false
+  positive carries an inline reason. The frontend runs
+  `eslint-plugin-no-unsanitized` (`method` and `property`) and has no findings.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape

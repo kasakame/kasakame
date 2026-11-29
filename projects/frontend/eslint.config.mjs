@@ -1,4 +1,5 @@
 import vitest from '@vitest/eslint-plugin'
+import noUnsanitized from 'eslint-plugin-no-unsanitized'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefreshPlugin from 'eslint-plugin-react-refresh'
@@ -69,6 +70,14 @@ export default createBaseConfig(import.meta.dirname, {
         'react/self-closing-comp': 'error',
         'react/void-dom-elements-no-children': 'error',
         'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
+      },
+    },
+    {
+      files: ['src/**/*.{ts,tsx}'],
+      plugins: { 'no-unsanitized': noUnsanitized },
+      rules: {
+        'no-unsanitized/method': 'error',
+        'no-unsanitized/property': 'error',
       },
     },
     {
