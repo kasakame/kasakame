@@ -26,7 +26,7 @@ ignores, and framework rules.
 | Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`. |
-| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                                   |
+| `frontend`  | React, hooks, Fast Refresh, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                     |
 | `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
 | `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
 | `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. Enables SonarJS. `tsconfig.build.json` builds `src` only.                                                                                                                                                                            |
@@ -178,6 +178,18 @@ modules.
   `no-useless-undefined` checks variable and return positions but not arguments
   or arrow results, where TypeScript signatures need an explicit `undefined`.
   Contract `.algo.ts` files are outside the style scope.
+- **The frontend adds React 18 and Fast Refresh rules.** On JSX/TSX,
+  `eslint-plugin-react` enables `jsx-fragments`, `jsx-no-script-url`,
+  `no-array-index-key`, `no-danger`, `no-namespace`,
+  `no-unstable-nested-components`, `self-closing-comp`, and
+  `void-dom-elements-no-children` on top of the recommended set.
+  `eslint-plugin-react-refresh` requires files to export components only (with
+  constant exports allowed) so Vite Fast Refresh keeps working.
+  `jsx-no-leaked-render` stays off: its remaining guards are strings, objects,
+  or booleans whose falsy values render nothing. `@eslint-react` 5.30 requires
+  ESLint 10 while the repo runs ESLint 9, and its recommended preset duplicates
+  these rules and includes React Compiler rules the project does not use, so it
+  is not adopted.
 - **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
   the `u` flag on every regex literal and `RegExp` construction; use `v` only
   when the pattern needs Unicode set notation. The flag turns silent escape
