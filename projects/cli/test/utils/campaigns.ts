@@ -1,4 +1,5 @@
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
+import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '@kasakame/sdk'
 import {
   clearTreeCache,
   createCampaign,
@@ -7,10 +8,6 @@ import {
   fetchMyLeaves,
   fetchVaultBox,
   waitForIndexerCatchUp,
-  type BackerLeaf,
-  type CampaignHeader,
-  type VaultBoxView,
-  type WalletSession,
 } from '@kasakame/sdk'
 import { advanceTime } from '@kasakame/utils/testing'
 

@@ -1,4 +1,5 @@
-import { fetchMyLeaves, type BackerLeaf, type WalletSession, type WriteConfirmation } from '@kasakame/sdk'
+import type { BackerLeaf, WalletSession, WriteConfirmation } from '@kasakame/sdk'
+import { fetchMyLeaves } from '@kasakame/sdk'
 import type { CommandContext } from '../../app/context.js'
 import { cliErrorMessage } from '../../app/error-messages.js'
 import type { CliOptions } from '../../app/options.js'

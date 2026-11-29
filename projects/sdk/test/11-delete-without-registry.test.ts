@@ -3,7 +3,8 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS } from '@kasakame/co
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { configureSdk, deleteCampaign, isRegistered } from '../src/index.js'
-import { createTestCampaign, session, setupSdkStack, type SdkStack } from './utils/index.js'
+import type { SdkStack } from './utils/index.js'
+import { createTestCampaign, session, setupSdkStack } from './utils/index.js'
 
 describe('SDK delete without a configured Registry (localnet)', () => {
   const fixture = algorandFixture()

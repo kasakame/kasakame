@@ -27,5 +27,5 @@
     "lib": ["ESNext"],
     "types": ["node"]
   },
-  "include": ["program-hash.ts", "testing", "release", "smoke", "scripts", "work-tracking"]
+  "include": ["program-hash.ts", "testing", "release", "scripts", "work-tracking"]
 }

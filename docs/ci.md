@@ -562,8 +562,8 @@ Prerelease versions publish under the `next` dist-tag, finals under `latest`.
 - `integration` starts LocalNet, downloads the prep-generated clients and the
   tested `dist/`, checks the dist imports, and runs `npm run test:integration`.
   It gates the publish.
-- `smoke` runs `projects/utils/smoke/sdk.ts`: it installs the prep tarball
-  into a clean consumer (npm pulls the
+- `smoke` runs `projects/utils/release/smoke/sdk.ts`: it installs the prep
+  tarball into a clean consumer (npm pulls the
   `@kasakame/constants` and `@algorandfoundation/algokit-utils` peer
   dependencies from the registry), checks the version and
   `LICENSE`, imports the public API, verifies `SPECS_VERSION` against the
@@ -616,9 +616,9 @@ Prerelease versions publish under the `next` dist-tag, finals under `latest`.
   it is unpublished, lints, formats, type-checks, runs coverage, builds, packs
   and verifies the npm tarball, and dry-runs the publish from that tarball.
   Each command is its own step. It uploads the tested tarball.
-- `smoke` runs `projects/utils/smoke/cli.ts`: it installs the prep tarball
-  into a clean consumer (npm pulls the `@kasakame/constants` peer dependency
-  from the registry), checks the version and `LICENSE`, and runs
+- `smoke` runs `projects/utils/release/smoke/cli.ts`: it installs the prep
+  tarball into a clean consumer (npm pulls the `@kasakame/constants` peer
+  dependency from the registry), checks the version and `LICENSE`, and runs
   `kasakame --help`. It gates the publish.
 - `publish` downloads the tested tarball, verifies the version, and, when
   `dry_run=false`, publishes it with `--tarball ... --ignore-scripts` using the
@@ -663,22 +663,34 @@ order is in the [v0.2.0 release](https://github.com/kasakame/kasakame/issues/83)
 ### Shared release scripts
 
 `projects/utils/release/` holds the release mechanics used by all four
-workflows:
+workflows, in three folders:
 
-- `validate-version.ts` - the dispatch version against `package.json`, semver,
-  and the `next`/`latest` dist-tag.
-- `assert-unpublished.ts` - the npm registry check.
-- `pack-smoke.ts` - pack, install in a clean consumer, and run the smoke entry.
-- `verify-tarball.ts` - required and forbidden files plus package metadata.
-- `publish.ts` - provenance, public access, dist-tag, an optional tarball, and
-  dry runs.
-- `verify-published.ts` - poll npm until the version is visible.
+- `packaging/` - `packages.ts` (expected files, forbidden paths, smoke entry,
+  and SDK contracts version), `check-tarball.ts` (pack once and run both
+  checks), `verify-tarball.ts` (contents, metadata, and entry points), and
+  `pack-smoke.ts` (clean-consumer install and smoke).
+- `publish/` - `validate-version.ts`, `assert-unpublished.ts`, `publish.ts`, and
+  `verify-published.ts`.
+- `smoke/` - the per-package smoke entries: `constants.ts`, `sdk.ts`, `cli.ts`,
+  and `contracts.ts`.
 
-The smoke entry points live in `projects/utils/smoke/`: `constants.ts` imports
-the runtime values and the `/source` entry, `sdk.ts` imports the public API and
-checks `SPECS_VERSION`, `cli.ts` runs `kasakame --help`, and `contracts.ts` reads
-the four artifact folders. Package-specific packaging stays in the package:
-`projects/contracts/scripts/packaging/{stage-package,check-package}.ts` and
+PR lanes pack and verify all four published packages. `check-constants`,
+`compile-contracts`, `build-sdk`, and `check-cli` run the package's `test:pack`
+after the build. That script packs the tarball once, runs `verify-tarball.ts`,
+and installs it in a clean consumer with `pack-smoke.ts`; the package scripts
+pass only the current directory, and `packages.ts` supplies the rest. The checks
+fail on a missing README, LICENSE, entry point, expected artifact folder,
+forbidden source path, or a broken install, export, bin, or peer.
+
+The release workflows use the same package config through
+`verify-tarball <package> <tarball>` and `pack-smoke <package> <tarball>`, so PR
+and release checks cannot drift.
+
+`release/smoke/constants.ts` imports the runtime values and the `/source` entry,
+`sdk.ts` imports the public API and checks `SPECS_VERSION`, `cli.ts` runs
+`kasakame --help`, and `contracts.ts` reads the four artifact folders.
+Package-specific packaging stays in the package:
+`projects/contracts/scripts/packaging/stage-package.ts` and
 `projects/sdk/scripts/codegen.ts`.
 
 ### Versions and release order
@@ -688,11 +700,12 @@ the four artifact folders. Package-specific packaging stays in the package:
   version and exports its version as `SPECS_VERSION`.
 - All four release workflows validate the dispatch version against their
   project `package.json` with
-  `projects/utils/release/validate-version.ts`; it also chooses the
+  `projects/utils/release/publish/validate-version.ts`; it also chooses the
   `next`/`latest` dist-tag.
-- Publishing goes through `projects/utils/release/publish.ts` (provenance,
-  public access, dist-tag, optional tarball) and
-  `projects/utils/release/verify-published.ts` (40 attempts, 15 seconds apart).
+- Publishing goes through `projects/utils/release/publish/publish.ts`
+  (provenance, public access, dist-tag, optional tarball) and
+  `projects/utils/release/publish/verify-published.ts` (40 attempts, 15 seconds
+  apart).
 - The SDK and CLI `0.1.0` publishes are done. Configure each package's trusted
   publisher before its next release; no temporary `NPM_TOKEN` is needed, and an
   unused trusted-publisher configuration expires after 2 days.

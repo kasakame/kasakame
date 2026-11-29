@@ -6,8 +6,7 @@ import { mnemonicToSeedSync } from 'bip39'
 
 type XhdWalletModule = typeof XhdWalletApi
 
-// CommonJS downleveling turns dynamic imports into `require`, which cannot load this ESM-only package.
-// eslint-disable-next-line @typescript-eslint/no-implied-eval
+// eslint-disable-next-line @typescript-eslint/no-implied-eval -- CommonJS downleveling turns dynamic imports into require, which cannot load this ESM-only package.
 const nativeImport = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<XhdWalletModule>
 
 async function loadXhdWallet(): Promise<XhdWalletModule> {

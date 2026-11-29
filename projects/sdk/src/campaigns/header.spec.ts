@@ -25,9 +25,9 @@ vi.mock('../runtime/config.js', () => ({
 }))
 
 const { lookupApplicationsMock, lookupBlockMock, searchForTransactionsMock } = vi.hoisted(() => ({
-  lookupApplicationsMock: vi.fn(),
-  lookupBlockMock: vi.fn(),
-  searchForTransactionsMock: vi.fn(),
+  lookupApplicationsMock: vi.fn<(...args: unknown[]) => unknown>(),
+  lookupBlockMock: vi.fn<(...args: unknown[]) => unknown>(),
+  searchForTransactionsMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 vi.mock('../transactions/vault.js', () => ({
@@ -35,7 +35,7 @@ vi.mock('../transactions/vault.js', () => ({
 }))
 
 const { fetchVaultBoxMock } = vi.hoisted(() => ({
-  fetchVaultBoxMock: vi.fn(),
+  fetchVaultBoxMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 function tealUint(value: bigint): algosdk.indexerModels.TealValue {
@@ -111,7 +111,7 @@ describe('fetchCampaignHeader', () => {
   }
 
   beforeEach(() => {
-    lookupApplicationsDoMock = vi.fn()
+    lookupApplicationsDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: 42n,
@@ -131,7 +131,7 @@ describe('fetchCampaignHeader', () => {
         },
       },
     })
-    lookupBlockDoMock = vi.fn()
+    lookupBlockDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
     fetchVaultBoxMock.mockResolvedValue(undefined)
     const lookupApplicationChain = { includeAll: () => lookupApplicationChain, do: lookupApplicationsDoMock }

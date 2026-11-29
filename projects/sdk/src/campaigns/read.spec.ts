@@ -7,14 +7,14 @@ import { setSdkLogger } from '../runtime/log.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
 const indexerMock = vi.hoisted(() => ({
-  lookupApplications: vi.fn(),
-  lookupBlock: vi.fn(),
-  searchForApplications: vi.fn(),
-  searchForApplicationBoxes: vi.fn(),
+  lookupApplications: vi.fn<(id: bigint) => unknown>(),
+  lookupBlock: vi.fn<(...args: unknown[]) => unknown>(),
+  searchForApplications: vi.fn<(...args: unknown[]) => unknown>(),
+  searchForApplicationBoxes: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
-const fetchMyLeavesMock = vi.hoisted(() => vi.fn())
-const fetchVaultBoxMock = vi.hoisted(() => vi.fn())
+const fetchMyLeavesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const fetchVaultBoxMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('../claim-tree/index.js', async () => {
   const actual = await vi.importActual('../claim-tree/index.js')
@@ -28,6 +28,7 @@ vi.mock('../transactions/vault.js', () => ({
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 function fakeAlgorand(): AlgorandClient {
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake for the read path; only the indexer and clock are used.
   return {
     client: {
       indexer: indexerMock,
@@ -187,8 +188,13 @@ describe('listCampaigns', () => {
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
-    const warn = vi.fn()
-    setSdkLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() })
+    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    setSdkLogger({
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn,
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(42n) }, { name: registrationBoxName(43n) }]),
     )
@@ -202,12 +208,17 @@ describe('listCampaigns', () => {
   })
 
   it('logs a non-Error lookup failure and skips a missing application', async () => {
-    const warn = vi.fn()
-    setSdkLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() })
+    const warn = vi.fn<(...args: unknown[]) => unknown>()
+    setSdkLogger({
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn,
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(44n) }, { name: registrationBoxName(45n) }]),
     )
-    indexerMock.lookupApplications.mockImplementation((id: bigint) => (id === 45n ? rejectingBuilder('offline') : lookupBuilder({})))
+    indexerMock.lookupApplications.mockImplementation((id) => (id === 45n ? rejectingBuilder('offline') : lookupBuilder({})))
 
     const { campaigns } = await listCampaigns()
     expect(campaigns).toEqual([])

@@ -36,7 +36,10 @@ export function cached<T>(cache: Map<bigint, Promise<T>>, key: bigint, load: () 
   cache.set(key, pending)
   if (cache.size > TREE_CACHE_MAX_ENTRIES) {
     // The map grew past the bound, so its first key is the least recently used.
-    cache.delete(cache.keys().next().value as bigint)
+    const oldest = cache.keys().next()
+    /* v8 ignore next - the size check guarantees a key */
+    if (oldest.done === true) throw new Error('cache is empty')
+    cache.delete(oldest.value)
   }
   void pending.catch(() => {
     cache.delete(key)

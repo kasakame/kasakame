@@ -5,16 +5,8 @@ import { accountInfo, minBalanceOf } from '@kasakame/utils/testing'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, test } from 'vitest'
-import {
-  REGISTRY_MBR,
-  SELECTORS,
-  VAULT_MBR,
-  deleteCampaign,
-  deployCampaign,
-  deployStack,
-  registerCampaign,
-  type ContractStack,
-} from './utils'
+import type { ContractStack } from './utils'
+import { REGISTRY_MBR, SELECTORS, VAULT_MBR, deleteCampaign, deployCampaign, deployStack, registerCampaign } from './utils'
 
 /**
  * 00 - deployment and wiring: immutable hashes, one-time vault bind, and register/unregister round-trips.

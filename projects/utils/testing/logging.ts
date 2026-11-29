@@ -1,5 +1,6 @@
 import { Config } from '@algorandfoundation/algokit-utils'
-import { consoleLogger, infoConsoleLogger, nullLogger, type Logger } from '@algorandfoundation/algokit-utils/types/logging'
+import type { Logger } from '@algorandfoundation/algokit-utils/types/logging'
+import { consoleLogger, infoConsoleLogger, nullLogger } from '@algorandfoundation/algokit-utils/types/logging'
 
 const LOGGERS = new Map<string, Logger>([
   ['silent', nullLogger],

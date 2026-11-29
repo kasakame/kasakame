@@ -12,6 +12,7 @@ import {
 import { advanceTime } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import type { ContractStack } from './utils'
 import {
   ClaimTreeOracle,
   actorSnapshot,
@@ -24,7 +25,6 @@ import {
   pledge,
   spendCampaign,
   spendVault,
-  type ContractStack,
 } from './utils'
 
 interface CampaignFixture {
@@ -278,6 +278,7 @@ describe('06 tree boundaries', () => {
             [stack.sweeperAddress]: { balance: BigInt(1_024 - refunded) * MICRO_ALGOS_PER_ALGO },
             [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
           })
+          // eslint-disable-next-line vitest/no-conditional-expect -- the final ladder boundary asserts the post-finalize state.
           expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
         }
       })

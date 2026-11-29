@@ -1,78 +1,39 @@
-import js from '@eslint/js'
-import prettier from 'eslint-config-prettier'
-import importPlugin from 'eslint-plugin-import'
-import jsdoc from 'eslint-plugin-jsdoc'
-import { defineConfig } from 'eslint/config'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
+import comments from '@eslint-community/eslint-plugin-eslint-comments'
+import vitest from '@vitest/eslint-plugin'
+import { createBaseConfig } from '../../eslint.config.base.mjs'
 
-export default defineConfig(
-  {
-    ignores: ['node_modules/', 'dist/', 'coverage/', 'smart_contracts/artifacts/', '.algokit/', 'scripts/*.mjs'],
+export default createBaseConfig(import.meta.dirname, {
+  ignores: ['smart_contracts/artifacts/', '.algokit/'],
+  allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts'],
+  sonarjs: true,
+  testFiles: ['**/*.spec.ts', '**/*.test.ts'],
+  testPlugins: { vitest },
+  testRules: {
+    ...vitest.configs.recommended.rules,
+    // Tests keep unsafe casts until the typed-mock tickets replace them.
+    '@typescript-eslint/no-unsafe-type-assertion': 'off',
+    // Contract tests assert through shared flow helpers; name the ones the rule cannot follow.
+    'vitest/expect-expect': ['error', { assertFunctionNames: ['expect*', 'assert*', 'runSequence'] }],
   },
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
-    languageOptions: {
-      globals: {
-        ...globals.node,
-      },
-      parserOptions: {
-        projectService: {
-          allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts', 'vitest.setup.ts'],
-        },
-        tsconfigRootDir: import.meta.dirname,
-      },
-    },
-    rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      '@typescript-eslint/consistent-type-imports': 'error',
-      eqeqeq: 'error',
-      '@typescript-eslint/no-non-null-assertion': 'error',
-    },
+  extraPlugins: { '@eslint-community/eslint-plugin-eslint-comments': comments },
+  extraRules: {
+    '@eslint-community/eslint-plugin-eslint-comments/no-unlimited-disable': 'error',
+    '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
   },
-  // JSDoc rules, scoped to exported/public declarations so internal helpers need none.
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    plugins: { jsdoc },
-    rules: {
-      ...jsdoc.configs['flat/recommended-typescript-error'].rules,
-      'jsdoc/require-jsdoc': ['error', { publicOnly: true }],
-      'jsdoc/require-returns': ['error', { publicOnly: true }],
-      // Match prettier-plugin-jsdoc's blank line between the description and the first tag.
-      'jsdoc/tag-lines': ['error', 'never', { startLines: 1 }],
-    },
-  },
-  // Import rules: duplicates and named-default safety; ordering belongs to prettier-plugin-organize-imports.
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    plugins: { import: importPlugin },
-    rules: {
-      // Resolution rules are off: tsc validates resolution, and the node resolver cannot read exports-only packages.
-      'import/no-duplicates': 'error',
-      'import/no-named-as-default': 'error',
-      'import/no-named-as-default-member': 'error',
-    },
-  },
-  // Test files (simulator + integration) get Vitest globals.
-  {
-    files: ['**/*.spec.ts', '**/*.test.ts'],
-    languageOptions: {
-      globals: {
-        ...globals.vitest,
+  overrides: [
+    {
+      files: ['smart_contracts/**/*.ts'],
+      ignores: ['smart_contracts/**/*.spec.ts'],
+      rules: {
+        '@typescript-eslint/no-unsafe-type-assertion': 'error',
       },
     },
-    rules: {
-      // Vitest mocks return `any` and the simulator vendors its own `algorand-typescript` enums; relax the unsafe rules here.
-      '@typescript-eslint/no-unsafe-assignment': 'off',
-      '@typescript-eslint/no-unsafe-enum-assignment': 'off',
-      '@typescript-eslint/no-unsafe-return': 'off',
-      '@typescript-eslint/no-unsafe-member-access': 'off',
-      '@typescript-eslint/no-unsafe-call': 'off',
-      '@typescript-eslint/no-unsafe-argument': 'off',
-      // The simulator creates contract instances through `ctx.contract.create`, not `new`.
-      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+    {
+      files: ['smart_contracts/**/*.algo.spec.ts'],
+      rules: {
+        '@typescript-eslint/no-unsafe-enum-assignment': 'off',
+        '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+      },
     },
-  },
-  prettier,
-)
+  ],
+})

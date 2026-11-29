@@ -12,9 +12,11 @@ import type { Account } from 'algosdk'
 import { expect } from 'vitest'
 import { pledge, spendCampaign, spendVault } from './campaign'
 import { ClaimTreeOracle } from './oracle'
-import { deleteCampaign, deployCampaign, type ContractStack } from './platform'
+import type { ContractStack } from './platform'
+import { deleteCampaign, deployCampaign } from './platform'
 import { seededRandom } from './random'
-import { describeScale, type ScaleConfig } from './scale'
+import type { ScaleConfig } from './scale'
+import { describeScale } from './scale'
 import { campaignBoxExists } from './state'
 
 const SEQUENCE_BACKERS = 5
@@ -44,6 +46,35 @@ function pickUnspent(random: () => number, leaves: Leaf[]): number | undefined {
   return at(candidates, Math.floor(random() * candidates.length))
 }
 
+type SequenceCampaign = Awaited<ReturnType<typeof deployCampaign>>
+
+async function tryCancel(
+  stack: ContractStack,
+  campaign: SequenceCampaign,
+  oracle: ClaimTreeOracle,
+  leaves: Leaf[],
+  random: () => number,
+  actions: string[],
+): Promise<void> {
+  if (leaves.length === 0 || random() >= CANCEL_CHANCE) return
+  const index = pickUnspent(random, leaves)
+  if (index === undefined) return
+  const leaf = at(leaves, index)
+  actions.push(`cancel:${index.toString()}`)
+  await spendCampaign(
+    stack,
+    campaign.appClient,
+    campaign.appId,
+    leaf.backer.addr.toString(),
+    index,
+    1n * MICRO_ALGOS_PER_ALGO,
+    leaf.txid,
+    'cancelPledge(uint64,uint64,byte[],byte[])void',
+    oracle,
+  )
+  leaf.spent = true
+}
+
 /**
  * Run one reproducible pledge/cancel/refund/finalize sequence; the shared helpers assert the oracle and vault box at each step.
  *
@@ -65,25 +96,7 @@ export async function runSequence(fixture: AlgorandFixture, stack: ContractStack
   const leaves: Leaf[] = []
   try {
     for (let i = 0; i < config.maxN; i++) {
-      if (leaves.length > 0 && random() < CANCEL_CHANCE) {
-        const index = pickUnspent(random, leaves)
-        if (index !== undefined) {
-          const leaf = at(leaves, index)
-          actions.push(`cancel:${index.toString()}`)
-          await spendCampaign(
-            stack,
-            campaign.appClient,
-            campaign.appId,
-            leaf.backer.addr.toString(),
-            index,
-            1n * MICRO_ALGOS_PER_ALGO,
-            leaf.txid,
-            'cancelPledge(uint64,uint64,byte[],byte[])void',
-            oracle,
-          )
-          leaf.spent = true
-        }
-      }
+      await tryCancel(stack, campaign, oracle, leaves, random, actions)
       const backer = at(backers, i % backers.length)
       const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracle)
       leaves.push({ backer, txid, spent: false })

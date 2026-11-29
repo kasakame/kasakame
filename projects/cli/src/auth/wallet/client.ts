@@ -1,4 +1,5 @@
-import { WalletConnect, type IClientMeta, type IWalletConnectSession } from '@perawallet/walletconnect'
+import type { IClientMeta, IWalletConnectSession } from '@perawallet/walletconnect'
+import { WalletConnect } from '@perawallet/walletconnect'
 import type { Transaction, TransactionSigner } from 'algosdk'
 import { isValidAddress } from 'algosdk'
 import { FileSessionStorage, defaultSessionStoragePath } from './storage.js'
@@ -91,7 +92,10 @@ export function createSigner(client: InstanceType<typeof WalletConnect>, address
       .filter((value) => value !== null)
       .map((value) => {
         if (typeof value === 'string') return new Uint8Array(Buffer.from(value, 'base64'))
-        return Uint8Array.from(value as number[])
+        if (!Array.isArray(value) || !value.every((byte): byte is number => typeof byte === 'number')) {
+          throw new Error('Wallet returned an unsupported signature payload')
+        }
+        return Uint8Array.from(value)
       })
     if (signed.length !== toSign.size) {
       throw new Error(`Wallet returned ${String(signed.length)} signatures for ${String(toSign.size)} transactions`)

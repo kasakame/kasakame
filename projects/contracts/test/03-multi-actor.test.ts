@@ -10,6 +10,7 @@ import {
 import { advanceTime, balanceOf, minBalanceOf } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import type { ContractStack } from './utils'
 import {
   ClaimTreeOracle,
   campaignBox,
@@ -20,7 +21,6 @@ import {
   isRegistered,
   pledge,
   spendCampaign,
-  type ContractStack,
 } from './utils'
 import { scaleConfig } from './utils/scale'
 import { runSequence } from './utils/sequence'

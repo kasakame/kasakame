@@ -163,7 +163,7 @@ describe('ClaimsVault', () => {
     fields: { status: number; raised: number; goal: number; deadline: number; root: string; n: number },
   ) {
     const campaign = ctx.contract.create(Campaign)
-    // The offline ledger keeps an Application-typed global as an ApplicationCls; the AVM stores the app id as uint64.
+    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(campaign.vault as unknown as { value: unknown }).value = toExternalValue(ctx.ledger.getApplicationForContract(vault).id)
     campaign.status.value = fields.status
     campaign.raised.value = fields.raised
@@ -1013,6 +1013,7 @@ describe('ClaimsVault', () => {
      * @returns Lowercase hex.
      */
     function accountHex(account: Account): string {
+      // eslint-disable-next-line no-restricted-syntax -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
       return Buffer.from(toExternalValue(account.bytes as unknown as bytes)).toString('hex')
     }
 

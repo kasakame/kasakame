@@ -3,19 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 import { runReleaseClaimed } from './release-claimed.js'
-import {
-  VAULT_CLAIMED,
-  VAULT_OPEN,
-  WALLET,
-  commandContext,
-  commandContextWithoutAppId,
-  vaultBox,
-  type FakeContext,
-} from './test-fixtures.js'
+import type { FakeContext } from './test-fixtures.js'
+import { VAULT_CLAIMED, VAULT_OPEN, WALLET, commandContext, commandContextWithoutAppId, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchVaultBox: vi.fn(),
-  releaseClaimed: vi.fn(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  releaseClaimed: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext
