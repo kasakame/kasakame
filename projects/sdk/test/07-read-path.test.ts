@@ -139,7 +139,7 @@ describe('SDK read path (localnet)', () => {
 
     const config = await fetchVaultConfig()
     expect(config.window).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
-    expect(config.sweepTarget).toMatch(/^[A-Z2-7]{58}$/)
+    expect(config.sweepTarget).toMatch(/^[A-Z2-7]{58}$/u)
     expect(config.sweepTarget).not.toEqual(stack.vaultAddress)
     const box = await fetchVaultBox(failedId)
     expectVaultBox(box, { status: 2 })

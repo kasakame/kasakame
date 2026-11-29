@@ -69,7 +69,7 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undef
     raw = box
   } catch (error) {
     // A missing box is a normal empty read; network, auth, and server errors must propagate.
-    if (error instanceof Error && /box not found/i.test(error.message)) return undefined
+    if (error instanceof Error && /box not found/iu.test(error.message)) return undefined
     throw error
   }
   if (raw.length !== VAULT_BOX_BYTES) return undefined

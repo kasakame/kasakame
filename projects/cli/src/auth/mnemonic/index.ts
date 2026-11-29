@@ -63,7 +63,7 @@ function algo25Account(words: string, address: string | undefined): Account {
  */
 export async function mnemonicAddress(file: string | undefined, env: NodeJS.ProcessEnv = process.env, address?: string): Promise<string> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
+  if (words.split(/\s+/u).length === PERA_WORD_COUNT) {
     return peraAddress(words, peraTarget(address))
   }
   return algo25Account(words, address).addr.toString()
@@ -85,7 +85,7 @@ export async function mnemonicSession(
   address?: string,
 ): Promise<WalletSession> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
+  if (words.split(/\s+/u).length === PERA_WORD_COUNT) {
     return peraSession(words, peraTarget(address))
   }
 

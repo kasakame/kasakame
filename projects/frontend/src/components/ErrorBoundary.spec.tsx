@@ -41,7 +41,7 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     )
     expect(screen.getByText('Error occured')).toBeInTheDocument()
-    expect(screen.getByText(/Please make sure to set up your environment variables/)).toBeInTheDocument()
+    expect(screen.getByText(/Please make sure to set up your environment variables/u)).toBeInTheDocument()
     spy.mockRestore()
   })
 

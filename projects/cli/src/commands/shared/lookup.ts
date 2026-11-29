@@ -21,7 +21,7 @@ function messageOf(error: unknown): string {
 }
 
 function isNotFound(error: unknown): boolean {
-  return /404|no application found/i.test(messageOf(error))
+  return /404|no application found/iu.test(messageOf(error))
 }
 
 /**

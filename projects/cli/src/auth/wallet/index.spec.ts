@@ -268,7 +268,7 @@ describe('login', () => {
       const result = await login()
 
       expect(result.reused).toBe(true)
-      expect(walletConnectCtor.mock.calls[0]?.[0]?.bridge).toMatch(/^https:\/\/bridge-/)
+      expect(walletConnectCtor.mock.calls[0]?.[0]?.bridge).toMatch(/^https:\/\/bridge-/u)
       expect(defaultSessionStoragePath()).toBe(defaultSessionFile)
     } finally {
       rmSync(home, { recursive: true, force: true })

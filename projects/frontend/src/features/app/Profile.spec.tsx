@@ -50,7 +50,7 @@ describe('Profile', () => {
     const user = userEvent.setup()
     render(<Profile onBack={onBack} />)
 
-    expect(screen.getByText(/Connect your wallet to view your profile/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet to view your profile/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(onBack).toHaveBeenCalledOnce()
   })
@@ -87,9 +87,9 @@ describe('Profile', () => {
     render(<Profile onBack={() => {}} />)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/Display Name/)).toHaveValue('')
+      expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
     })
-    expect(screen.getByLabelText(/Bio/)).toHaveValue('')
+    expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
   })
 
   it('shows a load error and retries without wiping the form', async () => {
@@ -106,12 +106,12 @@ describe('Profile', () => {
     const user = userEvent.setup()
     render(<Profile onBack={() => {}} />)
 
-    expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not load your profile/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByDisplayValue('Kyogre Fan')).toBeInTheDocument()
     expect(screen.getByDisplayValue('kyogre@example.com')).toBeInTheDocument()
-    expect(screen.queryByText(/Could not load your profile/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Could not load your profile/u)).not.toBeInTheDocument()
   })
 
   it('shows empty fields for missing profile data', async () => {
@@ -125,7 +125,7 @@ describe('Profile', () => {
     render(<Profile onBack={() => {}} />)
 
     expect(await screen.findByDisplayValue('Collector')).toBeInTheDocument()
-    expect(screen.getByLabelText(/Display Name/)).toHaveValue('')
+    expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
   })
 
   it('saves the profile and shows success', async () => {
@@ -144,16 +144,16 @@ describe('Profile', () => {
     const user = userEvent.setup()
     render(<Profile onBack={() => {}} />)
 
-    await user.clear(screen.getByLabelText(/Display Name/))
-    await user.type(screen.getByLabelText(/Display Name/), 'New Name')
-    await user.type(screen.getByLabelText(/Bio/), 'A collector')
-    await user.type(screen.getByLabelText(/Avatar CID/), 'QmNewAvatar')
-    await user.type(screen.getByLabelText(/Email/), 'new@example.com')
+    await user.clear(screen.getByLabelText(/Display Name/u))
+    await user.type(screen.getByLabelText(/Display Name/u), 'New Name')
+    await user.type(screen.getByLabelText(/Bio/u), 'A collector')
+    await user.type(screen.getByLabelText(/Avatar CID/u), 'QmNewAvatar')
+    await user.type(screen.getByLabelText(/Email/u), 'new@example.com')
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
-    expect(screen.getByLabelText(/Display Name/)).toHaveValue('New Name')
-    expect(screen.getByLabelText(/Bio/)).toHaveValue('')
+    expect(screen.getByLabelText(/Display Name/u)).toHaveValue('New Name')
+    expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
   })
 
   it('saves only the fields the user changed', async () => {
@@ -175,8 +175,8 @@ describe('Profile', () => {
     render(<Profile onBack={() => {}} />)
 
     await screen.findByDisplayValue('Old Name')
-    await user.clear(screen.getByLabelText(/Display Name/))
-    await user.type(screen.getByLabelText(/Display Name/), 'New Name')
+    await user.clear(screen.getByLabelText(/Display Name/u))
+    await user.type(screen.getByLabelText(/Display Name/u), 'New Name')
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
@@ -216,7 +216,7 @@ describe('Profile', () => {
     const user = userEvent.setup()
     render(<Profile onBack={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Display Name/), 'New Name')
+    await user.type(screen.getByLabelText(/Display Name/u), 'New Name')
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Saving failed. Try again.')).toBeInTheDocument()

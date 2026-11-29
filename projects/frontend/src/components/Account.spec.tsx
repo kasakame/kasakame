@@ -36,7 +36,7 @@ describe('Account', () => {
 
   it('renders the ellipsed address and network', () => {
     render(<Account />)
-    expect(screen.getByText(/Address:/)).toBeInTheDocument()
+    expect(screen.getByText(/Address:/u)).toBeInTheDocument()
     expect(screen.getByText('Network: localnet')).toBeInTheDocument()
   })
 
@@ -62,13 +62,13 @@ describe('Account', () => {
     await new Promise((r) => {
       setTimeout(r, 0)
     })
-    expect(screen.queryByText(/Balance:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Balance:/u)).not.toBeInTheDocument()
   })
 
   it('renders without a balance when no wallet is connected', () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
     render(<Account />)
-    expect(screen.queryByText(/Balance:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Balance:/u)).not.toBeInTheDocument()
     expect(getInformationMock).not.toHaveBeenCalled()
   })
 
@@ -86,6 +86,6 @@ describe('Account', () => {
     await new Promise((r) => {
       setTimeout(r, 0)
     })
-    expect(screen.queryByText(/Balance:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Balance:/u)).not.toBeInTheDocument()
   })
 })

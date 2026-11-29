@@ -13,7 +13,7 @@ export default defineConfig({
     dedupe: ['algosdk', '@algorandfoundation/algokit-utils', '@noble/hashes'],
     // Point the Buffer shim at the ESM build: the CJS path is absolute and collides with the plugin's own `optimizeDeps.exclude` entry, failing dep optimization ("entry cannot be external").
     alias: {
-      'vite-plugin-node-polyfills/shims/buffer': require.resolve('vite-plugin-node-polyfills/shims/buffer').replace(/\.cjs$/, '.js'),
+      'vite-plugin-node-polyfills/shims/buffer': require.resolve('vite-plugin-node-polyfills/shims/buffer').replace(/\.cjs$/u, '.js'),
     },
   },
   server: {

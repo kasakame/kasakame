@@ -134,7 +134,7 @@ describe('fetchPledges', () => {
       blockMock(new Map([[100n, [{ sender: BACKER_B, paymentTransaction: { amount: 9n, receiver: VAULT } }, callA]]])),
     )
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/u)
   })
 
   it('throws for id-less calls missing from their round block', async () => {
@@ -146,7 +146,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[noId(BACKER_A), noId(BACKER_B)]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, []]])))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 
   it('sorts later rounds arriving first back into chain order', async () => {
@@ -207,7 +207,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA, noIdCall]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 
   it('throws when a pledge call is missing from its round block', async () => {
@@ -218,7 +218,7 @@ describe('fetchPledges', () => {
       do: () => Promise.resolve({}),
     }))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 })
 

@@ -87,7 +87,7 @@ describe('Nav', () => {
     await user.click(screen.getByText('Connect wallet'))
     await user.click(screen.getByText('Pera Wallet'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(await screen.findByText(/Couldn't connect to Pera Wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Couldn't connect to Pera Wallet/u)).toBeInTheDocument()
   })
 
   it('keeps the menu open when disconnecting while it is open', async () => {
@@ -240,7 +240,7 @@ describe('Nav', () => {
     await waitFor(() => {
       expect(resumeSession).toHaveBeenCalledOnce()
     })
-    expect(screen.queryByText(/session expired/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/session expired/iu)).not.toBeInTheDocument()
   })
 
   it('stops revalidating after unmount', async () => {

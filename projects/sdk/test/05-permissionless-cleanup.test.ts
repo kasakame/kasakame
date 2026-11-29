@@ -91,7 +91,7 @@ describe('SDK permissionless cleanup (localnet)', () => {
         stranger: await accountInfo(stack.algorand, stranger.address),
         box: await fetchVaultBox(appId),
       }),
-      /refund window still open/,
+      /refund window still open/u,
     )
 
     // Residual finalize after the window: outer fee plus the one sweep inner; the vault box MBR returns.

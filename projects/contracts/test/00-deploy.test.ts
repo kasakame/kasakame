@@ -102,7 +102,7 @@ describe('00 deployment and wiring', () => {
         appReferences: [bound.vault.appId],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/vault already bound/)
+    ).rejects.toThrow(/vault already bound/u)
 
     const foreign = await deployStack(fixture, { bindVault: false })
     await expect(
@@ -113,7 +113,7 @@ describe('00 deployment and wiring', () => {
         appReferences: [bound.vault.appId],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/vault is not bound to this registry/)
+    ).rejects.toThrow(/vault is not bound to this registry/u)
 
     const wrongProgram = await deployStack(fixture, {
       bindVault: false,
@@ -127,7 +127,7 @@ describe('00 deployment and wiring', () => {
         appReferences: [wrongProgram.vault.appId],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/not the official vault program/)
+    ).rejects.toThrow(/not the official vault program/u)
     expect(await wrongProgram.registry.client.state.global.getValue('vault')).toEqual(0n)
 
     const otherSweep = await fixture.context.generateAccount({ initialFunds: (10).algo(), suppressLog: true })
@@ -143,7 +143,7 @@ describe('00 deployment and wiring', () => {
         appReferences: [wrongSweep.vault.appId],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/vault sweep target mismatch/)
+    ).rejects.toThrow(/vault sweep target mismatch/u)
 
     const wrongWindow = await deployStack(fixture, {
       bindVault: false,
@@ -157,7 +157,7 @@ describe('00 deployment and wiring', () => {
         appReferences: [wrongWindow.vault.appId],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/vault refund window mismatch/)
+    ).rejects.toThrow(/vault refund window mismatch/u)
   })
 
   test('CON-005 bindVault is permissionless', { tags: ['smoke', 'always'] }, async () => {

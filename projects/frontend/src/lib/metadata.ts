@@ -69,7 +69,7 @@ export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetada
   }
 }
 
-const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/iu
 
 /**
  * Best-effort image URL for a `metadataUri`: the blob's `image` field, or the URI itself when it points straight at an image file.

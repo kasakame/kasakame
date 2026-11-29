@@ -55,7 +55,7 @@ export async function peraUniversalWalletAccount(
  */
 export async function resolveDeployerAccount(algorand: AlgorandClient): Promise<{ addr: Address }> {
   const mnemonic = process.env.DEPLOYER_MNEMONIC?.trim()
-  if (mnemonic === undefined || mnemonic === '' || mnemonic.split(/\s+/).length !== 24) {
+  if (mnemonic === undefined || mnemonic === '' || mnemonic.split(/\s+/u).length !== 24) {
     return algorand.account.fromEnvironment('DEPLOYER')
   }
 

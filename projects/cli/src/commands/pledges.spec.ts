@@ -46,8 +46,8 @@ describe('runPledges', () => {
 
     expect(console.error).toHaveBeenCalledWith('Searching testnet for live pledges by BACKER…')
     expect(console.log).toHaveBeenCalledWith('Live pledges by BACKER on testnet:')
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+deadline\s+pledge\s+amount\s+action$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+deadline\s+pledge\s+amount\s+action$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
   })
 
   it('lists every pledge with the same format', async () => {
@@ -56,10 +56,10 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+withdraw --pledge 0$/),
+      expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+withdraw --pledge 0$/u),
     )
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+withdraw --pledge 3$/),
+      expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+withdraw --pledge 3$/u),
     )
     expect(console.log).toHaveBeenCalledWith('Use --all to act on every pledge.')
   })
@@ -69,7 +69,7 @@ describe('runPledges', () => {
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u))
   })
 
   it('marks each refundable pledge when several are live', async () => {
@@ -79,10 +79,10 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+refund --pledge 0$/),
+      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+refund --pledge 0$/u),
     )
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+refund --pledge 3$/),
+      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+refund --pledge 3$/u),
     )
   })
 
@@ -92,8 +92,8 @@ describe('runPledges', () => {
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+-$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+-$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO\s+-$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO\s+-$/u))
   })
 
   it('lists a successful pledge with nothing to do', async () => {
@@ -101,7 +101,7 @@ describe('runPledges', () => {
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+-$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+successful\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+-$/u))
   })
 
   it('keeps a deleted pledge visible with the refund window closed', async () => {
@@ -110,7 +110,7 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+open, deleted\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+window closed$/),
+      expect.stringMatching(/^1\s+Title\s+open, deleted\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+window closed$/u),
     )
   })
 
@@ -121,7 +121,7 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Title\s+failed, deleted\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/),
+      expect.stringMatching(/^1\s+Title\s+failed, deleted\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u),
     )
   })
 
@@ -140,9 +140,9 @@ describe('runPledges', () => {
     expect(whoamiMock).not.toHaveBeenCalled()
     expect(sdkMocks.fetchMyLeaves).toHaveBeenCalledWith(1n, VALID_ADDRESS)
     expect(console.log).toHaveBeenCalledWith("Read-only view; withdraw and refund need the pledge owner's wallet.")
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+deadline\s+pledge\s+amount$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO$/))
-    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\swithdraw$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+deadline\s+pledge\s+amount$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO$/u))
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\swithdraw$/u))
   })
 
   it('hides pledge actions in a read-only view with several pledges', async () => {
@@ -150,8 +150,8 @@ describe('runPledges', () => {
 
     expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS }))).toBe(0)
 
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO$/u))
     expect(console.log).not.toHaveBeenCalledWith('Use --all to act on every pledge.')
   })
 

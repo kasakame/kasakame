@@ -47,7 +47,7 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
     return (await registryClient.state.box.registered.value(appId)) !== undefined
   } catch (error) {
     // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-    if (error instanceof Error && /box not found/i.test(error.message)) return false
+    if (error instanceof Error && /box not found/iu.test(error.message)) return false
     throw error
   }
 }

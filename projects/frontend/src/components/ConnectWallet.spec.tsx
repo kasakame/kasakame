@@ -85,7 +85,7 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Pera Wallet'))
     expect(wallets[0]?.connect).toHaveBeenCalled()
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('skips pre-warming without an account address', async () => {
@@ -98,7 +98,7 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Pera Wallet'))
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('pre-warms the backend session on connect', async () => {
@@ -123,7 +123,7 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(signData).toHaveBeenCalled()
     })
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('renders the account view and logout when connected', () => {
@@ -192,7 +192,7 @@ describe('ConnectWallet', () => {
     render(<ConnectWallet openModal onHide={onHide} onShow={onShow} />)
 
     await user.click(screen.getByText('Defly Wallet'))
-    expect(await screen.findByText(/Couldn't connect to Defly Wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Couldn't connect to Defly Wallet/u)).toBeInTheDocument()
     expect(onHide).toHaveBeenCalled()
     expect(onShow).toHaveBeenCalled()
   })
@@ -209,7 +209,7 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(onShow).toHaveBeenCalled()
     })
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('shows the install message when the Exodus extension is missing', async () => {
@@ -219,8 +219,8 @@ describe('ConnectWallet', () => {
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
-    await user.click(screen.getByRole('button', { name: /Exodus/ }))
-    expect(await screen.findByText(/Install the Exodus browser extension, then try again/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Exodus/u }))
+    expect(await screen.findByText(/Install the Exodus browser extension, then try again/u)).toBeInTheDocument()
   })
 
   it('hides the menu when a provider flow starts', async () => {

@@ -28,7 +28,7 @@ describe('peraUniversalWalletAccount', () => {
     await expect(
       peraUniversalWalletAccount(
         VECTOR_MNEMONIC,
-        VECTOR_ADDRESS.replace(/./, (c) => (c === 'A' ? 'B' : 'A')),
+        VECTOR_ADDRESS.replace(/./u, (c) => (c === 'A' ? 'B' : 'A')),
       ),
     ).rejects.toThrow('No account in the 24-word DEPLOYER_MNEMONIC')
   })

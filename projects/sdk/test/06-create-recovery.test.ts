@@ -20,7 +20,7 @@ describe('SDK create recovery (localnet)', () => {
       uri: 'ipfs://sdk-create-recovery',
     })
     expect(registered).toBe(false)
-    expect(registerError).toMatch(/official vault not configured/)
+    expect(registerError).toMatch(/official vault not configured/u)
     expect(await isRegistered(appId)).toBe(false)
     expect(await fetchVaultBox(appId)).toBeUndefined()
     expect((await headerOf(appId)).title).toEqual('SDK create recovery')
@@ -61,7 +61,7 @@ describe('SDK create recovery (localnet)', () => {
     const creator = await session(fixture, 50n)
     const before = await stack.algorand.account.getInformation(creator.address)
 
-    await expect(createTestCampaign(creator, MICRO_ALGOS_PER_ALGO)).rejects.toThrow(/the Registry expects Campaign program hash/)
+    await expect(createTestCampaign(creator, MICRO_ALGOS_PER_ALGO)).rejects.toThrow(/the Registry expects Campaign program hash/u)
 
     const after = await stack.algorand.account.getInformation(creator.address)
     expect(after.totalCreatedApps).toEqual(before.totalCreatedApps)

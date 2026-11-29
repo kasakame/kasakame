@@ -81,7 +81,7 @@ describe('MyPledges', () => {
     const user = userEvent.setup()
     render(<MyPledges onSelectCampaign={() => {}} onBack={onBack} />)
 
-    expect(screen.getByText(/Connect your wallet to see your pledges/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet to see your pledges/u)).toBeInTheDocument()
     expect(enumerateCampaignsMock).not.toHaveBeenCalled()
 
     await user.click(screen.getByText('← Back'))
@@ -92,7 +92,7 @@ describe('MyPledges', () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
     const { rerender } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
-    expect(screen.getByText(/Connect your wallet/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet/u)).toBeInTheDocument()
 
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
@@ -108,7 +108,7 @@ describe('MyPledges', () => {
     fetchCampaignHeaderMock.mockResolvedValue(header(1n))
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
-    expect(await screen.findByText(/No live pledges yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No live pledges yet/u)).toBeInTheDocument()
   })
 
   it('shows campaigns with live leaves, deleted ones included, and skips the rest', async () => {
@@ -151,7 +151,7 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     await screen.findByText('CARD_5')
-    const order = screen.getAllByText(/^CARD_\d+$/).map((element) => element.textContent)
+    const order = screen.getAllByText(/^CARD_\d+$/u).map((element) => element.textContent)
     expect([...order.slice(0, 2)].sort()).toStrictEqual(['CARD_2', 'CARD_3'])
     expect(order.slice(2)).toStrictEqual(['CARD_6', 'CARD_1', 'CARD_4', 'CARD_5'])
   })
@@ -179,7 +179,7 @@ describe('MyPledges', () => {
     enumerateCampaignsMock.mockRejectedValue(new Error('offline'))
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Failed to load your pledges/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to load your pledges/u)).toBeInTheDocument()
   })
 
   it('keeps the loading state while the first replays are still running', async () => {
@@ -196,11 +196,11 @@ describe('MyPledges', () => {
     })
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Loading your pledges/)).toBeInTheDocument()
+    expect(await screen.findByText(/Loading your pledges/u)).toBeInTheDocument()
 
     required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
-    expect(screen.queryByText(/Loading your pledges/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Loading your pledges/u)).not.toBeInTheDocument()
   })
 
   it('opens a campaign from its card', async () => {
@@ -253,7 +253,7 @@ describe('MyPledges', () => {
       setTimeout(r, 0)
     })
     rejectEnumerate?.(new Error('offline'))
-    expect(screen.queryByText(/Failed to load your pledges/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Failed to load your pledges/u)).not.toBeInTheDocument()
   })
 
   it('does not merge results when unmounted mid-scan', async () => {

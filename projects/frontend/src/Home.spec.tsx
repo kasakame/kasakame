@@ -86,7 +86,7 @@ describe('Home', () => {
     render(<Home />)
 
     expect(screen.getByRole('button', { name: '+ New campaign' })).toBeDisabled()
-    expect(screen.getByText(/Connect your wallet to create a campaign/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet to create a campaign/u)).toBeInTheDocument()
   })
 
   it('opens the create view when connected', async () => {
@@ -96,7 +96,7 @@ describe('Home', () => {
     const button = screen.getByRole('button', { name: '+ New campaign' })
 
     expect(button).toBeEnabled()
-    expect(screen.queryByText(/Connect your wallet to create a campaign/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Connect your wallet to create a campaign/u)).not.toBeInTheDocument()
     await user.click(button)
 
     expect(screen.getByText('CREATE_FORM')).toBeInTheDocument()

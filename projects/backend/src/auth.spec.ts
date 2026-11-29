@@ -374,11 +374,11 @@ describe('wallet-signature auth', () => {
     vi.stubEnv('SESSION_SECRET', 'change-me')
     expect(() => {
       assertSessionSecret()
-    }).toThrow(/placeholder/)
+    }).toThrow(/placeholder/u)
     vi.stubEnv('SESSION_SECRET', 'x'.repeat(31))
     expect(() => {
       assertSessionSecret()
-    }).toThrow(/32 bytes/)
+    }).toThrow(/32 bytes/u)
     vi.stubEnv('SESSION_SECRET', 'x'.repeat(32))
     expect(() => {
       assertSessionSecret()

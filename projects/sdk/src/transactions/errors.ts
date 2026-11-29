@@ -154,8 +154,8 @@ const TYPE_BY_CODE: Readonly<Record<string, SdkErrorType>> = {
   'campaign-not-open': 'routing',
 }
 
-const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/i
-const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/i
+const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/iu
+const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/iu
 
 /**
  * Derive a stable code from a contract assert message.
@@ -166,8 +166,8 @@ const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/i
 function slug(message: string): string {
   return message
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
 }
 
 /**
