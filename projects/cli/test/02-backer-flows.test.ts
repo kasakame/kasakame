@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { deleteCampaign, fetchChainTimestamp, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
+import type { CliSigner, CliStack } from './utils/index.js'
 import {
   TEST_DEADLINE_SECONDS,
   advancePastDeadline,
@@ -18,8 +19,6 @@ import {
   runCli,
   setupCliStack,
   vaultSpendFee,
-  type CliSigner,
-  type CliStack,
 } from './utils/index.js'
 
 describe('CLI backer flows (localnet)', () => {

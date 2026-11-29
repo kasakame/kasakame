@@ -6,6 +6,7 @@ import {
   makePaymentTxnWithSuggestedParamsFromObject,
   secretKeyToMnemonic,
 } from 'algosdk'
+import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -175,14 +176,12 @@ describe('mnemonicSession', () => {
     })
     const [signed] = await wallet.signer([txn], [0])
     expect(signed).toBeDefined()
-    const decoded = decodeSignedTransaction(signed as Uint8Array)
+    assert(signed !== undefined)
+    const decoded = decodeSignedTransaction(signed)
     expect(decoded.sig).toBeDefined()
+    assert(decoded.sig !== undefined)
     expect(
-      await new XHDWalletAPI().verifyWithPublicKey(
-        decoded.sig as Uint8Array,
-        decoded.txn.bytesToSign(),
-        decodeAddress(UNIVERSAL_ADDRESS).publicKey,
-      ),
+      await new XHDWalletAPI().verifyWithPublicKey(decoded.sig, decoded.txn.bytesToSign(), decodeAddress(UNIVERSAL_ADDRESS).publicKey),
     ).toBe(true)
   })
 

@@ -48,6 +48,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run --exclude 'test/**'",
     "test:watch": "vitest --exclude 'test/**'",
+    "test:pack": "node ../../projects/utils/release/packaging/check-tarball.ts",
     "test:coverage": "vitest run --coverage --exclude 'test/**'",
     "test:integration": "npm run build && vitest run --no-file-parallelism test",
     "lint": "eslint .",
@@ -69,6 +70,7 @@
     "@kasakame/constants": "^0.2.0"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@kasakame/constants": "file:../constants",
     "@kasakame/contracts": "^0.2.0",
@@ -76,10 +78,12 @@
     "@types/node": "^24.0.0",
     "@types/qrcode-terminal": "^0.12.2",
     "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/eslint-plugin": "1.5.4",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^65.3.11",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.11.0",
     "prettier": "^3.9.6",
     "prettier-plugin-jsdoc": "^1.8.1",

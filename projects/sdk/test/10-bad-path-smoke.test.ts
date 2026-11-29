@@ -1,6 +1,7 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { assertRejectedUnchanged } from '@kasakame/utils/testing'
+import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { cancelPledge, fetchMyLeaves, fetchVaultBox, pledge, refund, SdkError } from '../src/index.js'
 import { advancePastDeadline, campaignSnapshot, createTestCampaign, leafAt, session, setupSdkStack } from './utils/index.js'
@@ -24,7 +25,8 @@ describe('SDK bad-path smoke (localnet)', () => {
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'creator-self-pledge', operation: 'pledge', appId })
-        expect((error as Error).message).toMatch(/creator cannot pledge to their own campaign/)
+        assert(error instanceof Error)
+        expect(error.message).toMatch(/creator cannot pledge to their own campaign/)
         return true
       },
     )
@@ -48,7 +50,8 @@ describe('SDK bad-path smoke (localnet)', () => {
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'pledging-closed', operation: 'cancelPledge', appId })
-        expect((error as Error).message).toMatch(/pledging is closed/)
+        assert(error instanceof Error)
+        expect(error.message).toMatch(/pledging is closed/)
         return true
       },
     )
@@ -73,7 +76,8 @@ describe('SDK bad-path smoke (localnet)', () => {
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'deadline-not-passed', operation: 'refund', appId })
-        expect((error as Error).message).toMatch(/deadline has not passed/)
+        assert(error instanceof Error)
+        expect(error.message).toMatch(/deadline has not passed/)
         return true
       },
     )
@@ -93,6 +97,7 @@ describe('SDK bad-path smoke (localnet)', () => {
     const error = await refund(appId, backer, leaf).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(SdkError)
     expect(error).toMatchObject({ type: 'stale-proof', code: 'stale-proof', operation: 'refund', appId })
-    expect((error as Error).message).toMatch(/proof does not match root|stale or forged frontier/)
+    assert(error instanceof Error)
+    expect(error.message).toMatch(/proof does not match root|stale or forged frontier/)
   })
 })

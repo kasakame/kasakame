@@ -1,58 +1,23 @@
-import js from '@eslint/js'
-import prettier from 'eslint-config-prettier'
-import importPlugin from 'eslint-plugin-import'
-import jsdoc from 'eslint-plugin-jsdoc'
-import { defineConfig } from 'eslint/config'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
+import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
 
-export default defineConfig(
-  {
-    ignores: ['node_modules/', 'dist/', 'coverage/', 'migrations/', 'scripts/'],
-  },
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
-    languageOptions: {
-      globals: {
-        ...globals.node,
-      },
-      parserOptions: {
-        projectService: {
-          allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts', 'vitest.global-setup.ts'],
-        },
-        tsconfigRootDir: import.meta.dirname,
+export default createBaseConfig(import.meta.dirname, {
+  ignores: ['migrations/'],
+  allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+  overrides: [
+    {
+      files: ['src/**/*.ts'],
+      ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+      rules: {
+        '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
+        '@typescript-eslint/no-unsafe-type-assertion': 'error',
       },
     },
-    rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      '@typescript-eslint/consistent-type-imports': 'error',
-      eqeqeq: 'error',
-      '@typescript-eslint/no-non-null-assertion': 'error',
+    {
+      files: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+      rules: {
+        // Tests keep unsafe casts until their typed fixtures replace them.
+        '@typescript-eslint/no-unsafe-type-assertion': 'off',
+      },
     },
-  },
-  // JSDoc rules, scoped to exported/public declarations so internal helpers stay undocumented.
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    plugins: { jsdoc },
-    rules: {
-      ...jsdoc.configs['flat/recommended-typescript-error'].rules,
-      'jsdoc/require-jsdoc': ['error', { publicOnly: true }],
-      'jsdoc/require-returns': ['error', { publicOnly: true }],
-      // Match prettier-plugin-jsdoc: one blank line between description and first tag.
-      'jsdoc/tag-lines': ['error', 'never', { startLines: 1 }],
-    },
-  },
-  // Import rules: duplicates and named-default safety; ordering belongs to prettier-plugin-organize-imports.
-  {
-    files: ['**/*.{js,mjs,cjs,ts}'],
-    plugins: { import: importPlugin },
-    rules: {
-      // Resolution rules skipped: tsc validates modules, and eslint-import-resolver-node cannot read exports-only packages.
-      'import/no-duplicates': 'error',
-      'import/no-named-as-default': 'error',
-      'import/no-named-as-default-member': 'error',
-    },
-  },
-  prettier,
-)
+  ],
+})

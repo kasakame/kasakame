@@ -4,14 +4,14 @@ import { runPledges } from './pledges.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext, leaf } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  enumerateCampaigns: vi.fn(),
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  fetchMyLeaves: vi.fn(),
+  enumerateCampaigns: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
 }))
-const whoamiMock = vi.hoisted(() => vi.fn())
-const mnemonicAddressMock = vi.hoisted(() => vi.fn())
+const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('@kasakame/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof Sdk>()

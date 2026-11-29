@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockFetch } from '../test/fetch'
 import { fetchCampaignMetadata, looksResolvable, parseCampaignMetadata, resolveImageSrc, resolveIpfsUri } from './metadata'
 
 describe('resolveIpfsUri', () => {
@@ -21,7 +22,7 @@ describe('parseCampaignMetadata', () => {
         category: 'books',
         extra: 42,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       name: 'Novel',
       description: 'A story',
       image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
@@ -47,7 +48,7 @@ describe('looksResolvable', () => {
   it('rejects blanks and obviously-fake ipfs pointers without fetching', async () => {
     expect(looksResolvable('  ')).toBe(false)
     expect(looksResolvable('ipfs://seed/bob')).toBe(false)
-    const fetchMock = vi.fn()
+    const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchCampaignMetadata('ipfs://seed/bob')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
@@ -61,13 +62,13 @@ describe('fetchCampaignMetadata', () => {
   })
 
   it('fetches and parses the blob', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
+    const fetchMock = mockFetch().mockResolvedValue({
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
       json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
     })
     vi.stubGlobal('fetch', fetchMock)
-    expect(await fetchCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toEqual({
+    expect(await fetchCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toStrictEqual({
       name: undefined,
       description: undefined,
       image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
@@ -79,29 +80,29 @@ describe('fetchCampaignMetadata', () => {
   })
 
   it('returns null without fetching on blank URIs', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchCampaignMetadata('  ')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('returns null on HTTP errors and network failures', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) }))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(new Error('offline')))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
   })
 
   it('treats the URI itself as the image when it serves raw image bytes', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'image/png' }),
         json: () => Promise.reject(new Error('not json')),
       }),
     )
-    expect(await fetchCampaignMetadata('ipfs://QmdXogkkm6cbwLar1CtQE5JR45vgT3PFwDxAdajpM519yn')).toEqual({
+    expect(await fetchCampaignMetadata('ipfs://QmdXogkkm6cbwLar1CtQE5JR45vgT3PFwDxAdajpM519yn')).toStrictEqual({
       image: 'ipfs://QmdXogkkm6cbwLar1CtQE5JR45vgT3PFwDxAdajpM519yn',
     })
   })
@@ -109,7 +110,7 @@ describe('fetchCampaignMetadata', () => {
   it('returns null for non-JSON, non-image blobs', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers(),
         json: () => Promise.reject(new Error('not json')),

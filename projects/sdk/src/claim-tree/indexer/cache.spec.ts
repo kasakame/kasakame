@@ -75,7 +75,7 @@ describe('tree cache', () => {
 
   it('refetches a key evicted by the bound', async () => {
     const memo = new Map<bigint, Promise<number>>()
-    const load = vi.fn(() => Promise.resolve(1))
+    const load = vi.fn<() => Promise<number>>(() => Promise.resolve(1))
     await cached(memo, 1n, load)
     for (let i = 2; i <= TREE_CACHE_MAX_ENTRIES + 1; i += 1) {
       void cached(memo, BigInt(i), () => Promise.resolve(i))

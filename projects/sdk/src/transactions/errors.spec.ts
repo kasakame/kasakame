@@ -1,4 +1,5 @@
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import {
@@ -12,7 +13,12 @@ import {
   throwSdkError,
 } from './errors.js'
 
-const loggerMock = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }))
+const loggerMock = vi.hoisted(() => ({
+  debug: vi.fn<(...args: unknown[]) => unknown>(),
+  info: vi.fn<(...args: unknown[]) => unknown>(),
+  warn: vi.fn<(...args: unknown[]) => unknown>(),
+  error: vi.fn<(...args: unknown[]) => unknown>(),
+}))
 
 vi.mock('../runtime/log.js', () => ({ sdkLogger: () => loggerMock }))
 
@@ -230,7 +236,8 @@ describe('submission wrappers', () => {
     )
     expect(withoutApp).toBeInstanceOf(SdkError)
     expect(withoutApp).toMatchObject({ type: 'unknown', operation: 'createCampaign' })
-    expect((withoutApp as SdkError).appId).toBeUndefined()
+    assert(withoutApp instanceof SdkError)
+    expect(withoutApp.appId).toBeUndefined()
     expect(loggerMock.error).toHaveBeenCalledWith('operation.failed', { operation: 'createCampaign', type: 'unknown' })
   })
 

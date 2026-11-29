@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { SPECS_VERSION } from '../index.js'
@@ -60,7 +61,8 @@ describe('verifyDeployment', () => {
 
     const error = await transactions.verifyDeployment().catch((caught: unknown) => caught)
     expect(error).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
-    expect((error as Error).message).toContain('could not read the Registry campaign program hash:')
+    assert(error instanceof Error)
+    expect(error.message).toContain('could not read the Registry campaign program hash:')
   })
 
   it('verifyDeployment stringifies a non-Error Registry failure', async () => {

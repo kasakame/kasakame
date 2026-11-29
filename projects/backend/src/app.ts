@@ -1,12 +1,26 @@
 import algosdk from 'algosdk'
-import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import Fastify from 'fastify'
 import { authenticate, createChallenge, verifyChallenge, verifyTransactionChallenge } from './auth.js'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './profiles.js'
 import { PinningError, pinImage, pinJson, safeFilename } from './uploads.js'
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-const CHALLENGE_WINDOW_MS = 60 * 1000
+const MAX_UPLOAD_BYTES = 5_242_880
+const CHALLENGE_WINDOW_MS = 60_000
 const CHALLENGE_MAX = 30
+
+const HTTP_NO_CONTENT = 204
+const HTTP_BAD_REQUEST = 400
+const HTTP_NOT_FOUND = 404
+const HTTP_TOO_MANY_REQUESTS = 429
+const HTTP_INTERNAL_SERVER_ERROR = 500
+const HTTP_BAD_GATEWAY = 502
+
+function authenticatedAddress(request: FastifyRequest): string {
+  /* v8 ignore next - authenticate rejects the request before any protected handler runs. */
+  if (request.address === undefined) throw new Error('request is not authenticated')
+  return request.address
+}
 
 /**
  * Build the Fastify application with all routes. Exported for inject-based tests.
@@ -32,7 +46,7 @@ export function buildApp() {
       return
     }
     if (hit.count >= CHALLENGE_MAX) {
-      await reply.code(429).send({ error: 'too many challenge requests' })
+      await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: 'too many challenge requests' })
       return
     }
     hit.count += 1
@@ -47,7 +61,7 @@ export function buildApp() {
   })
 
   app.options('/*', (_request, reply) => {
-    reply.code(204).send()
+    reply.code(HTTP_NO_CONTENT).send()
   })
 
   app.get('/health', () => {
@@ -56,7 +70,7 @@ export function buildApp() {
 
   app.post<{ Body: { address: unknown } }>('/auth/challenge', { preHandler: limitChallenge }, async (request, reply) => {
     if (typeof request.body.address !== 'string' || !algosdk.isValidAddress(request.body.address)) {
-      await reply.code(400).send({ error: 'a valid address is required' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
       return
     }
     await reply.send(await createChallenge(request.body.address))
@@ -72,13 +86,13 @@ export function buildApp() {
         typeof authenticatorData !== 'string' ||
         typeof signature !== 'string'
       ) {
-        await reply.code(400).send({ error: 'address, data, authenticatorData, and signature are required' })
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'address, data, authenticatorData, and signature are required' })
         return
       }
       try {
         await reply.send({ token: await verifyChallenge(address, data, authenticatorData, signature) })
       } catch {
-        await reply.code(400).send({ error: 'challenge verification failed' })
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
       }
     },
   )
@@ -86,13 +100,13 @@ export function buildApp() {
   app.post<{ Body: { address: unknown; signedTxn: unknown } }>('/auth/verify-txn', async (request, reply) => {
     const { address, signedTxn } = request.body
     if (typeof address !== 'string' || typeof signedTxn !== 'string') {
-      await reply.code(400).send({ error: 'address and signedTxn are required' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'address and signedTxn are required' })
       return
     }
     try {
       await reply.send({ token: await verifyTransactionChallenge(address, signedTxn) })
     } catch {
-      await reply.code(400).send({ error: 'challenge verification failed' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
     }
   })
 
@@ -103,12 +117,12 @@ export function buildApp() {
   app.get<{ Querystring: { address: unknown } }>('/profiles', async (request, reply) => {
     const { address } = request.query
     if (typeof address !== 'string' || address === '') {
-      await reply.code(400).send({ error: 'address is required' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'address is required' })
       return
     }
     const profile = await getPublicProfile(address)
     if (profile === null) {
-      await reply.code(404).send({ error: 'profile not found' })
+      await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
       return
     }
     await reply.send(profile)
@@ -116,9 +130,9 @@ export function buildApp() {
 
   // Owner-only: the email is never part of the public profile response.
   app.get('/profiles/me', { preHandler: authenticate }, async (request, reply) => {
-    const profile = await getProfile(request.address as string)
+    const profile = await getProfile(authenticatedAddress(request))
     if (profile === null) {
-      await reply.code(404).send({ error: 'profile not found' })
+      await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
       return
     }
     await reply.send(profile)
@@ -126,21 +140,21 @@ export function buildApp() {
 
   app.put('/profiles', { preHandler: authenticate }, async (request, reply) => {
     try {
-      await reply.send(await upsertProfile(request.address as string, request.body))
+      await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
     } catch {
-      await reply.code(400).send({ error: 'invalid profile' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
     }
   })
 
   app.get('/settings', { preHandler: authenticate }, async (request) => {
-    return getSettings(request.address as string)
+    return getSettings(authenticatedAddress(request))
   })
 
   app.put('/settings', { preHandler: authenticate }, async (request, reply) => {
     try {
-      await reply.send(await upsertSettings(request.address as string, request.body))
+      await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
     } catch {
-      await reply.code(400).send({ error: 'invalid settings' })
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
     }
   })
 
@@ -155,7 +169,7 @@ export function buildApp() {
     { preHandler: authenticate, bodyLimit: MAX_UPLOAD_BYTES },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
-        await reply.code(400).send({ error: 'an image body is required' })
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
         return
       }
       try {
@@ -163,9 +177,9 @@ export function buildApp() {
       } catch (error) {
         request.log.error({ err: error }, 'upload failed')
         if (error instanceof PinningError) {
-          await reply.code(502).send({ error: 'pinning failed' })
+          await reply.code(HTTP_BAD_GATEWAY).send({ error: 'pinning failed' })
         } else {
-          await reply.code(500).send({ error: 'upload failed' })
+          await reply.code(HTTP_INTERNAL_SERVER_ERROR).send({ error: 'upload failed' })
         }
       }
     },
@@ -185,7 +199,7 @@ export function buildApp() {
         (description !== undefined && typeof description !== 'string') ||
         (category !== undefined && typeof category !== 'string')
       ) {
-        await reply.code(400).send({ error: 'a name and image are required' })
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'a name and image are required' })
         return
       }
       const metadata: Record<string, string> = { name, image }
@@ -196,9 +210,9 @@ export function buildApp() {
       } catch (error) {
         request.log.error({ err: error }, 'metadata upload failed')
         if (error instanceof PinningError) {
-          await reply.code(502).send({ error: 'pinning failed' })
+          await reply.code(HTTP_BAD_GATEWAY).send({ error: 'pinning failed' })
         } else {
-          await reply.code(500).send({ error: 'upload failed' })
+          await reply.code(HTTP_INTERNAL_SERVER_ERROR).send({ error: 'upload failed' })
         }
       }
     },

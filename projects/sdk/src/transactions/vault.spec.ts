@@ -26,6 +26,9 @@ describe('vault helpers', () => {
     campaignBoxValueMock.mockResolvedValue(box)
     await expect(fetchVaultBox(9n)).resolves.toMatchObject({ status: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16) })
 
+    campaignBoxValueMock.mockResolvedValue(undefined)
+    await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
+
     campaignBoxValueMock.mockRejectedValue(new Error('box not found'))
     await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
 

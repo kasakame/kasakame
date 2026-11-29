@@ -1,8 +1,10 @@
+import type { BackerLeaf, CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { fetchMyLeaves } from '@kasakame/sdk'
 import type { CommandContext } from '../app/context.js'
 import { cliErrorMessage } from '../app/error-messages.js'
 import { describeStatus, formatAlgo, formatDeadline, pledgeAction, printTable, progress } from './shared/format.js'
-import { listCampaignEntries, readAddress, type CampaignEntry } from './shared/lookup.js'
+import type { CampaignEntry } from './shared/lookup.js'
+import { listCampaignEntries, readAddress } from './shared/lookup.js'
 
 /**
  * List the address's live pledges and the action each campaign allows now.
@@ -20,7 +22,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
   try {
     result = await pledgeRows(await listCampaignEntries(), address, readOnly)
   } catch (error) {
-    throw new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`)
+    throw Object.assign(new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`), { cause: error })
   }
 
   const headers = ['app id', 'title', 'status', 'deadline', 'pledge', 'amount']
@@ -48,22 +50,25 @@ async function pledgeRows(entries: CampaignEntry[], address: string, readOnly: b
     if (!readOnly && leaves.length > 1) multiple = true
 
     for (const leaf of leaves) {
-      const row = [
-        header.id.toString(),
-        header.title,
-        describeStatus(header, status),
-        formatDeadline(header.deadlineSeconds),
-        String(leaf.position),
-        `${formatAlgo(leaf.amount)} ALGO`,
-      ]
-      if (!readOnly) {
-        const action = pledgeAction(header, status)
-        const selected =
-          leaves.length > 1 && (action === 'withdraw' || action === 'refund') ? `${action} --pledge ${String(leaf.position)}` : action
-        row.push(selected)
-      }
-      rows.push(row)
+      rows.push(pledgeRow(header, status, leaf, !readOnly, leaves.length > 1))
     }
   }
   return { rows, multiple }
+}
+
+function pledgeRow(header: CampaignHeader, status: CampaignStatus, leaf: BackerLeaf, actionable: boolean, multiple: boolean): string[] {
+  const row = [
+    header.id.toString(),
+    header.title,
+    describeStatus(header, status),
+    formatDeadline(header.deadlineSeconds),
+    String(leaf.position),
+    `${formatAlgo(leaf.amount)} ALGO`,
+  ]
+  if (actionable) {
+    const action = pledgeAction(header, status)
+    const selected = multiple && (action === 'withdraw' || action === 'refund') ? `${action} --pledge ${String(leaf.position)}` : action
+    row.push(selected)
+  }
+  return row
 }

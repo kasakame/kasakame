@@ -214,7 +214,7 @@ jobs:
         run: npm run test:size
         working-directory: projects/contracts
 
-      - name: Check the npm package contents
+      - name: Check the npm package
         run: npm run test:pack
         working-directory: projects/contracts
 
@@ -305,6 +305,10 @@ jobs:
         working-directory: projects/sdk
         env:
           SDK_SPECS: ${{ needs.changes.outputs.run_compile_contracts == 'true' && 'local' || 'release' }}
+
+      - name: Check the npm package
+        run: npm run test:pack
+        working-directory: projects/sdk
 
       - name: Upload generated clients
         uses: actions/upload-artifact@v7
@@ -481,6 +485,11 @@ jobs:
         run: npm run build
         working-directory: projects/cli
 
+      - name: Check the npm package
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:pack
+        working-directory: projects/cli
+
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations or tests.
   check-backend:
     name: Check backend
@@ -576,6 +585,10 @@ jobs:
       - name: Type-check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check-types
+        working-directory: projects/constants
+      - name: Check the npm package
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:pack
         working-directory: projects/constants
 
   # Shared-helper package verification; private and never published, consumers install it from the checkout with a `file:` dependency.

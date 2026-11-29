@@ -3,11 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession } from '../../lib/backend'
 import { clearProfileCache } from '../../lib/profiles'
+import type { FetchResult } from '../../test/fetch'
+import { mockFetch } from '../../test/fetch'
+import { required } from '../../test/required'
+import type { WalletSignData } from '../../test/wallet'
+import { mockNetwork, mockWallet } from '../../test/wallet'
 import Profile from './Profile'
 
-const useWalletMock = vi.fn()
-const useNetworkMock = vi.fn()
-const signDataMock = vi.fn()
+const useWalletMock = mockWallet()
+const useNetworkMock = mockNetwork()
+const signDataMock = vi.fn<WalletSignData>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -19,10 +24,16 @@ describe('Profile', () => {
     vi.clearAllMocks()
     useWalletMock.mockReturnValue({
       activeAddress: 'ADDRESS',
-      signData: (...args: unknown[]) => signDataMock(...args),
+      signData: signDataMock,
     })
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
-    signDataMock.mockResolvedValue({ signature: new Uint8Array([1, 2, 3]), authenticatorData: new Uint8Array([4, 5, 6]) })
+    signDataMock.mockResolvedValue({
+      data: '',
+      signer: new Uint8Array(),
+      domain: '',
+      signature: new Uint8Array([1, 2, 3]),
+      authenticatorData: new Uint8Array([4, 5, 6]),
+    })
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
   })
 
@@ -35,7 +46,7 @@ describe('Profile', () => {
 
   it('asks to connect when disconnected', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
-    const onBack = vi.fn()
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<Profile onBack={onBack} />)
 
@@ -47,8 +58,7 @@ describe('Profile', () => {
   it('loads the saved profile into the form', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({
@@ -69,8 +79,7 @@ describe('Profile', () => {
   it('shows an empty form when no profile exists', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
@@ -84,8 +93,7 @@ describe('Profile', () => {
   })
 
   it('shows a load error and retries without wiping the form', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
@@ -109,8 +117,7 @@ describe('Profile', () => {
   it('shows empty fields for missing profile data', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ bio: 'Collector' }) }),
@@ -124,8 +131,7 @@ describe('Profile', () => {
   it('saves the profile and shows success', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
@@ -151,8 +157,7 @@ describe('Profile', () => {
   })
 
   it('saves only the fields the user changed', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockResolvedValueOnce({
@@ -175,16 +180,15 @@ describe('Profile', () => {
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
-    const calls = fetchMock.mock.calls as unknown[][]
-    const saveInit = calls[3]?.[1] as { body?: unknown } | undefined
-    expect(saveInit?.body).toEqual(JSON.stringify({ display_name: 'New Name' }))
+    const calls = fetchMock.mock.calls
+    const saveInit = calls[3]?.[1]
+    expect(saveInit?.body).toStrictEqual(JSON.stringify({ display_name: 'New Name' }))
   })
 
   it('reports no changes when nothing was edited', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
@@ -203,8 +207,7 @@ describe('Profile', () => {
   it('shows an error when saving fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
@@ -220,8 +223,8 @@ describe('Profile', () => {
   })
 
   it('goes back from the form', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
-    const onBack = vi.fn()
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<Profile onBack={onBack} />)
 
@@ -231,12 +234,11 @@ describe('Profile', () => {
 
   it('does not update the form when unmounted before a successful load finishes', async () => {
     let resolveProfile: ((value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void) | undefined
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockReturnValueOnce(
-        new Promise((resolve) => {
+        new Promise<FetchResult>((resolve) => {
           resolveProfile = resolve
         }),
       )
@@ -247,19 +249,22 @@ describe('Profile', () => {
     })
     unmount()
 
-    if (resolveProfile === undefined) throw new Error('profile fetch was not called')
-    resolveProfile({ ok: true, status: 200, json: () => Promise.resolve({ display_name: 'Late' }) })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    required(
+      resolveProfile,
+      'profile fetch was not called',
+    )({ ok: true, status: 200, json: () => Promise.resolve({ display_name: 'Late' }) })
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
   })
 
   it('does not show a load error after unmounting', async () => {
     let rejectProfile: ((reason: unknown) => void) | undefined
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockReturnValueOnce(
-        new Promise((_resolve, reject) => {
+        new Promise<FetchResult>((_resolve, reject) => {
           rejectProfile = reject
         }),
       )
@@ -270,8 +275,9 @@ describe('Profile', () => {
     })
     unmount()
 
-    if (rejectProfile === undefined) throw new Error('profile fetch was not called')
-    rejectProfile(new Error('offline'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    required(rejectProfile, 'profile fetch was not called')(new Error('offline'))
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
   })
 })

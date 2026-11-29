@@ -7,6 +7,9 @@ import type { PledgeRecord } from '../tree.js'
 import { u64beDecode } from '../tree.js'
 import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, cached } from './cache.js'
 
+const SELECTOR_BYTES = 4
+const INDEXER_PAGE_LIMIT = 1000
+
 /** A confirmed pledge call with its paired payment, in chain order. */
 export interface PledgeEvent extends PledgeRecord {
   /** Confirmed round of the pledge group. */
@@ -27,8 +30,8 @@ export interface SpendEvent {
  */
 function selectorOf(args: Uint8Array[] | undefined): string | undefined {
   const first = args?.[0]
-  if (!first || first.length < 4) return undefined
-  return bytesToHex(first.subarray(0, 4))
+  if (!first || first.length < SELECTOR_BYTES) return undefined
+  return bytesToHex(first.subarray(0, SELECTOR_BYTES))
 }
 
 /**
@@ -43,7 +46,7 @@ async function searchAppCalls(appId: bigint): Promise<algosdk.indexerModels.Tran
     const calls: algosdk.indexerModels.Transaction[] = []
     let nextToken: string | undefined
     do {
-      let query = indexer.searchForTransactions().applicationID(appId).limit(1000)
+      let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const response = await query.do()
       calls.push(...response.transactions)
@@ -53,26 +56,45 @@ async function searchAppCalls(appId: bigint): Promise<algosdk.indexerModels.Tran
   })
 }
 
+/** Confirmed round paired with its calls. */
+type RoundCalls = [bigint, algosdk.indexerModels.Transaction[]]
+
+/** A round's pledge calls with the round's block. */
+interface RoundBlock {
+  /** Confirmed round. */
+  round: bigint
+  /** Pledge calls in the round. */
+  roundCalls: algosdk.indexerModels.Transaction[]
+  /** The round's block. */
+  block: { transactions?: algosdk.indexerModels.Transaction[] }
+}
+
 /**
- * Fetch confirmed pledge calls for a campaign, oldest first; each pairs with the nearest preceding caller payment to the vault, and a missing payment throws.
+ * Group calls by confirmed round, oldest first; unconfirmed calls are skipped.
  *
- * @param campaignId Campaign application id.
- * @param vaultAddress Vault app address (the payment receiver).
- * @returns Pledge events in append (position) order.
+ * @param calls Confirmed pledge calls.
+ * @returns Round/call pairs in round order.
  */
-export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
-  const indexer = getSdkConfig().algorand.client.indexer
-  const calls = (await searchAppCalls(campaignId)).filter((t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE)
-  const byRound = new Map<bigint, typeof calls>()
+function callsByRound(calls: algosdk.indexerModels.Transaction[]): RoundCalls[] {
+  const byRound = new Map<bigint, algosdk.indexerModels.Transaction[]>()
   for (const call of calls) {
     if (call.confirmedRound === undefined) continue
     const list = byRound.get(call.confirmedRound) ?? []
     list.push(call)
     byRound.set(call.confirmedRound, list)
   }
-  const pledges: PledgeEvent[] = []
-  const rounds = [...byRound.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
-  const withBlocks: { round: bigint; roundCalls: typeof calls; block: { transactions?: algosdk.indexerModels.Transaction[] } }[] = []
+  return [...byRound.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+}
+
+/**
+ * Load the block for each round, in chunks, preserving round order.
+ *
+ * @param rounds Round/call pairs.
+ * @param indexer Indexer client.
+ * @returns Rounds with their blocks.
+ */
+async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer): Promise<RoundBlock[]> {
+  const withBlocks: RoundBlock[] = []
   for (let index = 0; index < rounds.length; index += BLOCK_LOOKUP_CHUNK) {
     const chunk = rounds.slice(index, index + BLOCK_LOOKUP_CHUNK)
     withBlocks.push(
@@ -85,44 +107,81 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
       )),
     )
   }
-  for (const { round, roundCalls, block } of withBlocks) {
-    const txns = block.transactions ?? []
-    const positionOf = new Map<string, number>()
-    txns.forEach((txn, index) => {
-      if (txn.id !== undefined) positionOf.set(txn.id, index)
-    })
-    const ordered = [...roundCalls].sort((a, b) => (positionOf.get(a.id ?? '') ?? 0) - (positionOf.get(b.id ?? '') ?? 0))
-    for (const call of ordered) {
-      const callIndex = positionOf.get(call.id ?? '')
-      // A confirmed call is always in its round's block; absence means a torn indexer read - fail loudly rather than shift later positions.
-      if (callIndex === undefined) {
-        throw new Error(`pledge call ${call.id ?? 'unknown'} not found in its round block`)
-      }
-      let payment: { id: string; amount: bigint } | undefined
-      for (const candidate of txns.slice(0, callIndex).reverse()) {
-        if (candidate.sender !== call.sender) continue
-        const payFields = candidate.paymentTransaction
-        if (payFields === undefined || payFields.receiver !== vaultAddress) continue
-        if (payFields.amount <= 0n) continue
-        const pid = candidate.id
-        if (pid === undefined) continue
-        payment = { id: pid, amount: payFields.amount }
-        break
-      }
-      if (payment === undefined) {
-        // An id-less call always fails the block-index check above, so the fallback never fires.
-        /* v8 ignore next */
-        throw new Error(`pledge call ${call.id ?? 'unknown'} has no paired payment in round ${round.toString()}`)
-      }
-      pledges.push({
-        backer: call.sender,
-        amount: payment.amount,
-        txidHex: bytesToHex(base32ToBytes(payment.id)),
-        round,
-      })
+  return withBlocks
+}
+
+/**
+ * The pledge's paired payment: nearest preceding transfer from the same sender to the vault.
+ *
+ * @param txns Block transactions.
+ * @param callIndex Pledge call position in the block.
+ * @param sender Pledge sender.
+ * @param vaultAddress Vault app address.
+ * @returns The payment id and amount, or undefined.
+ */
+function pairedPayment(
+  txns: algosdk.indexerModels.Transaction[],
+  callIndex: number,
+  sender: string,
+  vaultAddress: string,
+): { id: string; amount: bigint } | undefined {
+  for (const candidate of txns.slice(0, callIndex).reverse()) {
+    if (candidate.sender !== sender) continue
+    const payFields = candidate.paymentTransaction
+    if (payFields === undefined) continue
+    if (payFields.receiver !== vaultAddress) continue
+    if (payFields.amount <= 0n) continue
+    if (candidate.id === undefined) continue
+    return { id: candidate.id, amount: payFields.amount }
+  }
+  return undefined
+}
+
+/**
+ * Pledge events for one round's calls, in block order.
+ *
+ * @param roundBlock Round, its pledge calls, and its block.
+ * @param vaultAddress Vault app address.
+ * @returns Pledge events for the round.
+ */
+function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent[] {
+  const { round, roundCalls, block } = roundBlock
+  const txns = block.transactions ?? []
+  const positionOf = new Map<string, number>()
+  txns.forEach((txn, index) => {
+    if (txn.id !== undefined) positionOf.set(txn.id, index)
+  })
+  const ordered = [...roundCalls].sort((a, b) => (positionOf.get(a.id ?? '') ?? 0) - (positionOf.get(b.id ?? '') ?? 0))
+  const pledges: PledgeEvent[] = []
+  for (const call of ordered) {
+    const callIndex = positionOf.get(call.id ?? '')
+    // A confirmed call is always in its round's block; absence means a torn indexer read - fail loudly rather than shift later positions.
+    if (callIndex === undefined) {
+      throw new Error(`pledge call ${call.id ?? 'unknown'} not found in its round block`)
     }
+    const payment = pairedPayment(txns, callIndex, call.sender, vaultAddress)
+    if (payment === undefined) {
+      // An id-less call always fails the block-index check above, so the fallback never fires.
+      /* v8 ignore next */
+      throw new Error(`pledge call ${call.id ?? 'unknown'} has no paired payment in round ${round.toString()}`)
+    }
+    pledges.push({ backer: call.sender, amount: payment.amount, txidHex: bytesToHex(base32ToBytes(payment.id)), round })
   }
   return pledges
+}
+
+/**
+ * Fetch confirmed pledge calls for a campaign, oldest first; each pairs with the nearest preceding caller payment to the vault, and a missing payment throws.
+ *
+ * @param campaignId Campaign application id.
+ * @param vaultAddress Vault app address (the payment receiver).
+ * @returns Pledge events in append (position) order.
+ */
+export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
+  const indexer = getSdkConfig().algorand.client.indexer
+  const calls = (await searchAppCalls(campaignId)).filter((t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE)
+  const rounds = await blocksFor(callsByRound(calls), indexer)
+  return rounds.flatMap((roundBlock) => roundPledges(roundBlock, vaultAddress))
 }
 
 /**

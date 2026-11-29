@@ -1,5 +1,11 @@
 import { decodeAddress } from 'algosdk'
 
+// App-id and base32 bit widths, plus the byte mask used by the decoder.
+const APP_ID_BYTES = 8
+const BASE32_BITS_PER_CHAR = 5
+const BITS_PER_BYTE = 8
+const BYTE_MASK = 255
+
 /**
  * @param addr An Algorand address.
  * @returns Its 32-byte public key as hex.
@@ -21,7 +27,7 @@ export function concatHex(hexes: string[]): Uint8Array {
  * @returns Its 8-byte big-endian encoding.
  */
 export function appIdBytes(appId: bigint): Buffer {
-  const buffer = Buffer.alloc(8)
+  const buffer = Buffer.alloc(APP_ID_BYTES)
   buffer.writeBigUInt64BE(appId)
   return buffer
 }
@@ -38,11 +44,11 @@ export function base32ToBytes(input: string): Uint8Array {
   let value = 0
   const out: number[] = []
   for (const char of input) {
-    value = (value << 5) | alphabet.indexOf(char)
-    bits += 5
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 255)
-      bits -= 8
+    value = (value << BASE32_BITS_PER_CHAR) | alphabet.indexOf(char)
+    bits += BASE32_BITS_PER_CHAR
+    if (bits >= BITS_PER_BYTE) {
+      out.push((value >>> (bits - BITS_PER_BYTE)) & BYTE_MASK)
+      bits -= BITS_PER_BYTE
       value &= (1 << bits) - 1
     }
   }

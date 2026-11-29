@@ -47,7 +47,7 @@ export function runGh(args: string[], token?: string): string {
       env: token ? { ...process.env, GH_TOKEN: token } : process.env,
     }).trim()
   } catch (error) {
-    throw new Error(errorMessage(error))
+    throw new Error(errorMessage(error), { cause: error })
   }
 }
 

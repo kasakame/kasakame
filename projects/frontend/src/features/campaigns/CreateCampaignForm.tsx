@@ -32,6 +32,7 @@ const MAX_DURATION_DAYS = MAX_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
 const DEFAULT_DURATION_DAYS = 30
 // The create transaction lands in a later block, so keep a margin over the 24-hour minimum.
 const DEADLINE_BUFFER_SECONDS = 300
+const MILLIS_PER_SECOND = 1000
 // 10 billion ALGO, the total supply.
 const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
 
@@ -43,7 +44,7 @@ const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
  */
 function parseDeadline(value: string): bigint | undefined {
   if (value === '') return undefined
-  return BigInt(Math.floor(new Date(value).getTime() / 1000))
+  return BigInt(Math.floor(new Date(value).getTime() / MILLIS_PER_SECOND))
 }
 
 const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) => {
@@ -120,13 +121,13 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       const now = await fetchChainTimestamp()
       const chosenDeadline = parseDeadline(deadline) ?? now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)
       if (deadline === '') setDeadline(toDateTimeLocal(chosenDeadline))
-      const minDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
-      const maxDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
-      if (chosenDeadline < minDeadline) {
+      const earliestDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
+      const latestDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
+      if (chosenDeadline < earliestDeadline) {
         setMessage('End date must be at least 1 day from now.')
         return
       }
-      if (chosenDeadline > maxDeadline) {
+      if (chosenDeadline > latestDeadline) {
         setMessage(`End date must be ${String(MAX_DURATION_DAYS)} days or less from now.`)
         return
       }
@@ -152,7 +153,8 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             category,
           })
         } catch (error) {
-          setMessage((error as Error).message)
+          /* v8 ignore next - upload helpers throw Error; the String fallback is defensive. */
+          setMessage(error instanceof Error ? error.message : String(error))
           return
         }
       }
@@ -225,9 +227,8 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           type="file"
           accept="image/*"
           onChange={(e) => {
-            // Change events always carry a FileList (possibly empty) - the cast only satisfies the nullable DOM type.
-            const files = e.target.files as FileList
-            setImageFile(files[0] ?? null)
+            // Change events carry a FileList, but the DOM type is nullable.
+            setImageFile(e.target.files?.[0] ?? null)
           }}
           className="hidden"
         />

@@ -1,4 +1,5 @@
 import * as constants from '@kasakame/constants'
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
 import * as transactions from './index.js'
@@ -114,8 +115,8 @@ describe('pledge and cancel', () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: Array.from({ length: 15 }, () => new Uint8Array(32)), raised: 0n })
     await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n)
 
-    const call = fixtures.paramsPledgeMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(call.extraFee.microAlgo).toEqual(1_000n)
+    const call = fixtures.paramsPledgeMock.mock.calls[0]?.[0]
+    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 1_000n })
   })
 
   it('rejects a pledge at the maximum tree size', async () => {
@@ -123,7 +124,8 @@ describe('pledge and cancel', () => {
     const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(transactions.SdkError)
     expect(error).toMatchObject({ type: 'chain-state', code: 'campaign-max-size', operation: 'pledge', appId: 9n })
-    expect((error as Error).message).toContain('maximum size')
+    assert(error instanceof Error)
+    expect(error.message).toContain('maximum size')
   })
 
   it('pledge retries once on a stale frontier, then throws', async () => {
@@ -151,14 +153,11 @@ describe('pledge and cancel', () => {
     fixtures.getSuggestedParamsMock.mockResolvedValue({ minFee: 1_200n })
 
     await transactions.claim(9n, fixtures.session)
-    const claimCall = fixtures.sendClaimMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(claimCall.extraFee.microAlgo).toEqual(2_400n)
+    expect(fixtures.sendClaimMock.mock.calls[0]?.[0]?.extraFee).toEqual({ amountInMicroAlgo: 2_400n })
 
     await transactions.deleteCampaign(9n, fixtures.session)
-    const unregisterCall = fixtures.paramsUnregisterMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    const deleteCall = fixtures.paramsPledgeMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(unregisterCall.extraFee.microAlgo).toEqual(1_200n)
-    expect(deleteCall.extraFee.microAlgo).toEqual(2_400n)
+    expect(fixtures.paramsUnregisterMock.mock.calls[0]?.[0]?.extraFee).toEqual({ amountInMicroAlgo: 1_200n })
+    expect(fixtures.paramsPledgeMock.mock.calls[0]?.[0]?.extraFee).toEqual({ amountInMicroAlgo: 2_400n })
   })
 
   it('cancelPledge spends one leaf with a fresh path', async () => {
@@ -167,15 +166,9 @@ describe('pledge and cancel', () => {
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
     expect(fixtures.pathBlobMock).toHaveBeenCalledOnce()
     expect(fixtures.sendCancelPledgeMock).toHaveBeenCalledOnce()
-    const call = fixtures.sendCancelPledgeMock.mock.calls[0]?.[0] as {
-      args: { k: number; amount: bigint }
-      extraFee: { microAlgo: bigint }
-      boxReferences: unknown[]
-    }
-    expect(call.args.k).toEqual(2)
-    expect(call.args.amount).toEqual(1_000_000n)
-    expect(call.extraFee.microAlgo).toEqual(4_000n)
-    expect(call.boxReferences).toHaveLength(1)
+    const call = fixtures.sendCancelPledgeMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ args: { k: 2, amount: 1_000_000n }, extraFee: { amountInMicroAlgo: 4_000n } })
+    expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
   })
 

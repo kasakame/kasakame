@@ -1,5 +1,12 @@
 import { pool } from './db.js'
 
+// Profile field caps and the SQL placeholder offset (address is $1).
+const MAX_DISPLAY_NAME = 64
+const MAX_AVATAR_CID = 128
+const MAX_BIO = 1000
+const MAX_EMAIL = 320
+const SQL_PARAM_OFFSET = 2
+
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
   address: string
@@ -77,10 +84,10 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
   }
   const fields: [string, string | null][] = []
   for (const [field, max] of [
-    ['display_name', 64],
-    ['avatar_cid', 128],
-    ['bio', 1000],
-    ['email', 320],
+    ['display_name', MAX_DISPLAY_NAME],
+    ['avatar_cid', MAX_AVATAR_CID],
+    ['bio', MAX_BIO],
+    ['email', MAX_EMAIL],
   ] as const) {
     const value = textField(body, field, max)
     if (value !== undefined) fields.push([field, value])
@@ -89,8 +96,8 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     throw new Error('nothing to update')
   }
   const columns = fields.map(([column]) => column).join(', ')
-  const placeholders = fields.map((_, index) => '$' + String(index + 2)).join(', ')
-  const sets = fields.map(([column], index) => column + ' = $' + String(index + 2)).join(', ')
+  const placeholders = fields.map((_, index) => '$' + String(index + SQL_PARAM_OFFSET)).join(', ')
+  const sets = fields.map(([column], index) => column + ' = $' + String(index + SQL_PARAM_OFFSET)).join(', ')
   const { rows } = await pool().query<Profile>(
     `INSERT INTO profiles (address, ${columns}, updated_at) VALUES ($1, ${placeholders}, now())
      ON CONFLICT (address) DO UPDATE SET ${sets}, updated_at = now()
@@ -98,7 +105,8 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     [address, ...fields.map(([, value]) => value)],
   )
   const [profile] = rows
-  return profile as Profile
+  if (profile === undefined) throw new Error('profile upsert returned no row')
+  return profile
 }
 
 /**
@@ -144,8 +152,8 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     throw new Error('nothing to update')
   }
   const columns = fields.map(([column]) => column).join(', ')
-  const placeholders = fields.map((_, index) => '$' + String(index + 2)).join(', ')
-  const sets = fields.map(([column], index) => column + ' = $' + String(index + 2)).join(', ')
+  const placeholders = fields.map((_, index) => '$' + String(index + SQL_PARAM_OFFSET)).join(', ')
+  const sets = fields.map(([column], index) => column + ' = $' + String(index + SQL_PARAM_OFFSET)).join(', ')
   const { rows } = await pool().query<Settings>(
     `INSERT INTO settings (address, ${columns}, updated_at) VALUES ($1, ${placeholders}, now())
      ON CONFLICT (address) DO UPDATE SET ${sets}, updated_at = now()
@@ -153,5 +161,6 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     [address, ...fields.map(([, value]) => value)],
   )
   const [settings] = rows
-  return settings as Settings
+  if (settings === undefined) throw new Error('settings upsert returned no row')
+  return settings
 }

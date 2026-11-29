@@ -5,6 +5,7 @@ import { accountInfo, assertRejectedUnchanged } from '@kasakame/utils/testing'
 import { TransactionType } from 'algosdk'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { deleteCampaign, fetchMyLeaves, fetchVaultBox, pledgeGroup, refundGroup, vaultAddress } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSnapshot,
@@ -18,7 +19,6 @@ import {
   setupSdkStack,
   submitGroup,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK group builders (localnet)', () => {

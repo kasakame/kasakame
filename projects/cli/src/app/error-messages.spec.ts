@@ -66,23 +66,23 @@ describe('cliErrorMessage', () => {
   })
 
   it('falls back per command for unknown and chain-state failures', () => {
-    const expected: Record<CommandName, string> = {
-      refund: 'Could not refund the pledges. Please try again.',
-      withdraw: 'Could not withdraw the pledges. Please try again.',
-      claim: 'Could not claim the campaign. Please try again.',
-      delete: 'Could not delete the campaign. Please try again.',
-      'settle-open': 'Could not settle the campaign. Please try again.',
-      finalize: 'Could not finalize the campaign. Please try again.',
-      'release-claimed': 'Could not release the campaign vault box. Please try again.',
-      pledges: 'Could not read pledges from the indexer. Check your connection and try again.',
-      campaigns: 'Could not read campaigns from the indexer. Check your connection and try again.',
-      login: 'Could not connect the wallet. Please try again.',
-      whoami: 'Could not read the wallet session. Please try again.',
-      logout: 'Could not disconnect the wallet. Please try again.',
-    }
-    for (const [command, message] of Object.entries(expected)) {
-      expect(cliErrorMessage(new SdkError('unknown', 'logic eval error'), command as CommandName)).toBe(message)
-      expect(cliErrorMessage(new SdkError('chain-state', 'some assert'), command as CommandName)).toBe(message)
+    const expected: [CommandName, string][] = [
+      ['refund', 'Could not refund the pledges. Please try again.'],
+      ['withdraw', 'Could not withdraw the pledges. Please try again.'],
+      ['claim', 'Could not claim the campaign. Please try again.'],
+      ['delete', 'Could not delete the campaign. Please try again.'],
+      ['settle-open', 'Could not settle the campaign. Please try again.'],
+      ['finalize', 'Could not finalize the campaign. Please try again.'],
+      ['release-claimed', 'Could not release the campaign vault box. Please try again.'],
+      ['pledges', 'Could not read pledges from the indexer. Check your connection and try again.'],
+      ['campaigns', 'Could not read campaigns from the indexer. Check your connection and try again.'],
+      ['login', 'Could not connect the wallet. Please try again.'],
+      ['whoami', 'Could not read the wallet session. Please try again.'],
+      ['logout', 'Could not disconnect the wallet. Please try again.'],
+    ]
+    for (const [command, message] of expected) {
+      expect(cliErrorMessage(new SdkError('unknown', 'logic eval error'), command)).toBe(message)
+      expect(cliErrorMessage(new SdkError('chain-state', 'some assert'), command)).toBe(message)
     }
     expect(cliErrorMessage(new SdkError('unknown', 'boom'))).toBe('Command failed. Please try again.')
   })

@@ -111,8 +111,9 @@ const Profile = ({ onBack }: ProfileProps) => {
       setAvatarCid(saved.avatar_cid)
       setEmail(saved.email)
       setSuccess('Profile saved.')
-    } catch (error) {
-      setError((error as Error).message)
+    } catch (saveError) {
+      /* v8 ignore next - saveProfile always throws Error; the String fallback is defensive. */
+      setError(saveError instanceof Error ? saveError.message : String(saveError))
     } finally {
       setSaving(false)
     }

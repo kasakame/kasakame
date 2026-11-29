@@ -34,7 +34,7 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
         return row
       })
   } catch (error) {
-    throw new Error(`Could not read campaigns from the indexer: ${cliErrorMessage(error, 'campaigns')}`)
+    throw Object.assign(new Error(`Could not read campaigns from the indexer: ${cliErrorMessage(error, 'campaigns')}`), { cause: error })
   }
 
   printTable(

@@ -1,6 +1,9 @@
 import type { SignTxn } from './backend'
 import { backendUrl, ensureSession } from './backend'
 
+const HTTP_OK = 200
+const HTTP_NOT_FOUND = 404
+
 /** A public creator profile as served by the backend; the email stays private. */
 export interface UserProfile {
   address: string
@@ -62,6 +65,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
+  const { notify_funded, notify_failed, theme } = json
+  if (typeof notify_funded !== 'boolean' || typeof notify_failed !== 'boolean' || typeof theme !== 'string') return undefined
+  return { address, notify_funded, notify_failed, theme }
+}
+
 function textField(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }
@@ -83,7 +92,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  if (response.status === 404) {
+  if (response.status === HTTP_NOT_FOUND) {
     cache.set(address, null)
     return null
   }
@@ -143,7 +152,7 @@ export async function fetchMyProfile({
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  if (response.status === 404) return null
+  if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
@@ -204,12 +213,8 @@ export async function fetchSettings({
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
-  const settings: UserSettings = {
-    address,
-    notify_funded: json.notify_funded as boolean,
-    notify_failed: json.notify_failed as boolean,
-    theme: json.theme as string,
-  }
+  const settings = settingsFromJson(json, address)
+  if (settings === undefined) throw new Error('Could not load settings. Please try again.')
   settingsCache.set(address, settings)
   return settings
 }
@@ -267,7 +272,7 @@ export async function saveProfile({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  if (response.status !== 200) throw new Error('Saving failed. Try again.')
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const profile: MyProfile = {
@@ -336,15 +341,11 @@ export async function saveSettings({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  if (response.status !== 200) throw new Error('Saving failed. Try again.')
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
-  const settings: UserSettings = {
-    address,
-    notify_funded: json.notify_funded as boolean,
-    notify_failed: json.notify_failed as boolean,
-    theme: json.theme as string,
-  }
+  const settings = settingsFromJson(json, address)
+  if (settings === undefined) throw new Error('Saving failed. Try again.')
   settingsCache.set(address, settings)
   return settings
 }

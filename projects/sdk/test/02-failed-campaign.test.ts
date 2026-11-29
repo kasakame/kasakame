@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { deleteCampaign, fetchMyLeaves, fetchVaultBox, finalize, isRegistered, pledge, refund } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSpendFee,
@@ -14,7 +15,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK failed campaign (localnet)', () => {

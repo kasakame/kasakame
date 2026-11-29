@@ -12,6 +12,10 @@ import { getApplicationAddress } from 'algosdk'
 import { ClaimsVaultClient } from '../generated/ClaimsVaultClient.js'
 import { getSdkConfig } from '../runtime/config.js'
 
+// Byte mask and uint64 width for the big-endian app-id key.
+const BYTE_MASK = 0xffn
+const UINT64_BYTES_BIG = 8n
+
 /** Vault box settlement state for refund routing and the window banner. */
 export interface VaultBoxView {
   paidIn: bigint
@@ -34,8 +38,8 @@ export function vaultBoxRef(appId: bigint): { appId: bigint; name: Uint8Array }[
   let remaining = appId
   const appIdBytes = new Uint8Array(APP_ID_BYTES)
   for (let i = APP_ID_BYTES - 1; i >= 0; i--) {
-    appIdBytes[i] = Number(remaining & 0xffn)
-    remaining >>= 8n
+    appIdBytes[i] = Number(remaining & BYTE_MASK)
+    remaining >>= UINT64_BYTES_BIG
   }
   return [{ appId: getSdkConfig().vaultAppId, name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), ...appIdBytes]) }]
 }
@@ -60,7 +64,9 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undef
   const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
   let raw: Uint8Array
   try {
-    raw = (await vaultClient.state.box.campaignBox.value(appId)) as Uint8Array
+    const box = await vaultClient.state.box.campaignBox.value(appId)
+    if (box === undefined) return undefined
+    raw = box
   } catch (error) {
     // A missing box is a normal empty read; network, auth, and server errors must propagate.
     if (error instanceof Error && /box not found/i.test(error.message)) return undefined
@@ -88,8 +94,12 @@ export async function fetchVaultConfig(): Promise<{ registryAppId: bigint; windo
   const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
   // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
   const registryAppId = (await vaultClient.state.global.registry()) ?? 0n
-  const window = (await vaultClient.state.global.refundWindow()) as bigint
-  const sweepTarget = (await vaultClient.state.global.sweepTarget()) as string
+  const window = await vaultClient.state.global.refundWindow()
+  /* v8 ignore next - the vault sets refundWindow at create */
+  if (window === undefined) throw new Error('vault refundWindow is missing')
+  const sweepTarget = await vaultClient.state.global.sweepTarget()
+  /* v8 ignore next - the vault sets sweepTarget at create */
+  if (sweepTarget === undefined) throw new Error('vault sweepTarget is missing')
   return { registryAppId, window, sweepTarget }
 }
 

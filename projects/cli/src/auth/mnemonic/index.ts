@@ -1,5 +1,6 @@
 import type { WalletSession } from '@kasakame/sdk'
-import { type Account, makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
+import type { Account } from 'algosdk'
+import { makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
 import { readFileSync } from 'node:fs'
 import { peraAddress, peraSession } from './pera.js'
 
@@ -20,6 +21,7 @@ export function resolveMnemonic(file: string | undefined, env: NodeJS.ProcessEnv
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty mnemonic file must fall back to the environment value.
   words = words || env.KASAKAME_MNEMONIC?.trim()
   if (!words) {
     throw new Error('Missing mnemonic: pass --mnemonic-file or set KASAKAME_MNEMONIC')
@@ -61,11 +63,13 @@ function algo25Account(words: string, address: string | undefined): Account {
  */
 export async function mnemonicAddress(file: string | undefined, env: NodeJS.ProcessEnv = process.env, address?: string): Promise<string> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === 24) {
+  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
     return peraAddress(words, peraTarget(address))
   }
   return algo25Account(words, address).addr.toString()
 }
+
+const PERA_WORD_COUNT = 24
 
 /**
  * Decode a 25-word Algo25 or 24-word Pera Universal Wallet mnemonic into an SDK wallet session; a 24-word phrase uses `address` to pick the signing account.
@@ -81,7 +85,7 @@ export async function mnemonicSession(
   address?: string,
 ): Promise<WalletSession> {
   const words = resolveMnemonic(file, env)
-  if (words.split(/\s+/).length === 24) {
+  if (words.split(/\s+/).length === PERA_WORD_COUNT) {
     return peraSession(words, peraTarget(address))
   }
 

@@ -3,7 +3,7 @@ import process from 'node:process'
 
 const [name, version] = process.argv.slice(2)
 if (!name || !version) {
-  console.error('usage: node projects/utils/release/verify-published.ts <package> <version>')
+  console.error('usage: node projects/utils/release/publish/verify-published.ts <package> <version>')
   process.exit(2)
 }
 
@@ -20,7 +20,9 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
     console.log(`${target} not visible yet (attempt ${String(attempt)}/${String(attempts)}); waiting`)
   }
   if (attempt < attempts) {
-    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await new Promise((resolve) => {
+      setTimeout(resolve, delayMs)
+    })
   }
 }
 
