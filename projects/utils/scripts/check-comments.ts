@@ -236,15 +236,14 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
     const line = source.slice(0, start).split('\n').length
     const raw = text.split('\n')
     const lines = raw.length
-    const proseViolation = lines > 1
     const widest = widestLine(raw, line)
     blocks.push({
       kind,
       line,
       lines,
       text,
-      proseViolation,
-      violation: proseViolation || widest.line !== null,
+      proseViolation: lines > 1,
+      violation: lines > 1 || widest.line !== null,
       longLine: widest.line,
       longLength: widest.length,
     })
