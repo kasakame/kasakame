@@ -65,7 +65,7 @@ describe('Campaign', () => {
    * @returns Lowercase hex.
    */
   function accountHex(account: Account): string {
-    // Puya `bytes` is string-branded statically but Uint8Array at runtime (per the testing lib docs) - hence the bridge.
+    // eslint-disable-next-line no-restricted-syntax -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
     return Buffer.from(toExternalValue(account.bytes as unknown as bytes)).toString('hex')
   }
 
@@ -93,7 +93,7 @@ describe('Campaign', () => {
    */
   function createCampaignWithRegistry(registryAppId = REGISTRY_APP_ID) {
     const vault = ctx.contract.create(ClaimsVault)
-    // The offline ledger keeps an Application-typed global as an ApplicationCls; the AVM stores the app id as uint64.
+    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(vault.registry as unknown as { value: unknown }).value = registryAppId
     const contract = ctx.contract.create(Campaign)
     contract.create(ctx.ledger.getApplicationForContract(vault), TITLE, METADATA_URI, GOAL, DEADLINE)

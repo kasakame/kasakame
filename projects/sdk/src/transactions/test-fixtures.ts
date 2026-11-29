@@ -157,6 +157,7 @@ export const runtimeClockModule = {
 
 export const session = {
   address: 'ADDRESS',
+  // eslint-disable-next-line no-restricted-syntax -- partial TransactionSigner fake for transaction assembly.
   signer: (() => new Uint8Array()) as unknown as TransactionSigner,
 }
 

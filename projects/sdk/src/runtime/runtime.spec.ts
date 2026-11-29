@@ -10,6 +10,7 @@ const algodBlock = vi.fn()
 const healthCheck = vi.fn()
 
 function fakeAlgorand(): AlgorandClient {
+  // eslint-disable-next-line no-restricted-syntax -- partial fake for the runtime clock; only algod status and block are used.
   return {
     client: {
       algod: {

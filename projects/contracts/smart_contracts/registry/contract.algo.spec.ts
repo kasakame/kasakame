@@ -81,7 +81,7 @@ describe('Registry', () => {
   function createVault(registry: Registry, sweep: Account = ctx.defaultSender, window: number = MIN_REFUND_WINDOW_SECONDS): Application {
     const vault = ctx.contract.create(ClaimsVault)
     vault.create(ctx.ledger.getApplicationForContract(registry), sweep, window)
-    // The offline ledger keeps an Application-typed global as an ApplicationCls; the AVM stores the app id as uint64.
+    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(vault.registry as unknown as { value: unknown }).value = ctx.ledger.getApplicationForContract(registry).id
     return ctx.ledger.getApplicationForContract(vault)
   }
@@ -92,7 +92,7 @@ describe('Registry', () => {
   ): Application {
     const campaign = ctx.contract.create(Campaign)
     campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE)
-    // The offline ledger keeps an Application-typed global as an ApplicationCls; the AVM stores the app id as uint64.
+    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(campaign.vault as unknown as { value: unknown }).value = vault.id
     if (fields !== undefined) {
       campaign.status.value = fields.status
@@ -120,6 +120,7 @@ describe('Registry', () => {
   function isRegistered(registry: Registry, app: Application): boolean {
     let result = false
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
+      // eslint-disable-next-line no-restricted-syntax -- the simulator returns the branded ABI value; the test compares the external boolean.
       result = toExternalValue(registry.isRegistered(app) as unknown as string) as unknown as boolean
     })
     return result

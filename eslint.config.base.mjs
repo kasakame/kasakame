@@ -125,6 +125,19 @@ export function createBaseConfig(projectDir, options = {}) {
       },
     },
     {
+      // Double assertions bypass the type checker; each exception carries a reason.
+      files,
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: 'TSAsExpression > TSAsExpression',
+            message: 'Double type assertion. Validate the value or use a type guard.',
+          },
+        ],
+      },
+    },
+    {
       files,
       plugins: extraPlugins,
       rules: extraRules,
