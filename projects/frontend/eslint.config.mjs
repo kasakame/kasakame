@@ -1,14 +1,21 @@
+import vitest from '@vitest/eslint-plugin'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import tailwindcss from 'eslint-plugin-tailwindcss'
+import testingLibrary from 'eslint-plugin-testing-library'
 import globals from 'globals'
 import { createBaseConfig } from '../../eslint.config.base.mjs'
+
+const testingLibraryReact = testingLibrary.configs['flat/react']
 
 export default createBaseConfig(import.meta.dirname, {
   files: ['**/*.{js,mjs,cjs,ts,tsx}'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
+  testPlugins: { vitest, 'testing-library': testingLibrary },
   testRules: {
+    ...vitest.configs.recommended.rules,
+    ...testingLibraryReact.rules,
     '@typescript-eslint/no-unsafe-return': 'off',
   },
   overrides: [

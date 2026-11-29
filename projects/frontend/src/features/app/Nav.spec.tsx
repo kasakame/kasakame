@@ -84,8 +84,7 @@ describe('Nav', () => {
     render(<Nav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     await user.click(screen.getByText('Pera Wallet'))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(await screen.findByText(/Couldn't connect to Pera Wallet/)).toBeInTheDocument()
   })
 
@@ -94,11 +93,10 @@ describe('Nav', () => {
     const user = userEvent.setup()
     const { rerender } = render(<Nav {...defaultProps} />)
     await user.click(screen.getByRole('button', { name: 'Account' }))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     useWalletMock.mockReturnValue({ activeAddress: null, wallets: [] })
     rerender(<Nav {...defaultProps} />)
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('hides the menu when a provider flow starts', async () => {
@@ -110,10 +108,9 @@ describe('Nav', () => {
     const user = userEvent.setup()
     render(<Nav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByText('Pera Wallet'))
-    expect(dialog).toHaveClass('hidden')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('closes the wallet banner after a successful connect', async () => {
@@ -121,11 +118,10 @@ describe('Nav', () => {
     const user = userEvent.setup()
     const { rerender } = render(<Nav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     useWalletMock.mockReturnValue({ activeAddress: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', wallets: [] })
     rerender(<Nav {...defaultProps} />)
-    expect(dialog).toHaveClass('hidden')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('toggles the wallet banner when the connect button is clicked twice', async () => {
@@ -133,10 +129,9 @@ describe('Nav', () => {
     const user = userEvent.setup()
     render(<Nav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByText('Connect wallet'))
-    expect(dialog).toHaveClass('hidden')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('closes the wallet banner when clicking outside the nav', async () => {
@@ -149,10 +144,9 @@ describe('Nav', () => {
       </>,
     )
     await user.click(screen.getByText('Connect wallet'))
-    const dialog = document.getElementById('connect_wallet_modal')
-    expect(dialog).not.toHaveClass('hidden')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByText('page content'))
-    expect(dialog).toHaveClass('hidden')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('hides the menu button when disconnected', () => {

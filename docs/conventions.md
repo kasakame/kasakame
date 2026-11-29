@@ -202,6 +202,13 @@ the convertible cases. The remaining arbitrary values
 equivalent and stay. `no-arbitrary-value` stays off because it has no whitelist
 and would ban those legitimate cases.
 
+**Test files run the Vitest and Testing Library rules.** `@vitest/eslint-plugin`
+1.5.4 adds title and focus checks, and `eslint-plugin-testing-library` 7.16.3
+runs its `flat/react` set on `*.spec.ts`/`*.spec.tsx`. Two documented exceptions
+remain: the campaign card checks an invisible layout-only placeholder through the
+render container, and the logger spec disables `no-debugging-utils` because it
+tests the debug channel itself.
+
 ## Comments, Markdown, and shell
 
 - **Comments carry one line of prose.** One line is enough. If it needs two,
