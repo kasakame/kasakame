@@ -155,6 +155,10 @@ modules.
   `sdk`/`cli`/`frontend`/`backend` `src` trees. The frontend, SDK, and CLI tests
   enable it with typed mocks; contract and backend tests keep it off until
   their fixtures follow.
+- **Library source logs through its logger.** `no-console` rejects `console.*`
+  in the frontend, SDK, and backend `src`. `frontend/src/lib/log.ts` is the only
+  exception because it implements the logger; the CLI and scripts stay exempt
+  because the console is their output, and tests stay exempt.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path

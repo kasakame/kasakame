@@ -35,6 +35,14 @@ export default createBaseConfig(import.meta.dirname, {
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
+        'no-console': 'error',
+      },
+    },
+    {
+      files: ['src/lib/log.ts'],
+      rules: {
+        // The frontend logger is the one place that writes to the console.
+        'no-console': 'off',
       },
     },
     {
