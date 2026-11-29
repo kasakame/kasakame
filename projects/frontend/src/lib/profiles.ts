@@ -219,6 +219,10 @@ export async function fetchSettings({
   return settings
 }
 
+function setProfileField(body: Record<string, unknown>, key: string, value: string | undefined): void {
+  if (value !== undefined) body[key] = value === '' ? null : value
+}
+
 /**
  * Save the caller's profile (blanks clear), signing in first.
  *
@@ -244,10 +248,10 @@ export async function saveProfile({
   email,
 }: ProfileInput): Promise<MyProfile> {
   const body: Record<string, unknown> = {}
-  if (displayName !== undefined) body.display_name = displayName === '' ? null : displayName
-  if (bio !== undefined) body.bio = bio === '' ? null : bio
-  if (avatarCid !== undefined) body.avatar_cid = avatarCid === '' ? null : avatarCid
-  if (email !== undefined) body.email = email === '' ? null : email
+  setProfileField(body, 'display_name', displayName)
+  setProfileField(body, 'bio', bio)
+  setProfileField(body, 'avatar_cid', avatarCid)
+  setProfileField(body, 'email', email)
   if (Object.keys(body).length === 0) throw new Error('Nothing to update.')
 
   const base = backendUrl()

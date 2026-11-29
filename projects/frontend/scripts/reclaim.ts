@@ -3,6 +3,7 @@ import algosdk, { getApplicationAddress } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fetchChainTimestamp } from '../src/lib/algorand'
+import type { CampaignViewModel } from '../src/lib/campaign'
 import { getCampaign } from '../src/lib/campaign'
 import { fetchPledges, fetchSpends } from '../src/lib/claimtree'
 import { formatAlgo } from '../src/lib/format'
@@ -89,8 +90,33 @@ async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
     ctx.leftover(`#${id}: live pledge ${formatAlgo(leaf.amount)} ALGO by ${leaf.backer} (no keys - refund via UI)`)
   }
 
+  await settleCampaign(campaign, appId, known, ctx)
+}
+
+type RunAction = (label: string, action: () => Promise<unknown>) => Promise<boolean>
+
+async function cancelOpenLeaves(known: LiveLeaf[], appId: bigint, ctx: ReclaimContext, run: RunAction): Promise<void> {
+  for (const leaf of known) {
+    const session = ctx.sessions.get(leaf.backer)
+    if (session !== undefined) {
+      await run(`cancelled ${formatAlgo(leaf.amount)} ALGO pledge`, () => cancelPledge(appId, session, leaf))
+    }
+  }
+}
+
+async function refundLeaves(known: LiveLeaf[], appId: bigint, ctx: ReclaimContext, run: RunAction): Promise<void> {
+  for (const leaf of known) {
+    const session = ctx.sessions.get(leaf.backer)
+    if (session !== undefined) {
+      await run(`refunded ${formatAlgo(leaf.amount)} ALGO pledge`, () => refund(appId, session, leaf))
+    }
+  }
+}
+
+async function settleCampaign(campaign: CampaignViewModel, appId: bigint, known: LiveLeaf[], ctx: ReclaimContext): Promise<void> {
+  const id = appId.toString()
   const creatorSession = ctx.sessions.get(campaign.creator)
-  const run = async (label: string, action: () => Promise<unknown>): Promise<boolean> => {
+  const run: RunAction = async (label, action) => {
     try {
       await action()
       ctx.report(`#${id}: ${label}`)
@@ -102,12 +128,7 @@ async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
   }
 
   if (campaign.status === 'open' && ctx.now < campaign.deadlineSeconds) {
-    for (const leaf of known) {
-      const session = ctx.sessions.get(leaf.backer)
-      if (session !== undefined) {
-        await run(`cancelled ${formatAlgo(leaf.amount)} ALGO pledge`, () => cancelPledge(appId, session, leaf))
-      }
-    }
+    await cancelOpenLeaves(known, appId, ctx, run)
   } else if (campaign.status === 'successful' || (campaign.status === 'open' && campaign.raisedMicroAlgos >= campaign.goalMicroAlgos)) {
     if (creatorSession !== undefined) {
       await run('claimed to creator', () => claim(appId, creatorSession))
@@ -115,12 +136,7 @@ async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
       ctx.leftover(`#${id}: funded but creator ${campaign.creator} has no keys`)
     }
   } else {
-    for (const leaf of known) {
-      const session = ctx.sessions.get(leaf.backer)
-      if (session !== undefined) {
-        await run(`refunded ${formatAlgo(leaf.amount)} ALGO pledge`, () => refund(appId, session, leaf))
-      }
-    }
+    await refundLeaves(known, appId, ctx, run)
   }
 
   if (creatorSession !== undefined) {
