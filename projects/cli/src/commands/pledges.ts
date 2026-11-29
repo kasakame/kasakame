@@ -22,7 +22,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
   try {
     result = await pledgeRows(await listCampaignEntries(), address, readOnly)
   } catch (error) {
-    throw new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`)
+    throw Object.assign(new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`), { cause: error })
   }
 
   const headers = ['app id', 'title', 'status', 'deadline', 'pledge', 'amount']

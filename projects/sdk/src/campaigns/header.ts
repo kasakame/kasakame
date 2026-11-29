@@ -63,7 +63,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM)
   const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
   const amount = payment?.paymentTransaction?.amount
-  return amount === undefined ? 0n : amount
+  return amount ?? 0n
 }
 
 /** Header fields recovered from chain state or history. */

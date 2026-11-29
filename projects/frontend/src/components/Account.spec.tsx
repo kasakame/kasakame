@@ -56,7 +56,9 @@ describe('Account', () => {
   it('hides the balance when the lookup fails', async () => {
     getInformationMock.mockRejectedValue(new Error('offline'))
     render(<Account />)
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText(/Balance:/)).not.toBeInTheDocument()
   })
 
@@ -79,7 +81,9 @@ describe('Account', () => {
 
     if (resolveLookup === undefined) throw new Error('lookup was not called')
     resolveLookup({ balance: { microAlgo: 5_000_000n } })
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(screen.queryByText(/Balance:/)).not.toBeInTheDocument()
   })
 })

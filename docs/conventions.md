@@ -122,6 +122,13 @@ modules.
   `no-useless-call`, `no-warning-comments`, `prefer-object-has-own`,
   `prefer-regex-literals`, `radix`, and `no-restricted-globals` for
   `isNaN`/`isFinite`.
+- **Small safety rules catch error and nullability mistakes.**
+  `no-shadow`, `preserve-caught-error`, `prefer-nullish-coalescing`,
+  `no-promise-executor-return`, `require-atomic-updates`, `no-param-reassign`,
+  `no-new-func`, and `prefer-optional-chain` run repo-wide. The targeted
+  exceptions are the dynamic-import shim in `deploy/deployer.ts`, the
+  empty-string fallbacks for the mnemonic and test log level, and the
+  request/global session assignments the atomic-updates rule cannot model.
 - **Type rails.** `consistent-type-assertions` bans `{ ... } as T`;
   `no-restricted-types` bans the `object` type; `prefer-readonly` marks stable
   fields; `no-unused-private-class-members` removes dead fields;

@@ -120,13 +120,13 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       const now = await fetchChainTimestamp()
       const chosenDeadline = parseDeadline(deadline) ?? now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)
       if (deadline === '') setDeadline(toDateTimeLocal(chosenDeadline))
-      const minDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
-      const maxDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
-      if (chosenDeadline < minDeadline) {
+      const earliestDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
+      const latestDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
+      if (chosenDeadline < earliestDeadline) {
         setMessage('End date must be at least 1 day from now.')
         return
       }
-      if (chosenDeadline > maxDeadline) {
+      if (chosenDeadline > latestDeadline) {
         setMessage(`End date must be ${String(MAX_DURATION_DAYS)} days or less from now.`)
         return
       }

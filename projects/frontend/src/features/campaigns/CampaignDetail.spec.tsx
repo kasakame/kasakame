@@ -669,7 +669,9 @@ describe('CampaignDetail', () => {
 
     await act(async () => {
       resolveFirst?.([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
     expect(screen.queryByText('Refund my pledge')).not.toBeInTheDocument()
   })

@@ -249,7 +249,9 @@ describe('Profile', () => {
 
     if (resolveProfile === undefined) throw new Error('profile fetch was not called')
     resolveProfile({ ok: true, status: 200, json: () => Promise.resolve({ display_name: 'Late' }) })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
   })
 
   it('does not show a load error after unmounting', async () => {
@@ -272,6 +274,8 @@ describe('Profile', () => {
 
     if (rejectProfile === undefined) throw new Error('profile fetch was not called')
     rejectProfile(new Error('offline'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
   })
 })

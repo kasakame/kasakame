@@ -190,6 +190,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
 export async function ensureSession(input: SignIn): Promise<string> {
   if (cachedSession !== null && cachedSession.address === input.address) return cachedSession.token
   const token = await signInWithFallback(input)
+  // eslint-disable-next-line require-atomic-updates -- concurrent sign-ins for different addresses each store their own token; the last write wins by design.
   cachedSession = { address: input.address, token }
   return token
 }

@@ -221,11 +221,15 @@ describe('MyPledges', () => {
     )
     const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
     // Let the effect reach the scan before unmounting.
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
     resolveEnumerate?.(new Set([1n]))
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     expect(fetchCampaignHeaderMock).not.toHaveBeenCalled()
   })
 
@@ -237,10 +241,14 @@ describe('MyPledges', () => {
       }),
     )
     const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     unmount()
 
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
     rejectEnumerate?.(new Error('offline'))
     expect(screen.queryByText(/Failed to load your pledges/)).not.toBeInTheDocument()
   })
@@ -262,6 +270,8 @@ describe('MyPledges', () => {
 
     if (resolveLeaves === undefined) throw new Error('leaves were not requested')
     resolveLeaves([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
-    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
   })
 })

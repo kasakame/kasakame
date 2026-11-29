@@ -110,7 +110,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
 
   const readWindow = useCallback(async () => {
     const box = await fetchVaultBox(appId).catch(() => undefined)
-    if (box === undefined || box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return null
+    if (box?.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return null
     const config = await fetchVaultConfig().catch(() => undefined)
     if (config === undefined) return null
     return { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }
@@ -224,15 +224,15 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
       setMessage(success)
       setConfirmation(result)
       await refresh()
-    } catch (error) {
-      logError('transaction', error)
-      const kind = classifyError(error)
+    } catch (actionError) {
+      logError('transaction', actionError)
+      const kind = classifyError(actionError)
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
         void disconnectQuietly(activeWallet)
         setMessage('Wallet session expired. Connect your wallet again to continue.')
       } else {
-        setMessage(errorMessage(error, 'transaction'))
+        setMessage(errorMessage(actionError, 'transaction'))
       }
     } finally {
       setBusy(false)
