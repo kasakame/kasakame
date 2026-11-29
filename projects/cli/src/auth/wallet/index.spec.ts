@@ -330,6 +330,27 @@ describe('whoami', () => {
 
     expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toBeUndefined()
   })
+
+  it.each([
+    ['a non-object session', 'null'],
+    ['a session missing a primitive', JSON.stringify({ ...makeSession(), bridge: undefined })],
+    ['a session with a non-array accounts field', JSON.stringify({ ...makeSession(), accounts: 'x' })],
+    ['a session with a non-string account', JSON.stringify({ ...makeSession(), accounts: [1] })],
+    ['a session with a non-object meta', JSON.stringify({ ...makeSession(), peerMeta: 5 })],
+  ])('treats %s as empty', async (_label, contents) => {
+    writeFileSync(sessionPath, contents)
+
+    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toBeUndefined()
+  })
+
+  it('accepts a session with null metadata', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession({ clientMeta: null, peerMeta: null })))
+
+    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toEqual({
+      address: ADDRESS,
+      walletName: 'WalletConnect wallet',
+    })
+  })
 })
 
 describe('logout', () => {
@@ -414,6 +435,14 @@ describe('openWalletConnection', () => {
     lastClient().sendCustomRequest.mockRejectedValue(new Error('Request rejected by user'))
 
     await expect(connection.wallet.signer([makeTxn()], [0])).rejects.toThrow('Request rejected by user')
+  })
+
+  it('rejects an unsupported signature payload', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession()))
+    const connection = await openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })
+    lastClient().sendCustomRequest.mockResolvedValue([42])
+
+    await expect(connection.wallet.signer([makeTxn()], [0])).rejects.toThrow('unsupported signature payload')
   })
 
   it('fails when the wallet returns no signatures', async () => {

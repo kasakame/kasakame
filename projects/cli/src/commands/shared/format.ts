@@ -55,10 +55,10 @@ export function printTable(title: string, empty: string, headers: string[], rows
     console.log(empty)
     return
   }
-  const widths = headers.map((header, index) => Math.max(header.length, ...rows.map((row) => (row[index] as string).length)))
+  const widths = headers.map((header, index) => Math.max(header.length, ...rows.map((row) => row[index]?.length ?? 0)))
   const render = (cells: string[]): string =>
     cells
-      .map((cell, index) => (index === cells.length - 1 ? cell : cell.padEnd(widths[index] as number)))
+      .map((cell, index) => (index === cells.length - 1 ? cell : cell.padEnd(widths[index] ?? 0)))
       .join('  ')
       .trimEnd()
 

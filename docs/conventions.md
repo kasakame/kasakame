@@ -131,6 +131,9 @@ modules.
   `x as unknown as T`; validate the value or add a type guard. Existing test
   doubles and simulator bridges carry a one-line reason; new double assertions
   fail until justified.
+- **Source assertions are validated.** `no-unsafe-type-assertion` rejects `as`
+  casts that narrow `any` or `unknown` in `contracts` sources and the `sdk`/`cli`
+  `src` trees. Tests keep the rule off until typed mocks replace their bridges.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path

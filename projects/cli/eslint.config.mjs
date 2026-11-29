@@ -9,6 +9,8 @@ export default createBaseConfig(import.meta.dirname, {
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
+    // Tests keep unsafe casts until the typed-mock tickets replace them.
+    '@typescript-eslint/no-unsafe-type-assertion': 'off',
     'vitest/expect-expect': ['error', { assertFunctionNames: ['expect*'] }],
     '@typescript-eslint/no-unsafe-assignment': 'off',
   },
@@ -23,6 +25,7 @@ export default createBaseConfig(import.meta.dirname, {
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
       rules: {
         '@typescript-eslint/explicit-module-boundary-types': 'error',
+        '@typescript-eslint/no-unsafe-type-assertion': 'error',
         'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
       },
     },

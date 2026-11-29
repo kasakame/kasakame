@@ -198,7 +198,10 @@ export function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
     const level: Uint8Array[] = []
     for (let i = 0; i < count; i++) {
       // Indices provably in range (count = floor(n / 2^l) over a row of exactly that many pairs).
-      const [left, right] = prev.slice(2 * i, 2 * i + 2) as [Uint8Array, Uint8Array]
+      const left = prev[2 * i]
+      const right = prev[2 * i + 1]
+      /* v8 ignore next - the indices are provably in range */
+      if (left === undefined || right === undefined) throw new RangeError('missing pair')
       level.push(hashPair(left, right))
     }
     nodes.push(level)
@@ -219,7 +222,9 @@ export function peaksWithLevels(n: number, nodes: Uint8Array[][]): { value: Uint
   nodes.forEach((row, level) => {
     if (Math.floor(n / 2 ** level) % 2 === 0) return
     // Index provably in range (the set bit guarantees a full block row of exactly this many entries).
-    const [peak] = row.slice(Math.floor(n / 2 ** level) - 1) as [Uint8Array]
+    const peak = row[Math.floor(n / 2 ** level) - 1]
+    /* v8 ignore next - the index is provably in range */
+    if (peak === undefined) throw new RangeError('missing peak')
     peaks.push({ value: peak, level })
   })
   return peaks
