@@ -145,9 +145,9 @@ modules.
   `no-all-duplicated-branches`, `no-identical-conditions`, `no-collapsible-if`,
   `no-element-overwrite`, `no-extra-arguments`, `no-ignored-return`,
   `no-unused-collection`, `prefer-immediate-return`,
-  `prefer-single-boolean-return`, `cognitive-complexity` at 20, and
-  `no-nested-functions` at 6. Source, tests, and scripts run the same set; the
-  functions that exceeded the threshold were split instead of suppressed.
+  `prefer-single-boolean-return`, `cognitive-complexity` at 15, and
+  `no-nested-functions` at 5. Source, tests, and scripts run the same set; the
+  functions that exceeded the thresholds were split instead of suppressed.
   `no-clear-text-protocols`, `function-return-type`, and `super-linear-regex`
   stay off for the localhost, React component, and `/0+$/` false positives.
 - **Published source declares its boundaries.** `sdk`, `cli`, and `constants`

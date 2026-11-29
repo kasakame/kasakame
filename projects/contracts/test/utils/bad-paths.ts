@@ -13,6 +13,8 @@ import { deployCampaign } from './platform'
 
 type Composer = ReturnType<ContractStack['algorand']['send']['newGroup']>
 
+type CreditCallParams = Omit<Parameters<Composer['addAppCall']>[0], 'onComplete'>
+
 /** A campaign deployed for a bad-path scenario, with its creator and oracle. */
 export interface CampaignFixture {
   appClient: AppClient
@@ -104,6 +106,31 @@ export async function attemptCampaignSpend(
 }
 
 /**
+ * Add one credit call, either through the raw selector or the ABI method.
+ *
+ * @param composer Group composer.
+ * @param params Shared app-call parameters.
+ * @param options Credit overrides.
+ * @param campaignId Campaign application id.
+ * @param amount Credit amount.
+ */
+function addCreditCall(composer: Composer, params: CreditCallParams, options: CreditOptions, campaignId: bigint, amount: bigint): void {
+  if (options.rawSelector !== undefined) {
+    composer.addAppCall({
+      ...params,
+      ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
+      args: [options.rawSelector, appIdBytes(campaignId), appIdBytes(amount)],
+    })
+  } else {
+    composer.addAppCallMethodCall({
+      ...params,
+      method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
+      args: [campaignId, amount],
+    })
+  }
+}
+
+/**
  * Append the vault credit calls and an optional trailing transaction.
  *
  * @param composer Group composer.
@@ -136,19 +163,7 @@ function addCredits(
       boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId), registrationBoxRef(stack.registry.appId, campaign.appId)],
       ...(defaultFee ? { extraFee: microAlgos(FEE_MICRO_ALGOS) } : { staticFee: microAlgos(0n) }),
     }
-    if (options.rawSelector !== undefined) {
-      composer.addAppCall({
-        ...creditParams,
-        ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
-        args: [options.rawSelector, appIdBytes(campaign.appId), appIdBytes(creditAmount)],
-      })
-    } else {
-      composer.addAppCallMethodCall({
-        ...creditParams,
-        method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
-        args: [campaign.appId, creditAmount],
-      })
-    }
+    addCreditCall(composer, creditParams, options, campaign.appId, creditAmount)
   }
   if (options.trailingTxn === true) {
     composer.addPayment({
