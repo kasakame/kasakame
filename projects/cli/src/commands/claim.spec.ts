@@ -7,10 +7,10 @@ import type { FakeContext } from './test-fixtures.js'
 import { HEADER, WALLET, commandContext, commandContextWithoutAppId } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  claim: vi.fn(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  claim: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

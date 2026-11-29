@@ -6,7 +6,7 @@ import { configureSdk } from '../../runtime/config.js'
 import { clearTreeCache, u64be } from '../index.js'
 
 function mock(): Mock {
-  return vi.fn()
+  return vi.fn<(...args: unknown[]) => unknown>()
 }
 
 export const indexerMock = { searchForTransactions: mock(), lookupBlock: mock() }
@@ -18,7 +18,7 @@ export const BACKER_A = encodeAddress(new Uint8Array(32).fill(1))
 export const BACKER_B = encodeAddress(new Uint8Array(32).fill(2))
 
 function fakeAlgorand(): AlgorandClient {
-  // eslint-disable-next-line no-restricted-syntax -- partial fake with only the indexer client.
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake with only the indexer client.
   return { client: { indexer: indexerMock } } as unknown as AlgorandClient
 }
 

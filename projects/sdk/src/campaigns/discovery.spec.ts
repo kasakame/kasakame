@@ -23,28 +23,34 @@ vi.mock('../generated/RegistryClient.js', () => ({
 }))
 
 const { registryAppIdMock, searchForApplicationBoxesMock, registeredValueMock } = vi.hoisted(() => ({
-  registryAppIdMock: vi.fn(() => 1001n),
-  searchForApplicationBoxesMock: vi.fn(),
-  registeredValueMock: vi.fn(),
+  registryAppIdMock: vi.fn<(...args: unknown[]) => unknown>(() => 1001n),
+  searchForApplicationBoxesMock: vi.fn<(...args: unknown[]) => unknown>(),
+  registeredValueMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 // Indexer `searchForApplicationBoxes` returns a limit/nextToken/do chain, mocked per app id: 1001n => registry boxes, 2002n => vault boxes.
 let registryBoxesValue: { boxes: { name: Uint8Array }[]; nextToken: string | undefined }
 let vaultBoxesValue: { boxes: { name: Uint8Array }[]; nextToken: string | undefined }
-const registryLimitMock = vi.fn(() => registryChain)
-const registryNextTokenMock = vi.fn(() => registryChain)
-const registryDoMock = vi.fn(() => Promise.resolve(registryBoxesValue))
-const registryChain = { limit: registryLimitMock, nextToken: registryNextTokenMock, do: registryDoMock }
-const vaultLimitMock = vi.fn(() => vaultChain)
-const vaultNextTokenMock = vi.fn(() => vaultChain)
-const vaultDoMock = vi.fn(() => Promise.resolve(vaultBoxesValue))
-const vaultChain = { limit: vaultLimitMock, nextToken: vaultNextTokenMock, do: vaultDoMock }
+interface MockChain {
+  limit: (...args: unknown[]) => unknown
+  nextToken: (...args: unknown[]) => unknown
+  do: (...args: unknown[]) => unknown
+}
+
+const registryLimitMock = vi.fn<(...args: unknown[]) => unknown>(() => registryChain)
+const registryNextTokenMock = vi.fn<(...args: unknown[]) => unknown>(() => registryChain)
+const registryDoMock = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve(registryBoxesValue))
+const registryChain: MockChain = { limit: registryLimitMock, nextToken: registryNextTokenMock, do: registryDoMock }
+const vaultLimitMock = vi.fn<(...args: unknown[]) => unknown>(() => vaultChain)
+const vaultNextTokenMock = vi.fn<(...args: unknown[]) => unknown>(() => vaultChain)
+const vaultDoMock = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve(vaultBoxesValue))
+const vaultChain: MockChain = { limit: vaultLimitMock, nextToken: vaultNextTokenMock, do: vaultDoMock }
 const emptyChain = {
   limit: () => emptyChain,
   nextToken: () => emptyChain,
   do: () => Promise.resolve({ boxes: [], nextToken: undefined }),
 }
-searchForApplicationBoxesMock.mockImplementation((appId: bigint) => {
+searchForApplicationBoxesMock.mockImplementation((appId) => {
   if (appId === 1001n) return registryChain
   if (appId === 2002n) return vaultChain
   return emptyChain
@@ -87,7 +93,7 @@ beforeEach(() => {
   registryAppIdMock.mockReturnValue(1001n)
   registryBoxesValue = { boxes: [], nextToken: undefined }
   vaultBoxesValue = { boxes: [], nextToken: undefined }
-  searchForApplicationBoxesMock.mockImplementation((appId: bigint) => {
+  searchForApplicationBoxesMock.mockImplementation((appId) => {
     if (appId === 1001n) return registryChain
     if (appId === 2002n) return vaultChain
     return emptyChain

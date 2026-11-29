@@ -10,10 +10,8 @@ export default createBaseConfig(import.meta.dirname, {
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
-    // Tests keep unsafe casts until the typed-mock tickets replace them.
-    '@typescript-eslint/no-unsafe-type-assertion': 'off',
-    '@typescript-eslint/no-unsafe-return': 'off',
-    '@typescript-eslint/no-unsafe-assignment': 'off',
+    'vitest/require-mock-type-parameters': 'error',
+    '@typescript-eslint/no-unsafe-type-assertion': 'error',
   },
   extraPlugins: { '@eslint-community/eslint-plugin-eslint-comments': comments },
   extraRules: {

@@ -7,10 +7,10 @@ import type { FakeContext } from './test-fixtures.js'
 import { VAULT_CLAIMED, VAULT_FAILED, WALLET, commandContext, commandContextWithoutAppId, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchVaultBox: vi.fn(),
-  fetchVaultConfig: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  finalize: vi.fn(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  finalize: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

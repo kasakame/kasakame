@@ -30,8 +30,8 @@ describe('claim', () => {
 
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
     expect(fixtures.sendClaimMock).toHaveBeenCalledOnce()
-    const call = fixtures.sendClaimMock.mock.calls[0]?.[0] as { extraFee: unknown; boxReferences: unknown[] }
-    expect(call.boxReferences).toHaveLength(1)
+    const call = fixtures.sendClaimMock.mock.calls[0]?.[0]
+    expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
   })
 })

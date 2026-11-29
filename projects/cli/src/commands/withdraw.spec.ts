@@ -7,11 +7,11 @@ import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from
 import { runWithdraw } from './withdraw.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  fetchMyLeaves: vi.fn(),
-  cancelPledge: vi.fn(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
+  cancelPledge: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

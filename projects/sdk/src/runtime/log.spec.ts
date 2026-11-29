@@ -18,7 +18,12 @@ describe('sdkLogger', () => {
   })
 
   it('returns the configured logger', () => {
-    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const logger = {
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    }
     setSdkLogger(logger)
 
     expect(sdkLogger()).toBe(logger)
@@ -27,7 +32,12 @@ describe('sdkLogger', () => {
 
 describe('createLevelLogger', () => {
   it('drops events below the minimum level', () => {
-    const sink = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const sink = {
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    }
     const logger = createLevelLogger('warn', sink)
 
     logger.debug('event', { a: 1 })
@@ -42,7 +52,12 @@ describe('createLevelLogger', () => {
   })
 
   it('passes every level at debug', () => {
-    const sink = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const sink = {
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    }
     const logger = createLevelLogger('debug', sink)
 
     logger.debug('event')
@@ -57,7 +72,12 @@ describe('createLevelLogger', () => {
   })
 
   it('prints only errors at the error level', () => {
-    const sink = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const sink = {
+      debug: vi.fn<(...args: unknown[]) => unknown>(),
+      info: vi.fn<(...args: unknown[]) => unknown>(),
+      warn: vi.fn<(...args: unknown[]) => unknown>(),
+      error: vi.fn<(...args: unknown[]) => unknown>(),
+    }
     const logger = createLevelLogger('error', sink)
 
     logger.warn('event')
