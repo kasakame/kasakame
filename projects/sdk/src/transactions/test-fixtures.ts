@@ -1,7 +1,8 @@
 import { programHash } from '@kasakame/utils'
 import type { TransactionSigner } from 'algosdk'
 import algosdk from 'algosdk'
-import { type Mock, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import { vi } from 'vitest'
 
 function mock(): Mock {
   return vi.fn()

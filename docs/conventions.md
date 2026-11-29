@@ -131,12 +131,18 @@ modules.
   `x as unknown as T`; validate the value or add a type guard. Existing test
   doubles and simulator bridges carry a one-line reason; new double assertions
   fail until justified.
-- **Imports are checked.** `eslint-plugin-import` enforces `no-duplicates`,
-  `no-named-as-default`, and `no-named-as-default-member` at `error` severity.
+- **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
+  safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
+  placement, no absolute or relative-package paths, no self-imports or useless path
+  segments, no AMD/CommonJS/dynamic require, and a three-step cycle check.
   Resolution rules such as `no-unresolved` stay off: `tsc --noEmit` validates
   module resolution, and the default node resolver cannot read exports-only
   packages. Import **ordering** belongs to `prettier-plugin-organize-imports`,
   not an ESLint rule, so the formatter and linter agree.
+- **Published source declares its boundaries.** `sdk`, `cli`, and `constants`
+  enforce `explicit-module-boundary-types` and `no-extraneous-dependencies` on
+  `src`, excluding specs, fixtures, and test helpers. Backend follows in its
+  wave.
 - **ESLint directives need a reason.** `@eslint-community/eslint-plugin-eslint-comments`
   bans blanket disables and requires a description after `--` on every directive.
   The plugin runs in `contracts`, `sdk`, and `cli`; `frontend` and `backend`

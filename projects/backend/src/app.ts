@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
-import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import Fastify from 'fastify'
 import { authenticate, createChallenge, verifyChallenge, verifyTransactionChallenge } from './auth.js'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './profiles.js'
 import { PinningError, pinImage, pinJson, safeFilename } from './uploads.js'

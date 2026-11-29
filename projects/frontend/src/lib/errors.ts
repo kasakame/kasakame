@@ -2,7 +2,8 @@
  * Error taxonomy: wallet failures are matched from vendor messages, chain failures come from the SDK's classified kind/code.
  */
 
-import { classifyChainError, type SdkErrorType } from '@kasakame/sdk'
+import type { SdkErrorType } from '@kasakame/sdk'
+import { classifyChainError } from '@kasakame/sdk'
 
 export type ErrorKind = 'session' | 'rejected' | SdkErrorType
 

@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { encodeAddress, getApplicationAddress, hexToBytes } from 'algosdk'
-import { type Mock, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import { vi } from 'vitest'
 import { configureSdk } from '../../runtime/config.js'
 import { clearTreeCache, u64be } from '../index.js'
 

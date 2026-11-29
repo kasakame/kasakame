@@ -3,6 +3,7 @@ import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-clie
 import { MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import type { ContractStack } from './utils'
 import {
   ClaimTreeOracle,
   campaignBox,
@@ -14,7 +15,6 @@ import {
   isRegistered,
   pledge,
   spendCampaign,
-  type ContractStack,
 } from './utils'
 
 interface CampaignFixture {

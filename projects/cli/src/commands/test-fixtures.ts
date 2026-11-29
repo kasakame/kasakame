@@ -1,5 +1,6 @@
 import type * as Sdk from '@kasakame/sdk'
-import { type Mock, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import { vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 

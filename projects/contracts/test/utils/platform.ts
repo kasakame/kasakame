@@ -15,7 +15,8 @@ import {
   VAULT_BOX_MBR_MICRO_ALGOS,
 } from '@kasakame/constants'
 import { specProgramHash } from '@kasakame/utils'
-import { accountInfo, deployPlatform, vaultBoxRef, type PlatformStack } from '@kasakame/utils/testing'
+import type { PlatformStack } from '@kasakame/utils/testing'
+import { accountInfo, deployPlatform, vaultBoxRef } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
 import fs from 'node:fs'

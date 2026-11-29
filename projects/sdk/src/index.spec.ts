@@ -4,6 +4,7 @@ import * as sdk from './index.js'
 import { SPECS_VERSION } from './index.js'
 
 const require = createRequire(import.meta.url)
+// eslint-disable-next-line import/no-commonjs -- createRequire reads the contracts package.json in an ESM test.
 const contractsPackage = require('../../contracts/package.json') as { version: string }
 
 // The public runtime surface: adding, removing, or renaming an export requires an explicit update here and in docs/sdk.md.

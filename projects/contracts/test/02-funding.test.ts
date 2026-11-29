@@ -12,6 +12,7 @@ import {
 import { advanceTime, concatHex, vaultBoxRef } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import type { ContractStack } from './utils'
 import {
   ClaimTreeOracle,
   actorSnapshot,
@@ -28,7 +29,6 @@ import {
   spendCampaign,
   spendExtraFee,
   spendVault,
-  type ContractStack,
 } from './utils'
 
 interface CampaignFixture {

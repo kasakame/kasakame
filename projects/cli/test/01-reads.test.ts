@@ -2,16 +2,8 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { deleteCampaign, fetchChainTimestamp, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { beforeAll, describe, expect, test } from 'vitest'
-import {
-  advancePastDeadline,
-  createTestCampaign,
-  expectCliOk,
-  newSigner,
-  runCli,
-  setupCliStack,
-  type CliSigner,
-  type CliStack,
-} from './utils/index.js'
+import type { CliSigner, CliStack } from './utils/index.js'
+import { advancePastDeadline, createTestCampaign, expectCliOk, newSigner, runCli, setupCliStack } from './utils/index.js'
 
 describe('CLI reads (localnet)', () => {
   const fixture = algorandFixture()

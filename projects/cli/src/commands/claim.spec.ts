@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 import { runClaim } from './claim.js'
-import { HEADER, WALLET, commandContext, commandContextWithoutAppId, type FakeContext } from './test-fixtures.js'
+import type { FakeContext } from './test-fixtures.js'
+import { HEADER, WALLET, commandContext, commandContextWithoutAppId } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn(),

@@ -1,4 +1,5 @@
-import { Bytes, Global, OnCompleteAction, type Account, type Application } from '@algorandfoundation/algorand-typescript'
+import type { Account, Application } from '@algorandfoundation/algorand-typescript'
+import { Bytes, Global, OnCompleteAction } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext, toExternalValue } from '@algorandfoundation/algorand-typescript-testing'
 import {
   CAMPAIGN_STATUS_CLAIMED,

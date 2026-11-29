@@ -1,5 +1,6 @@
 import type { WalletSession } from '@kasakame/sdk'
-import { type Account, makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
+import type { Account } from 'algosdk'
+import { makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
 import { readFileSync } from 'node:fs'
 import { peraAddress, peraSession } from './pera.js'
 

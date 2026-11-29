@@ -1,6 +1,7 @@
 import { puyaTsTransformer } from '@algorandfoundation/algorand-typescript-testing/vitest-transformer'
 import typescript from '@rollup/plugin-typescript'
-import { defineConfig, type Plugin } from 'vitest/config'
+import type { Plugin } from 'vitest/config'
+import { defineConfig } from 'vitest/config'
 import type { TestSpecification } from 'vitest/node'
 import { BaseSequencer } from 'vitest/node'
 

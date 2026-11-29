@@ -1,6 +1,7 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { beforeAll, describe, test } from 'vitest'
-import { deployStack, type ContractStack } from './utils'
+import type { ContractStack } from './utils'
+import { deployStack } from './utils'
 import { scaleConfig } from './utils/scale'
 import { runSequence } from './utils/sequence'
 
