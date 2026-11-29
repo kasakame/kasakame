@@ -36,6 +36,7 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^65.5.0",
     "eslint-plugin-n": "^18.6.0",
+    "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^60.0.0",
     "globals": "^17.14.0",

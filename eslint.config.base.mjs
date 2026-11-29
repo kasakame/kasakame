@@ -40,6 +40,21 @@ export const NODE_RULES = {
   'n/no-sync': 'error',
 }
 
+/** Security rules for the backend and CLI; object injection stays off because its hits are array indexes and fixed field lists. */
+export const SECURITY_RULES = {
+  'security/detect-bidi-characters': 'error',
+  'security/detect-child-process': 'error',
+  'security/detect-eval-with-expression': 'error',
+  'security/detect-invisible-characters': 'error',
+  'security/detect-new-buffer': 'error',
+  'security/detect-non-literal-fs-filename': 'error',
+  'security/detect-non-literal-regexp': 'error',
+  'security/detect-non-literal-require': 'error',
+  'security/detect-possible-timing-attacks': 'error',
+  'security/detect-pseudoRandomBytes': 'error',
+  'security/detect-unsafe-regex': 'error',
+}
+
 /** Unicorn rules selected from v60; `no-instanceof-array` is named `no-instanceof-builtins` in v60. */
 export const UNICORN_RULES = {
   'unicorn/prefer-node-protocol': 'error',

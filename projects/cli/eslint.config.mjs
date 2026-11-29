@@ -1,7 +1,8 @@
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
 import n from 'eslint-plugin-n'
-import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
+import security from 'eslint-plugin-security'
+import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES, SECURITY_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
@@ -24,9 +25,12 @@ export default createBaseConfig(import.meta.dirname, {
     {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
-      plugins: { n },
+      plugins: { n, security },
       rules: {
         ...NODE_RULES,
+        ...SECURITY_RULES,
+        // The CLI intentionally reads the session and mnemonic files the user names.
+        'security/detect-non-literal-fs-filename': 'off',
         // The CLI reads its mnemonic and session file synchronously at startup; no server event loop to block.
         'n/no-sync': 'off',
         '@typescript-eslint/explicit-module-boundary-types': 'error',

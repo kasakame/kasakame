@@ -299,6 +299,7 @@ export async function verifyTransactionChallenge(address: string, signedTxn: str
 export async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const header = request.headers.authorization
   const token = header?.startsWith('Bearer ') === true ? header.slice('Bearer '.length) : undefined
+  // eslint-disable-next-line security/detect-possible-timing-attacks -- comparing a token to undefined leaks no secret.
   if (token === undefined) {
     await reply.code(HTTP_UNAUTHORIZED).send({ error: 'missing token' })
     return
