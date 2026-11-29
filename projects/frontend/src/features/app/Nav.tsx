@@ -46,7 +46,7 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
   useEffect(() => {
     if (!walletOpen) return
     const onPointerDown = (event: PointerEvent) => {
-      if (navRef.current && !navRef.current.contains(event.target as Node)) setWalletOpen(false)
+      if (navRef.current && event.target instanceof Node && !navRef.current.contains(event.target)) setWalletOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => {
@@ -58,7 +58,7 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
   useEffect(() => {
     if (!menuOpen) return
     const onPointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) setMenuOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => {

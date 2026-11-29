@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockFetch } from '../../test/fetch'
 import CampaignImage from './CampaignImage'
 
 describe('CampaignImage', () => {
@@ -10,7 +11,7 @@ describe('CampaignImage', () => {
   it('renders the blob image through the gateway', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
         json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
@@ -26,7 +27,7 @@ describe('CampaignImage', () => {
   it('renders a raw image CID without a file extension', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'image/png' }),
         json: () => Promise.reject(new Error('not json')),
@@ -49,7 +50,7 @@ describe('CampaignImage', () => {
   it('shows the placeholder fallback when the image fails to load', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
         json: () => Promise.resolve({ image: 'https://example.com/cover.jpg' }),

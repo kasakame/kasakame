@@ -28,7 +28,9 @@ for (let index = 0; index < args.length; index += 1) {
 }
 
 if (!packageDirArg || !tag) {
-  console.error('usage: node projects/utils/release/publish.ts <package-dir> --tag <tag> [--tarball <path>] [--dry-run] [--ignore-scripts]')
+  console.error(
+    'usage: node projects/utils/release/publish/publish.ts <package-dir> --tag <tag> [--tarball <path>] [--dry-run] [--ignore-scripts]',
+  )
   process.exit(2)
 }
 

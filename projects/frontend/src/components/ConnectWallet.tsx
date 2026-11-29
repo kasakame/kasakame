@@ -22,9 +22,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
 
   const isKmd = (wallet: Wallet) => wallet.id === KMD_WALLET_ID
   // Only Exodus is extension-gated (window.algorand); Pera/Defly also support mobile, so their failures surface through the connect error below.
-  const isAvailable = (wallet: Wallet) =>
-    wallet.id !== EXODUS_WALLET_ID ||
-    (typeof window !== 'undefined' && (window as unknown as { algorand?: unknown }).algorand !== undefined)
+  const isAvailable = (wallet: Wallet) => wallet.id !== EXODUS_WALLET_ID || (typeof window !== 'undefined' && window.algorand !== undefined)
 
   const unavailableHint = 'Exodus browser extension not detected - install it to use Exodus'
 

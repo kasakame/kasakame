@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runLogin } from './login.js'
 import { commandContext } from './test-fixtures.js'
 
-const loginMock = vi.hoisted(() => vi.fn())
+const loginMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('../auth/wallet/index.js', () => ({ login: loginMock }))
 

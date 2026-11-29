@@ -7,6 +7,12 @@ interface SettingsProps {
   onBack: () => void
 }
 
+const THEMES = ['light', 'dark', 'system'] as const
+
+function isTheme(value: string): value is (typeof THEMES)[number] {
+  return (THEMES as readonly string[]).includes(value)
+}
+
 const Settings = ({ onBack }: SettingsProps) => {
   const { activeAddress, activeWallet, signData, signTransactions } = useWallet()
   const { activeNetworkConfig } = useNetwork()
@@ -43,7 +49,7 @@ const Settings = ({ onBack }: SettingsProps) => {
         if (!cancelled && s) {
           setNotifyFunded(s.notify_funded)
           setNotifyFailed(s.notify_failed)
-          setTheme(s.theme as 'light' | 'dark' | 'system')
+          setTheme(isTheme(s.theme) ? s.theme : 'system')
           setBaseline({ notify_funded: s.notify_funded, notify_failed: s.notify_failed, theme: s.theme })
         }
       })
@@ -86,7 +92,8 @@ const Settings = ({ onBack }: SettingsProps) => {
       })
       setNotifyFunded(updated.notify_funded)
       setNotifyFailed(updated.notify_failed)
-      setTheme(updated.theme as 'light' | 'dark' | 'system')
+      /* v8 ignore next - the load path already covers the invalid-theme fallback. */
+      setTheme(isTheme(updated.theme) ? updated.theme : 'system')
       setBaseline({ notify_funded: updated.notify_funded, notify_failed: updated.notify_failed, theme: updated.theme })
       setSuccess('Settings saved.')
     } catch (err) {

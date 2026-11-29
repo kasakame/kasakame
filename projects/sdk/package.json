@@ -1,6 +1,6 @@
 {
   "name": "@kasakame/sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "Alessio Di Domenico",
     "email": "alessio.661@hotmail.it"
@@ -64,6 +64,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run --exclude 'test/**'",
     "test:watch": "vitest --exclude 'test/**'",
+    "test:pack": "node ../../projects/utils/release/packaging/check-tarball.ts",
     "test:integration": "vitest run --no-file-parallelism test",
     "test:integration:logs": "KASAKAME_TEST_LOG=debug npm run test:integration",
     "test:coverage": "vitest run --coverage --exclude 'test/**'",
@@ -75,15 +76,18 @@
   "devDependencies": {
     "@algorandfoundation/algokit-client-generator": "^6.0.1",
     "@algorandfoundation/algokit-utils": "^9.0.0",
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@kasakame/constants": "file:../constants",
     "@kasakame/utils": "file:../utils",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/eslint-plugin": "1.5.4",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^65.3.11",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.11.0",
     "prettier": "^3.9.6",
     "prettier-plugin-jsdoc": "^1.8.1",

@@ -2,11 +2,18 @@ import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchChainTimestamp } from '../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../lib/campaign'
-import { clearCachedCampaigns, setCachedCampaigns } from '../../lib/campaign'
+import { clearCachedCampaigns, getCampaign, setCachedCampaigns } from '../../lib/campaign'
+import { logError } from '../../lib/log'
+import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, fetchVaultBox, fetchVaultConfig, refund } from '../../lib/transaction'
+import { mockFetch } from '../../test/fetch'
+import { required } from '../../test/required'
+import type { WalletManagerMock } from '../../test/wallet'
+import { mockWallet } from '../../test/wallet'
 import CampaignDetail from './CampaignDetail'
 
-const getCampaignMock = vi.fn()
+const getCampaignMock = vi.mocked(getCampaign)
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 
@@ -14,17 +21,17 @@ vi.mock('../../lib/campaign', async () => {
   const actual = await vi.importActual('../../lib/campaign')
   return {
     ...actual,
-    getCampaign: (...args: unknown[]) => getCampaignMock(...args),
+    getCampaign: vi.fn<typeof getCampaign>(),
   }
 })
 
-const claimMock = vi.fn()
-const refundMock = vi.fn()
-const cancelPledgeMock = vi.fn()
-const deleteCampaignMock = vi.fn()
-const fetchMyLeavesMock = vi.fn()
-const fetchVaultBoxMock = vi.fn()
-const fetchVaultConfigMock = vi.fn()
+const claimMock = vi.mocked(claim)
+const refundMock = vi.mocked(refund)
+const cancelPledgeMock = vi.mocked(cancelPledge)
+const deleteCampaignMock = vi.mocked(deleteCampaign)
+const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
+const fetchVaultBoxMock = vi.mocked(fetchVaultBox)
+const fetchVaultConfigMock = vi.mocked(fetchVaultConfig)
 
 vi.mock('../../lib/transaction', async () => {
   const actual: {
@@ -32,41 +39,41 @@ vi.mock('../../lib/transaction', async () => {
     refundWindowEndsAt: (settledAt: bigint, window: bigint) => bigint
   } = await vi.importActual('../../lib/transaction')
   return {
-    claim: (...args: unknown[]) => claimMock(...args),
-    refund: (...args: unknown[]) => refundMock(...args),
-    cancelPledge: (...args: unknown[]) => cancelPledgeMock(...args),
-    deleteCampaign: (...args: unknown[]) => deleteCampaignMock(...args),
-    fetchMyLeaves: (...args: unknown[]) => fetchMyLeavesMock(...args),
-    fetchVaultBox: (...args: unknown[]) => fetchVaultBoxMock(...args),
-    fetchVaultConfig: (...args: unknown[]) => fetchVaultConfigMock(...args),
+    claim: vi.fn<typeof claim>(),
+    refund: vi.fn<typeof refund>(),
+    cancelPledge: vi.fn<typeof cancelPledge>(),
+    deleteCampaign: vi.fn<typeof deleteCampaign>(),
+    fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
+    fetchVaultBox: vi.fn<typeof fetchVaultBox>(),
+    fetchVaultConfig: vi.fn<typeof fetchVaultConfig>(),
     refundWindowEndsAt: actual.refundWindowEndsAt,
     disconnectQuietly: actual.disconnectQuietly,
   }
 })
 
-const logErrorMock = vi.fn()
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('../../lib/log', () => ({
-  logError: (...args: unknown[]) => logErrorMock(...args),
+  logError: vi.fn<typeof logError>(),
 }))
 
-const useWalletMock = vi.fn()
-const disconnectMock = vi.fn()
+const useWalletMock = mockWallet()
+const disconnectMock = vi.fn<() => Promise<void>>()
 
-const fetchChainTimestampMock = vi.fn()
+const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 
 vi.mock('../../lib/algorand', () => ({
-  fetchChainTimestamp: (...args: unknown[]) => fetchChainTimestampMock(...args),
+  fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn() }))
+const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
 
 vi.mock('../../lib/wallets', () => ({
-  getWalletManager: (...args: unknown[]) => getWalletManagerMock(...args),
+  getWalletManager: () => getWalletManagerMock(),
 }))
 
 vi.mock('./PledgeForm', () => ({
@@ -111,7 +118,7 @@ describe('CampaignDetail', () => {
     fetchChainTimestampMock.mockResolvedValue(1_000_000_000n)
     fetchMyLeavesMock.mockResolvedValue([])
     fetchVaultBoxMock.mockResolvedValue(undefined)
-    fetchVaultConfigMock.mockResolvedValue(undefined)
+    fetchVaultConfigMock.mockRejectedValue(new Error('no vault config'))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
     cancelPledgeMock.mockResolvedValue({ txIds: ['CANCELTX'], confirmedRound: 99n })
@@ -143,8 +150,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={43n} onBack={() => {}} />)
 
     expect(screen.getByText(/Loading campaign/)).toBeInTheDocument()
-    if (resolveLoad === undefined) throw new Error('campaign was not requested')
-    resolveLoad(viewModel('open'))
+    required(resolveLoad, 'campaign was not requested')(viewModel('open'))
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
   })
 
@@ -161,12 +167,12 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
-    expect(screen.queryByText('PLEDGE_FORM')).toBeInTheDocument()
+    expect(screen.getByText('PLEDGE_FORM')).toBeInTheDocument()
   })
 
   it('shows the refund window banner for settled failed campaigns', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n })
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue({ window: 200n, sweepTarget: 'TARGET' })
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
@@ -185,7 +191,7 @@ describe('CampaignDetail', () => {
   it('renders the metadata description and category', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
         json: () =>
@@ -256,7 +262,7 @@ describe('CampaignDetail', () => {
 
   it('hides the refund window banner when the config lookup fails', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n })
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockRejectedValue(new Error('offline'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
@@ -492,7 +498,7 @@ describe('CampaignDetail', () => {
   it('navigates back after a successful delete', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'] })
-    const onBack = vi.fn()
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<CampaignDetail appId={42n} onBack={onBack} />)
 
@@ -669,7 +675,9 @@ describe('CampaignDetail', () => {
 
     await act(async () => {
       resolveFirst?.([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
     })
     expect(screen.queryByText('Refund my pledge')).not.toBeInTheDocument()
   })

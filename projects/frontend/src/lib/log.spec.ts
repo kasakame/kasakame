@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { frontendSdkLogger, logError } from './log'
 
+/* eslint-disable testing-library/no-debugging-utils -- logger tests call debug on purpose. */
+
 describe('logError', () => {
   afterEach(() => {
     vi.restoreAllMocks()

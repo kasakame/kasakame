@@ -1,6 +1,8 @@
 const PINATA_FILE_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS'
 const PINATA_JSON_URL = 'https://api.pinata.cloud/pinning/pinJSONToIPFS'
 
+const MAX_FILENAME_LENGTH = 100
+
 /** Pinning failed at the Pinata API (upstream fault) - maps to a 502. */
 export class PinningError extends Error {}
 
@@ -27,7 +29,7 @@ export function safeFilename(raw: unknown): string {
     .replace(/.*[\\/]/, '')
     .replace(CONTROL_CHARS, '')
     .trim()
-    .slice(0, 100)
+    .slice(0, MAX_FILENAME_LENGTH)
   return trimmed === '' ? 'upload' : trimmed
 }
 

@@ -15,6 +15,9 @@ export async function minimumFee(algorand: AlgorandClient): Promise<bigint> {
   return BigInt(minFee)
 }
 
+/** Inner transactions a campaign-path spend pays for beyond the OpUp budget. */
+export const PAYOUT_INNERS = 2
+
 /**
  * Extra fee for a spend: the payout inner transactions for this path plus one minimum fee per OpUp iteration the contract will request.
  *
@@ -24,7 +27,7 @@ export async function minimumFee(algorand: AlgorandClient): Promise<bigint> {
  * @param minFee Current minimum transaction fee in microAlgos.
  * @returns The extra fee in microAlgos.
  */
-export function spendExtraFee(tree: TreeState, position: number, payoutInners: 1 | 2, minFee: bigint): bigint {
+export function spendExtraFee(tree: TreeState, position: number, payoutInners: 1 | typeof PAYOUT_INNERS, minFee: bigint): bigint {
   const iterations = refundOpUpIterations(BigInt(tree.leaves.length), BigInt(position))
   return (BigInt(payoutInners) + BigInt(iterations)) * minFee
 }

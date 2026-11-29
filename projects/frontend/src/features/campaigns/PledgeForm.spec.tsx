@@ -1,32 +1,36 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { logError } from '../../lib/log'
+import { pledge } from '../../lib/transaction'
+import type { WalletMock } from '../../test/wallet'
+import { mockWallet } from '../../test/wallet'
 import PledgeForm from './PledgeForm'
 
-const pledgeMock = vi.fn()
-const logErrorMock = vi.fn()
+const pledgeMock = vi.mocked(pledge)
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('../../lib/log', () => ({
-  logError: (...args: unknown[]) => logErrorMock(...args),
+  logError: vi.fn<typeof logError>(),
 }))
 
 vi.mock('../../lib/transaction', async () => {
   const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../lib/transaction')
   return {
-    pledge: (...args: unknown[]) => pledgeMock(...args),
+    pledge: vi.fn<typeof pledge>(),
     disconnectQuietly: actual.disconnectQuietly,
   }
 })
 
-const activeWalletSession = {
+const disconnectMock = vi.fn<() => Promise<void>>()
+
+const activeWalletSession: WalletMock = {
   activeAddress: 'ADDRESS',
-  activeWallet: { disconnect: (...args: unknown[]) => disconnectMock(...args) },
+  activeWallet: { disconnect: disconnectMock },
   transactionSigner: {},
 }
 
-const disconnectMock = vi.fn()
-
-const useWalletMock = vi.fn()
+const useWalletMock = mockWallet()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -42,7 +46,7 @@ describe('PledgeForm', () => {
 
   it('submits a pledge and calls onPledged', async () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
-    const onPledged = vi.fn()
+    const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<PledgeForm appId={42n} onPledged={onPledged} />)
 
@@ -68,7 +72,7 @@ describe('PledgeForm', () => {
 
   it('accepts a pledge exactly at the 0.1 ALGO minimum and shows the round when the node omits it', async () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'] })
-    const onPledged = vi.fn()
+    const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<PledgeForm appId={42n} onPledged={onPledged} />)
 

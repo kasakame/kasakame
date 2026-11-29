@@ -52,6 +52,17 @@ const STATUS_CLAIMED = Uint64(CAMPAIGN_STATUS_CLAIMED)
 // `H(0x01)` domain prefix for leaves: no 64-byte internal-node preimage can collide with the 73-byte leaf preimage.
 const LEAF_DOMAIN = Bytes.fromHex(LEAF_DOMAIN_HEX)
 
+// Protocol sizes and fixed ABI shapes; named here so every literal has one meaning.
+const HASH_BYTES = 32
+const TREE_MAX_LEVELS = 64
+const TREE_NODE_LOG2 = 5
+const TREE_FOLD_GAP = 2
+const UINT16_BYTES = 2
+const UINT64_BYTES = 8
+const REGISTRY_UNREGISTER_ARG_COUNT = 2
+const VAULT_CREDIT_ARG_COUNT = 3
+const VAULT_CREDIT_AMOUNT_ARG = 2
+
 // `Z`, the consumed-leaf marker and the empty-tree root.
 const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
 
@@ -163,7 +174,7 @@ export class Campaign extends Contract {
     // 2^19 - 1: the largest tree whose worst-case refund path fits the inner-transaction limit.
     assert(n < Uint64(MAX_TREE_SIZE), 'campaign reached maximum size')
     const p = this.popcount(n)
-    assert(frontier.length === p * Uint64(32), 'bad frontier length')
+    assert(frontier.length === p * Uint64(HASH_BYTES), 'bad frontier length')
     // 240 per peak covers the hash plus the fold-loop overhead; 400 covers the rest and the vault credit sharing the group budget.
     ensureBudget(p * Uint64(PLEDGE_PEAK_COST) + Uint64(PLEDGE_BASE_COST), OpUpFeeSource.GroupCredit)
 
@@ -177,9 +188,9 @@ export class Campaign extends Contract {
       const t = this.trailingOnes(n)
       let g: bytes = leaf
       for (const i of urange(t)) {
-        g = this.hashPair(frontier.slice(i * Uint64(32), (i + Uint64(1)) * Uint64(32)), g)
+        g = this.hashPair(frontier.slice(i * Uint64(HASH_BYTES), (i + Uint64(1)) * Uint64(HASH_BYTES)), g)
       }
-      newRoot = this.foldPeaks(g.concat(frontier.slice(t * Uint64(32))))
+      newRoot = this.foldPeaks(g.concat(frontier.slice(t * Uint64(HASH_BYTES))))
     }
 
     // The vault credit must be the very next transaction: a leaf cannot exist without the vault recording the same payment.
@@ -190,10 +201,10 @@ export class Campaign extends Contract {
     assert(creditCall.appId === this.vault.value, 'credit must call the vault')
     assert(creditCall.sender === Txn.sender, 'credit must come from the pledger')
     assert(creditCall.onCompletion === OnCompleteAction.NoOp, 'credit must be a NoOp call')
-    assert(creditCall.numAppArgs === Uint64(3), 'credit args mismatch')
+    assert(creditCall.numAppArgs === Uint64(VAULT_CREDIT_ARG_COUNT), 'credit args mismatch')
     assert(creditCall.appArgs(Uint64(0)) === VAULT_CREDIT_SELECTOR, 'credit selector mismatch')
     assert(creditCall.appArgs(Uint64(1)) === op.itob(Global.currentApplicationId.id), 'credit app mismatch')
-    assert(creditCall.appArgs(Uint64(2)) === op.itob(payment.amount), 'credit amount mismatch')
+    assert(creditCall.appArgs(Uint64(VAULT_CREDIT_AMOUNT_ARG)) === op.itob(payment.amount), 'credit amount mismatch')
 
     this.root.value = newRoot
     this.n.value = n + Uint64(1)
@@ -287,7 +298,7 @@ export class Campaign extends Contract {
       assert(unregisterCall.appId.id === vaultRegistry[0], 'unregister must call the Registry')
       assert(unregisterCall.sender === Txn.sender, 'unregister must come from the creator')
       assert(unregisterCall.onCompletion === OnCompleteAction.NoOp, 'unregister must be a NoOp call')
-      assert(unregisterCall.numAppArgs === Uint64(2), 'unregister args mismatch')
+      assert(unregisterCall.numAppArgs === Uint64(REGISTRY_UNREGISTER_ARG_COUNT), 'unregister args mismatch')
       assert(unregisterCall.appArgs(Uint64(0)) === REGISTRY_UNREGISTER_SELECTOR, 'unregister selector mismatch')
       assert(unregisterCall.appArgs(Uint64(1)) === op.itob(Global.currentApplicationId.id), 'unregister app mismatch')
     }
@@ -351,12 +362,15 @@ export class Campaign extends Contract {
    */
   private spendLeaf(k: uint64, amount: uint64, txid: bytes, path: bytes): void {
     assert(amount > Uint64(0), 'amount must be greater than zero')
-    assert(txid.length === Uint64(32), 'bad txid length')
+    assert(txid.length === Uint64(HASH_BYTES), 'bad txid length')
     const n = this.n.value
     assert(k < n, 'unknown position')
 
     // Reserve the whole spend from the blob length before pathLen/popcount can exhaust the 700-op base budget; the length is validated below.
-    ensureBudget(op.shr(path.length, Uint64(5)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST), OpUpFeeSource.GroupCredit)
+    ensureBudget(
+      op.shr(path.length, Uint64(TREE_NODE_LOG2)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
+      OpUpFeeSource.GroupCredit,
+    )
 
     // Derive the expected path shape from (n, k) and reject a mis-sized blob.
     const r = this.pathLen(n, k)
@@ -366,7 +380,7 @@ export class Campaign extends Contract {
     if (hasTop) {
       h = h + Uint64(1)
     }
-    assert(path.length === h * Uint64(32), 'bad path length')
+    assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
@@ -392,7 +406,10 @@ export class Campaign extends Contract {
    * @returns The length-prefixed encoding.
    */
   private prefixedBytes(value: bytes): bytes {
-    return op.itob(value.length).slice(6, 8).concat(value)
+    return op
+      .itob(value.length)
+      .slice(UINT64_BYTES - UINT16_BYTES, UINT64_BYTES)
+      .concat(value)
   }
 
   /**
@@ -424,7 +441,7 @@ export class Campaign extends Contract {
    */
   private popcount(n: uint64): uint64 {
     let count: uint64 = Uint64(0)
-    for (const i of urange(Uint64(64))) {
+    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
       const rest: uint64 = op.shr(n, i)
       if (rest === Uint64(0)) {
         return count
@@ -445,7 +462,7 @@ export class Campaign extends Contract {
    */
   private trailingOnes(n: uint64): uint64 {
     let t: uint64 = Uint64(0)
-    for (const i of urange(Uint64(64))) {
+    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
       if (this.isOdd(op.shr(n, i))) {
         t = t + Uint64(1)
       } else {
@@ -465,7 +482,7 @@ export class Campaign extends Contract {
    */
   private pathLen(n: uint64, k: uint64): uint64 {
     let r: uint64 = Uint64(0)
-    for (const l of urange(Uint64(64))) {
+    for (const l of urange(Uint64(TREE_MAX_LEVELS))) {
       const i = op.shr(k, l)
       let sib: uint64 = i + Uint64(1)
       if (this.isOdd(i)) {
@@ -488,13 +505,13 @@ export class Campaign extends Contract {
    * @returns The fold root.
    */
   private foldPeaks(peaks: bytes): bytes {
-    const count = op.shr(peaks.length, Uint64(5))
+    const count = op.shr(peaks.length, Uint64(TREE_NODE_LOG2))
     assert(count > Uint64(0), 'no peaks')
-    assert(peaks.length === op.shl(count, Uint64(5)), 'bad peaks length')
-    let acc: bytes = peaks.slice((count - Uint64(1)) * Uint64(32), count * Uint64(32))
+    assert(peaks.length === op.shl(count, Uint64(TREE_NODE_LOG2)), 'bad peaks length')
+    let acc: bytes = peaks.slice((count - Uint64(1)) * Uint64(HASH_BYTES), count * Uint64(HASH_BYTES))
     for (const j of urange(count - Uint64(1))) {
-      const idx: uint64 = count - Uint64(2) - j
-      acc = this.hashPair(acc, peaks.slice(idx * Uint64(32), (idx + Uint64(1)) * Uint64(32)))
+      const idx: uint64 = count - Uint64(TREE_FOLD_GAP) - j
+      acc = this.hashPair(acc, peaks.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
     }
     return acc
   }
@@ -515,7 +532,7 @@ export class Campaign extends Contract {
   private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
     let acc: bytes = start
     for (const l of urange(r)) {
-      const sib = siblings.slice(l * Uint64(32), (l + Uint64(1)) * Uint64(32))
+      const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
       if (!this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(acc, sib)
       } else {
@@ -527,7 +544,7 @@ export class Campaign extends Contract {
     }
     for (const j of urange(c)) {
       const idx: uint64 = c - Uint64(1) - j
-      acc = this.hashPair(acc, lower.slice(idx * Uint64(32), (idx + Uint64(1)) * Uint64(32)))
+      acc = this.hashPair(acc, lower.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
     }
     return acc
   }
@@ -544,10 +561,10 @@ export class Campaign extends Contract {
    * @returns The recombined root.
    */
   private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
-    const cut1: uint64 = r * Uint64(32)
+    const cut1: uint64 = r * Uint64(HASH_BYTES)
     let topLen: uint64 = Uint64(0)
     if (hasTop) {
-      topLen = Uint64(32)
+      topLen = Uint64(HASH_BYTES)
     }
     return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen), r, c, hasTop)
   }

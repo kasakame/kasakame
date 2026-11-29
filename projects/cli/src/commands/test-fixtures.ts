@@ -1,5 +1,6 @@
 import type * as Sdk from '@kasakame/sdk'
-import { type Mock, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import { vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 
@@ -49,7 +50,7 @@ export interface FakeContext extends CommandContext {
 export function commandContext(overrides: Partial<CliOptions> = {}, wallet: Sdk.WalletSession = WALLET): FakeContext {
   return {
     options: options(overrides),
-    session: vi.fn(() => Promise.resolve({ wallet, close: () => Promise.resolve() })),
+    session: vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve({ wallet, close: () => Promise.resolve() })),
   }
 }
 

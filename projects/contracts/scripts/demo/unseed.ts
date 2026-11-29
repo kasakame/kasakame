@@ -1,6 +1,7 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
-import { clearSeedState, isLocalNet, readSeedState, vaultBoxName, writeSeedState, type SeedEntry } from './state'
+import type { SeedEntry } from './state'
+import { clearSeedState, isLocalNet, readSeedState, vaultBoxName, writeSeedState } from './state'
 
 /**
  * Remove campaigns created by `seed.ts` with a creator-signed atomic `[unregister, delete]` group and clear them from the seed state.

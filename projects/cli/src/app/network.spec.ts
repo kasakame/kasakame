@@ -1,4 +1,5 @@
 import type * as Sdk from '@kasakame/sdk'
+import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureNetwork } from './network.js'
 import type { CliOptions } from './options.js'
@@ -11,14 +12,14 @@ const algorandMocks = vi.hoisted(() => {
     testnet,
     localnet,
     custom,
-    testNet: vi.fn(() => testnet),
-    defaultLocalNet: vi.fn(() => localnet),
-    fromEnvironment: vi.fn(() => custom),
+    testNet: vi.fn<(...args: unknown[]) => unknown>(() => testnet),
+    defaultLocalNet: vi.fn<(...args: unknown[]) => unknown>(() => localnet),
+    fromEnvironment: vi.fn<(...args: unknown[]) => unknown>(() => custom),
   }
 })
-const configureSdkMock = vi.hoisted(() => vi.fn())
+const configureSdkMock = vi.hoisted(() => vi.fn<(config: unknown, logger: Sdk.SdkLogger) => void>())
 const warningLogger = vi.hoisted(() => ({ level: 'warn' }))
-const configureConfigMock = vi.hoisted(() => vi.fn())
+const configureConfigMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('@algorandfoundation/algokit-utils', () => ({
   AlgorandClient: {
@@ -64,7 +65,8 @@ describe('configureNetwork', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     configureNetwork(options({ logLevel: 'debug' }))
 
-    const logger = configureSdkMock.mock.calls[0]?.[1] as Sdk.SdkLogger
+    const logger = configureSdkMock.mock.calls[0]?.[1]
+    assert(logger !== undefined)
     logger.debug('refund.route', { appId: '9', route: 'vault' })
     logger.info('plain')
     logger.warn('indexer.timeout', { round: '8' })
@@ -80,7 +82,8 @@ describe('configureNetwork', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     configureNetwork(options({ logLevel: 'warn' }))
 
-    const logger = configureSdkMock.mock.calls[0]?.[1] as Sdk.SdkLogger
+    const logger = configureSdkMock.mock.calls[0]?.[1]
+    assert(logger !== undefined)
     logger.debug('refund.route', { appId: '9', route: 'vault' })
     logger.info('plain')
     logger.warn('indexer.timeout', { round: '8' })

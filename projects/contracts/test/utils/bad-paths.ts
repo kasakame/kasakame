@@ -6,10 +6,14 @@ import { advanceTime, appIdBytes, concatHex, registrationBoxRef, vaultBoxRef } f
 import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
 import { pledge, spendExtraFee } from './campaign'
-import { ClaimTreeOracle, type OraclePath } from './oracle'
-import { deployCampaign, type ContractStack, type DeployCampaignOptions } from './platform'
+import type { OraclePath } from './oracle'
+import { ClaimTreeOracle } from './oracle'
+import type { ContractStack, DeployCampaignOptions } from './platform'
+import { deployCampaign } from './platform'
 
 type Composer = ReturnType<ContractStack['algorand']['send']['newGroup']>
+
+type CreditCallParams = Omit<Parameters<Composer['addAppCall']>[0], 'onComplete'>
 
 /** A campaign deployed for a bad-path scenario, with its creator and oracle. */
 export interface CampaignFixture {
@@ -102,6 +106,76 @@ export async function attemptCampaignSpend(
 }
 
 /**
+ * Add one credit call, either through the raw selector or the ABI method.
+ *
+ * @param composer Group composer.
+ * @param params Shared app-call parameters.
+ * @param options Credit overrides.
+ * @param campaignId Campaign application id.
+ * @param amount Credit amount.
+ */
+function addCreditCall(composer: Composer, params: CreditCallParams, options: CreditOptions, campaignId: bigint, amount: bigint): void {
+  if (options.rawSelector !== undefined) {
+    composer.addAppCall({
+      ...params,
+      ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
+      args: [options.rawSelector, appIdBytes(campaignId), appIdBytes(amount)],
+    })
+  } else {
+    composer.addAppCallMethodCall({
+      ...params,
+      method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
+      args: [campaignId, amount],
+    })
+  }
+}
+
+/**
+ * Append the vault credit calls and an optional trailing transaction.
+ *
+ * @param composer Group composer.
+ * @param options Credit overrides.
+ * @param count Number of credit calls.
+ * @param payment Payment options.
+ * @param stack The deployed stack.
+ * @param campaign The campaign fixture.
+ * @param callerAddr The pledge sender.
+ * @param defaultFee Whether the group uses default fees.
+ */
+function addCredits(
+  composer: Composer,
+  options: CreditOptions,
+  count: number,
+  payment: PaymentOptions,
+  stack: ContractStack,
+  campaign: CampaignFixture,
+  callerAddr: string,
+  defaultFee: boolean,
+): void {
+  for (let i = 0; i < count; i++) {
+    const target = options.appId ?? stack.vault.appId
+    // Repeated credits must differ or algod rejects the group as duplicates before the vault's final-txn guard runs.
+    const creditAmount = (options.amount ?? payment.amount) + (i === 0 ? 0n : 1n)
+    const creditParams = {
+      appId: target,
+      sender: callerAddr,
+      appReferences: target === stack.vault.appId ? [stack.registry.appId] : [stack.registry.appId, stack.vault.appId],
+      boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId), registrationBoxRef(stack.registry.appId, campaign.appId)],
+      ...(defaultFee ? { extraFee: microAlgos(FEE_MICRO_ALGOS) } : { staticFee: microAlgos(0n) }),
+    }
+    addCreditCall(composer, creditParams, options, campaign.appId, creditAmount)
+  }
+  if (options.trailingTxn === true) {
+    composer.addPayment({
+      sender: callerAddr,
+      receiver: callerAddr,
+      amount: microAlgos(0n),
+      ...(defaultFee ? {} : { staticFee: microAlgos(0n) }),
+    })
+  }
+}
+
+/**
  * Build the `[pay, pledge, credit]` group with raw overrides for each guard case.
  *
  * @param stack The deployed stack.
@@ -150,39 +224,7 @@ export async function buildPledgeGroup(
     ...(defaultFee ? {} : { staticFee: microAlgos(0n) }),
   })
   if (options.with !== false) {
-    for (let i = 0; i < count; i++) {
-      const target = options.appId ?? stack.vault.appId
-      // Repeated credits must differ or algod rejects the group as duplicates before the vault's final-txn guard runs.
-      const creditAmount = (options.amount ?? payment.amount) + (i === 0 ? 0n : 1n)
-      const creditParams = {
-        appId: target,
-        sender: callerAddr,
-        appReferences: target === stack.vault.appId ? [stack.registry.appId] : [stack.registry.appId, stack.vault.appId],
-        boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId), registrationBoxRef(stack.registry.appId, campaign.appId)],
-        ...(defaultFee ? { extraFee: microAlgos(FEE_MICRO_ALGOS) } : { staticFee: microAlgos(0n) }),
-      }
-      if (options.rawSelector !== undefined) {
-        composer.addAppCall({
-          ...creditParams,
-          ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
-          args: [options.rawSelector, appIdBytes(campaign.appId), appIdBytes(creditAmount)],
-        })
-      } else {
-        composer.addAppCallMethodCall({
-          ...creditParams,
-          method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
-          args: [campaign.appId, creditAmount],
-        })
-      }
-    }
-    if (options.trailingTxn === true) {
-      composer.addPayment({
-        sender: callerAddr,
-        receiver: callerAddr,
-        amount: microAlgos(0n),
-        ...(defaultFee ? {} : { staticFee: microAlgos(0n) }),
-      })
-    }
+    addCredits(composer, options, count, payment, stack, campaign, callerAddr, defaultFee)
   }
   return composer
 }

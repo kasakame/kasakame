@@ -220,6 +220,22 @@ state; a group is atomic (all-or-nothing). Two refunds constructed against the s
 - **Campaign deletion vs pledge:** the pledge group's `credit` requires the vault box to be absent or `OPEN`; a settle/deletion that lands
   first flips the box to `FAILED` → the pledge group reverts entirely.
 
+### Recent-root decision
+
+The protocol keeps one root. A recent-root history would accept a proof built against a root from the last few blocks, but `spendLeaf` nulls a leaf in place, so an old root still authenticates a leaf that was spent after it. A root history alone cannot prevent a double-spend; it also needs a spent-position set that records every nulled position. The set is the cost that rejects the design.
+
+A bitmap for `MAX_TREE_SIZE = 2^19 - 1` positions is 65,536 bytes, two 32,768-byte boxes. At `2,500 + 400 × (name + value)` µA, those boxes lock about 26.2 ALGO per campaign, against 32,100 µA for the current vault box. A sparse spent map is worse per spend: it locks 400 µA per stored byte, so 10,000 nine-byte entries alone lock about 36 ALGO. A 32-root history adds about 0.4 ALGO. The design also changes the proof ABI, the spend group shape, and the program hashes.
+
+The stale-proof model below assumes each campaign write is independent and the client reads the tree `T` seconds before the transaction confirms. The chance of at least one intervening write is `1 - e^(-λT)`; one automatic retry makes the failure chance roughly the square. The wallet window is about 6 seconds and the CLI window about 2 seconds.
+
+| Campaign write rate | First attempt (6 s) | After one retry | First attempt (2 s) |
+| --- | --- | --- | --- |
+| 1 per 500 s | 1.2% | 0.01% | 0.4% |
+| 1 per 100 s | 5.8% | 0.34% | 2.0% |
+| 1 per 20 s | 25.9% | 6.7% | 9.5% |
+
+These are models, not production measurements. The protocol keeps the current root: the SDK clears its replay cache, rebuilds the proof, and retries once in `submitWithFreshProof`; a second failure surfaces as a retryable `stale-proof` error. A recent root for reads only does not change the send, and an epoch model adds the same spent-state cost plus settlement and refund changes.
+
 ## 8. Receipt design
 
 A backer's proof data is **entirely reconstructable** from public chain history (pledge payment + app-call deltas are in the blocks;

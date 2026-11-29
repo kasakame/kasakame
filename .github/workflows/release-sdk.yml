@@ -51,7 +51,7 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         # The script writes version and tag to GITHUB_OUTPUT.
         run: |
-          node projects/utils/release/validate-version.ts projects/sdk/package.json "$INPUT_VERSION"
+          node projects/utils/release/publish/validate-version.ts projects/sdk/package.json "$INPUT_VERSION"
           contracts=$(node -p "require('./projects/contracts/package.json').version")
           echo "contracts=$contracts" >> "$GITHUB_OUTPUT"
           echo "SDK contracts version: $contracts"
@@ -59,7 +59,7 @@ jobs:
       - name: Check the version is unpublished
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: node projects/utils/release/assert-unpublished.ts "@kasakame/sdk" "$VERSION"
+        run: node projects/utils/release/publish/assert-unpublished.ts "@kasakame/sdk" "$VERSION"
 
       # The released contracts package is the only interface input; never set SDK_SPECS=local here, since a published SDK must not use an unreleased checkout.
       - name: Install the released contracts package
@@ -104,15 +104,13 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/verify-tarball.ts "$tarball" projects/sdk \
-            dist/ \
-            --forbid src/ --forbid test/ --forbid scripts/
+          node projects/utils/release/packaging/verify-tarball.ts sdk "$tarball"
 
       - name: Dry-run the publish
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/publish.ts projects/sdk --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
+          node projects/utils/release/publish/publish.ts projects/sdk --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
 
       - name: Upload the tested tarball
         uses: actions/upload-artifact@v7
@@ -221,7 +219,7 @@ jobs:
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/pack-smoke.ts projects/sdk projects/utils/smoke/sdk.ts --tarball "$tarball"
+          node projects/utils/release/packaging/pack-smoke.ts sdk "$tarball"
 
   publish:
     name: Publish to npm
@@ -265,7 +263,7 @@ jobs:
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
           echo "publishing @kasakame/sdk@${{ needs.prep.outputs.version }} from $tarball with dist-tag $TAG using OIDC"
-          node projects/utils/release/publish.ts projects/sdk --tag "$TAG" --tarball "$tarball" --ignore-scripts
+          node projects/utils/release/publish/publish.ts projects/sdk --tag "$TAG" --tarball "$tarball" --ignore-scripts
 
       - name: Skip publish (dry run)
         if: ${{ inputs.dry_run }}
@@ -276,4 +274,4 @@ jobs:
         env:
           VERSION: ${{ needs.prep.outputs.version }}
         # npm stages a new package ("being processed") before it is visible; the first publish took ~2.5 minutes, and normal publishes exit immediately.
-        run: node projects/utils/release/verify-published.ts "@kasakame/sdk" "$VERSION"
+        run: node projects/utils/release/publish/verify-published.ts "@kasakame/sdk" "$VERSION"

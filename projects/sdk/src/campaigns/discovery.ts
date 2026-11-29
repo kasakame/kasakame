@@ -6,6 +6,7 @@ import { decodeBoxAppId } from './decode.js'
 // Box name prefixes: a single byte plus an 8-byte big-endian campaign app id.
 const REGISTRATION_BOX_PREFIX_BYTE = REGISTRY_BOX_PREFIX.charCodeAt(0)
 const VAULT_BOX_PREFIX_BYTE = VAULT_BOX_PREFIX.charCodeAt(0)
+const INDEXER_PAGE_LIMIT = 1000
 
 /**
  * Fetch every app id registered with the Registry (paginated box search), decoded from the registration box names.
@@ -18,7 +19,7 @@ export async function fetchRegisteredCampaignIds(registryId: bigint): Promise<Se
   const registered = new Set<bigint>()
   let nextToken: string | undefined
   do {
-    let query = indexer.searchForApplicationBoxes(registryId).limit(1000)
+    let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
     const response = await query.do()
     for (const box of response.boxes) {
@@ -62,7 +63,7 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
   const vaulted = new Set<bigint>()
   let nextToken: string | undefined
   do {
-    let query = indexer.searchForApplicationBoxes(vaultId).limit(1000)
+    let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
     const response = await query.do()
     for (const box of response.boxes) {

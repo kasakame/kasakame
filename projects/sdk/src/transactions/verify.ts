@@ -7,6 +7,9 @@ import { SPECS_VERSION } from '../generated/specs-version.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { classifyChainError, SdkError, throwSdkError } from './errors.js'
 
+// Byte width of the program-length prefix.
+const UINT64_BYTES = 8
+
 /**
  * Hash the Campaign bytecode embedded in the generated spec: `sha256(itob(approval.length) ‖ approval ‖ clear)`.
  *
@@ -19,10 +22,10 @@ function campaignProgramHash(): Uint8Array {
   }
   const approval = base64ToBytes(byteCode.approval)
   const clear = base64ToBytes(byteCode.clear)
-  const preimage = new Uint8Array(8 + approval.length + clear.length)
+  const preimage = new Uint8Array(UINT64_BYTES + approval.length + clear.length)
   preimage.set(u64be(BigInt(approval.length)), 0)
-  preimage.set(approval, 8)
-  preimage.set(clear, 8 + approval.length)
+  preimage.set(approval, UINT64_BYTES)
+  preimage.set(clear, UINT64_BYTES + approval.length)
   return sha256(preimage)
 }
 

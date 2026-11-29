@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, MIN_REFUND_WINDOW_SECONDS, SECONDS_PER_DAY, VAULT
 import { claim, deleteCampaign, fetchChainTimestamp, pledge, refund, settleOpen, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { accountInfo, advanceTime, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
+import type { CliSigner, CliStack } from './utils/index.js'
 import {
   TEST_DEADLINE_SECONDS,
   advancePastDeadline,
@@ -15,8 +16,6 @@ import {
   newSigner,
   runCli,
   setupCliStack,
-  type CliSigner,
-  type CliStack,
 } from './utils/index.js'
 
 describe('CLI vault cleanup (localnet)', () => {

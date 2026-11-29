@@ -1,5 +1,6 @@
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import { decodeCampaignBox, type CampaignBox } from '@kasakame/utils/testing'
+import type { CampaignBox } from '@kasakame/utils/testing'
+import { decodeCampaignBox } from '@kasakame/utils/testing'
 
 /**
  * Read the vault's campaign box.

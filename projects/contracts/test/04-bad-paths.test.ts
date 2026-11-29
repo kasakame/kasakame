@@ -11,6 +11,7 @@ import { advanceTime, appIdBytes, concatHex, vaultBoxRef } from '@kasakame/utils
 import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete, decodeAddress, getApplicationAddress } from 'algosdk'
 import { beforeAll, describe, expect, test } from 'vitest'
+import type { CampaignFixture, ContractStack, CreditOptions, RegisterAttemptOptions } from './utils'
 import {
   ClaimTreeOracle,
   attemptCampaignSpend,
@@ -36,10 +37,6 @@ import {
   settleOpen,
   spendCampaign,
   spendExtraFee,
-  type CampaignFixture,
-  type ContractStack,
-  type CreditOptions,
-  type RegisterAttemptOptions,
 } from './utils'
 
 /** A test-only inner caller whose inner `[pay, Campaign.pledge]` group is rejected by the top-level guard. */

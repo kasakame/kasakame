@@ -2,6 +2,14 @@ import { LEAF_DOMAIN_HEX } from '@kasakame/constants'
 import { sha512_256 } from '@noble/hashes/sha2.js'
 import { decodeAddress, hexToBytes } from 'algosdk'
 
+// Tree node, leaf preimage, and uint64 widths.
+const HASH_BYTES = 32
+const UINT64_BYTES = 8
+const UINT64_BYTES_BIG = 8n
+const BYTE_MASK = 0xffn
+const TREE_FANOUT = 2
+const LEAF_DOMAIN_BYTES = 1
+
 /** A pledge as the tree sees it: the three leaf preimage fields. */
 export interface PledgeRecord {
   /** Backer address (decoded to 32 bytes for the leaf). */
@@ -28,7 +36,7 @@ export interface TreeState {
  * @returns 32 zero bytes.
  */
 export function zeroLeaf(): Uint8Array {
-  return new Uint8Array(32)
+  return new Uint8Array(HASH_BYTES)
 }
 
 /**
@@ -52,11 +60,11 @@ export function hashPair(left: Uint8Array, right: Uint8Array): Uint8Array {
  * @returns 8 bytes big-endian.
  */
 export function u64be(value: bigint): Uint8Array {
-  const out = new Uint8Array(8)
+  const out = new Uint8Array(UINT64_BYTES)
   let v = value
   for (let i = 7; i >= 0; i--) {
-    out[i] = Number(v & 0xffn)
-    v >>= 8n
+    out[i] = Number(v & BYTE_MASK)
+    v >>= UINT64_BYTES_BIG
   }
   return out
 }
@@ -68,9 +76,9 @@ export function u64be(value: bigint): Uint8Array {
  * @returns The decoded bigint.
  */
 export function u64beDecode(value: Uint8Array): bigint {
-  if (value.length !== 8) throw new Error(`bad uint64 length: ${value.length.toString()}`)
+  if (value.length !== UINT64_BYTES) throw new Error(`bad uint64 length: ${value.length.toString()}`)
   let v = 0n
-  for (const byte of value) v = (v << 8n) | BigInt(byte)
+  for (const byte of value) v = (v << UINT64_BYTES_BIG) | BigInt(byte)
   return v
 }
 
@@ -83,11 +91,11 @@ export function u64beDecode(value: Uint8Array): bigint {
  * @returns The leaf value.
  */
 export function leafFor(backer: string, amount: bigint, txidHex: string): Uint8Array {
-  const preimage = new Uint8Array(1 + 32 + 8 + 32)
+  const preimage = new Uint8Array(LEAF_DOMAIN_BYTES + HASH_BYTES + UINT64_BYTES + HASH_BYTES)
   preimage[0] = Number.parseInt(LEAF_DOMAIN_HEX, 16)
   preimage.set(decodeAddress(backer).publicKey, 1)
-  preimage.set(u64be(amount), 33)
-  preimage.set(hexToBytes(txidHex), 41)
+  preimage.set(u64be(amount), LEAF_DOMAIN_BYTES + HASH_BYTES)
+  preimage.set(hexToBytes(txidHex), LEAF_DOMAIN_BYTES + HASH_BYTES + UINT64_BYTES)
   return sha512_256(preimage)
 }
 
@@ -193,12 +201,15 @@ export function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
   const n = leaves.length
   const nodes: Uint8Array[][] = [leaves]
   let prev = leaves
-  for (let l = 1; 2 ** l <= n; l++) {
-    const count = Math.floor(n / 2 ** l)
+  for (let l = 1; TREE_FANOUT ** l <= n; l++) {
+    const count = Math.floor(n / TREE_FANOUT ** l)
     const level: Uint8Array[] = []
     for (let i = 0; i < count; i++) {
       // Indices provably in range (count = floor(n / 2^l) over a row of exactly that many pairs).
-      const [left, right] = prev.slice(2 * i, 2 * i + 2) as [Uint8Array, Uint8Array]
+      const left = prev[TREE_FANOUT * i]
+      const right = prev[TREE_FANOUT * i + 1]
+      /* v8 ignore next - the indices are provably in range */
+      if (left === undefined || right === undefined) throw new RangeError('missing pair')
       level.push(hashPair(left, right))
     }
     nodes.push(level)
@@ -217,9 +228,11 @@ export function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
 export function peaksWithLevels(n: number, nodes: Uint8Array[][]): { value: Uint8Array; level: number }[] {
   const peaks: { value: Uint8Array; level: number }[] = []
   nodes.forEach((row, level) => {
-    if (Math.floor(n / 2 ** level) % 2 === 0) return
+    if (Math.floor(n / TREE_FANOUT ** level) % TREE_FANOUT === 0) return
     // Index provably in range (the set bit guarantees a full block row of exactly this many entries).
-    const [peak] = row.slice(Math.floor(n / 2 ** level) - 1) as [Uint8Array]
+    const peak = row[Math.floor(n / TREE_FANOUT ** level) - 1]
+    /* v8 ignore next - the index is provably in range */
+    if (peak === undefined) throw new RangeError('missing peak')
     peaks.push({ value: peak, level })
   })
   return peaks

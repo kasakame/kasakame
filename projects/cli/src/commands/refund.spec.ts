@@ -3,14 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 import { runRefund } from './refund.js'
-import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf, type FakeContext } from './test-fixtures.js'
+import type { FakeContext } from './test-fixtures.js'
+import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  fetchMyLeaves: vi.fn(),
-  refund: vi.fn(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
+  refund: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCommandContext } from './context.js'
 import type { CliOptions } from './options.js'
 
-const openCliSessionMock = vi.hoisted(() => vi.fn())
+const openCliSessionMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('../auth/open-session.js', () => ({ openCliSession: openCliSessionMock }))
 
-const WALLET = { address: 'ADDRESS', signer: vi.fn() }
+const WALLET = { address: 'ADDRESS', signer: vi.fn<(...args: unknown[]) => unknown>() }
 
 function options(): CliOptions {
   return { command: 'refund', appId: 1n, network: 'testnet', signer: 'mnemonic', dryRun: false }
@@ -18,7 +18,7 @@ beforeEach(() => {
 
 describe('createCommandContext', () => {
   it('opens the signer once and closes it after use', async () => {
-    const close = vi.fn(() => Promise.resolve())
+    const close = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve())
     openCliSessionMock.mockResolvedValue({ wallet: WALLET, close })
     const context = createCommandContext(options())
     expect(openCliSessionMock).not.toHaveBeenCalled()
@@ -51,7 +51,7 @@ describe('createCommandContext', () => {
   it('swallows a close failure during cleanup', async () => {
     openCliSessionMock.mockResolvedValue({
       wallet: WALLET,
-      close: vi.fn(() => Promise.reject(new Error('relay down'))),
+      close: vi.fn<(...args: unknown[]) => unknown>(() => Promise.reject(new Error('relay down'))),
     })
     const context = createCommandContext(options())
 

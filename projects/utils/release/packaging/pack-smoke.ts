@@ -4,28 +4,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { contractsVersion, packTarball, resolvePackageOrExit, smokeEntry } from './packages.ts'
 
-const rawArgs = process.argv.slice(2)
-let tarballArg: string | undefined
-const positional: string[] = []
-for (let index = 0; index < rawArgs.length; index += 1) {
-  const arg = rawArgs[index]
-  if (arg === '--tarball') {
-    tarballArg = rawArgs[index + 1]
-    index += 1
-  } else if (arg !== undefined) {
-    positional.push(arg)
-  }
-}
-
-const [packageDirArg, smokeScriptArg] = positional
-if (!packageDirArg || !smokeScriptArg) {
-  console.error('usage: node projects/utils/release/pack-smoke.ts <package-dir> <smoke-script> [--tarball <path>]')
-  process.exit(2)
-}
-
-const packageDir = path.resolve(packageDirArg)
-const smokeScript = path.resolve(smokeScriptArg)
+const [packageArg, tarballArg] = process.argv.slice(2)
+const { config, dir: packageDir } = resolvePackageOrExit(packageArg)
 const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
   name?: unknown
   version?: unknown
@@ -44,15 +26,7 @@ fs.mkdirSync(packDir)
 fs.mkdirSync(consumerDir)
 
 try {
-  let tarball = tarballArg === undefined ? undefined : path.resolve(tarballArg)
-  if (tarball === undefined) {
-    execFileSync('npm', ['pack', '--pack-destination', packDir], { cwd: packageDir, stdio: 'inherit' })
-    const tarballs = fs.readdirSync(packDir).filter((name) => name.endsWith('.tgz'))
-    assert.equal(tarballs.length, 1, `expected one tarball in ${packDir}`)
-    const [packed] = tarballs
-    assert.ok(packed, 'packed tarball is missing')
-    tarball = path.join(packDir, packed)
-  }
+  const tarball = tarballArg === undefined ? packTarball(packageDir, packDir) : path.resolve(tarballArg)
   assert.ok(fs.existsSync(tarball), `tarball is missing: ${tarball}`)
 
   console.log(`tarball contents:\n${execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })}`)
@@ -71,12 +45,10 @@ try {
   assert.ok(fs.existsSync(path.join(installedDir, 'LICENSE')), 'installed package is missing LICENSE')
 
   const copiedSmoke = path.join(consumerDir, 'smoke-package.ts')
-  fs.copyFileSync(smokeScript, copiedSmoke)
-  execFileSync(process.execPath, [copiedSmoke], {
-    cwd: consumerDir,
-    stdio: 'inherit',
-    env: { ...process.env, PACKAGE_NAME: packageName, PACKAGE_VERSION: packageVersion },
-  })
+  fs.copyFileSync(smokeEntry(config), copiedSmoke)
+  const env: NodeJS.ProcessEnv = { ...process.env, PACKAGE_NAME: packageName, PACKAGE_VERSION: packageVersion }
+  if (config.specsVersion === true && env.EXPECTED_SPECS_VERSION === undefined) env.EXPECTED_SPECS_VERSION = contractsVersion()
+  execFileSync(process.execPath, [copiedSmoke], { cwd: consumerDir, stdio: 'inherit', env })
 
   console.log(`${packageName}@${packageVersion} pack smoke passed`)
 } finally {

@@ -19,6 +19,7 @@ function read(file: string): Arc56Contract {
   if (!fs.existsSync(file)) {
     throw new Error(`${file} not found; run \`npm run build\` in projects/contracts or drop CLI_SPECS=local`)
   }
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- compiled ARC-56 output from the contracts build.
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Arc56Contract
 }
 

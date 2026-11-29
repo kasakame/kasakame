@@ -8,9 +8,11 @@ Private, repo-only helpers shared by the kasakame projects. Never published.
   test logging switch (`KASAKAME_TEST_LOG`). Test-only; it imports
   `algokit-utils` and `algosdk`, but no test runner, so consumers keep Vitest or
   any other runner.
-- `release/` and `smoke/` - the release workflow scripts and the per-package
-  smoke entries, run with Node 24 type stripping. They stay out of the packed
-  package (`files` lists only `program-hash.ts` and `testing/`).
+- `release/` - the release workflow tooling in `packaging/`, `publish/`, and
+  `smoke/`, run with Node 24 type stripping. `packaging/` holds the tarball
+  checks, `publish/` the npm release gates, and `smoke/` the per-package smoke
+  entries. They stay out of the packed package (`files` lists only
+  `program-hash.ts` and `testing/`).
 - `scripts/check-comments.ts` - the repo-wide one-line, 200-character comment
   rule; run `npm run check:comments` or `node scripts/check-comments.ts --report`
   for the baseline table.
