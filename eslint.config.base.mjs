@@ -149,6 +149,7 @@ export function createBaseConfig(projectDir, options = {}) {
         'no-warning-comments': 'error',
         'prefer-object-has-own': 'error',
         'prefer-regex-literals': 'error',
+        'require-unicode-regexp': 'error',
         'preserve-caught-error': 'error',
         radix: 'error',
         'require-atomic-updates': 'error',
