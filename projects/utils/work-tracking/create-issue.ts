@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
 import process from 'node:process'
-import { loadWorkTracking, type IssueFieldConfig } from './config.ts'
+import type { IssueFieldConfig } from './config.ts'
+import { loadWorkTracking } from './config.ts'
 
 const TYPES = ['Task', 'Bug', 'Feature', 'Epic', 'Component'] as const
 

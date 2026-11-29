@@ -21,6 +21,7 @@ import {
   refundWindowEndsAt,
   waitForIndexerCatchUp,
 } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   TEST_DEADLINE_SECONDS,
   advancePastDeadline,
@@ -29,7 +30,6 @@ import {
   leafAt,
   session,
   setupSdkStack,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK read path (localnet)', () => {

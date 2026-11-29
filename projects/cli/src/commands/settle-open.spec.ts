@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandContext } from '../app/context.js'
 import type { CliOptions } from '../app/options.js'
 import { runSettleOpen } from './settle-open.js'
+import type { FakeContext } from './test-fixtures.js'
 import {
   HEADER,
   VAULT_CLAIMED,
@@ -12,7 +13,6 @@ import {
   commandContext,
   commandContextWithoutAppId,
   vaultBox,
-  type FakeContext,
 } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({

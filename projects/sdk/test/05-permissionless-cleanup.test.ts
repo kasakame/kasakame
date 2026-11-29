@@ -18,6 +18,7 @@ import {
   releaseClaimed,
   settleOpen,
 } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   createTestCampaign,
@@ -27,7 +28,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK permissionless cleanup (localnet)', () => {

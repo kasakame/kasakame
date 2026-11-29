@@ -4,16 +4,8 @@ import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { advanceTime } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { beforeAll, describe, expect, test } from 'vitest'
-import {
-  ClaimTreeOracle,
-  campaignBox,
-  campaignState,
-  deployCampaign,
-  deployStack,
-  pledge,
-  spendCampaign,
-  type ContractStack,
-} from './utils'
+import type { ContractStack } from './utils'
+import { ClaimTreeOracle, campaignBox, campaignState, deployCampaign, deployStack, pledge, spendCampaign } from './utils'
 import { backersPerCampaign, scaleConfig } from './utils/scale'
 
 interface CampaignFixture {

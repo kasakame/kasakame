@@ -2,7 +2,8 @@ import { fetchMyLeaves } from '@kasakame/sdk'
 import type { CommandContext } from '../app/context.js'
 import { cliErrorMessage } from '../app/error-messages.js'
 import { describeStatus, formatAlgo, formatDeadline, pledgeAction, printTable, progress } from './shared/format.js'
-import { listCampaignEntries, readAddress, type CampaignEntry } from './shared/lookup.js'
+import type { CampaignEntry } from './shared/lookup.js'
+import { listCampaignEntries, readAddress } from './shared/lookup.js'
 
 /**
  * List the address's live pledges and the action each campaign allows now.

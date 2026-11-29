@@ -12,9 +12,11 @@ import type { Account } from 'algosdk'
 import { expect } from 'vitest'
 import { pledge, spendCampaign, spendVault } from './campaign'
 import { ClaimTreeOracle } from './oracle'
-import { deleteCampaign, deployCampaign, type ContractStack } from './platform'
+import type { ContractStack } from './platform'
+import { deleteCampaign, deployCampaign } from './platform'
 import { seededRandom } from './random'
-import { describeScale, type ScaleConfig } from './scale'
+import type { ScaleConfig } from './scale'
+import { describeScale } from './scale'
 import { campaignBoxExists } from './state'
 
 const SEQUENCE_BACKERS = 5

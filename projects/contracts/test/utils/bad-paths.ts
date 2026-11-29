@@ -6,8 +6,10 @@ import { advanceTime, appIdBytes, concatHex, registrationBoxRef, vaultBoxRef } f
 import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
 import { pledge, spendExtraFee } from './campaign'
-import { ClaimTreeOracle, type OraclePath } from './oracle'
-import { deployCampaign, type ContractStack, type DeployCampaignOptions } from './platform'
+import type { OraclePath } from './oracle'
+import { ClaimTreeOracle } from './oracle'
+import type { ContractStack, DeployCampaignOptions } from './platform'
+import { deployCampaign } from './platform'
 
 type Composer = ReturnType<ContractStack['algorand']['send']['newGroup']>
 

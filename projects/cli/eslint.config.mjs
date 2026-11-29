@@ -16,4 +16,14 @@ export default createBaseConfig(import.meta.dirname, {
     '@eslint-community/eslint-plugin-eslint-comments/no-unlimited-disable': 'error',
     '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
   },
+  overrides: [
+    {
+      files: ['src/**/*.ts'],
+      ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
+      rules: {
+        '@typescript-eslint/explicit-module-boundary-types': 'error',
+        'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
+      },
+    },
+  ],
 })

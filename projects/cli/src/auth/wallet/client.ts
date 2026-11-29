@@ -1,4 +1,5 @@
-import { WalletConnect, type IClientMeta, type IWalletConnectSession } from '@perawallet/walletconnect'
+import type { IClientMeta, IWalletConnectSession } from '@perawallet/walletconnect'
+import { WalletConnect } from '@perawallet/walletconnect'
 import type { Transaction, TransactionSigner } from 'algosdk'
 import { isValidAddress } from 'algosdk'
 import { FileSessionStorage, defaultSessionStoragePath } from './storage.js'

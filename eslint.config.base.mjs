@@ -119,9 +119,19 @@ export function createBaseConfig(projectDir, options = {}) {
       plugins: { import: importPlugin },
       rules: {
         // Resolution rules stay off: tsc validates modules, and the node resolver cannot read exports-only packages.
+        'import/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+        'import/first': 'error',
+        'import/no-absolute-path': 'error',
+        'import/no-amd': 'error',
+        'import/no-commonjs': 'error',
+        'import/no-cycle': ['error', { maxDepth: 3, ignoreExternal: true }],
+        'import/no-dynamic-require': 'error',
         'import/no-duplicates': 'error',
         'import/no-named-as-default': 'error',
         'import/no-named-as-default-member': 'error',
+        'import/no-relative-packages': 'error',
+        'import/no-self-import': 'error',
+        'import/no-useless-path-segments': ['error', { commonjs: true }],
       },
     },
     {

@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, pledge, refund } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSpendFee,
@@ -15,7 +16,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK large tree (localnet)', () => {

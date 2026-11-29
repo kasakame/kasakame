@@ -3,7 +3,8 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { claim, deleteCampaign, fetchVaultBox, isRegistered, pledge } from '../src/index.js'
-import { advancePastDeadline, createTestCampaign, expectVaultBox, headerOf, session, setupSdkStack, type SdkStack } from './utils/index.js'
+import type { SdkStack } from './utils/index.js'
+import { advancePastDeadline, createTestCampaign, expectVaultBox, headerOf, session, setupSdkStack } from './utils/index.js'
 
 describe('SDK successful campaign (localnet)', () => {
   const fixture = algorandFixture()
