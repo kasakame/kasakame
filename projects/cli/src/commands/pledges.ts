@@ -1,3 +1,4 @@
+import type { BackerLeaf, CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { fetchMyLeaves } from '@kasakame/sdk'
 import type { CommandContext } from '../app/context.js'
 import { cliErrorMessage } from '../app/error-messages.js'
@@ -49,22 +50,25 @@ async function pledgeRows(entries: CampaignEntry[], address: string, readOnly: b
     if (!readOnly && leaves.length > 1) multiple = true
 
     for (const leaf of leaves) {
-      const row = [
-        header.id.toString(),
-        header.title,
-        describeStatus(header, status),
-        formatDeadline(header.deadlineSeconds),
-        String(leaf.position),
-        `${formatAlgo(leaf.amount)} ALGO`,
-      ]
-      if (!readOnly) {
-        const action = pledgeAction(header, status)
-        const selected =
-          leaves.length > 1 && (action === 'withdraw' || action === 'refund') ? `${action} --pledge ${String(leaf.position)}` : action
-        row.push(selected)
-      }
-      rows.push(row)
+      rows.push(pledgeRow(header, status, leaf, !readOnly, leaves.length > 1))
     }
   }
   return { rows, multiple }
+}
+
+function pledgeRow(header: CampaignHeader, status: CampaignStatus, leaf: BackerLeaf, actionable: boolean, multiple: boolean): string[] {
+  const row = [
+    header.id.toString(),
+    header.title,
+    describeStatus(header, status),
+    formatDeadline(header.deadlineSeconds),
+    String(leaf.position),
+    `${formatAlgo(leaf.amount)} ALGO`,
+  ]
+  if (actionable) {
+    const action = pledgeAction(header, status)
+    const selected = multiple && (action === 'withdraw' || action === 'refund') ? `${action} --pledge ${String(leaf.position)}` : action
+    row.push(selected)
+  }
+  return row
 }

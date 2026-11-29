@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const SONAR_RULES = {
-  'sonarjs/cognitive-complexity': ['error', 20],
+  'sonarjs/cognitive-complexity': ['error', 15],
   'sonarjs/no-all-duplicated-branches': 'error',
   'sonarjs/no-collapsible-if': 'error',
   'sonarjs/no-duplicated-branches': 'error',
@@ -11,7 +11,7 @@ const SONAR_RULES = {
   'sonarjs/no-identical-conditions': 'error',
   'sonarjs/no-identical-functions': 'error',
   'sonarjs/no-ignored-return': 'error',
-  'sonarjs/no-nested-functions': ['error', { threshold: 6 }],
+  'sonarjs/no-nested-functions': ['error', { threshold: 5 }],
   'sonarjs/no-unused-collection': 'error',
   'sonarjs/prefer-immediate-return': 'error',
   'sonarjs/prefer-single-boolean-return': 'error',
