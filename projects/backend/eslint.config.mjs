@@ -3,6 +3,7 @@ import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['migrations/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+  testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
   overrides: [
     {
       files: ['src/**/*.ts'],

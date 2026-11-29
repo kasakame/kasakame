@@ -174,6 +174,15 @@ modules.
   functions that exceeded the thresholds were split instead of suppressed.
   `no-clear-text-protocols`, `function-return-type`, and `super-linear-regex`
   stay off for the localhost, React component, and `/0+$/` false positives.
+- **Source size budgets keep functions reviewable.** Non-test files enforce
+  `complexity` at 20, `max-depth` at 4, `max-lines` at 350 code lines,
+  `max-lines-per-function` at 250 code lines, `max-params` at 5,
+  `max-statements` at 40, and `max-nested-callbacks` at 4. Line counts skip
+  blank lines and comments. `smart_contracts/**/*.algo.ts` keeps `max-lines`,
+  `max-params`, and `max-statements` off because the ABI and the pinned compiled
+  size constrain those methods, and a split changes the program. The first pass
+  moved `CampaignDetail` into `useCampaignDetail` plus view sections, extracted
+  `useCreateCampaign`, and split the CLI dispatcher.
 - **Published source declares its boundaries.** `sdk`, `cli`, and `constants`
   enforce `explicit-module-boundary-types` and `no-extraneous-dependencies` on
   `src`, excluding specs, fixtures, and test helpers. Backend follows in its
