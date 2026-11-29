@@ -71,7 +71,7 @@ describe('SDK group builders (localnet)', () => {
     await assertRejectedUnchanged(
       () => malformedComposer.send(),
       () => campaignSnapshot(appId, backer.address),
-      /credit must follow pledge/,
+      /credit must follow pledge/u,
     )
 
     await submitGroup(stack.algorand, await pledgeGroup(appId, backer, secondAmount))

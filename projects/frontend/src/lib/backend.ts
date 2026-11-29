@@ -200,7 +200,7 @@ export async function ensureSession(input: SignIn): Promise<string> {
   return token
 }
 
-const CAPABILITY_PATTERN = /method not supported/i
+const CAPABILITY_PATTERN = /method not supported/iu
 
 async function signInWithFallback(input: SignIn): Promise<string> {
   try {

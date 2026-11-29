@@ -98,14 +98,14 @@ describe('CampaignList', () => {
     listCampaignsMock.mockResolvedValue({ campaigns: [], nowSeconds: 1_000_000_000n })
     render(<CampaignList onSelectCampaign={() => {}} />)
 
-    expect(await screen.findByText(/No campaigns yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
   })
 
   it('renders an error state when loading fails', async () => {
     listCampaignsMock.mockRejectedValue(new Error('boom'))
     render(<CampaignList onSelectCampaign={() => {}} />)
 
-    expect(await screen.findByText(/Failed to load campaigns/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
   })
 
   it('paints cached campaigns instantly without loading', () => {
@@ -118,7 +118,7 @@ describe('CampaignList', () => {
     )
     render(<CampaignList onSelectCampaign={() => {}} />)
     expect(screen.getByText('#1')).toBeInTheDocument()
-    expect(screen.queryByText(/Loading campaigns/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Loading campaigns/u)).not.toBeInTheDocument()
 
     required(resolveRefresh, 'refresh was not requested')({ campaigns, nowSeconds: 2_000_000_000n })
   })
@@ -140,7 +140,7 @@ describe('CampaignList', () => {
     expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
 
     required(resolvePledge, 'pledges were not requested')(250_000n)
-    expect(await screen.findAllByText(/Your pledge/)).toHaveLength(2)
+    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
   })
 
   it('skips pledge totals that fail to load', async () => {
@@ -153,7 +153,7 @@ describe('CampaignList', () => {
     await new Promise((r) => {
       setTimeout(r, 0)
     })
-    expect(screen.queryByText(/Your pledge/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
   })
 
   it('does not merge pledges when unmounted mid-fill', async () => {
@@ -222,7 +222,7 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     rejectList?.(new Error('boom'))
-    expect(screen.queryByText(/Failed to load campaigns/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Failed to load campaigns/u)).not.toBeInTheDocument()
   })
 
   it('shows deleted campaigns with pending refunds and opens them', async () => {
@@ -292,7 +292,7 @@ describe('CampaignList', () => {
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
     render(<CampaignList onSelectCampaign={() => {}} />)
 
-    expect(await screen.findByText(/No campaigns yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
     expect(await screen.findByText('Deleted campaigns')).toBeInTheDocument()
   })
 

@@ -159,7 +159,7 @@ export function buildApp() {
   })
 
   // Raw image bytes (no multipart parser needed); anything else 400s below.
-  app.addContentTypeParser(/^image\//, { parseAs: 'buffer' }, (_request, body, done) => {
+  app.addContentTypeParser(/^image\//u, { parseAs: 'buffer' }, (_request, body, done) => {
     done(null, body)
   })
 

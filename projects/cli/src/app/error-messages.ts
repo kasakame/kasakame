@@ -26,9 +26,9 @@ const CODE_MESSAGES: Readonly<Record<string, string>> = {
   'insufficient-campaign-balance': 'The campaign balance is too low for that action.',
 }
 
-const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/i
-const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/i
-const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/i
+const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/iu
+const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
+const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
 
 /**
  * User-facing CLI message for a failure; raw chain traces stay out of normal output.

@@ -285,7 +285,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const snapshot = await campaignState(appId, backer.address)
     const before = await accountInfo(stack.algorand, backer.address)
     const result = await runCli(['refund', appId.toString(), '--all'], options(backer))
-    expectCliError(result, /The refund window has closed\.|Could not refund the pledges\. Please try again\./)
+    expectCliError(result, /The refund window has closed\.|Could not refund the pledges\. Please try again\./u)
     expect(await campaignState(appId, backer.address)).toEqual(snapshot)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: 0n })
   })

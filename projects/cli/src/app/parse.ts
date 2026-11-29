@@ -211,7 +211,7 @@ function parseSigner(value: string | undefined, command: CommandName, network: N
 }
 
 function parsePositiveAppId(value: string, name: string): bigint {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error(`${name} must be a positive integer`)
   }
   const appId = BigInt(value)
@@ -222,14 +222,14 @@ function parsePositiveAppId(value: string, name: string): bigint {
 }
 
 function parseRegistryAppId(value: string): bigint {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error('--registry must be a non-negative integer')
   }
   return BigInt(value)
 }
 
 function parsePledge(value: string): number {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error('--pledge must be a non-negative integer')
   }
   const pledge = Number(value)

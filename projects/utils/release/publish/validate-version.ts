@@ -17,7 +17,7 @@ if (inputVersion !== version) {
   console.error(`input version ${inputVersion} does not match ${packagePath} ${version}`)
   process.exit(1)
 }
-if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/u.test(version)) {
   console.error(`package version is not semver: ${version}`)
   process.exit(1)
 }

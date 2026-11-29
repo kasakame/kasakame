@@ -76,10 +76,10 @@ describe('pledge and cancel', () => {
 
   it('pledge rejects amounts outside the contract bounds before building', async () => {
     await expect(transactions.pledge(9n, fixtures.session, constants.MIN_PLEDGE_MICRO_ALGOS - 1n)).rejects.toThrow(
-      /pledge amount must be between/,
+      /pledge amount must be between/u,
     )
     await expect(transactions.pledge(9n, fixtures.session, constants.MAX_PLEDGE_MICRO_ALGOS + 1n)).rejects.toThrow(
-      /pledge amount must be between/,
+      /pledge amount must be between/u,
     )
     expect(fixtures.loadTreeMock).not.toHaveBeenCalled()
     expect(fixtures.paramsPledgeMock).not.toHaveBeenCalled()

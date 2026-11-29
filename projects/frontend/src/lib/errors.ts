@@ -9,10 +9,10 @@ export type ErrorKind = 'session' | 'rejected' | SdkErrorType
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
 
-const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/i
-const REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/i
+const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
+const REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
-const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/i
+const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
 const CODE_MESSAGES: Readonly<Record<string, string>> = {
   'campaign-not-open': 'This campaign is no longer open.',

@@ -106,7 +106,7 @@ describe('04 bad paths', () => {
       stack,
       campaign.appId,
       () => composer.send({ suppressLog: true }),
-      /creator cannot pledge to their own campaign/,
+      /creator cannot pledge to their own campaign/u,
     )
   })
 
@@ -120,7 +120,7 @@ describe('04 bad paths', () => {
       { amount: 1n * MICRO_ALGOS_PER_ALGO, receiver: campaign.creator.addr.toString() },
       [],
     )
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /payment must be made to the vault/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /payment must be made to the vault/u)
   })
 
   test('CON-102 pledge payment sender must be the caller', { tags: ['bad', 'always'] }, async () => {
@@ -133,21 +133,21 @@ describe('04 bad paths', () => {
       { amount: 1n * MICRO_ALGOS_PER_ALGO, sender: campaign.creator.addr.toString() },
       [],
     )
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /payment must come from the caller/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /payment must come from the caller/u)
   })
 
   test('CON-103 zero pledge is rejected', { tags: ['bad', 'always'] }, async () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 0n }, [])
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge must be greater than zero/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge must be greater than zero/u)
   })
 
   test('CON-104 pledge below the minimum is rejected', { tags: ['bad', 'always'] }, async () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 1n }, [])
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge below minimum/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge below minimum/u)
   })
 
   test('CON-105 stale frontier after a real pledge is rejected', { tags: ['bad', 'always'] }, async () => {
@@ -160,14 +160,14 @@ describe('04 bad paths', () => {
       .frontier()
       .peaks.map((peak) => (peak.slice(0, 2) === '00' ? `01${peak.slice(2)}` : `00${peak.slice(2)}`))
     const composer = await buildPledgeGroup(stack, campaign, backerB.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, staleFrontier)
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /stale or forged frontier/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /stale or forged frontier/u)
   })
 
   test('CON-106 pledge without the matching credit is rejected', { tags: ['bad', 'always'] }, async () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, [], false)
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /credit must follow pledge/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /credit must follow pledge/u)
     expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
   })
 
@@ -175,7 +175,7 @@ describe('04 bad paths', () => {
     const campaign = await createBadPathCampaign(fixture, stack, { register: false })
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, [])
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign not registered/)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign not registered/u)
     expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
   })
 
@@ -200,7 +200,7 @@ describe('04 bad paths', () => {
           path,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /pledging is closed/,
+      /pledging is closed/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
   })
@@ -235,7 +235,7 @@ describe('04 bad paths', () => {
           path,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /cancel would drop below goal in the final day/,
+      /cancel would drop below goal in the final day/u,
       { accounts: [backerA.addr.toString()], campaignBox: campaign.appId },
     )
     expect((await campaignState(campaign.appClient)).raised).toEqual(2n * MICRO_ALGOS_PER_ALGO)
@@ -309,7 +309,7 @@ describe('04 bad paths', () => {
       campaign.appId,
       () =>
         attemptCampaignSpend(stack, campaign, backer, 0, 1n * MICRO_ALGOS_PER_ALGO, txid, path, 'refund(uint64,uint64,byte[],byte[])void'),
-      /deadline has not passed/,
+      /deadline has not passed/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
   })
@@ -326,7 +326,7 @@ describe('04 bad paths', () => {
       campaign.appId,
       () =>
         attemptCampaignSpend(stack, campaign, backer, 0, 2n * MICRO_ALGOS_PER_ALGO, txid, path, 'refund(uint64,uint64,byte[],byte[])void'),
-      /goal was reached, no refunds/,
+      /goal was reached, no refunds/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
   })
@@ -350,7 +350,7 @@ describe('04 bad paths', () => {
           extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
           suppressLog: true,
         }),
-      /only the creator can claim/,
+      /only the creator can claim/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
   })
@@ -361,7 +361,7 @@ describe('04 bad paths', () => {
     await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
 
     const composer = buildRawDeleteGroup(stack, campaign, campaign.creator)
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /unregister must precede delete/, {
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /unregister must precede delete/u, {
       campaignBox: campaign.appId,
     })
   })
@@ -375,7 +375,7 @@ describe('04 bad paths', () => {
       unregisterSender: campaign.creator,
       deleteSender: campaign.creator,
     })
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign is still live/, {
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign is still live/u, {
       campaignBox: campaign.appId,
     })
 
@@ -390,7 +390,7 @@ describe('04 bad paths', () => {
       stack,
       stack.registry.appId,
       () => strangerGroup.send({ suppressLog: true }),
-      /only the campaign creator can unregister/,
+      /only the campaign creator can unregister/u,
     )
     expect(await isRegistered(stack.registry.client, pristine.appId, stack.ownerAddress)).toEqual(true)
   })
@@ -399,7 +399,7 @@ describe('04 bad paths', () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildCreditGroup(stack, campaign, backer, 1n * MICRO_ALGOS_PER_ALGO)
-    await expectSendRejected(stack, stack.vault.appId, () => composer.send({ suppressLog: true }), /credit must follow pledge/, {
+    await expectSendRejected(stack, stack.vault.appId, () => composer.send({ suppressLog: true }), /credit must follow pledge/u, {
       accounts: [backer.addr.toString()],
       campaignBox: campaign.appId,
     })
@@ -420,7 +420,7 @@ describe('04 bad paths', () => {
         boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/not the campaign app/)
+    ).rejects.toThrow(/not the campaign app/u)
     await expect(
       stack.vault.client.send.call({
         method: 'payClaim(uint64)void',
@@ -430,7 +430,7 @@ describe('04 bad paths', () => {
         boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/not the campaign app/)
+    ).rejects.toThrow(/not the campaign app/u)
     await expect(
       stack.vault.client.send.call({
         method: 'settle(uint64,byte[],uint64)void',
@@ -440,7 +440,7 @@ describe('04 bad paths', () => {
         boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/not the campaign app/)
+    ).rejects.toThrow(/not the campaign app/u)
     await expect(
       stack.vault.client.send.call({
         method: 'notifyDelete(uint64)void',
@@ -450,7 +450,7 @@ describe('04 bad paths', () => {
         boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
         suppressLog: true,
       }),
-    ).rejects.toThrow(/not the campaign app/)
+    ).rejects.toThrow(/not the campaign app/u)
   })
 
   test('CON-129 an app cannot pledge through an inner group', { tags: ['bad', 'always'] }, async () => {
@@ -482,14 +482,20 @@ describe('04 bad paths', () => {
         extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
         suppressLog: true,
       }),
-    ).rejects.toThrow(/must be called from the top level/)
+    ).rejects.toThrow(/must be called from the top level/u)
   })
 
   test('CON-118 an impostor campaign cannot register', { tags: ['bad', 'always'] }, async () => {
     const composer = await buildRegisterGroup(stack, stack.registry.appId, { sender: stack.owner })
-    await expectSendRejected(stack, stack.registry.appId, () => composer.send({ suppressLog: true }), /not an official kasakame campaign/, {
-      accounts: [stack.ownerAddress],
-    })
+    await expectSendRejected(
+      stack,
+      stack.registry.appId,
+      () => composer.send({ suppressLog: true }),
+      /not an official kasakame campaign/u,
+      {
+        accounts: [stack.ownerAddress],
+      },
+    )
   })
 
   test(
@@ -502,7 +508,7 @@ describe('04 bad paths', () => {
         stack,
         stack.vault.appId,
         () => refundFromVault(stack, open.campaign, open.backer, 0, 1n * MICRO_ALGOS_PER_ALGO, open.txid, open.campaign.oracle.path(0)),
-        /campaign is not refundable/,
+        /campaign is not refundable/u,
         { campaignBox: open.campaign.appId },
       )
       expect(await campaignState(open.campaign.appClient)).toEqual(openState)
@@ -534,7 +540,7 @@ describe('04 bad paths', () => {
             claimedTxid,
             claimedOracle.path(0),
           ),
-        /campaign is not refundable/,
+        /campaign is not refundable/u,
         { campaignBox: claimed.appId },
       )
 
@@ -546,7 +552,7 @@ describe('04 bad paths', () => {
         stack.vault.appId,
         () =>
           refundFromVault(stack, window.campaign, window.backer, 0, 1n * MICRO_ALGOS_PER_ALGO, window.txid, window.campaign.oracle.path(0)),
-        /refund window closed/,
+        /refund window closed/u,
         { campaignBox: window.campaign.appId },
       )
 
@@ -564,7 +570,7 @@ describe('04 bad paths', () => {
             extraFee: microAlgos(FEE_MICRO_ALGOS),
             suppressLog: true,
           }),
-        /unknown position/,
+        /unknown position/u,
         { campaignBox: unknown.campaign.appId },
       )
     },
@@ -582,7 +588,7 @@ describe('04 bad paths', () => {
         stack,
         early.appId,
         () => settleOpen(stack, early.appId, earlyBacker.addr.toString()),
-        /deadline has not passed/,
+        /deadline has not passed/u,
         { accounts: [earlyBacker.addr.toString()], campaignBox: early.appId },
       )
       expect(await campaignState(early.appClient)).toEqual(earlyState)
@@ -591,7 +597,7 @@ describe('04 bad paths', () => {
       const goalBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       await pledge(stack, goal.appClient, goal.appId, goalBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, goal.oracle)
       await advanceTime(fixture, SECONDS_PER_DAY)
-      await expectSendRejected(stack, goal.appId, () => settleOpen(stack, goal.appId, goalBacker.addr.toString()), /goal was reached/, {
+      await expectSendRejected(stack, goal.appId, () => settleOpen(stack, goal.appId, goalBacker.addr.toString()), /goal was reached/u, {
         accounts: [goalBacker.addr.toString()],
         campaignBox: goal.appId,
       })
@@ -607,7 +613,7 @@ describe('04 bad paths', () => {
         stack,
         claimed.appId,
         () => settleOpen(stack, claimed.appId, claimedBacker.addr.toString()),
-        /campaign is not open/,
+        /campaign is not open/u,
         { accounts: [claimedBacker.addr.toString()], campaignBox: claimed.appId },
       )
 
@@ -617,7 +623,7 @@ describe('04 bad paths', () => {
         stack,
         failed.campaign.appId,
         () => settleOpen(stack, failed.campaign.appId, failed.backer.addr.toString()),
-        /campaign is not open/,
+        /campaign is not open/u,
         { accounts: [failed.backer.addr.toString()], campaignBox: failed.campaign.appId },
       )
     },
@@ -637,7 +643,7 @@ describe('04 bad paths', () => {
           boxReferences: [vaultBoxRef(stack.vault.appId, failed.campaign.appId)],
           suppressLog: true,
         }),
-      /campaign not claimed/,
+      /campaign not claimed/u,
       { accounts: [failed.backer.addr.toString()], campaignBox: failed.campaign.appId },
     )
   })
@@ -653,7 +659,7 @@ describe('04 bad paths', () => {
       { amount: 1n * MICRO_ALGOS_PER_ALGO, closeRemainderTo: close.creator.addr.toString(), feePayer: stack.ownerAddress },
       closeFrontier,
     )
-    await expectSendRejected(stack, close.appId, () => closeComposer.send({ suppressLog: true }), /payment must not close/, {
+    await expectSendRejected(stack, close.appId, () => closeComposer.send({ suppressLog: true }), /payment must not close/u, {
       accounts: [closeBacker.addr.toString()],
       campaignBox: close.appId,
     })
@@ -668,7 +674,7 @@ describe('04 bad paths', () => {
       { amount: 1n * MICRO_ALGOS_PER_ALGO, rekeyTo: rekey.creator.addr.toString() },
       rekeyFrontier,
     )
-    await expectSendRejected(stack, rekey.appId, () => rekeyComposer.send({ suppressLog: true }), /payment must not rekey/, {
+    await expectSendRejected(stack, rekey.appId, () => rekeyComposer.send({ suppressLog: true }), /payment must not rekey/u, {
       accounts: [rekeyBacker.addr.toString()],
       campaignBox: rekey.appId,
     })
@@ -681,13 +687,13 @@ describe('04 bad paths', () => {
       const cases: { credit: CreditOptions; message: RegExp }[] = [
         {
           credit: { rawSelector: new Uint8Array(4), onComplete: OnApplicationComplete.ClearStateOC },
-          message: /credit must be a NoOp call/,
+          message: /credit must be a NoOp call/u,
         },
-        { credit: { amount: 2n * MICRO_ALGOS_PER_ALGO }, message: /credit amount mismatch/ },
-        { credit: { appId: stack.registry.appId }, message: /credit must call the vault/ },
-        { credit: { rawSelector: new Uint8Array(4) }, message: /credit selector mismatch/ },
-        { credit: { trailingTxn: true }, message: /final transaction in the group/ },
-        { credit: { count: 2 }, message: /final transaction in the group/ },
+        { credit: { amount: 2n * MICRO_ALGOS_PER_ALGO }, message: /credit amount mismatch/u },
+        { credit: { appId: stack.registry.appId }, message: /credit must call the vault/u },
+        { credit: { rawSelector: new Uint8Array(4) }, message: /credit selector mismatch/u },
+        { credit: { trailingTxn: true }, message: /final transaction in the group/u },
+        { credit: { count: 2 }, message: /final transaction in the group/u },
       ]
       for (const { credit, message } of cases) {
         const campaign = await createBadPathCampaign(fixture, stack)
@@ -771,8 +777,8 @@ describe('04 bad paths', () => {
       })
     }
 
-    await expect(use(backerA, 0, txidA, oldPathA)).rejects.toThrow(/proof does not match root/)
-    await expect(use(backerB, 1, txidB, oldPathB)).rejects.toThrow(/proof does not match root/)
+    await expect(use(backerA, 0, txidA, oldPathA)).rejects.toThrow(/proof does not match root/u)
+    await expect(use(backerB, 1, txidB, oldPathB)).rejects.toThrow(/proof does not match root/u)
     expect(await campaignState(campaign.appClient)).toEqual(state)
     expect(await campaignBox(stack.vault.client, campaign.appId)).toEqual(box)
 
@@ -791,7 +797,7 @@ describe('04 bad paths', () => {
         extraFee: microAlgos(spendExtraFee(current, 2)),
       })
     }
-    await expect(doubleGroup.send({ suppressLog: true })).rejects.toThrow(/proof does not match root/)
+    await expect(doubleGroup.send({ suppressLog: true })).rejects.toThrow(/proof does not match root/u)
     expect(await campaignState(campaign.appClient)).toEqual(state)
     expect(await campaignBox(stack.vault.client, campaign.appId)).toEqual(box)
 
@@ -804,7 +810,7 @@ describe('04 bad paths', () => {
         : fresh.top !== null
           ? { ...fresh, top: flip(first) }
           : { ...fresh, lower: [flip(first), ...fresh.lower.slice(1)] }
-    await expect(use(backerB, 1, txidB, forged)).rejects.toThrow(/proof does not match root/)
+    await expect(use(backerB, 1, txidB, forged)).rejects.toThrow(/proof does not match root/u)
     await spendCampaign(
       stack,
       campaign.appClient,
@@ -839,7 +845,7 @@ describe('04 bad paths', () => {
           path,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /proof does not match root/,
+      /proof does not match root/u,
       { accounts: [victim.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
     )
 
@@ -892,7 +898,7 @@ describe('04 bad paths', () => {
           pathA,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /proof does not match root/,
+      /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaignB.appId },
     )
 
@@ -938,7 +944,7 @@ describe('04 bad paths', () => {
           pathA,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /proof does not match root/,
+      /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaign.appId },
     )
 
@@ -956,7 +962,7 @@ describe('04 bad paths', () => {
           pathA,
           'cancelPledge(uint64,uint64,byte[],byte[])void',
         ),
-      /proof does not match root/,
+      /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaign.appId },
     )
 
@@ -984,7 +990,7 @@ describe('04 bad paths', () => {
         stack,
         stack.registry.appId,
         () => nonCreatorComposer.send({ suppressLog: true }),
-        /only the campaign creator can register/,
+        /only the campaign creator can register/u,
         { accounts: [stranger.addr.toString()] },
       )
 
@@ -994,7 +1000,7 @@ describe('04 bad paths', () => {
         stack,
         stack.registry.appId,
         () => differentComposer.send({ suppressLog: true }),
-        /campaign vault is not the official vault/,
+        /campaign vault is not the official vault/u,
         { accounts: [differentVault.creator.addr.toString()] },
       )
 
@@ -1004,7 +1010,7 @@ describe('04 bad paths', () => {
         stack,
         stack.registry.appId,
         () => doubleComposer.send({ suppressLog: true }),
-        /campaign already registered/,
+        /campaign already registered/u,
         { accounts: [double.creator.addr.toString()] },
       )
     },
@@ -1022,12 +1028,12 @@ describe('04 bad paths', () => {
       })
     }
 
-    await expectRegisterRejected({ amount: REGISTER_DEPOSIT_MICRO_ALGOS - 1n }, /registration deposit must be exact/)
-    await expectRegisterRejected({ amount: REGISTER_DEPOSIT_MICRO_ALGOS + 1n }, /registration deposit must be exact/)
-    await expectRegisterRejected({ receiver: creator }, /payment must be made to the registry/)
-    await expectRegisterRejected({ sender: campaign.creator, paymentSender: stranger }, /payment must come from the caller/)
-    await expectRegisterRejected({ trailing: true }, /register must be the final transaction in the group/)
-    await expectRegisterRejected({ rekeyTo: creator }, /payment must not rekey/)
+    await expectRegisterRejected({ amount: REGISTER_DEPOSIT_MICRO_ALGOS - 1n }, /registration deposit must be exact/u)
+    await expectRegisterRejected({ amount: REGISTER_DEPOSIT_MICRO_ALGOS + 1n }, /registration deposit must be exact/u)
+    await expectRegisterRejected({ receiver: creator }, /payment must be made to the registry/u)
+    await expectRegisterRejected({ sender: campaign.creator, paymentSender: stranger }, /payment must come from the caller/u)
+    await expectRegisterRejected({ trailing: true }, /register must be the final transaction in the group/u)
+    await expectRegisterRejected({ rekeyTo: creator }, /payment must not rekey/u)
     expect((await campaignState(campaign.appClient)).n).toEqual(0n)
     expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
   })
@@ -1043,8 +1049,8 @@ describe('04 bad paths', () => {
     expect(title.length).toEqual(123)
     expect(uri.length).toEqual(117)
 
-    await expect(deployCampaign(stack, creator, { title: 't'.repeat(124) })).rejects.toThrow(/title must be 123 bytes or fewer/)
-    await expect(deployCampaign(stack, creator, { uri: 'u'.repeat(118) })).rejects.toThrow(/metadata uri must be 117 bytes or fewer/)
+    await expect(deployCampaign(stack, creator, { title: 't'.repeat(124) })).rejects.toThrow(/title must be 123 bytes or fewer/u)
+    await expect(deployCampaign(stack, creator, { uri: 'u'.repeat(118) })).rejects.toThrow(/metadata uri must be 117 bytes or fewer/u)
   })
 
   test('CON-250 UpdateApplication is rejected on Campaign, ClaimsVault, and Registry', { tags: ['bad', 'always'] }, async () => {

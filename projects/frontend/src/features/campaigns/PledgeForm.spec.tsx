@@ -55,7 +55,7 @@ describe('PledgeForm', () => {
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
     expect(onPledged).toHaveBeenCalled()
-    expect(await screen.findByText(/Confirmed in round 99/)).toBeInTheDocument()
+    expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/TX')
   })
 
@@ -66,7 +66,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Minimum pledge is 0.1 ALGO/)).toBeInTheDocument()
+    expect(await screen.findByText(/Minimum pledge is 0.1 ALGO/u)).toBeInTheDocument()
     expect(pledgeMock).not.toHaveBeenCalled()
   })
 
@@ -81,7 +81,7 @@ describe('PledgeForm', () => {
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 100_000n)
     expect(onPledged).toHaveBeenCalled()
-    expect(await screen.findByText(/Confirmed ·/)).toBeInTheDocument()
+    expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
   })
 
   it('shows an error message when pledge fails', async () => {
@@ -92,7 +92,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Failed to pledge/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to pledge/u)).toBeInTheDocument()
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {
@@ -103,7 +103,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Connect your wallet again/)).toBeInTheDocument()
+    expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
     expect(disconnectMock).toHaveBeenCalledOnce()
   })
 
@@ -116,14 +116,14 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Disconnect and reconnect your wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Disconnect and reconnect your wallet/u)).toBeInTheDocument()
   })
 
   it('hints at connecting when disconnected', () => {
     useWalletMock.mockReturnValue({ activeAddress: null, activeWallet: null, transactionSigner: {} })
     render(<PledgeForm appId={42n} onPledged={() => {}} />)
 
-    expect(screen.getByText(/Connect your wallet to pledge/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet to pledge/u)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
   })
 
@@ -135,7 +135,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Transaction rejected in your wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('pledge', expect.any(Error))
   })
 
@@ -146,7 +146,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), 'abc')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Failed to pledge/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to pledge/u)).toBeInTheDocument()
   })
 
   it('does nothing when the wallet is not connected', async () => {

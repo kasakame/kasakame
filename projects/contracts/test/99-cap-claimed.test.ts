@@ -75,7 +75,7 @@ test('CON-241 cap-scale successful campaign claims and deletes', { tags: ['scale
       appReferences: [campaign.appId],
       suppressLog: true,
     }),
-  ).rejects.toThrow(/goal was reached/)
+  ).rejects.toThrow(/goal was reached/u)
 
   await advanceTime(fixture, MAX_CAMPAIGN_DURATION_SECONDS)
 

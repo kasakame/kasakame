@@ -140,7 +140,7 @@ export function pledges(count: number): string {
  * @returns The ALGO amount.
  */
 export function formatAlgo(microAlgos: bigint): string {
-  const fraction = (microAlgos % MICRO_ALGOS_PER_ALGO).toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/, '')
+  const fraction = (microAlgos % MICRO_ALGOS_PER_ALGO).toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/u, '')
   const whole = (microAlgos / MICRO_ALGOS_PER_ALGO).toString()
   return fraction === '' ? whole : `${whole}.${fraction}`
 }

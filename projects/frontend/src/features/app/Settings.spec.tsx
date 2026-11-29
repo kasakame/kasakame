@@ -51,7 +51,7 @@ describe('Settings', () => {
     const user = userEvent.setup()
     render(<Settings onBack={onBack} />)
 
-    expect(screen.getByText(/Connect your wallet to manage settings/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your wallet to manage settings/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(onBack).toHaveBeenCalledOnce()
   })
@@ -71,9 +71,9 @@ describe('Settings', () => {
     render(<Settings onBack={() => {}} />)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/Funded campaigns/)).not.toBeChecked()
+      expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
     })
-    expect(screen.getByLabelText(/Failed campaigns/)).toBeChecked()
+    expect(screen.getByLabelText(/Failed campaigns/u)).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
   })
 
@@ -112,8 +112,8 @@ describe('Settings', () => {
     const user = userEvent.setup()
     render(<Settings onBack={() => {}} />)
 
-    await user.click(screen.getByLabelText(/Funded campaigns/))
-    await user.click(screen.getByLabelText(/Failed campaigns/))
+    await user.click(screen.getByLabelText(/Funded campaigns/u))
+    await user.click(screen.getByLabelText(/Failed campaigns/u))
     await user.click(screen.getByRole('radio', { name: 'Dark' }))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
@@ -139,9 +139,9 @@ describe('Settings', () => {
     render(<Settings onBack={() => {}} />)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/Funded campaigns/)).toBeChecked()
+      expect(screen.getByLabelText(/Funded campaigns/u)).toBeChecked()
     })
-    await user.click(screen.getByLabelText(/Funded campaigns/))
+    await user.click(screen.getByLabelText(/Funded campaigns/u))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
@@ -196,7 +196,7 @@ describe('Settings', () => {
     const user = userEvent.setup()
     render(<Settings onBack={() => {}} />)
 
-    await user.click(screen.getByLabelText(/Funded campaigns/))
+    await user.click(screen.getByLabelText(/Funded campaigns/u))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Saving failed. Try again.')).toBeInTheDocument()
@@ -226,14 +226,14 @@ describe('Settings', () => {
     const user = userEvent.setup()
     render(<Settings onBack={() => {}} />)
 
-    expect(await screen.findByText(/Could not load settings/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not load settings/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/Funded campaigns/)).not.toBeChecked()
+      expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
     })
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
-    expect(screen.queryByText(/Could not load settings/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Could not load settings/u)).not.toBeInTheDocument()
   })
 
   it('keeps defaults without a backend', async () => {
@@ -243,8 +243,8 @@ describe('Settings', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled()
     })
-    expect(screen.getByLabelText(/Funded campaigns/)).toBeChecked()
-    expect(screen.queryByText(/Could not load settings/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Funded campaigns/u)).toBeChecked()
+    expect(screen.queryByText(/Could not load settings/u)).not.toBeInTheDocument()
   })
 
   it('shows a fallback message when saving throws without an error', async () => {
@@ -260,7 +260,7 @@ describe('Settings', () => {
     const user = userEvent.setup()
     render(<Settings onBack={() => {}} />)
 
-    await user.click(screen.getByLabelText(/Funded campaigns/))
+    await user.click(screen.getByLabelText(/Funded campaigns/u))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Failed to save settings.')).toBeInTheDocument()

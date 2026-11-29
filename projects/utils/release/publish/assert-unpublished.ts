@@ -18,7 +18,7 @@ if (result.status === 0) {
 }
 // Only a missing version (E404) means free; network, auth, and registry errors must stop the release.
 const output = `${result.stdout}${result.stderr}`
-if (!/E404|404 Not Found/.test(output)) {
+if (!/E404|404 Not Found/u.test(output)) {
   console.error(`could not verify ${packageName}@${version} is unpublished:`)
   console.error(output.trim())
   process.exit(1)

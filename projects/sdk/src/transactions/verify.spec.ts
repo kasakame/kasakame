@@ -47,7 +47,7 @@ describe('verifyDeployment', () => {
   it('verifyDeployment treats a missing Registry hash as a mismatch', async () => {
     fixtures.campaignProgramHashMock.mockReturnValue(undefined)
 
-    await expect(transactions.verifyDeployment()).rejects.toThrow(/Campaign program hash missing/)
+    await expect(transactions.verifyDeployment()).rejects.toThrow(/Campaign program hash missing/u)
   })
 
   it('verifyDeployment wraps Registry read failures', async () => {
@@ -74,7 +74,7 @@ describe('verifyDeployment', () => {
   it('verifyDeployment rejects a spec without bytecode', async () => {
     delete fixtures.appSpecMock.byteCode
 
-    await expect(transactions.verifyDeployment()).rejects.toThrow(/no byteCode/)
+    await expect(transactions.verifyDeployment()).rejects.toThrow(/no byteCode/u)
   })
 
   it('verifyDeployment no-ops without a Registry', async () => {

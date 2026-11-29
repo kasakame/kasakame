@@ -83,7 +83,9 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
   })
 
   // The cap itself: the next append is rejected by the contract and changes nothing.
-  await expect(fastPledge(stack, campaign.appId, backerAddr, MIN_PLEDGE_MICRO_ALGOS, tree)).rejects.toThrow(/campaign reached maximum size/)
+  await expect(fastPledge(stack, campaign.appId, backerAddr, MIN_PLEDGE_MICRO_ALGOS, tree)).rejects.toThrow(
+    /campaign reached maximum size/u,
+  )
   expect((await campaignState(campaign.appClient)).raised).toEqual(run.principal)
 
   // A full tree below goal can never succeed: settle early, then delete through the Registry (failed-in-fact).

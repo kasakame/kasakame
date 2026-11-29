@@ -15,7 +15,7 @@ function pinataJwt(): string {
 }
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
-const CONTROL_CHARS = /[\0-\x1F\x7F]/g
+const CONTROL_CHARS = /[\0-\x1F\x7F]/gu
 
 /**
  * Sanitize a client-supplied display name for Pinata: strip path segments and control characters, never touches disk.
@@ -26,7 +26,7 @@ const CONTROL_CHARS = /[\0-\x1F\x7F]/g
 export function safeFilename(raw: unknown): string {
   if (typeof raw !== 'string') return 'upload'
   const trimmed = raw
-    .replace(/.*[\\/]/, '')
+    .replace(/.*[\\/]/u, '')
     .replace(CONTROL_CHARS, '')
     .trim()
     .slice(0, MAX_FILENAME_LENGTH)

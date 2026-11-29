@@ -159,6 +159,10 @@ modules.
   `jsdoc/require-description`. Tests keep their existing style.
   `smart_contracts/**/*.algo.ts` is exempt because its compiled program shape is
   pinned by the size and program-hash checks.
+- **Regular expressions are Unicode-aware.** `require-unicode-regexp` requires
+  the `u` flag on every regex literal and `RegExp` construction; use `v` only
+  when the pattern needs Unicode set notation. The flag turns silent escape
+  mistakes into parse errors.
 - **Double assertions are banned.** `no-restricted-syntax` rejects
   `x as unknown as T`; validate the value or add a type guard. Existing test
   doubles and simulator bridges carry a one-line reason; new double assertions

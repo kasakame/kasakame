@@ -39,19 +39,19 @@ const report = args.includes('--report')
 const selfTest = args.includes('--self-test')
 const scopes = args
   .filter((arg) => !arg.startsWith('--'))
-  .map((arg) => arg.replace(/^\.\//, '').replace(/\/$/, ''))
+  .map((arg) => arg.replace(/^\.\//u, '').replace(/\/$/u, ''))
   .map((arg) => arg.split(path.sep).join('/'))
 
-const SKIP_EXT = /\.(?:md|markdown|txt|map|lock|png|jpe?g|gif|ico|webp|svg|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|wasm|mp4|mov)$/i
-const SKIP_NAME = /(?:^|\/)(?:LICENSE|COPYING|robots\.txt)$/i
-const GENERATED = /(?:^|\/)(?:node_modules|dist|artifacts|generated|coverage|\.git)\//
-const SLASH = /\.(?:[cm]?[jt]sx?|jsonc)$/i
-const HASH = /\.(?:ya?ml|toml|py|sh|bash)$/i
-const HASH_NAME = /(?:^|\/)(?:\.gitignore|\.gitattributes|\.env(?:\..*)?|\.npmrc|\.editorconfig)$/i
-const TEMPLATE = /\.template$/i
-const LINE_DIRECTIVE = /^\/\/\s*(?:eslint|prettier|@ts-|#\s*sourceMappingURL|comment-lint-ignore)/i
-const HASH_DIRECTIVE = /^#\s*(?:shellcheck|actionlint|yaml-language-server|renovate:|prettier-ignore|comment-lint-ignore|noqa)/i
-const HASH_CONFIG = /^#\s*[A-Z][A-Z0-9_]*\s*=/
+const SKIP_EXT = /\.(?:md|markdown|txt|map|lock|png|jpe?g|gif|ico|webp|svg|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|wasm|mp4|mov)$/iu
+const SKIP_NAME = /(?:^|\/)(?:LICENSE|COPYING|robots\.txt)$/iu
+const GENERATED = /(?:^|\/)(?:node_modules|dist|artifacts|generated|coverage|\.git)\//u
+const SLASH = /\.(?:[cm]?[jt]sx?|jsonc)$/iu
+const HASH = /\.(?:ya?ml|toml|py|sh|bash)$/iu
+const HASH_NAME = /(?:^|\/)(?:\.gitignore|\.gitattributes|\.env(?:\..*)?|\.npmrc|\.editorconfig)$/iu
+const TEMPLATE = /\.template$/iu
+const LINE_DIRECTIVE = /^\/\/\s*(?:eslint|prettier|@ts-|#\s*sourceMappingURL|comment-lint-ignore)/iu
+const HASH_DIRECTIVE = /^#\s*(?:shellcheck|actionlint|yaml-language-server|renovate:|prettier-ignore|comment-lint-ignore|noqa)/iu
+const HASH_CONFIG = /^#\s*[A-Z][A-Z0-9_]*\s*=/u
 const MAX_COMMENT_LENGTH = 200
 
 function isSlash(file: string): boolean {
@@ -73,20 +73,20 @@ function isTrackedSource(file: string): boolean {
     !SKIP_NAME.test(file) &&
     !GENERATED.test(file) &&
     isInScope(file) &&
-    (isSlash(file) || isHash(file) || /\.(?:css|html)$/i.test(file))
+    (isSlash(file) || isHash(file) || /\.(?:css|html)$/iu.test(file))
   )
 }
 
 function jsdocDescriptionLines(raw: string[]): number {
   const body = raw
     .join('\n')
-    .replace(/^\s*\/\*\*/, '')
-    .replace(/\*\/\s*$/, '')
+    .replace(/^\s*\/\*\*/u, '')
+    .replace(/\*\/\s*$/u, '')
   const lines = body
     .split('\n')
-    .map((line) => line.replace(/^\s*\*?\s?/, '').trimEnd())
+    .map((line) => line.replace(/^\s*\*?\s?/u, '').trimEnd())
     .filter((line) => line.length > 0)
-  const firstTag = lines.findIndex((line) => /^@\w/.test(line))
+  const firstTag = lines.findIndex((line) => /^@\w/u.test(line))
   return firstTag === -1 ? lines.length : firstTag
 }
 
@@ -254,8 +254,8 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
 function scanSource(file: string, source: string): CommentBlock[] {
   if (isSlash(file)) return scanSlash(source)
   if (isHash(file)) return scanHash(source)
-  if (/\.css$/i.test(file)) return scanDelimited(source, /\/\*[\s\S]*?\*\//g, 'css')
-  if (/\.html$/i.test(file)) return scanDelimited(source, /<!--[\s\S]*?-->/g, 'html')
+  if (/\.css$/iu.test(file)) return scanDelimited(source, /\/\*[\s\S]*?\*\//gu, 'css')
+  if (/\.html$/iu.test(file)) return scanDelimited(source, /<!--[\s\S]*?-->/gu, 'html')
   return []
 }
 

@@ -141,7 +141,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
-    expect(screen.queryByText(/Loading campaign/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Loading campaign/u)).not.toBeInTheDocument()
   })
 
   it('loads normally when the cache misses the campaign', async () => {
@@ -154,7 +154,7 @@ describe('CampaignDetail', () => {
     )
     render(<CampaignDetail appId={43n} onBack={() => {}} />)
 
-    expect(screen.getByText(/Loading campaign/)).toBeInTheDocument()
+    expect(screen.getByText(/Loading campaign/u)).toBeInTheDocument()
     required(resolveLoad, 'campaign was not requested')(viewModel('open'))
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
   })
@@ -181,8 +181,8 @@ describe('CampaignDetail', () => {
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Refunds are open until/)).toBeInTheDocument()
-    expect(screen.getByText(/TARGET/)).toBeInTheDocument()
+    expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
+    expect(screen.getByText(/TARGET/u)).toBeInTheDocument()
   })
 
   it('renders the title when present and the metadata uri when set', async () => {
@@ -190,7 +190,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText('My first novel')).toBeInTheDocument()
-    expect(screen.getByText(/ipfs:\/\/QmExample/)).toBeInTheDocument()
+    expect(screen.getByText(/ipfs:\/\/QmExample/u)).toBeInTheDocument()
   })
 
   it('renders the metadata description and category', async () => {
@@ -214,7 +214,7 @@ describe('CampaignDetail', () => {
       render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
       expect(await screen.findByText('A story')).toBeInTheDocument()
-      expect(screen.getByText(/Category: books/)).toBeInTheDocument()
+      expect(screen.getByText(/Category: books/u)).toBeInTheDocument()
     } finally {
       vi.unstubAllGlobals()
     }
@@ -262,7 +262,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
-    expect(screen.queryByText(/Refunds are open until/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
   })
 
   it('hides the refund window banner when the config lookup fails', async () => {
@@ -272,7 +272,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
-    expect(screen.queryByText(/Refunds are open until/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
   })
 
   it('hides the pledge form when the viewer is the creator', async () => {
@@ -354,7 +354,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(undefined)
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Campaign not found/)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign not found/u)).toBeInTheDocument()
   })
 
   it('calls claim when the claim button is clicked', async () => {
@@ -365,7 +365,7 @@ describe('CampaignDetail', () => {
 
     await user.click(await screen.findByText('Claim funds'))
     expect(claimMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} })
-    expect(await screen.findByText(/Confirmed in round 99/)).toBeInTheDocument()
+    expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/CLAIMTX')
   })
 
@@ -402,7 +402,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
-    expect(await screen.findByText(/Transaction failed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
   })
 
   it('reports a rejection plainly and logs the failure', async () => {
@@ -412,7 +412,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
-    expect(await screen.findByText(/Transaction rejected in your wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('transaction', expect.any(Error))
   })
 
@@ -423,7 +423,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
-    expect(await screen.findByText(/Connect your wallet again/)).toBeInTheDocument()
+    expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
     expect(disconnectMock).toHaveBeenCalledOnce()
   })
 
@@ -437,7 +437,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
-    expect(await screen.findByText(/Connect your wallet again/)).toBeInTheDocument()
+    expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
     expect(claimMock).not.toHaveBeenCalled()
   })
 
@@ -448,7 +448,7 @@ describe('CampaignDetail', () => {
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(3_600n, 'SWEEP'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Refunds are open until/)).toBeInTheDocument()
+    expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
   })
 
   it('shows the deleted state with recovered metadata and vault refunds for live leaves', async () => {
@@ -472,9 +472,9 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
-    expect(screen.getByText(/Created by CREATOR/)).toBeInTheDocument()
-    expect(screen.getByText(/1 ALGO in pledges is still unrefunded/)).toBeInTheDocument()
-    expect(screen.getByText(/Refunds are open until/)).toBeInTheDocument()
+    expect(screen.getByText(/Created by CREATOR/u)).toBeInTheDocument()
+    expect(screen.getByText(/1 ALGO in pledges is still unrefunded/u)).toBeInTheDocument()
+    expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
     await user.click(await screen.findByText('Refund my pledge'))
     expect(refundMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, { position: 3, amount: 1_000_000n, txidHex: 'aa' })
   })
@@ -495,9 +495,9 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42 has been deleted')).toBeInTheDocument()
-    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/still unrefunded/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Refunds are open until/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Created by/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/still unrefunded/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
   })
 
   it('navigates back after a successful delete', async () => {
@@ -509,7 +509,7 @@ describe('CampaignDetail', () => {
 
     await user.click(await screen.findByText('Delete campaign'))
     expect(deleteCampaignMock).toHaveBeenCalled()
-    expect(await screen.findByText(/Confirmed ·/)).toBeInTheDocument()
+    expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
     expect(onBack).toHaveBeenCalled()
   })
 
@@ -517,7 +517,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockRejectedValue(new Error('boom'))
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Failed to load campaign/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to load campaign/u)).toBeInTheDocument()
   })
 
   it('shows a delete button for the creator on a settled campaign', async () => {
@@ -565,7 +565,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
-    expect(screen.getByText(/ALGO raised of/)).toBeInTheDocument()
+    expect(screen.getByText(/ALGO raised of/u)).toBeInTheDocument()
   })
 
   it('caps the progress bar at 100% when raised exceeds the goal', async () => {
@@ -582,7 +582,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
-    expect(screen.getByText(/Your pledge/)).toBeInTheDocument()
+    expect(screen.getByText(/Your pledge/u)).toBeInTheDocument()
   })
 
   it('keeps old data when the campaign vanishes before refresh', async () => {
@@ -606,7 +606,7 @@ describe('CampaignDetail', () => {
     await screen.findByText('Claim funds')
     getCampaignMock.mockRejectedValue(new Error('boom'))
     await user.click(screen.getByText('Claim funds'))
-    expect(await screen.findByText(/Could not refresh data/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not refresh data/u)).toBeInTheDocument()
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
   })
 
@@ -628,7 +628,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Refund my pledge'))
-    expect(await screen.findByText(/Transaction failed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
   })
 
   it('does not render a claim button for an empty creator address', async () => {

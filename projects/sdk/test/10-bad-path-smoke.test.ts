@@ -26,7 +26,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'creator-self-pledge', operation: 'pledge', appId })
         assert(error instanceof Error)
-        expect(error.message).toMatch(/creator cannot pledge to their own campaign/)
+        expect(error.message).toMatch(/creator cannot pledge to their own campaign/u)
         return true
       },
     )
@@ -51,7 +51,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'pledging-closed', operation: 'cancelPledge', appId })
         assert(error instanceof Error)
-        expect(error.message).toMatch(/pledging is closed/)
+        expect(error.message).toMatch(/pledging is closed/u)
         return true
       },
     )
@@ -77,7 +77,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({ type: 'chain-state', code: 'deadline-not-passed', operation: 'refund', appId })
         assert(error instanceof Error)
-        expect(error.message).toMatch(/deadline has not passed/)
+        expect(error.message).toMatch(/deadline has not passed/u)
         return true
       },
     )
@@ -98,6 +98,6 @@ describe('SDK bad-path smoke (localnet)', () => {
     expect(error).toBeInstanceOf(SdkError)
     expect(error).toMatchObject({ type: 'stale-proof', code: 'stale-proof', operation: 'refund', appId })
     assert(error instanceof Error)
-    expect(error.message).toMatch(/proof does not match root|stale or forged frontier/)
+    expect(error.message).toMatch(/proof does not match root|stale or forged frontier/u)
   })
 })

@@ -76,7 +76,7 @@ describe('CreateCampaignForm', () => {
   })
 
   async function setDeadline(seconds: bigint) {
-    const input = screen.getByLabelText(/End date and time/)
+    const input = screen.getByLabelText(/End date and time/u)
     await waitFor(() => {
       expect(input).not.toHaveValue('')
     })
@@ -96,10 +96,10 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByLabelText(/Description/), 'A tale of algorithms')
-    await user.selectOptions(screen.getByLabelText(/Category/), 'Games')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Description/u), 'A tale of algorithms')
+    await user.selectOptions(screen.getByLabelText(/Category/u), 'Games')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
@@ -135,11 +135,11 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Campaign created as app #99/)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign created as app #99/u)).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Retry registration' }))
@@ -155,12 +155,12 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
     await user.click(await screen.findByRole('button', { name: 'Retry registration' }))
 
-    expect(await screen.findByText(/Registration for app #99 still failed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Registration for app #99 still failed/u)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry registration' })).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
   })
@@ -171,7 +171,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -190,33 +190,33 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '0')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Goal must be greater than zero/)).toBeInTheDocument()
+    expect(await screen.findByText(/Goal must be greater than zero/u)).toBeInTheDocument()
   })
 
   it('shows an error for a goal above the total ALGO supply', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10000000001')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Goal must be 10 billion ALGO or less/)).toBeInTheDocument()
+    expect(await screen.findByText(/Goal must be 10 billion ALGO or less/u)).toBeInTheDocument()
   })
 
   it('shows an error for a title longer than 123 bytes', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'x'.repeat(124))
+    await user.type(screen.getByLabelText(/Title/u), 'x'.repeat(124))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Title must be 123 bytes or fewer/)).toBeInTheDocument()
+    expect(await screen.findByText(/Title must be 123 bytes or fewer/u)).toBeInTheDocument()
   })
 
   it('shows an error when the uploaded URI is longer than 117 bytes', async () => {
@@ -232,24 +232,24 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Metadata URI must be 117 bytes or fewer/)).toBeInTheDocument()
+    expect(await screen.findByText(/Metadata URI must be 117 bytes or fewer/u)).toBeInTheDocument()
   })
 
   it('rejects a deadline below the one-day minimum', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await setDeadline(CHAIN_NOW + 86_400n)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/End date must be at least 1 day from now/)).toBeInTheDocument()
+    expect(await screen.findByText(/End date must be at least 1 day from now/u)).toBeInTheDocument()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
@@ -259,7 +259,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     const atMinimum = CHAIN_NOW + 86_400n + 300n
     await setDeadline(atMinimum)
@@ -273,18 +273,18 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await setDeadline(CHAIN_NOW + 180n * 86_400n + 60n)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/End date must be 180 days or less from now/)).toBeInTheDocument()
+    expect(await screen.findByText(/End date must be 180 days or less from now/u)).toBeInTheDocument()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
   it('sets the deadline picker bounds from the chain time', async () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
-    const input = screen.getByLabelText(/End date and time/)
+    const input = screen.getByLabelText(/End date and time/u)
 
     await waitFor(() => {
       expect(input).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 86_400n + 300n))
@@ -296,7 +296,7 @@ describe('CreateCampaignForm', () => {
 
   it('sets a default deadline after loading the chain time', async () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
-    const input = screen.getByLabelText(/End date and time/)
+    const input = screen.getByLabelText(/End date and time/u)
 
     await waitFor(() => {
       expect(input).toHaveValue(toDateTimeLocal(VALID_DEADLINE))
@@ -307,7 +307,7 @@ describe('CreateCampaignForm', () => {
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    expect(await screen.findByText(/Could not read the chain time/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
   })
 
   it('uses the default deadline when the chain time failed on load', async () => {
@@ -316,8 +316,8 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    expect(await screen.findByText(/Could not read the chain time/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -329,11 +329,11 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Failed to create campaign/)).toBeInTheDocument()
+    expect(await screen.findByText(/Failed to create campaign/u)).toBeInTheDocument()
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {
@@ -341,11 +341,11 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Connect your wallet again/)).toBeInTheDocument()
+    expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
     expect(disconnectMock).toHaveBeenCalledOnce()
   })
 
@@ -355,11 +355,11 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Disconnect and reconnect your wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Disconnect and reconnect your wallet/u)).toBeInTheDocument()
   })
 
   it('reports a rejection plainly and logs the failure', async () => {
@@ -367,11 +367,11 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Transaction rejected in your wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('create', expect.any(Error))
   })
 
@@ -398,8 +398,8 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -427,12 +427,12 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Metadata pinning failed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Metadata pinning failed/u)).toBeInTheDocument()
   })
 
   it('shows a message when the cover upload fails', async () => {
@@ -441,12 +441,12 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Could not start the upload/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
   })
 
   it('shows a message when signing fails', async () => {
@@ -456,12 +456,12 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/rejected in wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/rejected in wallet/u)).toBeInTheDocument()
   })
 
   it('shows a message when the backend is not configured', async () => {
@@ -470,18 +470,18 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/), new File(['bytes'], 'cover.png', { type: 'image/png' }))
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/VITE_BACKEND_URL/)).toBeInTheDocument()
+    expect(await screen.findByText(/VITE_BACKEND_URL/u)).toBeInTheDocument()
   })
 
   it('shows and clears the chosen filename', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
-    const picker = screen.getByLabelText(/Choose cover/)
+    const picker = screen.getByLabelText(/Choose cover/u)
 
     expect(screen.getByText('No file chosen')).toBeInTheDocument()
     await user.upload(picker, new File(['bytes'], 'cover.png', { type: 'image/png' }))

@@ -25,7 +25,7 @@ describe('CampaignCard', () => {
     expect(screen.getByText('open')).toBeInTheDocument()
     expect(screen.getByText('5 ALGO')).toBeInTheDocument()
     expect(screen.getByText('10 ALGO')).toBeInTheDocument()
-    expect(screen.getByText(/Your pledge: 1 ALGO/)).toBeInTheDocument()
+    expect(screen.getByText(/Your pledge: 1 ALGO/u)).toBeInTheDocument()
   })
 
   it('marks deleted campaigns', () => {
@@ -45,7 +45,7 @@ describe('CampaignCard', () => {
     const { container } = render(
       <CampaignCard campaign={{ ...campaign, myPledgeMicroAlgos: undefined }} nowSeconds={9_999_999_999n} onSelect={() => {}} />,
     )
-    expect(screen.queryByText(/Your pledge/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
     // eslint-disable-next-line testing-library/no-node-access, testing-library/no-container -- layout-only placeholder with no accessible text.
     expect(container.querySelector('p')).toHaveClass('invisible')
   })

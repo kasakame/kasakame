@@ -128,7 +128,7 @@ describe('02 funding outcomes', () => {
           extraFee: microAlgos(FEE_MICRO_ALGOS),
           suppressLog: true,
         }),
-      ).rejects.toThrow(/refund window still open/)
+      ).rejects.toThrow(/refund window still open/u)
 
       const before = await actorSnapshot(stack.algorand, [stack.sweeperAddress, stack.vault.address])
       await advanceTime(fixture, MIN_REFUND_WINDOW_SECONDS + 4_000)
@@ -293,7 +293,7 @@ describe('02 funding outcomes', () => {
           extraFee: microAlgos(3n * FEE_MICRO_ALGOS),
           suppressLog: true,
         }),
-      /proof does not match root/,
+      /proof does not match root/u,
       { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
     )
 
@@ -341,7 +341,7 @@ describe('02 funding outcomes', () => {
           extraFee: microAlgos(spendExtraFee(path, 2)),
           suppressLog: true,
         }),
-      /campaign is not open/,
+      /campaign is not open/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
   })

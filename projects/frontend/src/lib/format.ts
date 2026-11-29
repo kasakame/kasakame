@@ -23,7 +23,7 @@ export function formatAlgo(microAlgos: bigint | number): string {
   const fraction = micro % MICRO_ALGOS_PER_ALGO
   const wholeStr = whole.toLocaleString()
   if (fraction === 0n) return wholeStr
-  return `${wholeStr}.${fraction.toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/, '')}`
+  return `${wholeStr}.${fraction.toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/u, '')}`
 }
 
 /**
@@ -34,7 +34,7 @@ export function formatAlgo(microAlgos: bigint | number): string {
  */
 export function parseAlgoToMicroAlgos(value: string): bigint {
   const trimmed = value.trim()
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+  if (!/^\d+(\.\d+)?$/u.test(trimmed)) {
     throw new Error('Invalid ALGO amount')
   }
   const [whole = '', fraction = ''] = trimmed.split('.')

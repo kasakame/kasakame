@@ -27,7 +27,7 @@ export interface RejectionState {
 
 // A deleted app is a valid baseline for a rejection; only a missing app is swallowed.
 function isMissingApp(error: unknown): boolean {
-  return error instanceof Error && /application (\d+ )?does not exist|404/i.test(error.message)
+  return error instanceof Error && /application (\d+ )?does not exist|404/iu.test(error.message)
 }
 
 async function existingAppSnapshot(algorand: AlgorandClient, appId: bigint): Promise<AppSnapshot | undefined> {
