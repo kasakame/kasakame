@@ -10,6 +10,8 @@ import { BaseSequencer } from 'vitest/node'
  */
 class PathOrderSequencer extends BaseSequencer {
   /**
+   * Sort by module id.
+   *
    * @param files The test files to order.
    * @returns The files sorted by module path.
    */

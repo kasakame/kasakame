@@ -35,6 +35,8 @@ function isWalletSession(value: unknown): value is IWalletConnectSession {
 /** Store one WalletConnect session in a JSON file. */
 export class FileSessionStorage implements ISessionStorage {
   /**
+   * Create the storage and its private directory.
+   *
    * @param file Session file path.
    */
   constructor(private readonly file: string) {

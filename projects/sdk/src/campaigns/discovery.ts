@@ -15,19 +15,19 @@ const INDEXER_PAGE_LIMIT = 1000
  * @returns The set of registered campaign app ids.
  */
 export async function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
-  const indexer = getSdkConfig().algorand.client.indexer
+  const { indexer } = getSdkConfig().algorand.client
   const registered = new Set<bigint>()
   let nextToken: string | undefined
   do {
     let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const response = await query.do()
-    for (const box of response.boxes) {
+    const { boxes, nextToken: token } = await query.do()
+    for (const box of boxes) {
       // Box name: 'r' (1 byte) + the campaign app id (8 bytes, big-endian).
       const id = decodeBoxAppId(box.name, REGISTRATION_BOX_PREFIX_BYTE)
       if (id !== undefined) registered.add(id)
     }
-    nextToken = response.nextToken
+    nextToken = token
   } while (nextToken !== undefined)
   return registered
 }
@@ -59,19 +59,19 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
  * @returns Campaign app ids with a vault box.
  */
 async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
-  const indexer = getSdkConfig().algorand.client.indexer
+  const { indexer } = getSdkConfig().algorand.client
   const vaulted = new Set<bigint>()
   let nextToken: string | undefined
   do {
     let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const response = await query.do()
-    for (const box of response.boxes) {
+    const { boxes, nextToken: token } = await query.do()
+    for (const box of boxes) {
       // Box name: 'c' (1 byte) + the campaign app id (8 bytes, big-endian).
       const id = decodeBoxAppId(box.name, VAULT_BOX_PREFIX_BYTE)
       if (id !== undefined) vaulted.add(id)
     }
-    nextToken = response.nextToken
+    nextToken = token
   } while (nextToken !== undefined)
   return vaulted
 }

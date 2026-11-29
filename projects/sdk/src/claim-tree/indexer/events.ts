@@ -42,15 +42,15 @@ function selectorOf(args: Uint8Array[] | undefined): string | undefined {
  */
 async function searchAppCalls(appId: bigint): Promise<algosdk.indexerModels.Transaction[]> {
   return cached(appCallCache, appId, async () => {
-    const indexer = getSdkConfig().algorand.client.indexer
+    const { indexer } = getSdkConfig().algorand.client
     const calls: algosdk.indexerModels.Transaction[] = []
     let nextToken: string | undefined
     do {
       let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const response = await query.do()
-      calls.push(...response.transactions)
-      nextToken = response.nextToken
+      const { transactions, nextToken: token } = await query.do()
+      calls.push(...transactions)
+      nextToken = token
     } while (nextToken !== undefined)
     return calls
   })
@@ -178,7 +178,7 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  * @returns Pledge events in append (position) order.
  */
 export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
-  const indexer = getSdkConfig().algorand.client.indexer
+  const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId)).filter((t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE)
   const rounds = await blocksFor(callsByRound(calls), indexer)
   return rounds.flatMap((roundBlock) => roundPledges(roundBlock, vaultAddress))

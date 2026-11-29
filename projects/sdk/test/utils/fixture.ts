@@ -44,7 +44,7 @@ export interface SdkStack {
  */
 export async function setupSdkStack(fixture: AlgorandFixture, options: SdkStackOptions = {}): Promise<SdkStack> {
   await fixture.newScope()
-  const algorand = fixture.context.algorand
+  const { algorand } = fixture.context
   const minFee = BigInt((await algorand.getSuggestedParams()).minFee)
   const owner = await fixture.context.generateAccount({
     initialFunds: microAlgos(50n * MICRO_ALGOS_PER_ALGO),

@@ -50,7 +50,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                 data-test-id={`${wallet.id}-connect`}
                 className="m-2 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
                 key={`provider-${wallet.id}`}
-                title={!isAvailable(wallet) ? unavailableHint : undefined}
+                title={isAvailable(wallet) ? undefined : unavailableHint}
                 onClick={() => {
                   void (async () => {
                     setConnectError(null)

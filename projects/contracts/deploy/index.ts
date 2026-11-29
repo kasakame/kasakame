@@ -26,7 +26,7 @@ const DEPLOYERS: readonly Deployer[] = [
 
 // Execute the deployers; the first failure stops the command and sets a non-zero exit code.
 void (async () => {
-  const name = process.argv[2]
+  const [name] = process.argv.slice(2)
   const selected = name === undefined ? DEPLOYERS : DEPLOYERS.filter((deployer) => deployer.name === name)
 
   if (selected.length === 0) {

@@ -73,7 +73,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
 }
 
 function parseCommand(positionals: string[]): CommandName {
-  const command = positionals[0]
+  const [command] = positionals
   if (!isCommand(command)) {
     throw new Error(`Unknown command: ${command ?? ''}`)
   }
@@ -113,13 +113,25 @@ interface ResolvedAppIds {
   registryAppId?: bigint | undefined
 }
 
+function resolveVaultAppId(values: ParsedValues, needsChain: boolean, network: NetworkName): bigint | undefined {
+  if (values.vault !== undefined) return parsePositiveAppId(values.vault, '--vault')
+  if (needsChain && network === 'testnet') return TESTNET_VAULT_APP_ID
+  return undefined
+}
+
+function resolveRegistryAppId(values: ParsedValues, needsChain: boolean, network: NetworkName): bigint | undefined {
+  if (values.registry !== undefined) return parseRegistryAppId(values.registry)
+  if (needsChain && network === 'testnet') return TESTNET_REGISTRY_APP_ID
+  return undefined
+}
+
 function resolveAppIds(values: ParsedValues, positionals: string[], command: CommandName, network: NetworkName): ResolvedAppIds {
   const transaction = isTransactionCommand(command)
   const needsChain = transaction || isReadCommand(command)
 
   let appId: bigint | undefined
   if (transaction) {
-    const rawAppId = positionals[1]
+    const [, rawAppId] = positionals
     if (rawAppId === undefined || positionals.length !== TRANSACTION_POSITIONALS) {
       throw new Error(`${command} requires exactly one app id`)
     }
@@ -128,22 +140,12 @@ function resolveAppIds(values: ParsedValues, positionals: string[], command: Com
     throw new Error(`${command} does not take an app id`)
   }
 
-  const vaultAppId =
-    values.vault === undefined
-      ? needsChain && network === 'testnet'
-        ? TESTNET_VAULT_APP_ID
-        : undefined
-      : parsePositiveAppId(values.vault, '--vault')
+  const vaultAppId = resolveVaultAppId(values, needsChain, network)
   if (needsChain && vaultAppId === undefined) {
     throw new Error(`--vault is required on ${network}`)
   }
 
-  const registryAppId =
-    values.registry === undefined
-      ? needsChain && network === 'testnet'
-        ? TESTNET_REGISTRY_APP_ID
-        : undefined
-      : parseRegistryAppId(values.registry)
+  const registryAppId = resolveRegistryAppId(values, needsChain, network)
 
   return { appId, vaultAppId, registryAppId }
 }

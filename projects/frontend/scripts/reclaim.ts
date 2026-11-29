@@ -130,19 +130,19 @@ async function settleCampaign(campaign: CampaignViewModel, appId: bigint, known:
   if (campaign.status === 'open' && ctx.now < campaign.deadlineSeconds) {
     await cancelOpenLeaves(known, appId, ctx, run)
   } else if (campaign.status === 'successful' || (campaign.status === 'open' && campaign.raisedMicroAlgos >= campaign.goalMicroAlgos)) {
-    if (creatorSession !== undefined) {
-      await run('claimed to creator', () => claim(appId, creatorSession))
-    } else {
+    if (creatorSession === undefined) {
       ctx.leftover(`#${id}: funded but creator ${campaign.creator} has no keys`)
+    } else {
+      await run('claimed to creator', () => claim(appId, creatorSession))
     }
   } else {
     await refundLeaves(known, appId, ctx, run)
   }
 
-  if (creatorSession !== undefined) {
-    await run('deleted and unregistered', () => deleteCampaign(appId, creatorSession))
-  } else {
+  if (creatorSession === undefined) {
     ctx.leftover(`#${id}: creator ${campaign.creator} has no keys (cannot delete/unregister)`)
+  } else {
+    await run('deleted and unregistered', () => deleteCampaign(appId, creatorSession))
   }
 }
 

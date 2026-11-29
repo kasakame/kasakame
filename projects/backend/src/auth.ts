@@ -181,7 +181,7 @@ export function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transactio
   if ([msig, lsig, sgnr].some((part) => part !== undefined)) {
     throw new Error('expected a single key signature')
   }
-  const payment = txn.payment
+  const { payment } = txn
   if (payment === undefined) {
     throw new Error('expected a self payment')
   }

@@ -22,7 +22,7 @@ export function resolveMnemonic(file: string | undefined, env: NodeJS.ProcessEnv
   }
 
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty mnemonic file must fall back to the environment value.
-  words = words || env.KASAKAME_MNEMONIC?.trim()
+  words ||= env.KASAKAME_MNEMONIC?.trim()
   if (!words) {
     throw new Error('Missing mnemonic: pass --mnemonic-file or set KASAKAME_MNEMONIC')
   }

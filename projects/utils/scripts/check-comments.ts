@@ -28,7 +28,10 @@ interface FileStats {
   violations: number
 }
 
-type CommentViolation = { file: string; block: CommentBlock }
+interface CommentViolation {
+  file: string
+  block: CommentBlock
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
@@ -229,19 +232,18 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
   const blocks: CommentBlock[] = []
   for (const match of source.matchAll(pattern)) {
     const start = match.index
-    const text = match[0]
+    const [text] = match
     const line = source.slice(0, start).split('\n').length
     const raw = text.split('\n')
     const lines = raw.length
-    const proseViolation = lines > 1
     const widest = widestLine(raw, line)
     blocks.push({
       kind,
       line,
       lines,
       text,
-      proseViolation,
-      violation: proseViolation || widest.line !== null,
+      proseViolation: lines > 1,
+      violation: lines > 1 || widest.line !== null,
       longLine: widest.line,
       longLength: widest.length,
     })
@@ -287,7 +289,7 @@ function formatTable(rows: Map<string, FileStats>): void {
 }
 
 function selfTestRun(): void {
-  const cases: Array<[string, string, number]> = [
+  const cases: [string, string, number][] = [
     ['x.ts', '// one\n// two\nexport const a = 1\n', 1],
     ['x.ts', '// one line\nexport const a = 1\n', 0],
     ['x.ts', '/**\n * one\n * two\n */\nexport const a = 1\n', 1],

@@ -39,7 +39,7 @@ export function parseAlgoToMicroAlgos(value: string): bigint {
   }
   const [whole = '', fraction = ''] = trimmed.split('.')
   const wholeMicro = BigInt(whole) * MICRO_ALGOS_PER_ALGO
-  const fractionMicro = BigInt((fraction + '000000').slice(0, ALGO_DECIMALS))
+  const fractionMicro = BigInt(`${fraction}000000`.slice(0, ALGO_DECIMALS))
   return wholeMicro + fractionMicro
 }
 

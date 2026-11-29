@@ -151,10 +151,10 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     try {
       const [{ now, result }, leafResult, window] = await Promise.all([readCore(), readLeaves(), readWindow()])
       setNowSeconds(now)
-      if (!result) {
-        setError('Campaign not found (or it is not a Campaign app).')
-      } else {
+      if (result) {
         setCampaign(result)
+      } else {
+        setError('Campaign not found (or it is not a Campaign app).')
       }
       applyLeaves(leafResult)
       setWindowInfo(window)

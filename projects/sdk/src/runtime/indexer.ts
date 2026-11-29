@@ -10,7 +10,7 @@ import { sdkLogger } from './log.js'
  * @returns A promise that resolves once the indexer has caught up, or after the timeout.
  */
 export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pollMs = 250): Promise<void> {
-  const indexer = getSdkConfig().algorand.client.indexer
+  const { indexer } = getSdkConfig().algorand.client
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {

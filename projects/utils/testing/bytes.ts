@@ -7,6 +7,8 @@ const BITS_PER_BYTE = 8
 const BYTE_MASK = 255
 
 /**
+ * Convert an Algorand address to its 32-byte key as hex.
+ *
  * @param addr An Algorand address.
  * @returns Its 32-byte public key as hex.
  */
@@ -15,6 +17,8 @@ export function addrHex(addr: string): string {
 }
 
 /**
+ * Concatenate hex strings into bytes.
+ *
  * @param hexes Hex strings.
  * @returns The concatenated bytes.
  */
@@ -23,6 +27,8 @@ export function concatHex(hexes: string[]): Uint8Array {
 }
 
 /**
+ * Encode an application id as 8 big-endian bytes.
+ *
  * @param appId An application id.
  * @returns Its 8-byte big-endian encoding.
  */

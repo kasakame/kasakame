@@ -115,7 +115,7 @@ export function printConfirmation(confirmation: WriteConfirmation, network: CliO
   if (confirmation.confirmedRound !== undefined) {
     console.log(`Confirmed in round ${confirmation.confirmedRound.toString()}.`)
   }
-  const txId = confirmation.txIds[0]
+  const [txId] = confirmation.txIds
   if (txId === undefined) return
   console.log(`Transaction: ${txId}`)
   if (network !== 'custom') {
