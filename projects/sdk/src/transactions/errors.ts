@@ -166,8 +166,8 @@ const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/iu
 function slug(message: string): string {
   return message
     .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
+    .replaceAll(/[^a-z0-9]+/gu, '-')
+    .replaceAll(/^-+|-+$/gu, '')
 }
 
 /**

@@ -227,13 +227,13 @@ export function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
  */
 export function peaksWithLevels(n: number, nodes: Uint8Array[][]): { value: Uint8Array; level: number }[] {
   const peaks: { value: Uint8Array; level: number }[] = []
-  nodes.forEach((row, level) => {
-    if (Math.floor(n / TREE_FANOUT ** level) % TREE_FANOUT === 0) return
+  for (const [level, row] of nodes.entries()) {
+    if (Math.floor(n / TREE_FANOUT ** level) % TREE_FANOUT === 0) continue
     // Index provably in range (the set bit guarantees a full block row of exactly this many entries).
     const peak = row[Math.floor(n / TREE_FANOUT ** level) - 1]
     /* v8 ignore next - the index is provably in range */
     if (peak === undefined) throw new RangeError('missing peak')
     peaks.push({ value: peak, level })
-  })
+  }
   return peaks
 }

@@ -55,14 +55,14 @@ export function treePathFor(state: TreeState, k: number): AuthPath {
   const nodes = buildNodes(state.leaves)
   const { r } = pathShape(BigInt(n), BigInt(k))
   const siblings: Uint8Array[] = []
-  nodes.forEach((row, l) => {
-    if (l >= r) return
+  for (const [l, row] of nodes.entries()) {
+    if (l >= r) continue
     // Index provably in range (r counts only levels whose sibling block exists).
     const sib = row[Number((BigInt(k) >> BigInt(l)) ^ 1n)]
     /* v8 ignore next - the index is provably in range */
     if (sib === undefined) throw new RangeError('missing sibling')
     siblings.push(sib)
-  })
+  }
   const peaks = peaksWithLevels(n, nodes)
   const higher = peaks.filter((peak) => peak.level > r).map((peak) => peak.value)
   const lower = peaks.filter((peak) => peak.level < r).map((peak) => peak.value)

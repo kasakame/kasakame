@@ -6,6 +6,7 @@ import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.con
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
+  unicorn: true,
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
   testPlugins: { vitest },
   testRules: {

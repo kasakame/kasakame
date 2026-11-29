@@ -234,7 +234,7 @@ function parsePledge(value: string): number {
   }
   const pledge = Number(value)
   if (!Number.isSafeInteger(pledge)) {
-    throw new Error('--pledge must be a non-negative integer')
+    throw new TypeError('--pledge must be a non-negative integer')
   }
   return pledge
 }

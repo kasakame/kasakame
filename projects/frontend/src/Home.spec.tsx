@@ -74,7 +74,7 @@ describe('Home', () => {
 
   afterEach(() => {
     // Reset the history state so tests don't leak between cases.
-    window.history.replaceState(null, '')
+    globalThis.history.replaceState(null, '')
   })
 
   it('renders the campaign list by default', () => {
@@ -125,8 +125,8 @@ describe('Home', () => {
   it('restores the list when a popstate has no state', () => {
     render(<Home />)
 
-    window.history.pushState(null, '')
-    window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+    globalThis.history.pushState(null, '')
+    globalThis.dispatchEvent(new PopStateEvent('popstate', { state: null }))
 
     expect(screen.getByText('Campaigns')).toBeInTheDocument()
   })

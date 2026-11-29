@@ -11,9 +11,9 @@ describe('ErrorBoundary', () => {
     const handler = (event: ErrorEvent) => {
       event.preventDefault()
     }
-    window.addEventListener('error', handler)
+    globalThis.addEventListener('error', handler)
     cleanup = () => {
-      window.removeEventListener('error', handler)
+      globalThis.removeEventListener('error', handler)
     }
   })
 

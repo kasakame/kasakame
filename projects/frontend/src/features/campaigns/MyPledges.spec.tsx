@@ -152,7 +152,7 @@ describe('MyPledges', () => {
 
     await screen.findByText('CARD_5')
     const order = screen.getAllByText(/^CARD_\d+$/u).map((element) => element.textContent)
-    expect([...order.slice(0, 2)].sort()).toStrictEqual(['CARD_2', 'CARD_3'])
+    expect(order.slice(0, 2).sort()).toStrictEqual(['CARD_2', 'CARD_3'])
     expect(order.slice(2)).toStrictEqual(['CARD_6', 'CARD_1', 'CARD_4', 'CARD_5'])
   })
 

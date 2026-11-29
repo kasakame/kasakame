@@ -148,9 +148,9 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
   const { round, roundCalls, block } = roundBlock
   const txns = block.transactions ?? []
   const positionOf = new Map<string, number>()
-  txns.forEach((txn, index) => {
+  for (const [index, txn] of txns.entries()) {
     if (txn.id !== undefined) positionOf.set(txn.id, index)
-  })
+  }
   const ordered = [...roundCalls].sort((a, b) => (positionOf.get(a.id ?? '') ?? 0) - (positionOf.get(b.id ?? '') ?? 0))
   const pledges: PledgeEvent[] = []
   for (const call of ordered) {

@@ -27,7 +27,7 @@ export function safeFilename(raw: unknown): string {
   if (typeof raw !== 'string') return 'upload'
   const trimmed = raw
     .replace(/.*[\\/]/u, '')
-    .replace(CONTROL_CHARS, '')
+    .replaceAll(CONTROL_CHARS, '')
     .trim()
     .slice(0, MAX_FILENAME_LENGTH)
   return trimmed === '' ? 'upload' : trimmed

@@ -154,10 +154,10 @@ describe('ConnectWallet', () => {
     useWalletMock.mockReturnValue({ wallets: inactiveWallets, activeAddress: 'ADDRESS' })
     const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem')
     const reloadSpy = vi.fn<() => void>()
-    Object.defineProperty(window, 'location', {
+    Object.defineProperty(globalThis, 'location', {
       configurable: true,
       // eslint-disable-next-line @typescript-eslint/no-misused-spread -- jsdom `Location` is replaced with a plain mock object
-      value: { ...window.location, reload: reloadSpy },
+      value: { ...globalThis.location, reload: reloadSpy },
     })
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
