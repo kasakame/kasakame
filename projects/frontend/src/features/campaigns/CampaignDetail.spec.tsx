@@ -161,7 +161,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={42n} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
-    expect(screen.queryByText('PLEDGE_FORM')).toBeInTheDocument()
+    expect(screen.getByText('PLEDGE_FORM')).toBeInTheDocument()
   })
 
   it('shows the refund window banner for settled failed campaigns', async () => {

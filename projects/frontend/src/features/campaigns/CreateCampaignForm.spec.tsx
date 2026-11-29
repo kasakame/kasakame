@@ -276,6 +276,8 @@ describe('CreateCampaignForm', () => {
 
     await waitFor(() => {
       expect(input).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 86_400n + 300n))
+    })
+    await waitFor(() => {
       expect(input).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * 86_400n))
     })
   })
