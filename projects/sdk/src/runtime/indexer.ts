@@ -19,7 +19,9 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
     } catch {
       // Indexer temporarily unreachable - retry until the timeout elapses.
     }
-    await new Promise((resolve) => setTimeout(resolve, pollMs))
+    await new Promise((resolve) => {
+      setTimeout(resolve, pollMs)
+    })
   }
   sdkLogger().warn('indexer.timeout', { round: round.toString(), timeoutMs })
 }

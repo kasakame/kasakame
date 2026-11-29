@@ -5,6 +5,9 @@ import algosdk from 'algosdk'
 import { canonify } from 'canonify'
 import { algorand } from './algorand'
 
+const HTTP_OK = 200
+const HTTP_UNAUTHORIZED = 401
+
 /**
  * Backend (catalog) API client: optional wallet sign-in and cover-image upload; every failure throws an `Error` with a user-facing message.
  */
@@ -155,7 +158,7 @@ export function clearSession(): void {
  */
 export async function signIn({ baseUrl, address, chainId, sign, statement, action }: SignIn): Promise<string> {
   const challenge = await postJson(`${baseUrl}/auth/challenge`, { address })
-  if (challenge.status !== 200) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
+  if (challenge.status !== HTTP_OK) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
   const nonce = challengeNonce(challenge.json, action)
 
   // The wallet requires canonical SIWA JSON; canonify of this plain object cannot fail.
@@ -169,7 +172,9 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
     statement,
     nonce,
     'issued-at': new Date().toISOString(),
-  }) as string
+  })
+  /* v8 ignore next - canonify of the plain sign-in object always returns a string. */
+  if (data === undefined) throw new Error('Could not build the sign-in request.')
   const { signature, authenticatorData } = await sign(btoa(data))
   const verified = await postJson(`${baseUrl}/auth/verify`, {
     address,
@@ -177,7 +182,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
     authenticatorData: bytesToBase64(authenticatorData),
     signature: bytesToBase64(signature),
   })
-  if (verified.status !== 200) throw new Error('Sign-in failed. Try again.')
+  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.')
   return sessionToken(verified.json)
 }
 
@@ -190,6 +195,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
 export async function ensureSession(input: SignIn): Promise<string> {
   if (cachedSession !== null && cachedSession.address === input.address) return cachedSession.token
   const token = await signInWithFallback(input)
+  // eslint-disable-next-line require-atomic-updates -- concurrent sign-ins for different addresses each store their own token; the last write wins by design.
   cachedSession = { address: input.address, token }
   return token
 }
@@ -251,7 +257,7 @@ export interface TxnSignIn {
  */
 export async function signInWithTransaction({ baseUrl, address, signTxn, action, getParams }: TxnSignIn): Promise<string> {
   const challenge = await postJson(`${baseUrl}/auth/challenge`, { address })
-  if (challenge.status !== 200) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
+  if (challenge.status !== HTTP_OK) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
   const nonce = challengeNonce(challenge.json, action)
   const params = getParams === undefined ? await algorand.client.algod.getTransactionParams().do() : await getParams()
   const unsigned = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
@@ -267,7 +273,7 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
     address,
     signedTxn: bytesToBase64(signed),
   })
-  if (verified.status !== 200) throw new Error('Sign-in failed. Try again.')
+  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.')
   return sessionToken(verified.json)
 }
 
@@ -306,11 +312,11 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, fi
   } catch {
     throw new Error('Pinning failed. Is the backend reachable?')
   }
-  if (upload.status === 401) {
+  if (upload.status === HTTP_UNAUTHORIZED) {
     clearSession()
     throw new Error('Session expired. Try again.')
   }
-  if (upload.status !== 200) throw new Error('Pinning failed. Try again.')
+  if (upload.status !== HTTP_OK) throw new Error('Pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`
 }
 
@@ -379,10 +385,10 @@ export async function uploadMetadata({
   } catch {
     throw new Error('Metadata pinning failed. Is the backend reachable?')
   }
-  if (upload.status === 401) {
+  if (upload.status === HTTP_UNAUTHORIZED) {
     clearSession()
     throw new Error('Session expired. Try again.')
   }
-  if (upload.status !== 200) throw new Error('Metadata pinning failed. Try again.')
+  if (upload.status !== HTTP_OK) throw new Error('Metadata pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`
 }

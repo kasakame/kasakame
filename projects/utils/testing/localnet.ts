@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
+import { FEE_MICRO_ALGOS } from '@kasakame/constants'
 
 /** An account's spendable balance and its minimum balance. */
 export interface AccountAmounts {
@@ -84,7 +85,7 @@ export async function advanceTime(fixture: AlgorandFixture, seconds: number): Pr
     await algorand.send.payment({
       sender: fixture.context.testAccount.addr,
       receiver: fixture.context.testAccount.addr,
-      amount: microAlgos(1_000n),
+      amount: microAlgos(FEE_MICRO_ALGOS),
       suppressLog: true,
     })
   } finally {

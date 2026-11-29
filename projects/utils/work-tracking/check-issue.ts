@@ -73,7 +73,7 @@ function runGh(args: string[]): string {
       maxBuffer: 10 * 1024 * 1024,
     }).trim()
   } catch (error) {
-    throw new Error(errorMessage(error))
+    throw new Error(errorMessage(error), { cause: error })
   }
 }
 

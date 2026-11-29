@@ -52,6 +52,7 @@ interface LeafState {
 const NETWORK_FEE_ALGO = '≈0.004–0.018 ALGO'
 const CLAIM_FEE_ALGO = '≈0.003 ALGO'
 const DELETE_FEE_ALGO = '≈0.005 ALGO'
+const PERCENT = 100
 
 const ConfirmationLine = ({ confirmation }: { confirmation: WriteConfirmation | null }) => {
   const txId = confirmation?.txIds[0]
@@ -110,7 +111,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
 
   const readWindow = useCallback(async () => {
     const box = await fetchVaultBox(appId).catch(() => undefined)
-    if (box === undefined || box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return null
+    if (box?.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return null
     const config = await fetchVaultConfig().catch(() => undefined)
     if (config === undefined) return null
     return { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }
@@ -201,7 +202,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   /* v8 ignore next */
   if (!campaign) return null
 
-  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * 100n) / campaign.goalMicroAlgos) : 0
+  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const connected = Boolean(activeWallet && activeAddress && transactionSigner)
   const isCreator = connected && campaign.creator !== '' && activeAddress === campaign.creator
   const leaves = leafState.address === (activeAddress ?? null) ? leafState.items : []
@@ -224,15 +225,15 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
       setMessage(success)
       setConfirmation(result)
       await refresh()
-    } catch (error) {
-      logError('transaction', error)
-      const kind = classifyError(error)
+    } catch (actionError) {
+      logError('transaction', actionError)
+      const kind = classifyError(actionError)
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
         void disconnectQuietly(activeWallet)
         setMessage('Wallet session expired. Connect your wallet again to continue.')
       } else {
-        setMessage(errorMessage(error, 'transaction'))
+        setMessage(errorMessage(actionError, 'transaction'))
       }
     } finally {
       setBusy(false)
@@ -355,7 +356,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         {metadata?.category && <p className="mb-4 text-sm text-muted">Category: {metadata.category}</p>}
 
         <div className="mb-3 h-2 overflow-hidden rounded-full bg-line">
-          <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, 100))}%` }} />
+          <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, PERCENT))}%` }} />
         </div>
         <p className="text-sm text-muted">
           {formatAlgo(campaign.raisedMicroAlgos)} ALGO raised of {formatAlgo(campaign.goalMicroAlgos)} ALGO goal
