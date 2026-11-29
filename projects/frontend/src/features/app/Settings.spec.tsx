@@ -3,11 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession } from '../../lib/backend'
 import { clearSettingsCache } from '../../lib/profiles'
+import type { FetchResult } from '../../test/fetch'
+import { mockFetch } from '../../test/fetch'
+import { required } from '../../test/required'
+import type { WalletSignData } from '../../test/wallet'
+import { mockNetwork, mockWallet } from '../../test/wallet'
 import Settings from './Settings'
 
-const useWalletMock = vi.fn()
-const useNetworkMock = vi.fn()
-const signDataMock = vi.fn()
+const useWalletMock = mockWallet()
+const useNetworkMock = mockNetwork()
+const signDataMock = vi.fn<WalletSignData>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -20,10 +25,16 @@ describe('Settings', () => {
     useWalletMock.mockReturnValue({
       activeAddress: 'ADDRESS',
       activeWallet: { disconnect: () => Promise.resolve() },
-      signData: (...args: unknown[]) => signDataMock(...args),
+      signData: signDataMock,
     })
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
-    signDataMock.mockResolvedValue({ signature: new Uint8Array([1, 2, 3]), authenticatorData: new Uint8Array([4, 5, 6]) })
+    signDataMock.mockResolvedValue({
+      data: '',
+      signer: new Uint8Array(),
+      domain: '',
+      signature: new Uint8Array([1, 2, 3]),
+      authenticatorData: new Uint8Array([4, 5, 6]),
+    })
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
   })
 
@@ -36,7 +47,7 @@ describe('Settings', () => {
 
   it('asks to connect when disconnected', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
-    const onBack = vi.fn()
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<Settings onBack={onBack} />)
 
@@ -48,8 +59,7 @@ describe('Settings', () => {
   it('loads the saved settings into the form', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({
@@ -70,8 +80,7 @@ describe('Settings', () => {
   it('falls back to the system theme for an unknown value', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({
@@ -90,8 +99,7 @@ describe('Settings', () => {
   it('saves toggled settings and shows success', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
@@ -113,8 +121,7 @@ describe('Settings', () => {
   })
 
   it('saves only the settings the user changed', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockResolvedValueOnce({
@@ -138,16 +145,15 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
-    const calls = fetchMock.mock.calls as unknown[][]
-    const saveInit = calls[3]?.[1] as { body?: unknown } | undefined
-    expect(saveInit?.body).toEqual(JSON.stringify({ notify_funded: false }))
+    const calls = fetchMock.mock.calls
+    const saveInit = calls[3]?.[1]
+    expect(saveInit?.body).toStrictEqual(JSON.stringify({ notify_funded: false }))
   })
 
   it('reports no changes when nothing was edited', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
         .mockResolvedValueOnce({
@@ -169,7 +175,7 @@ describe('Settings', () => {
 
   it('shows an error when saving without a wallet object', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: null })
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
     const user = userEvent.setup()
     render(<Settings onBack={() => {}} />)
 
@@ -181,8 +187,7 @@ describe('Settings', () => {
   it('shows an error when saving fails', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
@@ -198,8 +203,8 @@ describe('Settings', () => {
   })
 
   it('goes back from the form', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
-    const onBack = vi.fn()
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) }))
+    const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<Settings onBack={onBack} />)
 
@@ -208,8 +213,7 @@ describe('Settings', () => {
   })
 
   it('shows a load error and retries without wiping the form', async () => {
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
@@ -247,8 +251,7 @@ describe('Settings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) }),
@@ -265,12 +268,11 @@ describe('Settings', () => {
 
   it('does not update the form when unmounted before a successful load finishes', async () => {
     let resolveSettings: ((value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void) | undefined
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockReturnValueOnce(
-        new Promise((resolve) => {
+        new Promise<FetchResult>((resolve) => {
           resolveSettings = resolve
         }),
       )
@@ -281,8 +283,10 @@ describe('Settings', () => {
     })
     unmount()
 
-    if (resolveSettings === undefined) throw new Error('settings fetch was not called')
-    resolveSettings({ ok: true, status: 200, json: () => Promise.resolve({ notify_funded: false }) })
+    required(
+      resolveSettings,
+      'settings fetch was not called',
+    )({ ok: true, status: 200, json: () => Promise.resolve({ notify_funded: false }) })
     await new Promise((resolve) => {
       setTimeout(resolve, 10)
     })
@@ -290,12 +294,11 @@ describe('Settings', () => {
 
   it('does not show a load error after unmounting', async () => {
     let rejectSettings: ((reason: unknown) => void) | undefined
-    const fetchMock = vi
-      .fn()
+    const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
       .mockReturnValueOnce(
-        new Promise((_resolve, reject) => {
+        new Promise<FetchResult>((_resolve, reject) => {
           rejectSettings = reject
         }),
       )
@@ -306,8 +309,7 @@ describe('Settings', () => {
     })
     unmount()
 
-    if (rejectSettings === undefined) throw new Error('settings fetch was not called')
-    rejectSettings(new Error('offline'))
+    required(rejectSettings, 'settings fetch was not called')(new Error('offline'))
     await new Promise((resolve) => {
       setTimeout(resolve, 10)
     })

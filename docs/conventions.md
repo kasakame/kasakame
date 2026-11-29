@@ -26,10 +26,10 @@ ignores, and framework rules.
 | Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`. |
-| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx` and relax `no-unsafe-return`.                                                                                                                                                                        |
+| `frontend`  | React, hooks, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Test files include `.tsx` with typed mocks.                                                                                                                                                                                    |
 | `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
 | `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
-| `backend`   | Fastify service. Ignores `migrations/`. Tests keep the strict unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                                                                                                        |
+| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. `tsconfig.build.json` builds `src` only.                                                                                                                                                                                             |
 | `constants` | Published runtime values. No tests or scripts; enables SonarJS.                                                                                                                                                                                                                                                                                             |
 | `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config with SonarJS enabled.                                                                                                                                                                                                                                  |
 
@@ -50,15 +50,17 @@ information.
   The base adds the Vitest globals to the test globs each project passes; each
   project passes its exact `no-unsafe-*` relaxations. `contracts` keeps the five
   common rules and relaxes the two simulator rules only in
-  `smart_contracts/**/*.algo.spec.ts`; `frontend` relaxes `no-unsafe-return`;
-  `sdk` and `cli` keep the strict unsafe rules with typed mocks; `backend` keeps
-  tests strict and imports `vitest` explicitly. The base also turns
-  `no-empty-function` off in the test globs each project passes, because empty
-  mock bodies are intentional.
+  `smart_contracts/**/*.algo.spec.ts`; `frontend`, `sdk`, and `cli` keep the
+  strict unsafe rules with typed mocks; `backend` enables the source rule and
+  keeps the existing test-file override, and imports `vitest` explicitly. The
+  base also turns `no-empty-function` off in the test globs each project
+  passes, because empty mock bodies are intentional.
 - **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
-  checks focused and disabled tests, missing assertions, conditional expects, and
-  duplicate titles. `sdk` and `cli` raise `require-mock-type-parameters` to error,
-  so every `vi.fn` declares its signature. The version is pinned until the
+  checks focused and disabled tests, missing assertions, conditional tests, and
+  duplicate titles. `frontend`, `sdk`, and `cli` raise
+  `require-mock-type-parameters` to error, so every `vi.fn` declares its
+  signature; `frontend` also enforces `prefer-strict-equal` and
+  `no-conditional-in-test`. The version is pinned until the
   TypeScript 6 upgrade; 1.6 requires TypeScript 6. Contract tests pass
   `assertFunctionNames` for the shared flow helpers, and the CLI passes the
   `expectCli*` helpers.
@@ -150,8 +152,9 @@ modules.
   fail until justified.
 - **Source assertions are validated.** `no-unsafe-type-assertion` rejects `as`
   casts that narrow `any` or `unknown` in `contracts` sources and the
-  `sdk`/`cli`/`frontend`/`backend` `src` trees. Tests keep the rule off until
-  typed fixtures replace their casts; SDK and CLI tests already enable it.
+  `sdk`/`cli`/`frontend`/`backend` `src` trees. The frontend, SDK, and CLI tests
+  enable it with typed mocks; contract and backend tests keep it off until
+  their fixtures follow.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path
@@ -218,7 +221,8 @@ equivalent and stay. `no-arbitrary-value` stays off because it has no whitelist
 and would ban those legitimate cases.
 
 **Test files run the Vitest and Testing Library rules.** `@vitest/eslint-plugin`
-1.5.4 adds title and focus checks, and `eslint-plugin-testing-library` 7.16.3
+1.5.4 adds title, focus, conditional-test, typed-mock, and strict-equality
+checks, and `eslint-plugin-testing-library` 7.16.3
 runs its `flat/react` set on `*.spec.ts`/`*.spec.tsx`. Two documented exceptions
 remain: the campaign card checks an invisible layout-only placeholder through the
 render container, and the logger spec disables `no-debugging-utils` because it
