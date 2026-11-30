@@ -455,6 +455,10 @@ path; a program hash change is a deployment step, not a veto.
 - Test naming: `*.spec.ts(x)` for offline/unit tests, `test/NN-*.test.ts` for
   LocalNet integration, `test/utils/` for fixtures. There is no 1:1 source/test
   rule; behavior and coverage decide.
+- Tests use `@kasakame/constants` for protocol bounds and shared values,
+  including the rejected `MAX + 1` / `MIN - 1` boundary cases. Name repeated
+  non-obvious fixture values (app IDs, amounts); `no-magic-numbers` stays off in
+  test globs because fixture tables are data.
 - Test suites configure AlgoKit logging through `@kasakame/utils/testing` and
   stay silent by default. Use `KASAKAME_TEST_LOG=info|debug` (or
   `npm run test:integration:logs`) when diagnosing a failure; don't leave

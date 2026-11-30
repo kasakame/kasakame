@@ -15,6 +15,7 @@ import CampaignDetail from './CampaignDetail'
 const getCampaignMock = vi.mocked(getCampaign)
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
+const APP_ID = 42n
 
 vi.mock('../../../lib/campaign', async () => {
   const actual = await vi.importActual('../../../lib/campaign')
@@ -103,7 +104,7 @@ function viewModel(
   } = {},
 ): CampaignViewModel {
   return {
-    id: 42n,
+    id: APP_ID,
     creator: overrides.creator ?? 'CREATOR',
     title: overrides.title ?? '',
     metadataUri: overrides.metadataUri ?? '',
@@ -135,13 +136,13 @@ describe('CampaignDetail', () => {
 
   it('shows a loading state initially', () => {
     getCampaignMock.mockReturnValue(new Promise(() => {}))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
     expect(screen.getByText('Loading campaign…')).toBeInTheDocument()
   })
 
   it('paints a cached campaign instantly without loading', () => {
     setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaign/u)).not.toBeInTheDocument()
@@ -164,14 +165,14 @@ describe('CampaignDetail', () => {
 
   it('renders the campaign once loaded', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
   })
 
   it('renders a zero percent when the goal is zero', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { goalMicroAlgos: 0n, raisedMicroAlgos: 5_000_000n }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.getByText(/ALGO raised of/u)).toBeInTheDocument()
@@ -180,7 +181,7 @@ describe('CampaignDetail', () => {
   it('renders without pledges when the leaves lookup fails', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open'))
     fetchMyLeavesMock.mockRejectedValue(new Error('offline'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
     expect(screen.getByText('PLEDGE_FORM')).toBeInTheDocument()
@@ -190,7 +191,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
     expect(screen.getByText(/TARGET/u)).toBeInTheDocument()
@@ -198,7 +199,7 @@ describe('CampaignDetail', () => {
 
   it('shows the pledge form when open and connected', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('PLEDGE_FORM')).toBeInTheDocument()
   })
@@ -206,7 +207,7 @@ describe('CampaignDetail', () => {
   it('reloads the campaign after a pledge', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open'))
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('PLEDGE_FORM'))
     await waitFor(() => {
@@ -217,7 +218,7 @@ describe('CampaignDetail', () => {
   it('renders without leaves when disconnected', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null })
     getCampaignMock.mockResolvedValue(viewModel('open'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
   })
@@ -226,7 +227,7 @@ describe('CampaignDetail', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { disconnect: disconnectMock }, transactionSigner: undefined })
     getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: 1_000_000n }))
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Refund my pledge')).not.toBeInTheDocument()
@@ -235,7 +236,7 @@ describe('CampaignDetail', () => {
   it('hides the refund window banner when the box lookup fails', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxMock.mockRejectedValue(new Error('offline'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
@@ -245,7 +246,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockRejectedValue(new Error('offline'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
@@ -253,7 +254,7 @@ describe('CampaignDetail', () => {
 
   it('hides the pledge form when the viewer is the creator', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { creator: 'ADDRESS' }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('PLEDGE_FORM')).not.toBeInTheDocument()
@@ -261,14 +262,14 @@ describe('CampaignDetail', () => {
 
   it('shows a claim button when funded and the viewer is the creator', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Claim funds')).toBeInTheDocument()
   })
 
   it('hides the claim button and shows delete once the creator has claimed', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS', claimed: true }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Claim funds')).not.toBeInTheDocument()
@@ -277,7 +278,7 @@ describe('CampaignDetail', () => {
 
   it('hides the claim button when the viewer is not the creator', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'SOMEONEELSE' }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Claim funds')).not.toBeInTheDocument()
@@ -285,7 +286,7 @@ describe('CampaignDetail', () => {
 
   it('hides the refund button when the viewer has not pledged', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: undefined }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Refund my pledge')).not.toBeInTheDocument()
@@ -294,14 +295,14 @@ describe('CampaignDetail', () => {
   it('shows a cancel pledge button when open and the viewer has pledged', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { myPledgeMicroAlgos: 1_000_000n }))
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Cancel pledge')).toBeInTheDocument()
   })
 
   it('hides the cancel pledge button when the viewer has not pledged', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { myPledgeMicroAlgos: undefined }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Cancel my pledge')).not.toBeInTheDocument()
@@ -309,7 +310,7 @@ describe('CampaignDetail', () => {
 
   it('hides the cancel pledge button when the campaign is not open', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: 1_000_000n }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Cancel my pledge')).not.toBeInTheDocument()
@@ -317,7 +318,7 @@ describe('CampaignDetail', () => {
 
   it('shows an error when the campaign is missing', async () => {
     getCampaignMock.mockResolvedValue(undefined)
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Campaign not found/u)).toBeInTheDocument()
   })
@@ -326,10 +327,10 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
-    expect(claimMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} })
+    expect(claimMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} })
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/CLAIMTX')
   })
@@ -339,10 +340,10 @@ describe('CampaignDetail', () => {
     fetchMyLeavesMock.mockResolvedValue([{ position: 2, amount: 400_000n, txidHex: 'bb' }])
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Refund my pledge'))
-    expect(refundMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, { position: 2, amount: 400_000n, txidHex: 'bb' })
+    expect(refundMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} }, { position: 2, amount: 400_000n, txidHex: 'bb' })
   })
 
   it('calls cancelPledge with the leaf when the cancel pledge button is clicked', async () => {
@@ -350,11 +351,11 @@ describe('CampaignDetail', () => {
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
     cancelPledgeMock.mockResolvedValue({ txIds: ['CANCELTX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Cancel pledge'))
     expect(cancelPledgeMock).toHaveBeenCalledWith(
-      42n,
+      APP_ID,
       { address: 'ADDRESS', signer: {} },
       { position: 0, amount: 1_000_000n, txidHex: 'aa' },
     )
@@ -364,7 +365,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
@@ -374,7 +375,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockRejectedValue(new Error('Transaction rejected by user'))
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
@@ -385,7 +386,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
@@ -399,7 +400,7 @@ describe('CampaignDetail', () => {
     })
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
@@ -408,7 +409,7 @@ describe('CampaignDetail', () => {
 
   it('routes a deleted campaign to the deleted view', async () => {
     getCampaignMock.mockResolvedValue({
-      id: 42n,
+      id: APP_ID,
       creator: 'CREATOR',
       title: 'Sunk costs',
       metadataUri: '',
@@ -419,7 +420,7 @@ describe('CampaignDetail', () => {
       claimed: false,
       deleted: true,
     } satisfies CampaignViewModel)
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
   })
@@ -429,7 +430,7 @@ describe('CampaignDetail', () => {
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'] })
     const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={onBack} />)
+    render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
 
     await user.click(await screen.findByText('Delete campaign'))
     expect(deleteCampaignMock).toHaveBeenCalled()
@@ -439,14 +440,14 @@ describe('CampaignDetail', () => {
 
   it('shows an error when the indexer fetch throws', async () => {
     getCampaignMock.mockRejectedValue(new Error('boom'))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Failed to load campaign/u)).toBeInTheDocument()
   })
 
   it('hides the delete button for a successful campaign that has not been claimed', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Delete campaign')).not.toBeInTheDocument()
@@ -454,7 +455,7 @@ describe('CampaignDetail', () => {
 
   it('hides the delete button for non-creators and open campaigns with pledges', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { raisedMicroAlgos: 5_000_000n }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Delete campaign')).not.toBeInTheDocument()
@@ -462,7 +463,7 @@ describe('CampaignDetail', () => {
 
   it('shows a delete button for the creator on an abandoned (pledge-less) open campaign', async () => {
     getCampaignMock.mockResolvedValue(viewModel('open', { creator: 'ADDRESS', raisedMicroAlgos: 0n }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Delete campaign')).toBeInTheDocument()
   })
@@ -471,17 +472,17 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Delete campaign'))
-    expect(deleteCampaignMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} })
+    expect(deleteCampaignMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} })
   })
 
   it('keeps old data when the campaign vanishes before refresh', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockResolvedValue({ txIds: [] })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Claim funds')
     getCampaignMock.mockResolvedValue(undefined)
@@ -493,7 +494,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockResolvedValue({ txIds: [] })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Claim funds')
     getCampaignMock.mockRejectedValue(new Error('boom'))
@@ -506,7 +507,7 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText('Claim submitted!')).toBeInTheDocument()
@@ -517,7 +518,7 @@ describe('CampaignDetail', () => {
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
     refundMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Refund my pledge'))
     expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
@@ -525,7 +526,7 @@ describe('CampaignDetail', () => {
 
   it('does not render a claim button for an empty creator address', async () => {
     getCampaignMock.mockResolvedValue(viewModel('successful', { creator: '' }))
-    render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText('Claim funds')).not.toBeInTheDocument()
@@ -539,11 +540,11 @@ describe('CampaignDetail', () => {
     fetchMyLeavesMock.mockImplementation((_app: unknown, address: string) =>
       Promise.resolve(address === 'ADDRESS' ? [{ position: 0, amount: 1_000_000n, txidHex: 'aa' }] : []),
     )
-    const { rerender } = render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
     expect(await screen.findByText('Refund my pledge')).toBeInTheDocument()
 
     useWalletMock.mockReturnValue({ activeAddress: 'OTHER', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
-    rerender(<CampaignDetail appId={42n} onBack={() => {}} />)
+    rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await waitFor(() => {
       expect(screen.queryByText('Refund my pledge')).not.toBeInTheDocument()
@@ -564,10 +565,10 @@ describe('CampaignDetail', () => {
       }
       return Promise.resolve([])
     })
-    const { rerender } = render(<CampaignDetail appId={42n} onBack={() => {}} />)
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     useWalletMock.mockReturnValue({ activeAddress: 'OTHER', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
-    rerender(<CampaignDetail appId={42n} onBack={() => {}} />)
+    rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
     await screen.findByText('Campaign #42 has been deleted')
 
     await act(async () => {

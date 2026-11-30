@@ -34,7 +34,7 @@ export function formatAlgo(microAlgos: bigint | number): string {
  */
 export function parseAlgoToMicroAlgos(value: string): bigint {
   const trimmed = value.trim()
-  if (!/^\d+(\.\d+)?$/u.test(trimmed)) {
+  if (!/^\d+(?:\.\d+)?$/u.test(trimmed)) {
     throw new Error('Invalid ALGO amount')
   }
   const [whole = '', fraction = ''] = trimmed.split('.')

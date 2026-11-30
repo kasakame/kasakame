@@ -214,7 +214,7 @@ if (parentNumber) createArgs.push('--parent', parentNumber)
 if (options.milestone) createArgs.push('--milestone', options.milestone)
 
 const created = runGh(createArgs)
-const match = created.match(/https:\/\/github\.com\/[^\s]+\/issues\/(\d+)/u)
+const match = created.match(/https:\/\/github\.com\/\S+\/issues\/(\d+)/u)
 if (!match) fail(`could not read the new issue URL from: ${created}`)
 const [, issueNumber] = match
 if (!issueNumber) fail(`could not read the new issue number from: ${created}`)
