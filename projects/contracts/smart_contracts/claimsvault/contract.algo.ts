@@ -69,6 +69,13 @@ const REGISTRY_REGISTERED_TRUE = Bytes.fromHex('151f7c7580')
 // ARC-4 selector for Campaign.pledge(pay,byte[])void; the credit immediately follows it, so every vault inflow is tied to a backer leaf.
 const CAMPAIGN_PLEDGE_SELECTOR = Bytes.fromHex('a4030bd2')
 
+/** Derived shape of a spend auth path: within-peak count, lower-peak count, and whether a top fold exists. */
+interface PathShape {
+  r: uint64
+  c: uint64
+  hasTop: boolean
+}
+
 export class ClaimsVault extends Contract {
   /**
    * The Registry app id, stored in the `registry` key; its `registered` boxes are the canonical campaign records.
@@ -222,7 +229,7 @@ export class ClaimsVault extends Contract {
     itxn
       .payment({
         receiver: backer,
-        amount: amount,
+        amount,
         fee: Uint64(0),
       })
       .submit()
@@ -378,20 +385,18 @@ export class ClaimsVault extends Contract {
       h = h + Uint64(1)
     }
     assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
+    const shape: PathShape = { r, c, hasTop }
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
     assert(leaf !== this.zeroRoot(), 'leaf must not be zero')
-    assert(
-      this.combineBlob(leaf, k, path, r, c, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      'proof does not match root',
-    )
+    assert(this.combineBlob(leaf, k, path, shape) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET), 'proof does not match root')
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + amount,
-      this.combineBlob(this.zeroRoot(), k, path, r, c, hasTop),
+      this.combineBlob(this.zeroRoot(), k, path, shape),
       n,
       BOX_FAILED,
       settledAt,
@@ -400,7 +405,7 @@ export class ClaimsVault extends Contract {
     itxn
       .payment({
         receiver: Txn.sender,
-        amount: amount,
+        amount,
         fee: Uint64(0),
       })
       .submit()
@@ -513,6 +518,7 @@ export class ClaimsVault extends Contract {
    * @param settledAt Settlement timestamp (0 before settlement).
    * @returns The packed box value.
    */
+  // eslint-disable-next-line max-params -- Puya ARC-4 encodes a struct parameter; the scalar signature is 369 B smaller.
   private packBox(paidIn: uint64, paidOut: uint64, root: bytes, n: uint64, status: bytes, settledAt: uint64): bytes {
     return op.itob(paidIn).concat(op.itob(paidOut)).concat(root).concat(op.itob(n)).concat(status).concat(op.itob(settledAt))
   }
@@ -601,19 +607,19 @@ export class ClaimsVault extends Contract {
    * @param siblings Within-peak sibling hashes, ascending level.
    * @param top Fold of higher peaks (empty when none).
    * @param lower Lower peaks, ascending level.
-   * @param r Within-peak path length.
-   * @param c Lower-peak count.
-   * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
+  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes): bytes {
+    const r: uint64 = siblings.length / Uint64(HASH_BYTES)
+    const c: uint64 = lower.length / Uint64(HASH_BYTES)
+    const hasTop = top.length > Uint64(0)
     let acc: bytes = start
     for (const l of urange(r)) {
       const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
-      if (!this.isOdd(op.shr(k, l))) {
-        acc = this.hashPair(acc, sib)
-      } else {
+      if (this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(sib, acc)
+      } else {
+        acc = this.hashPair(acc, sib)
       }
     }
     if (hasTop) {
@@ -632,17 +638,12 @@ export class ClaimsVault extends Contract {
    * @param start The leaf value (genuine leaf to verify, Z to null).
    * @param k Leaf position.
    * @param path The auth path blob.
-   * @param r Within-peak path length.
-   * @param c Lower-peak count.
-   * @param hasTop Whether a higher-peak fold is present.
+   * @param shape The derived path shape.
    * @returns The recombined root.
    */
-  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
-    const cut1: uint64 = r * Uint64(HASH_BYTES)
-    let topLen: uint64 = Uint64(0)
-    if (hasTop) {
-      topLen = Uint64(HASH_BYTES)
-    }
-    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen), r, c, hasTop)
+  private combineBlob(start: bytes, k: uint64, path: bytes, shape: PathShape): bytes {
+    const cut1: uint64 = shape.r * Uint64(HASH_BYTES)
+    const topLen: uint64 = shape.hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }

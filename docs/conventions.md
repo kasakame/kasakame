@@ -359,9 +359,10 @@ modules.
   `no-inferrable-types`, `no-import-type-side-effects`, and
   `jsdoc/require-description`. Tests use the same style; the size budgets and
   `no-magic-numbers` stay off there for test data and table-driven cases, and
-  `no-empty-function` stays off for intentional mocks.
-  `smart_contracts/**/*.algo.ts` is exempt because its compiled program shape is
-  pinned by the size and program-hash checks.
+  `no-empty-function` stays off for intentional mocks. Contract `.algo.ts`
+  sources follow the same style; `ClaimsVault.packBox` keeps a documented inline
+  `max-params` exception because Puya ARC-4 encodes a struct parameter and adds
+  369 B to the pinned program.
 - **Void callbacks return nothing.** `strict-void-return` rejects callbacks that
   return a value or promise where a `void` function is expected; use `void` for
   fire-and-forget work or a block. It complements `no-misused-promises`.
@@ -380,7 +381,8 @@ modules.
   resolve/reject. `no-null`, `prefer-module`, and `prefer-ternary` stay off.
   `no-useless-undefined` checks variable and return positions but not arguments
   or arrow results, where TypeScript signatures need an explicit `undefined`.
-  Contract `.algo.ts` files are outside the style scope.
+  Contract `.algo.ts` files stay outside the Unicorn scope because its
+  suggestions target JavaScript APIs Puya does not implement.
 - **The frontend adds React 18 and Fast Refresh rules.** On JSX/TSX,
   `eslint-plugin-react` enables `jsx-fragments`, `jsx-no-script-url`,
   `no-array-index-key`, `no-danger`, `no-namespace`,
@@ -461,10 +463,13 @@ modules.
   `max-lines-per-function` at 200 code lines, `max-params` at 5,
   `max-statements` at 30, and `max-nested-callbacks` at 3. Line counts skip
   blank lines and comments. Tests and `**/scripts/**` tooling stay outside the
-  budgets; `smart_contracts/**/*.algo.ts` keeps `max-lines`, `max-params`, and
-  `max-statements` off because the ABI and the pinned compiled size constrain
-  those methods, and `claim-tree.vectors.ts` keeps `max-lines` off because it is
-  committed differential data. `max-params` stays at 5 and `max-depth` at 4:
+  budgets; `smart_contracts/**/*.algo.ts` keeps `max-lines` and `max-statements`
+  off because the ABI and the pinned compiled size constrain those methods.
+  `max-params`, `max-lines-per-function`, `complexity`, `max-depth`, and
+  `max-nested-callbacks` apply to contract source; `ClaimsVault.packBox` carries
+  a measured inline exception because a struct parameter costs 369 B.
+  `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
+  differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
   `transactions/errors.ts` now fits under the line cap without an exception. The
   tightening split `Profile` and `Settings` into hooks, extracted
