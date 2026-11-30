@@ -194,11 +194,19 @@ the product contract. The pinned values and the AVM limits are in
 [`docs/limits.md`](docs/limits.md); read it before touching
 `smart_contracts/**/contract.algo.ts`.
 
+A contract change is a measured decision, not an exception. Build, run
+`test:size` and `test:measure`, compare app/box MBR, group fees, and opcode
+headroom, then decide whether the gain justifies the change. Before MainNet, a
+new Registry + Vault bundle, new constants, and a new SDK build are the normal
+path; a program hash change is a deployment step, not a veto.
+
 - **Measure before and after.** Run `npm run build` in `projects/contracts`,
-  record the approval/clear bytecode sizes, page count, app MBR, box MBR, and the
-  affected group fees, and update `docs/limits.md` plus the affected docs in the
-  same change set. The report command is in
-  [`docs/limits.md`](docs/limits.md#measure-the-current-sizes).
+  record the approval/clear bytecode sizes, page count, app MBR, box MBR,
+  affected group fees, and opcode headroom, and update `docs/limits.md` plus the
+  affected docs in the same change set. `npm run test:size`, `test:measure`, and
+  the LocalNet lane are the gates; the cap-scale heavy lane confirms the
+  2¹⁹ − 1 boundary. The report commands are in
+  [`docs/limits.md`](docs/limits.md#check-a-contract-change).
 - **The size budget is pinned.** `npm run test:size` asserts the compiled bytes,
   pages, global schema, app MBR, and program hash in
   `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
@@ -215,20 +223,23 @@ the product contract. The pinned values and the AVM limits are in
   opcodes, and the SDK's zero-headroom fee bound funds the takes so groups never
   underpay. The boundary ladder in the integration suite proves the prelude
   leaves enough ops for the cap; if a contract change breaks that guard,
-  re-measure and lower the cap. `MAX_TREE_SIZE` lives in
+  re-measure and either adjust the guard or lower the cap; document the
+  tradeoff. `MAX_TREE_SIZE` lives in
   `@kasakame/constants`; Campaign, ClaimsVault, Registry, and the SDK import it.
   The cap counts every appended position, including cancelled leaves. The
   heavy-tests workflow runs the cap-scale suites end to end; never run them
   locally in a normal change.
-- **Never silently change the creator cost.** The campaign create cost is a
-  product promise; the pinned MBR and fee values live in
+- **Call out creator-cost changes.** The campaign create cost is a product
+  promise; the pinned MBR and fee values live in
   [`docs/limits.md`](docs/limits.md). If a change crosses a page boundary, adds a
   global/local slot, adds a box, adds an inner txn to create/register, or changes
-  a group shape or fee, stop and call it out in the commit/PR; get explicit
-  approval before proceeding.
+  a group shape or fee, record the measured delta and the reason in the
+  commit/PR. Accept the cost only when the gain justifies it; the decision is
+  explicit, not automatic.
 - **Any campaign program change changes the Registry `campaignProgramHash`.**
-  Update the deploy script, tests, docs, contracts/SDK release, and deploy a new
-  Registry + Vault bundle. The hash is
+  Plan the new Registry + Vault bundle, update the deploy script, tests, docs,
+  specs/SDK release, and deploy it. This is the normal deployment path, not a
+  prohibition; old campaigns stay on the old bundle. The hash is
   `sha256(itob(approval.length) ‖ approval ‖ clear)`; the 8-byte length prefix
   binds the approval/clear split. The Campaign hash, Vault hash, sweep target,
   and refund window are fixed at Registry `create`; there is no in-place update
