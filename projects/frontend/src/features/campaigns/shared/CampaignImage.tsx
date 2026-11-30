@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { resolveImageSrc } from '../../lib/metadata'
+import { resolveImageSrc } from './metadata'
 import { useCampaignMetadata } from './useCampaignMetadata'
 
 interface CampaignImageProps {

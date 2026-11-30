@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mockFetch } from '../test/fetch'
+import { mockFetch } from '../../../test/fetch'
 import { fetchCampaignMetadata, looksResolvable, parseCampaignMetadata, resolveImageSrc, resolveIpfsUri } from './metadata'
 
 describe('resolveIpfsUri', () => {

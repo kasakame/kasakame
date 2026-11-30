@@ -1,21 +1,21 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { logError } from '../../lib/log'
-import { pledge } from '../../lib/transaction'
-import type { WalletMock } from '../../test/wallet'
-import { mockWallet } from '../../test/wallet'
+import { logError } from '../../../lib/log'
+import { pledge } from '../../../lib/transaction'
+import type { WalletMock } from '../../../test/wallet'
+import { mockWallet } from '../../../test/wallet'
 import PledgeForm from './PledgeForm'
 
 const pledgeMock = vi.mocked(pledge)
 const logErrorMock = vi.mocked(logError)
 
-vi.mock('../../lib/log', () => ({
+vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
 
-vi.mock('../../lib/transaction', async () => {
-  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../lib/transaction')
+vi.mock('../../../lib/transaction', async () => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/transaction')
   return {
     pledge: vi.fn<typeof pledge>(),
     disconnectQuietly: actual.disconnectQuietly,

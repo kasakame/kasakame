@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CampaignHeader, CampaignViewModel } from '../../lib/campaign'
+import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import {
   clearCachedCampaigns,
   enumerateCampaigns,
@@ -9,9 +9,9 @@ import {
   fetchMyPledge,
   listCampaigns,
   setCachedCampaigns,
-} from '../../lib/campaign'
-import { required } from '../../test/required'
-import { mockWallet } from '../../test/wallet'
+} from '../../../lib/campaign'
+import { required } from '../../../test/required'
+import { mockWallet } from '../../../test/wallet'
 import CampaignList from './CampaignList'
 
 // Capture the resolver so the promise settles on demand, letting a test unmount before the async result arrives (covers the `cancelled` guard).
@@ -22,8 +22,8 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-vi.mock('../../lib/campaign', async () => {
-  const actual = await vi.importActual('../../lib/campaign')
+vi.mock('../../../lib/campaign', async () => {
+  const actual = await vi.importActual('../../../lib/campaign')
   return {
     ...actual,
     listCampaigns: vi.fn<typeof listCampaigns>(),

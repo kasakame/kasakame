@@ -28,14 +28,29 @@ Contract behavior is defined in [`campaign.md`](campaign.md) and
 ```text
 projects/frontend/src/
 ├── features/
-│   ├── campaigns/            # create, browse, details
-│   │   ├── CampaignList.tsx        # browse live campaigns + deleted ones with unrefunded pledges
-│   │   ├── CampaignCard.tsx        # one card in the list
-│   │   ├── CampaignDetail.tsx      # single campaign + per-leaf pledge/cancel/refund, claim/delete, window banner
-│   │   ├── CampaignImage.tsx       # metadata image with failure fallback
-│   │   ├── CreateCampaignForm.tsx  # create → register action
-│   │   ├── PledgeForm.tsx          # pledge() amount input (+ fee note, 0.1 ALGO minimum)
-│   │   └── useCampaignMetadata.ts  # metadata blob fetch hook
+│   ├── campaigns/
+│   │   ├── index.ts                # public surface: CampaignList, CampaignDetail, CreateCampaignForm, MyPledges
+│   │   ├── browse/
+│   │   │   └── CampaignList.tsx    # browse live campaigns + deleted ones with unrefunded pledges
+│   │   ├── create/
+│   │   │   ├── CreateCampaignForm.tsx  # create → register action
+│   │   │   └── useCreateCampaign.ts    # create, pin, and register state
+│   │   ├── detail/
+│   │   │   ├── CampaignDetail.tsx      # page shell and action gating
+│   │   │   ├── CampaignSummary.tsx     # title, image, progress, deadline, refund window
+│   │   │   ├── ConfirmationLine.tsx    # confirmed round and explorer link
+│   │   │   ├── DeleteSection.tsx       # creator delete action
+│   │   │   ├── DeletedCampaign.tsx     # deleted state with vault-direct refunds
+│   │   │   ├── PledgeForm.tsx          # pledge() amount input (+ fee note, 0.1 ALGO minimum)
+│   │   │   ├── PledgeSpendList.tsx     # one cancel/refund button per live leaf
+│   │   │   └── useCampaignDetail.ts    # campaign, leaves, window, and spend actions
+│   │   ├── pledges/
+│   │   │   └── MyPledges.tsx       # viewer's live leaves across campaigns
+│   │   └── shared/
+│   │       ├── CampaignCard.tsx    # one card in the list
+│   │       ├── CampaignImage.tsx   # metadata image with failure fallback
+│   │       ├── metadata.ts         # campaign metadata blob type and fetch
+│   │       └── useCampaignMetadata.ts  # metadata blob fetch hook
 │   └── app/                  # shared app chrome
 │       ├── Nav.tsx                 # brand, wallet button, address badge
 │       └── Footer.tsx              # brand, disclaimer
@@ -43,7 +58,6 @@ projects/frontend/src/
 │   ├── algorand.ts           # AlgorandClient + IndexerClient singletons; configures the SDK session
 │   ├── campaign.ts           # re-exports the SDK read model (deleted-campaign recovery included)
 │   ├── claimtree.ts          # re-exports the SDK proof builder (tree math + indexer replay)
-│   ├── metadata.ts           # campaign metadata blob type
 │   ├── log.ts                # development-only structured logger + logError
 │   ├── transaction.ts        # wallet disconnect helper + re-export of the SDK write path
 │   └── format.ts             # microAlgo / deadline formatting
@@ -111,12 +125,12 @@ off-chain JSON (see [`campaign.md`](campaign.md)). The AVM caps a state entry at
 and 117 bytes for `metadataUri`; the create form checks those exact limits.
 
 The JSON follows an ARC-3-style shape (`{name, description, image, category}`,
-all optional; `lib/metadata.ts`). `ipfs://` URIs resolve through the public
+all optional; `features/campaigns/shared/metadata.ts`). `ipfs://` URIs resolve through the public
 `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` gateway (demo Pinata gateway:
 the public gateway does not serve all pins since the Shipyard-maintained
 `ipfs.io` gateway wound down; a dedicated gateway belongs
 here once the catalog backend exists).
-`https://` URLs pass through. `CampaignImage` (`features/campaigns/`) renders the blob's `image` (or the URI itself when it
+`https://` URLs pass through. `CampaignImage` (`features/campaigns/shared/`) renders the blob's `image` (or the URI itself when it
 points straight at an image file) in the card and detail views, falling back
 to a placeholder on any failure so cards keep a consistent height; the detail
 view also shows `description` and `category`. A blob
@@ -448,7 +462,7 @@ reason instead of theater tests:
   `@kasakame/sdk`) plus the wallet `disconnectQuietly` helper; the
   create/register/pledge/claim/refund/cancel/delete helpers are re-exported
   from the SDK (mocked at the client/composer boundary in its suite).
-- `features/campaigns/*` and `features/app/*`, `components/*`,
+- `features/campaigns/**/*` and `features/app/*`, `components/*`,
   `utils/*`.
 
 Component tests mock `@txnlab/use-wallet-react` (wallet context) and the

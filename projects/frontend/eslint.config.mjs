@@ -15,7 +15,7 @@ export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
   unicorn: true,
-  testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
+  testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx', 'src/test/**/*.ts'],
   testPlugins: { vitest, 'testing-library': testingLibrary },
   testRules: {
     ...vitest.configs.recommended.rules,
@@ -34,7 +34,7 @@ export default createBaseConfig(import.meta.dirname, {
     },
     {
       files: ['src/**/*.{ts,tsx}'],
-      ignores: ['**/*.spec.ts', '**/*.spec.tsx'],
+      ignores: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx', 'src/test/**'],
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',

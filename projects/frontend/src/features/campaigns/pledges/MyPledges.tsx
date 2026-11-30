@@ -1,9 +1,9 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
-import { fetchChainTimestamp } from '../../lib/algorand'
-import type { CampaignStatus, CampaignViewModel } from '../../lib/campaign'
-import { campaignFromHeader, enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../lib/campaign'
-import CampaignCard from './CampaignCard'
+import { fetchChainTimestamp } from '../../../lib/algorand'
+import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
+import { campaignFromHeader, enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../../lib/campaign'
+import CampaignCard from '../shared/CampaignCard'
 
 interface MyPledgesProps {
   /** Set when the user opens a specific campaign (state-based navigation). */

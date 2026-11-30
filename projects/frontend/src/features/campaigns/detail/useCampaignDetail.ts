@@ -1,13 +1,13 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchChainTimestamp } from '../../lib/algorand'
-import type { CampaignViewModel } from '../../lib/campaign'
-import { getCachedCampaigns, getCampaign } from '../../lib/campaign'
-import { classifyError, errorMessage } from '../../lib/errors'
-import { logError } from '../../lib/log'
-import { ensureLiveSessionFor } from '../../lib/session'
-import type { BackerLeaf, WriteConfirmation } from '../../lib/transaction'
+import { fetchChainTimestamp } from '../../../lib/algorand'
+import type { CampaignViewModel } from '../../../lib/campaign'
+import { getCachedCampaigns, getCampaign } from '../../../lib/campaign'
+import { classifyError, errorMessage } from '../../../lib/errors'
+import { logError } from '../../../lib/log'
+import { ensureLiveSessionFor } from '../../../lib/session'
+import type { BackerLeaf, WriteConfirmation } from '../../../lib/transaction'
 import {
   cancelPledge,
   claim,
@@ -18,8 +18,8 @@ import {
   fetchVaultConfig,
   refund,
   refundWindowEndsAt,
-} from '../../lib/transaction'
-import { getWalletManager } from '../../lib/wallets'
+} from '../../../lib/transaction'
+import { getWalletManager } from '../../../lib/wallets'
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const PERCENT = 100

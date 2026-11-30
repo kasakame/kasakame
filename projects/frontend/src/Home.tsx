@@ -4,10 +4,7 @@ import Footer from './features/app/Footer'
 import Nav from './features/app/Nav'
 import Profile from './features/app/Profile'
 import Settings from './features/app/Settings'
-import CampaignDetail from './features/campaigns/CampaignDetail'
-import CampaignList from './features/campaigns/CampaignList'
-import CreateCampaignForm from './features/campaigns/CreateCampaignForm'
-import MyPledges from './features/campaigns/MyPledges'
+import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
 
 type View =
   | { kind: 'list' }

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mockFetch } from '../../test/fetch'
+import { mockFetch } from '../../../test/fetch'
 import CampaignImage from './CampaignImage'
 
 describe('CampaignImage', () => {
