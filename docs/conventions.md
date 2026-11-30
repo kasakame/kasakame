@@ -266,6 +266,12 @@ information.
   version is pinned until the TypeScript 6 upgrade; 1.6 requires TypeScript 6.
   Contract tests pass `assertFunctionNames` for the shared flow helpers, and the
   CLI passes the `expectCli*` helpers.
+- **Tests name their data.** Protocol bounds and shared values come from
+  `@kasakame/constants`, including the rejected `MAX + 1` / `MIN - 1` boundary
+  cases. Repeated fixture values that are not protocol constants (app IDs,
+  pledge amounts) get a local named constant when the name clarifies the
+  scenario. `no-magic-numbers` stays off in test globs because tables and
+  fixtures are data.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
@@ -443,6 +449,10 @@ modules.
   in the frontend, SDK, and backend `src`. `frontend/src/lib/log.ts` is the only
   exception because it implements the logger; the CLI and scripts stay exempt
   because the console is their output, and tests stay exempt.
+- **Regular expressions are checked.** `eslint-plugin-regexp` 3.3.3 runs its
+  recommended flat config in every project. Unused capture groups become
+  non-capturing, negated classes use the shortest escape, and invalid or
+  inefficient patterns fail lint; the compiler only validates syntax.
 - **Imports are checked.** `eslint-plugin-import` enforces duplicate and named-default
   safety, top-level type specifiers (`consistent-type-specifier-style`), first-import
   placement, no absolute or relative-package paths, no self-imports or useless path
@@ -455,8 +465,9 @@ modules.
   `contracts`, `sdk`, `cli`, `frontend`, `backend`, `utils`, and `constants` with
   duplication and structure checks: `no-identical-functions`,
   `no-duplicated-branches`, `no-all-duplicated-branches`,
-  `no-identical-conditions`, `no-collapsible-if`, `no-element-overwrite`,
-  `no-extra-arguments`, `no-ignored-return`, `no-unused-collection`,
+  `no-identical-conditions`, `no-identical-expressions`, `no-collapsible-if`,
+  `no-element-overwrite`, `no-extra-arguments`, `no-ignored-return`,
+  `no-unthrown-error`, `no-commented-code`, `no-unused-collection`,
   `prefer-immediate-return`, `prefer-single-boolean-return`,
   `cognitive-complexity` at 15, and `no-nested-functions` at 5. Source, tests,
   and scripts run the same set; the functions that exceeded the thresholds were

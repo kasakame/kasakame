@@ -1,3 +1,4 @@
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
@@ -14,7 +15,8 @@ import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
 
 const CHAIN_NOW = 1_000_000_020n
-const VALID_DEADLINE = CHAIN_NOW + 30n * 86_400n
+const DAY_SECONDS = BigInt(SECONDS_PER_DAY)
+const VALID_DEADLINE = CHAIN_NOW + 30n * DAY_SECONDS
 
 const createCampaignMock = vi.mocked(createCampaign)
 const registerCampaignMock = vi.mocked(registerCampaign)
@@ -242,7 +244,7 @@ describe('CreateCampaignForm', () => {
 
     await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    await setDeadline(CHAIN_NOW + 86_400n)
+    await setDeadline(CHAIN_NOW + DAY_SECONDS)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/End date must be at least 1 day from now/u)).toBeInTheDocument()
@@ -257,7 +259,7 @@ describe('CreateCampaignForm', () => {
 
     await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    const atMinimum = CHAIN_NOW + 86_400n + 300n
+    const atMinimum = CHAIN_NOW + DAY_SECONDS + 300n
     await setDeadline(atMinimum)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -271,7 +273,7 @@ describe('CreateCampaignForm', () => {
 
     await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    await setDeadline(CHAIN_NOW + 180n * 86_400n + 60n)
+    await setDeadline(CHAIN_NOW + 180n * DAY_SECONDS + 60n)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/End date must be 180 days or less from now/u)).toBeInTheDocument()
@@ -283,10 +285,10 @@ describe('CreateCampaignForm', () => {
     const input = screen.getByLabelText(/End date and time/u)
 
     await waitFor(() => {
-      expect(input).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 86_400n + 300n))
+      expect(input).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + DAY_SECONDS + 300n))
     })
     await waitFor(() => {
-      expect(input).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * 86_400n))
+      expect(input).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * DAY_SECONDS))
     })
   })
 
