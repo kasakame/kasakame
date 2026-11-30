@@ -411,8 +411,10 @@ modules.
 - **Imports follow the layer boundaries.** `import/no-restricted-paths` with
   `eslint-import-resolver-typescript` enforces the zones in
   [Code layout](#import-boundaries). Imports into a `@kasakame/*` package's
-  `src/` or `dist/` are blocked, while `@kasakame/constants/source` and
-  `@kasakame/utils/testing` remain the public subpaths.
+  `src/` or `dist/` are blocked. `@kasakame/constants/source` is allowed only in
+  `smart_contracts/**/*.algo.ts` for the Puya compiler and the release smoke
+  helper; every Node consumer imports `@kasakame/constants`.
+  `@kasakame/utils/testing` remains a public subpath.
 - **File and folder names follow the owning layer.** `check-file` enforces the
   naming table in [Code layout](#naming), including the `test/NN-*.test.ts`
   prefix and the folder names. The `use*` hook prefix stays a documented

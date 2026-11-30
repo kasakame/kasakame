@@ -54,6 +54,13 @@ export default createBaseConfig(import.meta.dirname, {
         // Structural or algorithmic refactors are separate; max-lines and max-statements stay off for the pinned program shape.
         'max-lines': 'off',
         'max-statements': 'off',
+        // Puya inlines the TypeScript source entry; Node code uses the package entry.
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [{ group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'], message: 'Import the package entry point.' }],
+          },
+        ],
       },
     },
     {
