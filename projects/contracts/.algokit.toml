@@ -54,7 +54,7 @@ test-integration = { commands = [
   'npm run test:integration',
 ], description = 'Run contract integration tests against LocalNet' }
 audit-teal = { commands = [
-  # Tealer is a local best-effort check; it may not understand current compiler pragmas and is not a CI gate.
+  # Tealer is a local best-effort check; the exclusions cover every detector that fires on these app contracts, so it is not a CI gate.
   'algokit task analyze smart_contracts/artifacts --recursive --force --exclude rekey-to --exclude is-updatable --exclude missing-fee-check --exclude is-deletable --exclude can-close-asset --exclude can-close-account --exclude unprotected-deletable --exclude unprotected-updatable',
 ], description = 'Audit TEAL files (Tealer, partial)' }
 

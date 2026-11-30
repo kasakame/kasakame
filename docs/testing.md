@@ -60,12 +60,14 @@ the size/opcode pins. The Puya compiler is the maintained source-level check:
 fails on any compiler warning. The Algorand TypeScript VS Code extension adds
 editor diagnostics for `.algo.ts`, but it is not a CI step.
 
-`algokit task analyze` remains a local Tealer check. Tealer reads the compiled
-approval and clear programs, but it is not maintained for the current AVM
-output and does not understand every compiler pragma; the `audit-teal` task
-excludes the detectors that do not fit an application contract. It is a
-best-effort local review, not a CI gate. The simulator, LocalNet integration,
-and size/opcode pins remain the gate.
+`algokit task analyze` remains a local Tealer check. Run without exclusions on
+the eight current artifacts, Tealer 0.1.2 reports 56 high findings from eight
+detectors: `rekey-to`, `is-updatable`, `is-deletable`, `missing-fee-check`,
+`unprotected-updatable`, `unprotected-deletable`, `can-close-account`, and
+`can-close-asset`. The `audit-teal` task excludes exactly those detectors and
+passes with 0 findings. Excluding every firing detector leaves no CI signal;
+Tealer is unmaintained, so it is a local review aid, not a gate. The simulator,
+LocalNet integration, and size/opcode pins remain the gate.
 
 ### Compiler warnings
 
