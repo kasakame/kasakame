@@ -79,14 +79,14 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.amount, p.txidHex, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.amount, p.txidHex, p.round])).toStrictEqual([
       [BACKER_A, 3_000_000n, expect.any(String), 100n],
       [BACKER_B, 1_000_000n, expect.any(String), 100n],
       [BACKER_A, 2_000_000n, expect.any(String), 101n],
       [BACKER_B, 4_000_000n, expect.any(String), 102n],
     ])
     // TxIDs come from the paired payments (base32 → hex), not from the app calls.
-    expect(pledges[0]?.txidHex).not.toEqual(pledges[2]?.txidHex)
+    expect(pledges[0]?.txidHex).not.toStrictEqual(pledges[2]?.txidHex)
   })
 
   it('bounds concurrent block lookups', async () => {
@@ -124,7 +124,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[claim]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [claim]]])))
 
-    expect(await fetchPledges(CAMPAIGN, VAULT)).toEqual([])
+    expect(await fetchPledges(CAMPAIGN, VAULT)).toStrictEqual([])
   })
 
   it('throws when a pledge has no pairable payment', async () => {
@@ -165,7 +165,7 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.round])).toStrictEqual([
       [BACKER_A, 100n],
       [BACKER_B, 102n],
     ])
@@ -190,7 +190,7 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.round])).toStrictEqual([
       [BACKER_A, 100n],
       [BACKER_B, 101n],
     ])
@@ -240,6 +240,6 @@ describe('fetchSpends', () => {
       ),
     )
 
-    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
   })
 })

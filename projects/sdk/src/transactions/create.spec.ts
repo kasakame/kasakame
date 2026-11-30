@@ -34,7 +34,7 @@ describe('createCampaign', () => {
       1_000_000n,
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
@@ -64,7 +64,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
@@ -86,7 +86,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,

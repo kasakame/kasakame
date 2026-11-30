@@ -45,33 +45,33 @@ import { SELECTORS, pledgeExtraFee, spendExtraFee, spendFee } from './utils/camp
 /** Pins the shared helper formulas and selectors; the spend fee assumes no prelude budget, so it never underfunds. */
 describe('contract LocalNet helpers', () => {
   it('computes pledge OpUp takes from the frontier width', () => {
-    expect(FEE_MICRO_ALGOS).toEqual(1_000n)
-    expect(pledgeExtraFee(0)).toEqual(0n)
-    expect(pledgeExtraFee(1)).toEqual(0n)
-    expect(pledgeExtraFee(2)).toEqual(0n)
-    expect(pledgeExtraFee(3)).toEqual(1_000n)
-    expect(pledgeExtraFee(7)).toEqual(2_000n)
-    expect(pledgeExtraFee(19)).toEqual(6_000n)
+    expect(FEE_MICRO_ALGOS).toStrictEqual(1_000n)
+    expect(pledgeExtraFee(0)).toStrictEqual(0n)
+    expect(pledgeExtraFee(1)).toStrictEqual(0n)
+    expect(pledgeExtraFee(2)).toStrictEqual(0n)
+    expect(pledgeExtraFee(3)).toStrictEqual(1_000n)
+    expect(pledgeExtraFee(7)).toStrictEqual(2_000n)
+    expect(pledgeExtraFee(19)).toStrictEqual(6_000n)
   })
 
   it('computes spend OpUp takes from the path shape and payout inners', () => {
     const smallPath = { siblings: [], top: null, lower: ['00'] }
-    expect(spendExtraFee(smallPath, 2)).toEqual(4_000n)
-    expect(spendExtraFee(smallPath, 1)).toEqual(3_000n)
-    expect(spendFee(smallPath, 2)).toEqual(5_000n)
-    expect(spendFee(smallPath, 1)).toEqual(4_000n)
+    expect(spendExtraFee(smallPath, 2)).toStrictEqual(4_000n)
+    expect(spendExtraFee(smallPath, 1)).toStrictEqual(3_000n)
+    expect(spendFee(smallPath, 2)).toStrictEqual(5_000n)
+    expect(spendFee(smallPath, 1)).toStrictEqual(4_000n)
 
     // The 2^19 - 1 cap, leaf 0: r = c = 18; the zero-headroom fee funds 15 takes, so 2 payouts + 15 = 17 fees.
     const capPath = { siblings: Array<string>(18).fill('00'), top: null, lower: Array<string>(18).fill('00') }
-    expect(spendExtraFee(capPath, 2)).toEqual(17_000n)
-    expect(spendExtraFee(capPath, 1)).toEqual(16_000n)
+    expect(spendExtraFee(capPath, 2)).toStrictEqual(17_000n)
+    expect(spendExtraFee(capPath, 1)).toStrictEqual(16_000n)
   })
 
   it('derives the registration deposit and vault box MBR from the ledger inputs', () => {
     const registerBytes = BOX_KEY_PREFIX_BYTES + APP_ID_BYTES + ADDRESS_BYTES
     const vaultBytes = BOX_KEY_PREFIX_BYTES + APP_ID_BYTES + VAULT_BOX_BYTES
-    expect(BOX_MBR_BASE_MICRO_ALGOS + BOX_MBR_PER_BYTE_MICRO_ALGOS * BigInt(registerBytes)).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
-    expect(BOX_MBR_BASE_MICRO_ALGOS + BOX_MBR_PER_BYTE_MICRO_ALGOS * BigInt(vaultBytes)).toEqual(VAULT_BOX_MBR_MICRO_ALGOS)
+    expect(BOX_MBR_BASE_MICRO_ALGOS + BOX_MBR_PER_BYTE_MICRO_ALGOS * BigInt(registerBytes)).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
+    expect(BOX_MBR_BASE_MICRO_ALGOS + BOX_MBR_PER_BYTE_MICRO_ALGOS * BigInt(vaultBytes)).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
   })
 
   it('pins the current fees, opcode budgets, and sizes', () => {
@@ -114,7 +114,7 @@ describe('contract LocalNet helpers', () => {
       boxKeyPrefixBytes: BOX_KEY_PREFIX_BYTES,
       vaultBoxBytes: VAULT_BOX_BYTES,
       maxTreeSize: MAX_TREE_SIZE,
-    }).toEqual({
+    }).toStrictEqual({
       feeMicroAlgos: 1_000n,
       creditExtraInners: 1n,
       claimExtraInners: 2n,
@@ -157,7 +157,7 @@ describe('contract LocalNet helpers', () => {
   })
 
   it('pins the embedded selectors', () => {
-    expect(SELECTORS).toEqual({
+    expect(SELECTORS).toStrictEqual({
       payBack: 'b0e0eedf',
       payClaim: 'f8c4e0cb',
       settle: '09200848',
@@ -170,6 +170,6 @@ describe('contract LocalNet helpers', () => {
       delete: '24378d3c',
       isRegistered: '716a3d0e',
     })
-    expect(selectorOf('payBack(uint64,address,uint64)void')).toEqual(SELECTORS.payBack)
+    expect(selectorOf('payBack(uint64,address,uint64)void')).toStrictEqual(SELECTORS.payBack)
   })
 })

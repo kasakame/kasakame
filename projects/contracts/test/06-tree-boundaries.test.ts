@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-loop-func -- the cumulative ladder shares one campaign across boundary tests in order. */
+/* eslint-disable vitest/no-conditional-in-test -- the ladder resets its fixture and advances the clock at named boundaries. */
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
@@ -66,8 +67,8 @@ describe('06 tree boundaries', () => {
     }
 
     const state = await campaignState(campaign.appClient)
-    expect(state.n).toEqual(16n)
-    expect(state.raised).toEqual(16n * MICRO_ALGOS_PER_ALGO)
+    expect(state.n).toStrictEqual(16n)
+    expect(state.raised).toStrictEqual(16n * MICRO_ALGOS_PER_ALGO)
 
     await advanceTime(fixture, SECONDS_PER_DAY)
     await spendCampaign(
@@ -82,7 +83,7 @@ describe('06 tree boundaries', () => {
       campaign.oracle,
       { expectedTakes: 2 },
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(15n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(15n * MICRO_ALGOS_PER_ALGO)
   })
 
   test('CON-201 N=100 refunds the worst-case and an interior leaf', { tags: ['scale', 'happy', 'always'] }, async () => {
@@ -97,8 +98,8 @@ describe('06 tree boundaries', () => {
     }
 
     const state = await campaignState(campaign.appClient)
-    expect(state.n).toEqual(100n)
-    expect(state.raised).toEqual(100n * MICRO_ALGOS_PER_ALGO)
+    expect(state.n).toStrictEqual(100n)
+    expect(state.raised).toStrictEqual(100n * MICRO_ALGOS_PER_ALGO)
 
     await advanceTime(fixture, SECONDS_PER_DAY)
     await spendCampaign(
@@ -125,7 +126,7 @@ describe('06 tree boundaries', () => {
       campaign.oracle,
       { expectedTakes: 4 },
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(98n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(98n * MICRO_ALGOS_PER_ALGO)
   })
 
   const LADDER = [
@@ -224,11 +225,11 @@ describe('06 tree boundaries', () => {
 
         await pledgeTo(boundary.n)
         const before = await campaignState(campaign.appClient)
-        expect(before.n).toEqual(BigInt(boundary.n))
-        expect(before.raised).toEqual(BigInt(boundary.n - refunded) * MICRO_ALGOS_PER_ALGO)
+        expect(before.n).toStrictEqual(BigInt(boundary.n))
+        expect(before.raised).toStrictEqual(BigInt(boundary.n - refunded) * MICRO_ALGOS_PER_ALGO)
 
         await cancelNext(LADDER_TAKES[boundary.id])
-        expect((await campaignState(campaign.appClient)).raised).toEqual(BigInt(boundary.n - refunded) * MICRO_ALGOS_PER_ALGO)
+        expect((await campaignState(campaign.appClient)).raised).toStrictEqual(BigInt(boundary.n - refunded) * MICRO_ALGOS_PER_ALGO)
 
         if (boundary.n === 1_024) {
           await advanceTime(fixture, SECONDS_PER_DAY)
@@ -280,7 +281,7 @@ describe('06 tree boundaries', () => {
             [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
           })
           // eslint-disable-next-line vitest/no-conditional-expect -- the final ladder boundary asserts the post-finalize state.
-          expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+          expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
         }
       })
     }

@@ -52,7 +52,7 @@ describe('permissionless cleanup', () => {
 
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
-    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 1_000n })
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
   })
 
@@ -62,7 +62,7 @@ describe('permissionless cleanup', () => {
     await transactions.finalize(9n, fixtures.session)
 
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
-    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 0n })
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 0n } })
   })
 
   it('finalize skips the inner fee when the box is missing', async () => {
@@ -71,7 +71,7 @@ describe('permissionless cleanup', () => {
     await transactions.finalize(9n, fixtures.session)
 
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
-    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 0n })
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 0n } })
   })
 
   it('finalize propagates a non-404 box read error', async () => {

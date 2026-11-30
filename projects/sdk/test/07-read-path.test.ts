@@ -54,11 +54,11 @@ describe('SDK read path (localnet)', () => {
     const remainingAmount = 2n * MICRO_ALGOS_PER_ALGO
     await pledge(liveId, backer, remainingAmount)
     await pledge(liveId, backer, MICRO_ALGOS_PER_ALGO)
-    expect(await fetchMyPledge(liveId, backer.address)).toEqual(remainingAmount + MICRO_ALGOS_PER_ALGO)
+    expect(await fetchMyPledge(liveId, backer.address)).toStrictEqual(remainingAmount + MICRO_ALGOS_PER_ALGO)
 
     const cancelled = leafAt(await fetchMyLeaves(liveId, backer.address), 1)
     await cancelPledge(liveId, backer, cancelled)
-    expect(await fetchMyPledge(liveId, backer.address)).toEqual(remainingAmount)
+    expect(await fetchMyPledge(liveId, backer.address)).toStrictEqual(remainingAmount)
 
     const claimedGoal = 2n * MICRO_ALGOS_PER_ALGO
     const { appId: claimedId } = await createTestCampaign(creator, claimedGoal, {
@@ -87,8 +87,8 @@ describe('SDK read path (localnet)', () => {
     expect(listed.campaigns.map((campaign) => campaign.id)).toContain(liveId)
     expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(failedId)
     expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(claimedId)
-    expect(listed.campaigns.find((campaign) => campaign.id === liveId)?.myPledgeMicroAlgos).toEqual(remainingAmount)
-    expect(getCachedCampaigns()?.campaigns.map((campaign) => campaign.id)).toEqual(listed.campaigns.map((campaign) => campaign.id))
+    expect(listed.campaigns.find((campaign) => campaign.id === liveId)?.myPledgeMicroAlgos).toStrictEqual(remainingAmount)
+    expect(getCachedCampaigns()?.campaigns.map((campaign) => campaign.id)).toStrictEqual(listed.campaigns.map((campaign) => campaign.id))
     clearCachedCampaigns()
     expect(getCachedCampaigns()).toBeUndefined()
 
@@ -138,14 +138,14 @@ describe('SDK read path (localnet)', () => {
     expect(enumerated.has(claimedId)).toBe(false)
 
     const config = await fetchVaultConfig()
-    expect(config.window).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
+    expect(config.window).toStrictEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
     expect(config.sweepTarget).toMatch(/^[A-Z2-7]{58}$/u)
-    expect(config.sweepTarget).not.toEqual(stack.vaultAddress)
+    expect(config.sweepTarget).not.toStrictEqual(stack.vaultAddress)
     const box = await fetchVaultBox(failedId)
     expectVaultBox(box, { status: 2 })
     const settledAt = box?.settledAt ?? 0n
     expect(settledAt).toBeGreaterThan(0n)
-    expect(refundWindowEndsAt(settledAt, config.window)).toEqual(settledAt + config.window)
+    expect(refundWindowEndsAt(settledAt, config.window)).toStrictEqual(settledAt + config.window)
 
     await advanceTime(fixture, MIN_REFUND_WINDOW_SECONDS + 4_000)
     await finalize(failedId, backer)

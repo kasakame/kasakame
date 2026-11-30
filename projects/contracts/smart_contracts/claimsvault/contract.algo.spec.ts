@@ -15,11 +15,8 @@ import {
   ZERO_ROOT_HEX,
 } from '@kasakame/constants'
 import algosdk from 'algosdk'
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { ClaimTreeOracle } from '../../test/utils/oracle'
 import { Campaign } from '../campaign/contract.algo'
 import { ClaimsVault } from './contract.algo'
 
@@ -29,7 +26,6 @@ import { ClaimsVault } from './contract.algo'
 
 const CAMPAIGN_APP_ID = 42
 const REGISTRY_APP_ID = 7
-const ORACLE = path.resolve(__dirname, '../../test/utils/oracle.py')
 
 // Packed box statuses: 1 = Open, 2 = Failed, 3 = Claimed.
 const OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -43,18 +39,12 @@ const CAMPAIGN_CLAIMED = Number(CAMPAIGN_STATUS_CLAIMED)
 
 describe('ClaimsVault', () => {
   const ctx = new TestExecutionContext()
-  let stateFile: string
+  let oracle: ClaimTreeOracle
 
   beforeEach(() => {
     ctx.reset()
-    stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claimvault-spec-')), 'state.json')
-    oracle('init')
+    oracle = new ClaimTreeOracle('claimvault-spec-')
   })
-
-  function oracle(cmd: string, ...args: string[]): unknown {
-    const out = execFileSync('python3', [ORACLE, stateFile, cmd, ...args], { encoding: 'utf8' })
-    return JSON.parse(out) as unknown
-  }
 
   function createVault(sweep = ctx.defaultSender, window = MIN_REFUND_WINDOW_SECONDS, registryId = REGISTRY_APP_ID): ClaimsVault {
     const vault = ctx.contract.create(ClaimsVault)
@@ -163,7 +153,7 @@ describe('ClaimsVault', () => {
     fields: { status: number; raised: number; goal: number; deadline: number; root: string; n: number },
   ) {
     const campaign = ctx.contract.create(Campaign)
-    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(campaign.vault as unknown as { value: unknown }).value = toExternalValue(ctx.ledger.getApplicationForContract(vault).id)
     campaign.status.value = fields.status
     campaign.raised.value = fields.raised
@@ -178,8 +168,8 @@ describe('ClaimsVault', () => {
   describe('create', () => {
     test('stores the registry, sweep target, and window', () => {
       const vault = createVault()
-      expect(toExternalValue(vault.registry.value.id)).toEqual(REGISTRY_APP_ID)
-      expect(toExternalValue(vault.refundWindow.value)).toEqual(MIN_REFUND_WINDOW_SECONDS)
+      expect(toExternalValue(vault.registry.value.id)).toStrictEqual(REGISTRY_APP_ID)
+      expect(toExternalValue(vault.refundWindow.value)).toStrictEqual(MIN_REFUND_WINDOW_SECONDS)
     })
 
     test('rejects a window below the 30-day minimum', () => {
@@ -191,12 +181,12 @@ describe('ClaimsVault', () => {
 
     test('accepts a window exactly at the 30-day minimum', () => {
       const vault = createVault(ctx.defaultSender, MIN_REFUND_WINDOW_SECONDS)
-      expect(toExternalValue(vault.refundWindow.value)).toEqual(MIN_REFUND_WINDOW_SECONDS)
+      expect(toExternalValue(vault.refundWindow.value)).toStrictEqual(MIN_REFUND_WINDOW_SECONDS)
     })
 
     test('accepts a window exactly at the 10-year maximum', () => {
       const vault = createVault(ctx.defaultSender, MAX_REFUND_WINDOW_SECONDS)
-      expect(toExternalValue(vault.refundWindow.value)).toEqual(MAX_REFUND_WINDOW_SECONDS)
+      expect(toExternalValue(vault.refundWindow.value)).toStrictEqual(MAX_REFUND_WINDOW_SECONDS)
     })
 
     test('rejects a window above the cap', () => {
@@ -579,9 +569,9 @@ describe('ClaimsVault', () => {
         })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.paidIn).toEqual(1500n)
-      expect(box.paidOut).toEqual(200n)
-      expect(box.status).toEqual(OPEN)
+      expect(box.paidIn).toStrictEqual(1500n)
+      expect(box.paidOut).toStrictEqual(200n)
+      expect(box.status).toStrictEqual(OPEN)
     })
 
     test('rejects an inflow that would overflow paidIn', () => {
@@ -605,7 +595,7 @@ describe('ClaimsVault', () => {
           }).toThrow('paidIn overflow')
         })
 
-      expect(readBox(vault, CAMPAIGN_APP_ID).paidIn).toEqual(paidIn)
+      expect(readBox(vault, CAMPAIGN_APP_ID).paidIn).toStrictEqual(paidIn)
     })
   })
 
@@ -669,10 +659,10 @@ describe('ClaimsVault', () => {
       })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.paidOut).toEqual(500n)
+      expect(box.paidOut).toStrictEqual(500n)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(payout.receiver).toEqual(backer)
-      expect(toExternalValue(payout.amount)).toEqual(300)
+      expect(payout.receiver).toStrictEqual(backer)
+      expect(toExternalValue(payout.amount)).toStrictEqual(300)
     })
   })
 
@@ -727,11 +717,11 @@ describe('ClaimsVault', () => {
       })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.status).toEqual(CLAIMED)
-      expect(box.paidOut).toEqual(1000n)
+      expect(box.status).toStrictEqual(CLAIMED)
+      expect(box.paidOut).toStrictEqual(1000n)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(payout.receiver).toEqual(creator)
-      expect(toExternalValue(payout.amount)).toEqual(800)
+      expect(payout.receiver).toStrictEqual(creator)
+      expect(toExternalValue(payout.amount)).toStrictEqual(800)
     })
   })
 
@@ -755,7 +745,7 @@ describe('ClaimsVault', () => {
         vault.settle(ctx.any.application({ applicationId: 999 }), Bytes(Buffer.from(ROOT, 'hex')), 1)
       })
 
-      expect(vault.campaignBox(999).exists).toEqual(false)
+      expect(vault.campaignBox(999).exists).toStrictEqual(false)
     })
 
     test('rejects a malformed root', () => {
@@ -787,12 +777,12 @@ describe('ClaimsVault', () => {
       })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.root).toEqual(ROOT)
-      expect(box.n).toEqual(MAX_TREE_SIZE)
-      expect(box.status).toEqual(FAILED)
-      expect(box.settledAt).toEqual(5_000n)
-      expect(box.paidIn).toEqual(1000n)
-      expect(box.paidOut).toEqual(200n)
+      expect(box.root).toStrictEqual(ROOT)
+      expect(box.n).toStrictEqual(MAX_TREE_SIZE)
+      expect(box.status).toStrictEqual(FAILED)
+      expect(box.settledAt).toStrictEqual(5_000n)
+      expect(box.paidIn).toStrictEqual(1000n)
+      expect(box.paidOut).toStrictEqual(200n)
     })
 
     test('is a no-op on an already failed box', () => {
@@ -803,9 +793,9 @@ describe('ClaimsVault', () => {
       })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.root).toEqual(ROOT)
-      expect(box.n).toEqual(3n)
-      expect(box.settledAt).toEqual(500n)
+      expect(box.root).toStrictEqual(ROOT)
+      expect(box.n).toStrictEqual(3n)
+      expect(box.settledAt).toStrictEqual(500n)
     })
 
     test('rejects a claimed box', () => {
@@ -912,10 +902,10 @@ describe('ClaimsVault', () => {
       vault.settleOpen(app)
 
       const box = readBox(vault, id)
-      expect(box.root).toEqual(root)
-      expect(box.n).toEqual(MAX_TREE_SIZE)
-      expect(box.status).toEqual(FAILED)
-      expect(box.settledAt).toEqual(500n)
+      expect(box.root).toStrictEqual(root)
+      expect(box.n).toStrictEqual(MAX_TREE_SIZE)
+      expect(box.status).toStrictEqual(FAILED)
+      expect(box.settledAt).toStrictEqual(500n)
     })
 
     test('rejects a cap-saturated campaign that reached its goal', () => {
@@ -996,10 +986,10 @@ describe('ClaimsVault', () => {
       vault.settleOpen(app)
 
       const box = readBox(vault, id)
-      expect(box.root).toEqual(root)
-      expect(box.n).toEqual(4n)
-      expect(box.status).toEqual(FAILED)
-      expect(box.settledAt).toEqual(500n)
+      expect(box.root).toStrictEqual(root)
+      expect(box.n).toStrictEqual(4n)
+      expect(box.status).toStrictEqual(FAILED)
+      expect(box.settledAt).toStrictEqual(500n)
     })
   })
 
@@ -1013,23 +1003,8 @@ describe('ClaimsVault', () => {
      * @returns Lowercase hex.
      */
     function accountHex(account: Account): string {
-      // eslint-disable-next-line no-restricted-syntax -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
+      // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
       return Buffer.from(toExternalValue(account.bytes as unknown as bytes)).toString('hex')
-    }
-
-    /**
-     * The oracle path blob for position k (siblings ‖ top ‖ lower).
-     *
-     * @param k Leaf position.
-     * @returns The concatenated blob.
-     */
-    function pathBlob(k: number): Buffer {
-      const authPath = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
-      return Buffer.concat([
-        ...authPath.siblings.map((s) => Buffer.from(s, 'hex')),
-        ...(authPath.top === null ? [] : [Buffer.from(authPath.top, 'hex')]),
-        ...authPath.lower.map((s) => Buffer.from(s, 'hex')),
-      ])
     }
 
     /**
@@ -1049,9 +1024,9 @@ describe('ClaimsVault', () => {
         const pay = ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(vault), amount: AMOUNT })
         const txid = Buffer.from(toExternalValue(pay.txnId)).toString('hex')
         txids.push(txid)
-        oracle('append', accountHex(backer), AMOUNT.toString(), txid)
+        oracle.append(accountHex(backer), BigInt(AMOUNT), txid)
       }
-      const state = oracle('state') as { n: number; root: string; raised: number }
+      const state = oracle.state()
       writeBox(vault, CAMPAIGN_APP_ID, {
         paidIn: state.raised,
         paidOut: 0,
@@ -1132,7 +1107,7 @@ describe('ClaimsVault', () => {
       failedBoxWithTree(vault, 100)
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       const caller = ctx.any.account()
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       // Corrupt one path byte: the recombined root no longer matches.
       blob[0] = blob[0] === 0 ? 1 : 0
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
@@ -1160,7 +1135,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(pathBlob(0)))
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
         }).toThrow('insufficient campaign balance')
       })
     })
@@ -1175,19 +1150,20 @@ describe('ClaimsVault', () => {
       for (const k of [2, 1, 0]) {
         const txid = txids[k] ?? ''
         const backer = backers[k] ?? ctx.defaultSender
+        // eslint-disable-next-line @typescript-eslint/no-loop-func -- the scope executes synchronously before the oracle advances.
         ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
-          vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(pathBlob(k)))
+          vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(k)))
         })
 
-        const expected = oracle('null', k.toString(), AMOUNT.toString()) as { root: string; raised: number }
+        const expected = oracle.spend(k, BigInt(AMOUNT))
         const box = readBox(vault, CAMPAIGN_APP_ID)
-        expect(box.root).toEqual(expected.root)
+        expect(box.root).toStrictEqual(expected.root)
       }
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.paidOut).toEqual(BigInt(3 * AMOUNT))
+      expect(box.paidOut).toStrictEqual(BigInt(3 * AMOUNT))
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(toExternalValue(payout.amount)).toEqual(AMOUNT)
+      expect(toExternalValue(payout.amount)).toStrictEqual(AMOUNT)
     })
 
     test('refunds at N=6 k=0 (even popcount input, r=2, no top)', () => {
@@ -1197,23 +1173,21 @@ describe('ClaimsVault', () => {
       const backer = backers[0] ?? ctx.defaultSender
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
-        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(pathBlob(0)))
+        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
       })
 
-      const expected = oracle('null', '0', AMOUNT.toString()) as { root: string }
+      const expected = oracle.spend(0, BigInt(AMOUNT))
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.root).toEqual(expected.root)
-      expect(box.paidOut).toEqual(BigInt(AMOUNT))
+      expect(box.root).toStrictEqual(expected.root)
+      expect(box.paidOut).toStrictEqual(BigInt(AMOUNT))
     })
 
     test('refunds at N=524,287 within the 16-inner-transaction limit', () => {
       const vault = createVault()
       const caller = ctx.any.account()
       const txid = 'ab'.repeat(32)
-      const bulk = oracle('bulk', String(MAX_TREE_SIZE), '0', accountHex(caller), AMOUNT.toString(), txid) as {
-        root: string
-        path: { siblings: string[]; top: string | null; lower: string[] }
-      }
+      const bulk = oracle.bulk(MAX_TREE_SIZE, { k: 0, backer: accountHex(caller), amount: BigInt(AMOUNT), txid })
+      const bulkPath = bulk.path
       writeBox(vault, CAMPAIGN_APP_ID, {
         paidIn: AMOUNT,
         paidOut: 0,
@@ -1224,26 +1198,26 @@ describe('ClaimsVault', () => {
       })
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       const blob = Buffer.concat([
-        ...bulk.path.siblings.map((s) => Buffer.from(s, 'hex')),
-        ...(bulk.path.top === null ? [] : [Buffer.from(bulk.path.top, 'hex')]),
-        ...bulk.path.lower.map((s) => Buffer.from(s, 'hex')),
+        ...bulkPath.siblings.map((s) => Buffer.from(s, 'hex')),
+        ...(bulkPath.top === '' ? [] : [Buffer.from(bulkPath.top, 'hex')]),
+        ...bulkPath.lower.map((s) => Buffer.from(s, 'hex')),
       ])
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
         vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
       })
 
       // The SDK's zero-headroom bound funds 15 takes; the N=1,023 LocalNet rung proves the prelude leaves at least 487 ops, so the vault requests 14 + its payment inner = 15.
-      const required = 250 * (bulk.path.siblings.length + bulk.path.lower.length) + 700
+      const required = 250 * (bulkPath.siblings.length + bulkPath.lower.length) + 700
       // The Puya transformer makes `/` integer division in this spec; count the takes with a loop.
       let funded = 0
       while (funded * 670 < required + 12) funded += 1
       let takes = 0
       while (takes * 675 < required + 12 - 487) takes += 1
-      expect(funded).toEqual(15)
-      expect(takes).toEqual(14)
+      expect(funded).toStrictEqual(15)
+      expect(takes).toStrictEqual(14)
       expect(takes + 1).toBeLessThanOrEqual(16)
       const box = readBox(vault, CAMPAIGN_APP_ID)
-      expect(box.paidOut).toEqual(BigInt(AMOUNT))
+      expect(box.paidOut).toStrictEqual(BigInt(AMOUNT))
     })
   })
 
@@ -1264,7 +1238,7 @@ describe('ClaimsVault', () => {
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
         vault.notifyDelete(ctx.any.application({ applicationId: 999 }))
       })
-      expect(vault.campaignBox(999).exists).toEqual(false)
+      expect(vault.campaignBox(999).exists).toStrictEqual(false)
     })
 
     test('rejects a box that is not claimed', () => {
@@ -1294,7 +1268,7 @@ describe('ClaimsVault', () => {
         vault.notifyDelete(campaignApp())
       })
 
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
   })
 
@@ -1302,7 +1276,7 @@ describe('ClaimsVault', () => {
     test('is a no-op when the box is already gone', () => {
       const vault = createVault()
       vault.releaseClaimed(ctx.any.application({ applicationId: 999 }))
-      expect(vault.campaignBox(999).exists).toEqual(false)
+      expect(vault.campaignBox(999).exists).toStrictEqual(false)
     })
 
     test('rejects a box that is not claimed', () => {
@@ -1325,7 +1299,7 @@ describe('ClaimsVault', () => {
       const vault = createVault()
       writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 1000, root: ZERO_ROOT_HEX, n: 1, status: CLAIMED, settledAt: 0 })
       vault.releaseClaimed(campaignApp())
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
 
     test('notifyDelete is a no-op after a permissionless release', () => {
@@ -1336,7 +1310,7 @@ describe('ClaimsVault', () => {
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
         vault.notifyDelete(app)
       })
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
   })
 
@@ -1372,10 +1346,10 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
       vault.finalize(campaignApp())
 
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(payout.receiver).toEqual(sweep)
-      expect(toExternalValue(payout.amount)).toEqual(800)
+      expect(payout.receiver).toStrictEqual(sweep)
+      expect(toExternalValue(payout.amount)).toStrictEqual(800)
     })
 
     test('deletes a fully paid-out box before the window closes', () => {
@@ -1384,7 +1358,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 100 })
       vault.finalize(campaignApp())
 
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
 
     test('deletes the box without paying when nothing is left', () => {
@@ -1393,7 +1367,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
       vault.finalize(campaignApp())
 
-      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toEqual(false)
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
   })
 

@@ -77,7 +77,7 @@ describe('getCampaignStatus', () => {
 
 describe('campaignFromHeader', () => {
   it('carries the header fields and derives the display status', () => {
-    expect(campaignFromHeader(header({ status: 'claimed', deleted: true }), 500n)).toEqual({
+    expect(campaignFromHeader(header({ status: 'claimed', deleted: true }), 500n)).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: 'T',

@@ -152,7 +152,7 @@ describe('defaultSessionStoragePath', () => {
 
 describe('describeSession', () => {
   it('maps the stored session details', () => {
-    expect(describeSession(makeClient({ getSession: () => makeSession(), setSession: (s) => s, removeSession: () => {} }))).toEqual({
+    expect(describeSession(makeClient({ getSession: () => makeSession(), setSession: (s) => s, removeSession: () => {} }))).toStrictEqual({
       address: ADDRESS,
       walletName: 'Pera Wallet',
     })
@@ -313,7 +313,7 @@ describe('whoami', () => {
   it('returns the stored session', async () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
 
-    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toEqual({
+    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toStrictEqual({
       address: ADDRESS,
       walletName: 'Pera Wallet',
     })
@@ -346,7 +346,7 @@ describe('whoami', () => {
   it('accepts a session with null metadata', async () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession({ clientMeta: null, peerMeta: null })))
 
-    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toEqual({
+    expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toStrictEqual({
       address: ADDRESS,
       walletName: 'WalletConnect wallet',
     })
@@ -397,7 +397,7 @@ describe('openWalletConnection', () => {
 
     expect(connection.info.address).toBe(ADDRESS)
     expect(connection.wallet.address).toBe(ADDRESS)
-    await expect(connection.wallet.signer([txn, otherTxn], [0])).resolves.toEqual([signed])
+    await expect(connection.wallet.signer([txn, otherTxn], [0])).resolves.toStrictEqual([signed])
     expect(client.sendCustomRequest).toHaveBeenCalledWith({
       method: 'algo_signTxn',
       params: [
@@ -416,7 +416,7 @@ describe('openWalletConnection', () => {
     const connection = await openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })
     lastClient().sendCustomRequest.mockResolvedValue([Array.from(signed)])
 
-    await expect(connection.wallet.signer([txn], [0])).resolves.toEqual([signed])
+    await expect(connection.wallet.signer([txn], [0])).resolves.toStrictEqual([signed])
   })
 
   it('accepts a single signature response', async () => {
@@ -426,7 +426,7 @@ describe('openWalletConnection', () => {
     const connection = await openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })
     lastClient().sendCustomRequest.mockResolvedValue(Buffer.from(signed).toString('base64'))
 
-    await expect(connection.wallet.signer([txn], [0])).resolves.toEqual([signed])
+    await expect(connection.wallet.signer([txn], [0])).resolves.toStrictEqual([signed])
   })
 
   it('propagates a wallet rejection', async () => {

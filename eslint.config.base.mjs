@@ -173,6 +173,11 @@ export function createBaseConfig(projectDir, options = {}) {
           rules: {
             // Empty mock bodies are intentional; test preset rules follow.
             '@typescript-eslint/no-empty-function': 'off',
+            '@typescript-eslint/no-unsafe-type-assertion': 'error',
+            'vitest/no-conditional-expect': 'error',
+            'vitest/no-conditional-in-test': 'error',
+            'vitest/no-conditional-tests': 'error',
+            'vitest/prefer-strict-equal': 'error',
             ...testRules,
           },
         },

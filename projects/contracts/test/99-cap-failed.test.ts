@@ -42,10 +42,10 @@ const LAST_LEAF = Number(MAX_TREE_SIZE) - 1 // top-only path
 
 test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], timeout: 20_000_000 }, async () => {
   // The boundary shapes this suite exists to exercise; checked before spending 5 h on pledges.
-  expect(pathShape(Number(MAX_TREE_SIZE), 0)).toEqual({ r: 18, c: 18, hasTop: false })
-  expect(pathShape(Number(MAX_TREE_SIZE), TOP_LEAF)).toEqual({ r: 17, c: 17, hasTop: true })
-  expect(pathShape(Number(MAX_TREE_SIZE), MID_LEAF)).toEqual({ r: 16, c: 16, hasTop: true })
-  expect(pathShape(Number(MAX_TREE_SIZE), LAST_LEAF)).toEqual({ r: 0, c: 0, hasTop: true })
+  expect(pathShape(Number(MAX_TREE_SIZE), 0)).toStrictEqual({ r: 18, c: 18, hasTop: false })
+  expect(pathShape(Number(MAX_TREE_SIZE), TOP_LEAF)).toStrictEqual({ r: 17, c: 17, hasTop: true })
+  expect(pathShape(Number(MAX_TREE_SIZE), MID_LEAF)).toStrictEqual({ r: 16, c: 16, hasTop: true })
+  expect(pathShape(Number(MAX_TREE_SIZE), LAST_LEAF)).toStrictEqual({ r: 0, c: 0, hasTop: true })
 
   const fixture = algorandFixture()
   const stack = await deployStack(fixture)
@@ -62,7 +62,7 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
   const run = await runPledges(stack, campaign.appClient, campaign.appId, backerAddr, tree, Number(MAX_TREE_SIZE))
 
   const root = hex(tree.root())
-  expect(await campaignState(campaign.appClient)).toEqual({
+  expect(await campaignState(campaign.appClient)).toStrictEqual({
     n: MAX_TREE_SIZE,
     root,
     raised: run.principal,
@@ -86,7 +86,7 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
   await expect(fastPledge(stack, campaign.appId, backerAddr, MIN_PLEDGE_MICRO_ALGOS, tree)).rejects.toThrow(
     /campaign reached maximum size/u,
   )
-  expect((await campaignState(campaign.appClient)).raised).toEqual(run.principal)
+  expect((await campaignState(campaign.appClient)).raised).toStrictEqual(run.principal)
 
   // A full tree below goal can never succeed: settle early, then delete through the Registry (failed-in-fact).
   console.log('cap reached: settling early')
@@ -109,7 +109,7 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
 
   console.log('deleting campaign early through [unregister, delete]')
   await deleteCampaign(stack, campaign.appId, creatorAddr)
-  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(true)
+  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(true)
 
   // Vault refunds after early settlement: leaf 0 is worst (r = c = 18); then top fold, nulled sibling, top-only.
   let spendFees = 0n
@@ -136,10 +136,10 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
   console.log('vault refund: top-only leaf')
   const last = await fastVaultSpend(stack, campaign.appId, backerAddr, tree, LAST_LEAF, MIN_PLEDGE_MICRO_ALGOS)
   // The 32-byte path still requests 950 ops, above the remaining base budget, so the prelude always buys one take.
-  expect(last.takes).toEqual(1)
+  expect(last.takes).toStrictEqual(1)
   spendFees += last.fee
 
-  expect((await campaignBox(stack.vault.client, campaign.appId)).paidOut).toEqual(5n * MIN_PLEDGE_MICRO_ALGOS)
+  expect((await campaignBox(stack.vault.client, campaign.appId)).paidOut).toStrictEqual(5n * MIN_PLEDGE_MICRO_ALGOS)
 
   // After the refund window, finalize sweeps the residual and releases the box.
   const residual = run.principal - 5n * MIN_PLEDGE_MICRO_ALGOS
@@ -158,7 +158,7 @@ test('CON-240 cap-scale failed campaign settles at the cap', { tags: ['scale'], 
     [stack.sweeperAddress]: { balance: residual },
     [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
   })
-  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
 
   // The vault ends where it started; the backer got every refund and paid only the fees.
   expectActorDeltas(vaultBefore, await actorSnapshot(stack.algorand, [stack.vault.address]), {

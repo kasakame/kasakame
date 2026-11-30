@@ -77,14 +77,14 @@ describe('03 multiple actors and campaigns', () => {
         const campaign = await deployCampaign(stack, creator.addr.toString())
         const oracle = new ClaimTreeOracle(`multi-${i.toString()}-`)
 
-        expect((await campaignState(campaign.appClient)).n).toEqual(0n)
-        expect((await campaignState(campaign.appClient)).raised).toEqual(0n)
-        expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toEqual(true)
+        expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
+        expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
+        expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(true)
 
         campaigns.push(campaign)
         oracles.push(oracle)
       }
-      expect(new Set(campaigns.map((campaign) => campaign.appId.toString())).size).toEqual(scale.campaigns)
+      expect(new Set(campaigns.map((campaign) => campaign.appId.toString())).size).toStrictEqual(scale.campaigns)
     })
 
     test(`CON-051 ${scale.backers.toString()} backers pledge to campaign 0`, async () => {
@@ -104,8 +104,8 @@ describe('03 multiple actors and campaigns', () => {
       }
 
       const state = await campaignState(at(campaigns, 0).appClient)
-      expect(state.n).toEqual(BigInt(scale.backers))
-      expect(state.raised).toEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
+      expect(state.n).toStrictEqual(BigInt(scale.backers))
+      expect(state.raised).toStrictEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-052 one backer pledges to several campaigns', async () => {
@@ -127,8 +127,8 @@ describe('03 multiple actors and campaigns', () => {
         at(oracles, 2),
       )
 
-      expect((await campaignState(at(campaigns, 1).appClient)).raised).toEqual(2n * MICRO_ALGOS_PER_ALGO)
-      expect((await campaignState(at(campaigns, 2).appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 1).appClient)).raised).toStrictEqual(2n * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 2).appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-053 a creator backs another campaign', async () => {
@@ -141,9 +141,9 @@ describe('03 multiple actors and campaigns', () => {
         at(oracles, 1),
       )
 
-      expect((await campaignState(at(campaigns, 0).appClient)).raised).toEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
-      expect((await campaignState(at(campaigns, 1).appClient)).n).toEqual(2n)
-      expect((await campaignState(at(campaigns, 1).appClient)).raised).toEqual(3n * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 0).appClient)).raised).toStrictEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 1).appClient)).n).toStrictEqual(2n)
+      expect((await campaignState(at(campaigns, 1).appClient)).raised).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-054 drain campaign 0 without touching the others', async () => {
@@ -163,25 +163,29 @@ describe('03 multiple actors and campaigns', () => {
       }
 
       const drained = await campaignState(at(campaigns, 0).appClient)
-      expect(drained.n).toEqual(BigInt(scale.backers))
-      expect(drained.raised).toEqual(0n)
-      expect((await campaignState(at(campaigns, 1).appClient)).raised).toEqual(3n * MICRO_ALGOS_PER_ALGO)
-      expect((await campaignState(at(campaigns, 2).appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
+      expect(drained.n).toStrictEqual(BigInt(scale.backers))
+      expect(drained.raised).toStrictEqual(0n)
+      expect((await campaignState(at(campaigns, 1).appClient)).raised).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 2).appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
 
       const box0 = await campaignBox(stack.vault.client, at(campaigns, 0).appId)
       const box1 = await campaignBox(stack.vault.client, at(campaigns, 1).appId)
       const box2 = await campaignBox(stack.vault.client, at(campaigns, 2).appId)
-      expect(box0.paidIn).toEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
-      expect(box0.paidOut).toEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
-      expect(box1.paidIn).toEqual(3n * MICRO_ALGOS_PER_ALGO)
-      expect(box1.paidOut).toEqual(0n)
-      expect(box2.paidIn).toEqual(1n * MICRO_ALGOS_PER_ALGO)
-      expect(box2.paidOut).toEqual(0n)
+      expect(box0.paidIn).toStrictEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
+      expect(box0.paidOut).toStrictEqual(BigInt(scale.backers) * MICRO_ALGOS_PER_ALGO)
+      expect(box1.paidIn).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
+      expect(box1.paidOut).toStrictEqual(0n)
+      expect(box2.paidIn).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
+      expect(box2.paidOut).toStrictEqual(0n)
     })
 
     test('CON-055 vault pool holds only the live pledges', async () => {
-      expect(await balanceOf(stack.algorand, stack.vault.address)).toEqual(PLATFORM_STORAGE_RESERVE_MICRO_ALGOS + 4n * MICRO_ALGOS_PER_ALGO)
-      expect(await minBalanceOf(stack.algorand, stack.vault.address)).toEqual(ACCOUNT_BASE_MICRO_ALGOS + 3n * VAULT_BOX_MBR_MICRO_ALGOS)
+      expect(await balanceOf(stack.algorand, stack.vault.address)).toStrictEqual(
+        PLATFORM_STORAGE_RESERVE_MICRO_ALGOS + 4n * MICRO_ALGOS_PER_ALGO,
+      )
+      expect(await minBalanceOf(stack.algorand, stack.vault.address)).toStrictEqual(
+        ACCOUNT_BASE_MICRO_ALGOS + 3n * VAULT_BOX_MBR_MICRO_ALGOS,
+      )
     })
   })
 
@@ -196,10 +200,10 @@ describe('03 multiple actors and campaigns', () => {
     await pledge(stack, campaignA.appClient, campaignA.appId, creatorB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracleA)
     await pledge(stack, campaignB.appClient, campaignB.appId, creatorA.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracleB)
 
-    expect((await campaignState(campaignA.appClient)).n).toEqual(1n)
-    expect((await campaignState(campaignA.appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
-    expect((await campaignState(campaignB.appClient)).n).toEqual(1n)
-    expect((await campaignState(campaignB.appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaignA.appClient)).n).toStrictEqual(1n)
+    expect((await campaignState(campaignA.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaignB.appClient)).n).toStrictEqual(1n)
+    expect((await campaignState(campaignB.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
   })
 
   test('CON-061 refunding one campaign leaves the other untouched', { tags: ['happy', 'always'] }, async () => {
@@ -224,12 +228,12 @@ describe('03 multiple actors and campaigns', () => {
       oracleA,
     )
 
-    expect((await campaignState(campaignA.appClient)).raised).toEqual(0n)
-    expect((await campaignState(campaignB.appClient)).n).toEqual(0n)
-    expect((await campaignState(campaignB.appClient)).raised).toEqual(0n)
-    expect(await campaignBoxExists(stack.vault.client, campaignA.appId)).toEqual(true)
-    expect(await campaignBoxExists(stack.vault.client, campaignB.appId)).toEqual(false)
-    expect(oracleB.state().n).toEqual(0)
+    expect((await campaignState(campaignA.appClient)).raised).toStrictEqual(0n)
+    expect((await campaignState(campaignB.appClient)).n).toStrictEqual(0n)
+    expect((await campaignState(campaignB.appClient)).raised).toStrictEqual(0n)
+    expect(await campaignBoxExists(stack.vault.client, campaignA.appId)).toStrictEqual(true)
+    expect(await campaignBoxExists(stack.vault.client, campaignB.appId)).toStrictEqual(false)
+    expect(oracleB.state().n).toStrictEqual(0)
   })
 
   test('CON-062 seeded pledge/cancel/refund/finalize sequence', { tags: ['scale', 'happy', 'always'] }, async () => {

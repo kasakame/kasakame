@@ -46,7 +46,7 @@ describe('stagePackage', () => {
     expect(stagePackage(projectDir)).toBe(4)
 
     const dist = path.join(projectDir, 'dist')
-    expect(fs.readdirSync(dist).sort()).toEqual(['arc32', 'arc56', 'puya', 'teal'])
+    expect(fs.readdirSync(dist).sort()).toStrictEqual(['arc32', 'arc56', 'puya', 'teal'])
     expect(fs.existsSync(path.join(dist, 'arc56', 'campaign', 'Campaign.arc56.json'))).toBe(true)
     expect(fs.existsSync(path.join(dist, 'arc32', 'campaign', 'Campaign.arc32.json'))).toBe(true)
     expect(fs.existsSync(path.join(dist, 'teal', 'campaign', 'Campaign.teal'))).toBe(true)

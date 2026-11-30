@@ -23,15 +23,15 @@ ignores, and framework rules.
 
 ## Project differences
 
-| Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`. |
-| `frontend`  | React, hooks, Fast Refresh, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                     |
-| `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
-| `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
-| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. Enables SonarJS. `tsconfig.build.json` builds `src` without specs and `test-fixtures.ts`; coverage gates `src` except `index.ts`, `scripts/**`, and test fixtures.                                                                   |
-| `constants` | Published runtime values. Vitest with 100% coverage; enables SonarJS.                                                                                                                                                                                                                                                                                       |
-| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Vitest with 100% coverage over `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, and the pure work-tracking config/gh helpers; release and live-project CLIs are documented excludes. Uses the base config with SonarJS enabled.                                |
+| Project     | Specific overrides                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `contracts` | Algorand TypeScript sources, deploy and test scripts. Ignores `smart_contracts/artifacts/` and `.algokit/`. Tests keep the five common unsafe rules; the three simulator specs relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` because the simulator vendors its own enums and creates contracts through `ctx.contract.create`.                     |
+| `frontend`  | React, hooks, Fast Refresh, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                                         |
+| `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                                           |
+| `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                                           |
+| `backend`   | Fastify service. Ignores `migrations/`. Source and tests enforce `no-unsafe-type-assertion`; tests keep the other unsafe-rule relaxations. Enables SonarJS. `tsconfig.build.json` builds `src` without specs and `test-fixtures.ts`; coverage gates `src` except `index.ts`, `scripts/**`, and test fixtures.                                                                   |
+| `constants` | Published runtime values. Vitest with 100% coverage; enables SonarJS.                                                                                                                                                                                                                                                                                                           |
+| `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Vitest with 100% coverage over `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, and the pure work-tracking config/gh helpers; release and live-project CLIs are documented excludes. Uses the base config with SonarJS enabled.                                                    |
 
 ## Code layout
 
@@ -250,23 +250,22 @@ information.
   included in their project tsconfigs and lint with type information. A Vite
   config that has its own tsconfig stays in that project.
 - **Test files opt into Vitest globals and only the relaxations they need.**
-  The base adds the Vitest globals to the test globs each project passes; each
-  project passes its exact `no-unsafe-*` relaxations. `contracts` keeps the five
-  common rules and relaxes the two simulator rules only in
-  `smart_contracts/**/*.algo.spec.ts`; `frontend`, `sdk`, and `cli` keep the
-  strict unsafe rules with typed mocks; `backend` enables the source rule and
-  keeps the existing test-file override, and imports `vitest` explicitly. The
-  base also turns `no-empty-function` off in the test globs each project
-  passes, because empty mock bodies are intentional.
+  The base adds the Vitest globals to the test globs each project passes, enables
+  `@typescript-eslint/no-unsafe-type-assertion`, and turns `no-empty-function`
+  off because empty mock bodies are intentional. `contracts` relaxes the two
+  simulator rules only in `smart_contracts/**/*.algo.spec.ts`; the other
+  projects keep the strict unsafe rules with typed mocks. Two LocalNet files
+  carry a reasoned `no-conditional-in-test` exception for the ladder reset and
+  the forged-path shape.
 - **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
   checks focused and disabled tests, missing assertions, conditional tests, and
-  duplicate titles. `frontend`, `backend`, `sdk`, and `cli` raise
-  `require-mock-type-parameters` to error, so every `vi.fn` declares its
-  signature; `frontend` also enforces `prefer-strict-equal` and
-  `no-conditional-in-test`. The version is pinned until the
-  TypeScript 6 upgrade; 1.6 requires TypeScript 6. Contract tests pass
-  `assertFunctionNames` for the shared flow helpers, and the CLI passes the
-  `expectCli*` helpers.
+  duplicate titles. The base raises `no-conditional-tests`,
+  `no-conditional-in-test`, `no-conditional-expect`, and `prefer-strict-equal`
+  for every test glob. `frontend`, `backend`, `sdk`, and `cli` also raise
+  `require-mock-type-parameters`, so every `vi.fn` declares its signature. The
+  version is pinned until the TypeScript 6 upgrade; 1.6 requires TypeScript 6.
+  Contract tests pass `assertFunctionNames` for the shared flow helpers, and the
+  CLI passes the `expectCli*` helpers.
 - **Generated files stay out of the program.** `contracts` excludes
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
@@ -436,11 +435,10 @@ modules.
   `x as unknown as T`; validate the value or add a type guard. Existing test
   doubles and simulator bridges carry a one-line reason; new double assertions
   fail until justified.
-- **Source assertions are validated.** `no-unsafe-type-assertion` rejects `as`
-  casts that narrow `any` or `unknown` in `contracts` sources and the
-  `sdk`/`cli`/`frontend`/`backend` `src` trees. The frontend, SDK, and CLI tests
-  enable it with typed mocks; contract and backend tests keep it off until
-  their fixtures follow.
+- **Assertions are validated.** `no-unsafe-type-assertion` rejects `as` casts
+  that narrow `any` or `unknown` in every source tree and every test glob. Tests
+  use typed mocks, type guards, and `assert`; simulator and generated-artifact
+  boundaries carry a one-line reason.
 - **Library source logs through its logger.** `no-console` rejects `console.*`
   in the frontend, SDK, and backend `src`. `frontend/src/lib/log.ts` is the only
   exception because it implements the logger; the CLI and scripts stay exempt

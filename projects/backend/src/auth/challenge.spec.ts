@@ -15,7 +15,7 @@ describe('challenge lifecycle', () => {
     const first = await createChallenge(address)
     const second = await createChallenge(address)
     const live = await pool().query<{ nonce: string }>('SELECT nonce FROM auth_nonces WHERE address = $1 AND used_at IS NULL', [address])
-    expect(live.rows.map((row) => row.nonce)).toEqual([second.nonce])
+    expect(live.rows.map((row) => row.nonce)).toStrictEqual([second.nonce])
 
     const firstData = siwaData(first.nonce, address)
     const firstSigned = arc60Sign(firstData, sk)

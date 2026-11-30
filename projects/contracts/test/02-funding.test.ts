@@ -72,7 +72,7 @@ describe('02 funding outcomes', () => {
       creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       campaign = await deployCampaign(stack, creator.addr.toString())
       oracle = new ClaimTreeOracle('failed-campaign-')
-      expect((await campaignState(campaign.appClient)).n).toEqual(0n)
+      expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
     })
 
     test('CON-021 three backers pledge below the goal', async () => {
@@ -85,8 +85,8 @@ describe('02 funding outcomes', () => {
       await pledge(stack, campaign.appClient, campaign.appId, backerC.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
 
       const state = await campaignState(campaign.appClient)
-      expect(state.n).toEqual(3n)
-      expect(state.raised).toEqual(6n * MICRO_ALGOS_PER_ALGO)
+      expect(state.n).toStrictEqual(3n)
+      expect(state.raised).toStrictEqual(6n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-022 advance and refund one backer through the campaign', async () => {
@@ -102,21 +102,21 @@ describe('02 funding outcomes', () => {
         'refund(uint64,uint64,byte[],byte[])void',
         oracle,
       )
-      expect((await campaignState(campaign.appClient)).raised).toEqual(3n * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(campaign.appClient)).raised).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-023 delete the failed campaign', async () => {
       await deleteCampaign(stack, campaign.appId, creator.addr.toString())
       const box = await campaignBox(stack.vault.client, campaign.appId)
-      expect(box.status).toEqual(2)
-      expect(box.n).toEqual(3n)
+      expect(box.status).toStrictEqual(2)
+      expect(box.n).toStrictEqual(3n)
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
     })
 
     test('CON-024 refund another backer through the vault after delete', async () => {
       await spendVault(stack, campaign.appId, backerB.addr.toString(), 1, 1n * MICRO_ALGOS_PER_ALGO, txB, oracle)
       const box = await campaignBox(stack.vault.client, campaign.appId)
-      expect(box.paidOut).toEqual(4n * MICRO_ALGOS_PER_ALGO)
+      expect(box.paidOut).toStrictEqual(4n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-025 reject early finalize, then sweep the residual', async () => {
@@ -144,7 +144,7 @@ describe('02 funding outcomes', () => {
         [stack.sweeperAddress]: { balance: 2n * MICRO_ALGOS_PER_ALGO },
         [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
       })
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
     })
   })
 
@@ -170,7 +170,7 @@ describe('02 funding outcomes', () => {
       creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       campaign = await deployCampaign(stack, creator.addr.toString(), { goal: 3n * MICRO_ALGOS_PER_ALGO })
       oracle = new ClaimTreeOracle('successful-campaign-')
-      expect((await campaignState(campaign.appClient)).n).toEqual(0n)
+      expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
     })
 
     test('CON-031 fund the campaign to its goal', async () => {
@@ -180,8 +180,8 @@ describe('02 funding outcomes', () => {
       await pledge(stack, campaign.appClient, campaign.appId, backerB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracle)
 
       const state = await campaignState(campaign.appClient)
-      expect(state.n).toEqual(2n)
-      expect(state.raised).toEqual(3n * MICRO_ALGOS_PER_ALGO)
+      expect(state.n).toStrictEqual(2n)
+      expect(state.raised).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
     })
 
     test('CON-032 advance and claim', async () => {
@@ -194,14 +194,14 @@ describe('02 funding outcomes', () => {
         [creatorAddr]: { balance: 3n * MICRO_ALGOS_PER_ALGO - CLAIM_FEE_MICRO_ALGOS },
       })
       const box = await campaignBox(stack.vault.client, campaign.appId)
-      expect(box.status).toEqual(3)
-      expect(box.paidOut).toEqual(box.paidIn)
+      expect(box.status).toStrictEqual(3)
+      expect(box.paidOut).toStrictEqual(box.paidIn)
     })
 
     test('CON-033 delete the claimed campaign and release its box', async () => {
       await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
     })
   })
 
@@ -237,7 +237,7 @@ describe('02 funding outcomes', () => {
       extraFee: microAlgos(FEE_MICRO_ALGOS),
       suppressLog: true,
     })
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   })
 
   test('CON-041 standalone successful claim workflow', { tags: ['happy', 'always'] }, async () => {
@@ -252,7 +252,7 @@ describe('02 funding outcomes', () => {
     await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
 
     await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   })
 
   test('CON-042 settleOpen, vault refund, and zero-residual finalize', { tags: ['happy', 'always'] }, async () => {
@@ -272,7 +272,7 @@ describe('02 funding outcomes', () => {
       appReferences: [campaign.appId],
       suppressLog: true,
     })
-    expect((await campaignBox(stack.vault.client, campaign.appId)).status).toEqual(2)
+    expect((await campaignBox(stack.vault.client, campaign.appId)).status).toStrictEqual(2)
     expectActorDeltas(vaultBeforeSettle, await actorSnapshot(stack.algorand, [stack.vault.address]), {
       [stack.vault.address]: { minBalance: 0n },
     })
@@ -304,7 +304,7 @@ describe('02 funding outcomes', () => {
       sender: backer.addr,
       suppressLog: true,
     })
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
     expectActorDeltas(vaultBeforeFinalize, await actorSnapshot(stack.algorand, [stack.vault.address]), {
       [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
     })
@@ -356,8 +356,8 @@ describe('02 funding outcomes', () => {
     await advanceTime(fixture, SECONDS_PER_DAY)
     await claimCampaign(stack, campaign.appId, creator.addr.toString())
     const box = await campaignBox(stack.vault.client, campaign.appId)
-    expect(box.status).toEqual(3)
-    expect(box.paidIn).toEqual(box.paidOut)
+    expect(box.status).toStrictEqual(3)
+    expect(box.paidIn).toStrictEqual(box.paidOut)
 
     const vaultBeforeRelease = await actorSnapshot(stack.algorand, [stack.vault.address])
     await stack.vault.client.send.call({
@@ -367,7 +367,7 @@ describe('02 funding outcomes', () => {
       boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
       suppressLog: true,
     })
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
     expectActorDeltas(vaultBeforeRelease, await actorSnapshot(stack.algorand, [stack.vault.address]), {
       [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
     })

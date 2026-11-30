@@ -27,7 +27,7 @@ describe('wallet-signature auth', () => {
 
     const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
     expect(me.statusCode).toBe(200)
-    expect(me.json()).toEqual({ address })
+    expect(me.json()).toStrictEqual({ address })
   })
 
   it('rejects a challenge signed by another key', async () => {
@@ -136,7 +136,7 @@ describe('wallet-signature auth', () => {
       app.inject({ method: 'POST', url: '/auth/verify', payload }),
     ])
 
-    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toEqual([200, 400])
+    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toStrictEqual([200, 400])
   })
 
   it('rejects an unknown challenge nonce', async () => {

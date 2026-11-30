@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.js'
 import { pool } from '../db.js'
@@ -36,7 +37,7 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ cid: 'QmTestCid' })
+    expect(response.json()).toStrictEqual({ cid: 'QmTestCid' })
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://api.pinata.cloud/pinning/pinFileToIPFS')
     expect(seen[0]?.init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer test-jwt' } })
@@ -49,8 +50,10 @@ describe('POST /uploads', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((_url: unknown, init: { body?: unknown }) => {
-        const body = init.body as FormData
-        names.push((body.get('file') as File).name)
+        assert(init.body instanceof FormData)
+        const file = init.body.get('file')
+        assert(file instanceof File)
+        names.push(file.name)
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmTestCid' }) })
       }),
     )
@@ -62,7 +65,7 @@ describe('POST /uploads', () => {
     await app.inject({ method: 'POST', url: '/uploads?filename=%2F%2F%2F', headers, payload: PNG_BYTES })
     await app.inject({ method: 'POST', url: '/uploads?filename=Rayquaza%27s%20cover%0A.png', headers, payload: PNG_BYTES })
 
-    expect(names).toEqual(['Kyogre.png', 'evil.png', 'upload', "Rayquaza's cover.png"])
+    expect(names).toStrictEqual(['Kyogre.png', 'evil.png', 'upload', "Rayquaza's cover.png"])
   })
 
   it('rejects unauthenticated uploads', async () => {

@@ -24,20 +24,20 @@ describe('SDK successful campaign (localnet)', () => {
     const { appId } = await createTestCampaign(creator, MICRO_ALGOS_PER_ALGO)
     const creatorAfterCreate = await accountInfo(stack.algorand, creator.address)
     const campaignMbr = creatorAfterCreate.minBalance - creatorBeforeCreate.minBalance
-    expect(creatorBeforeCreate.balance - creatorAfterCreate.balance - REGISTER_DEPOSIT_MICRO_ALGOS).toEqual(3n * stack.minFee)
+    expect(creatorBeforeCreate.balance - creatorAfterCreate.balance - REGISTER_DEPOSIT_MICRO_ALGOS).toStrictEqual(3n * stack.minFee)
 
     await pledge(appId, backer, MICRO_ALGOS_PER_ALGO)
     const vaultAfterPledge = await accountInfo(stack.algorand, stack.vaultAddress)
-    expect(vaultAfterPledge.minBalance - vaultBefore.minBalance).toEqual(VAULT_BOX_MBR_MICRO_ALGOS)
+    expect(vaultAfterPledge.minBalance - vaultBefore.minBalance).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
     await advancePastDeadline(fixture)
 
     // Claim: campaign outer + inner payClaim + inner payment = 3 min fees.
     const creatorBeforeClaim = await accountInfo(stack.algorand, creator.address)
     await claim(appId, creator)
     const creatorAfterClaim = await accountInfo(stack.algorand, creator.address)
-    expect(creatorAfterClaim.balance - creatorBeforeClaim.balance).toEqual(MICRO_ALGOS_PER_ALGO - 3n * stack.minFee)
-    expect(creatorAfterClaim.minBalance).toEqual(creatorBeforeClaim.minBalance)
-    expect((await headerOf(appId)).status).toEqual('claimed')
+    expect(creatorAfterClaim.balance - creatorBeforeClaim.balance).toStrictEqual(MICRO_ALGOS_PER_ALGO - 3n * stack.minFee)
+    expect(creatorAfterClaim.minBalance).toStrictEqual(creatorBeforeClaim.minBalance)
+    expect((await headerOf(appId)).status).toStrictEqual('claimed')
     expectVaultBox(await fetchVaultBox(appId), {
       status: 3,
       paidIn: MICRO_ALGOS_PER_ALGO,
@@ -48,12 +48,12 @@ describe('SDK successful campaign (localnet)', () => {
     const creatorBeforeDelete = await accountInfo(stack.algorand, creator.address)
     await deleteCampaign(appId, creator)
     const creatorAfterDelete = await accountInfo(stack.algorand, creator.address)
-    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toEqual(campaignMbr)
-    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
+    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toStrictEqual(campaignMbr)
+    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
     const registryAfterDelete = await accountInfo(stack.algorand, stack.registryAddress)
     const vaultAfterDelete = await accountInfo(stack.algorand, stack.vaultAddress)
-    expect(registryAfterDelete).toEqual(registryBefore)
-    expect(vaultAfterDelete.minBalance).toEqual(vaultBefore.minBalance)
+    expect(registryAfterDelete).toStrictEqual(registryBefore)
+    expect(vaultAfterDelete.minBalance).toStrictEqual(vaultBefore.minBalance)
 
     expect(await isRegistered(appId)).toBe(false)
     expect(await fetchVaultBox(appId)).toBeUndefined()
