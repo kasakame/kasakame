@@ -74,6 +74,22 @@ describe('check-comments', () => {
     expect(process.exitCode).toBe(1)
   })
 
+  it('reports step narration', () => {
+    run(['src/narration.ts'], { 'narration.ts': '// Now we connect\nconst a = 1\n' })
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('narration'))
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('1 comment violations'))
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('allows JSDoc and an exact narration label', () => {
+    run(['src/ok.ts'], {
+      'ok.ts':
+        '/** Now we connect */\nexport const a = 1\n' +
+        '// First pledge: pay + pledge + credit (3 outer) + the first-touch Registry check (1 inner).\nconst b = 2\n',
+    })
+    expect(log).toHaveBeenCalledWith('comment-lint: 1 files clean')
+  })
+
   it('prints the area report', () => {
     run(
       ['src/a.ts', 'src/b.ts', 'docs/c.yaml', 'projects/contracts/x.ts'],
