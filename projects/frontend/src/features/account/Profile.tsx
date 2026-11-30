@@ -51,7 +51,7 @@ const Profile = ({ onBack }: ProfileProps) => {
 
       <div className="space-y-4">
         <div>
-          <label className="mb-1 block text-sm text-muted">Address</label>
+          <span className="mb-1 block text-sm text-muted">Address</span>
           <div className="rounded bg-muted/20 px-3 py-2 font-mono text-sm">{ellipseAddress(activeAddress)}</div>
         </div>
 

@@ -49,14 +49,12 @@ const Settings = ({ onBack }: SettingsProps) => {
       <div className="space-y-6">
         <fieldset className="space-y-4 rounded-lg border border-line p-4">
           <legend className="px-2 text-sm font-medium text-muted">Notifications</legend>
-          <div className="flex items-center justify-between">
-            <div>
-              <label htmlFor="notify-funded" className="block text-sm">
-                Funded campaigns
-              </label>
-              <p className="text-xs text-muted">Email me when a campaign I backed reaches its goal.</p>
-            </div>
-            <label className="relative inline-flex cursor-pointer items-center">
+          <label className="flex items-center justify-between">
+            <span>
+              <span className="block text-sm">Funded campaigns</span>
+              <span className="block text-xs text-muted">Email me when a campaign I backed reaches its goal.</span>
+            </span>
+            <span className="relative inline-flex cursor-pointer items-center">
               <input
                 id="notify-funded"
                 type="checkbox"
@@ -66,17 +64,15 @@ const Settings = ({ onBack }: SettingsProps) => {
                 }}
                 className="peer sr-only"
               />
-              <div className="peer h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus:ring-2 peer-focus:ring-teal peer-focus:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white" />
-            </label>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <label htmlFor="notify-failed" className="block text-sm">
-                Failed campaigns
-              </label>
-              <p className="text-xs text-muted">Email me when a campaign I backed fails and I can refund.</p>
-            </div>
-            <label className="relative inline-flex cursor-pointer items-center">
+              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus:ring-2 peer-focus:ring-teal peer-focus:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white" />
+            </span>
+          </label>
+          <label className="flex items-center justify-between">
+            <span>
+              <span className="block text-sm">Failed campaigns</span>
+              <span className="block text-xs text-muted">Email me when a campaign I backed fails and I can refund.</span>
+            </span>
+            <span className="relative inline-flex cursor-pointer items-center">
               <input
                 id="notify-failed"
                 type="checkbox"
@@ -86,15 +82,15 @@ const Settings = ({ onBack }: SettingsProps) => {
                 }}
                 className="peer sr-only"
               />
-              <div className="peer h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus:ring-2 peer-focus:ring-teal peer-focus:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white" />
-            </label>
-          </div>
+              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus:ring-2 peer-focus:ring-teal peer-focus:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white" />
+            </span>
+          </label>
         </fieldset>
 
         <fieldset className="space-y-4 rounded-lg border border-line p-4">
           <legend className="px-2 text-sm font-medium text-muted">Appearance</legend>
           <div>
-            <label className="mb-2 block text-sm">Theme</label>
+            <span className="mb-2 block text-sm">Theme</span>
             <div className="flex gap-4">
               {THEMES.map((t) => (
                 <label key={t} className="flex cursor-pointer items-center gap-2">
