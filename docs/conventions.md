@@ -545,7 +545,9 @@ tests the debug channel itself.
   `node projects/utils/scripts/check-comments.ts` from the repo root, or
   `npm run check:comments` in `projects/utils`; `--report` prints the per-area
   baseline. Generated output and commented-out config assignments (`# KEY=`) are
-  skipped.
+  skipped. The checker also flags step narration (`Here we`, `Now we`, `First,`,
+  `Step N`, `Let's`) in prose comments; JSDoc, directives, and an exact allowlist
+  for genuine labels are exempt.
 - **Markdown is linted too.** Run `npx --yes markdownlint-cli2@0.23.2` from the
   repo root to lint every `*.md` file; add `--fix` to autofix. Rules, globs, and
   ignores live in `.markdownlint-cli2.jsonc`, shared with the VS Code extension.

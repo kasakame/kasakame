@@ -12,6 +12,7 @@ interface CommentBlock {
   line: number
   lines: number
   text: string
+  narration: boolean
   proseViolation: boolean
   violation: boolean
   longLine: number | null
@@ -46,6 +47,51 @@ const LINE_DIRECTIVE = /^\/\/\s*(?:eslint|prettier|@ts-|#\s*sourceMappingURL|com
 const HASH_DIRECTIVE = /^#\s*(?:shellcheck|actionlint|yaml-language-server|renovate:|prettier-ignore|comment-lint-ignore|noqa)/iu
 const HASH_CONFIG = /^#\s*[A-Z][A-Z0-9_]*\s*=/u
 const MAX_COMMENT_LENGTH = 200
+
+/** Step-narration openers; a comma or the first-person plural separates them from technical labels. */
+const NARRATION = [
+  /^here\s+we\b/iu,
+  /^now\s+we\b/iu,
+  /^now,\s/iu,
+  /^first,\s/iu,
+  /^then,\s/iu,
+  /^next,\s/iu,
+  /^finally,\s/iu,
+  /^first\s+we\b/iu,
+  /^then\s+we\b/iu,
+  /^next\s+we\b/iu,
+  /^finally\s+we\b/iu,
+  /^step\s+\d+\b/iu,
+  /^let's\b/iu,
+  /^let\s+me\b/iu,
+]
+
+// Exact prose allowed despite a narration opener; keep entries rare and justify each.
+const NARRATION_ALLOW = new Set([
+  // The first-pledge group is a label, not a step-by-step narration.
+  'first pledge: pay + pledge + credit (3 outer) + the first-touch registry check (1 inner).',
+])
+
+function proseOf(text: string): string {
+  const line = (text.split('\n')[0] as string).trim()
+  return line
+    .replace(/^\/\/\s?/u, '')
+    .replace(/^#\s?/u, '')
+    .replace(/^\/\*+\s?/u, '')
+    .replace(/^<!--\s?/u, '')
+    .replace(/\*\/\s*$/u, '')
+    .replace(/-->\s*$/u, '')
+    .trim()
+}
+
+function textIsNarration(kind: BlockKind, text: string): boolean {
+  if (kind === 'jsdoc') return false
+  if (kind === 'line' && LINE_DIRECTIVE.test(text)) return false
+  if (kind === 'hash' && (HASH_DIRECTIVE.test(text) || HASH_CONFIG.test(text))) return false
+  const prose = proseOf(text)
+  if (prose === '' || NARRATION_ALLOW.has(prose.toLowerCase())) return false
+  return NARRATION.some((pattern) => pattern.test(prose))
+}
 
 function isSlash(file: string): boolean {
   return SLASH.test(file)
@@ -100,13 +146,15 @@ function lineBlock(parts: string[], rawParts: string[], start: number): CommentB
   const prose = parts.filter((part) => !LINE_DIRECTIVE.test(part))
   const proseViolation = prose.length > 1
   const widest = widestLine(rawParts, start + 1)
+  const narration = textIsNarration('line', parts[0] as string)
   return {
     kind: 'line',
     line: start + 1,
     lines: parts.length,
     text: parts[0] as string,
+    narration,
     proseViolation,
-    violation: proseViolation || widest.line !== null,
+    violation: proseViolation || narration || widest.line !== null,
     longLine: widest.line,
     longLength: widest.length,
   }
@@ -114,13 +162,16 @@ function lineBlock(parts: string[], rawParts: string[], start: number): CommentB
 
 function delimitedBlock(raw: string[], start: number, kind: BlockKind, proseViolation: boolean): CommentBlock {
   const widest = widestLine(raw, start + 1)
+  const text = (raw[0] as string).trimStart()
+  const narration = textIsNarration(kind, text)
   return {
     kind,
     line: start + 1,
     lines: raw.length,
-    text: (raw[0] as string).trimStart(),
+    text,
+    narration,
     proseViolation,
-    violation: proseViolation || widest.line !== null,
+    violation: proseViolation || narration || widest.line !== null,
     longLine: widest.line,
     longLength: widest.length,
   }
@@ -204,13 +255,15 @@ function scanHash(source: string): CommentBlock[] {
       const prose = parts.filter((part) => !HASH_DIRECTIVE.test(part) && !HASH_CONFIG.test(part))
       const proseViolation = prose.length > 1
       const widest = widestLine(rawParts, start + 1)
+      const narration = textIsNarration('hash', parts[0] as string)
       blocks.push({
         kind: 'hash',
         line: start + 1,
         lines: parts.length,
         text: parts[0] as string,
+        narration,
         proseViolation,
-        violation: proseViolation || widest.line !== null,
+        violation: proseViolation || narration || widest.line !== null,
         longLine: widest.line,
         longLength: widest.length,
       })
@@ -230,13 +283,15 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
     const raw = text.split('\n')
     const lines = raw.length
     const widest = widestLine(raw, line)
+    const narration = textIsNarration(kind, text)
     blocks.push({
       kind,
       line,
       lines,
       text,
+      narration,
       proseViolation: lines > 1,
-      violation: lines > 1 || widest.line !== null,
+      violation: lines > 1 || narration || widest.line !== null,
       longLine: widest.line,
       longLength: widest.length,
     })
@@ -297,6 +352,18 @@ function selfTestRun(): void {
     ['x.yaml', '# one\n# A_MNEMONIC=\n', 0],
     ['x.css', '/*\n one\n two\n */\n', 1],
     ['x.html', '<!--\n one\n two\n -->\n', 1],
+    ['x.ts', '// Now we connect\nconst a = 1\n', 1],
+    ['x.ts', '// First, validate the input\nconst a = 1\n', 1],
+    ['x.ts', '// Step 2: settle the vault\nconst a = 1\n', 1],
+    ['x.yaml', '# Let me handle this\nkey: value\n', 1],
+    ['x.css', '/* First, validate */\n', 1],
+    ['x.html', '<!-- Next, settle -->\n', 1],
+    ['x.ts', '/* Now we connect */\nexport const a = 1\n', 1],
+    ['x.ts', '/**\n * Now we connect\n */\nexport const a = 1\n', 0],
+    ['x.ts', '// First pledge: pay + pledge + credit (3 outer) + the first-touch Registry check (1 inner).\nconst a = 1\n', 0],
+    ['x.ts', '// Now the indexer catches up\nconst a = 1\n', 0],
+    ['x.ts', '//\nconst a = 1\n', 0],
+    ['x.sh', '# shellcheck disable=SC1091\nset -e\n', 0],
     ['x.ts', `// ${'a'.repeat(197)}\nexport const a = 1\n`, 0],
     ['x.ts', `// ${'a'.repeat(198)}\nexport const a = 1\n`, 1],
     ['x.ts', `/**\n * one\n *\n * @param a ${'a'.repeat(190)}\n */\nexport function f(a: number): number {\n  return a\n}\n`, 1],
@@ -372,13 +439,14 @@ export function main(rawArgs: string[] = process.argv.slice(2)): void {
   }
   for (const { file, block } of violations) {
     const reasons: string[] = []
+    if (block.narration) reasons.push('narration')
     if (block.proseViolation) reasons.push(`${String(block.lines)} lines`)
     if (block.longLine !== null) reasons.push(`${String(block.longLength)} chars`)
     const text = block.text.length > 100 ? `${block.text.slice(0, 97)}...` : block.text
     console.log(`${file}:${String(block.longLine ?? block.line)}  ${reasons.join(', ')}  ${text}`)
   }
   console.error(
-    `\ncomment-lint: ${String(violations.length)} comment violations; keep prose to one line and ${String(MAX_COMMENT_LENGTH)} characters`,
+    `\ncomment-lint: ${String(violations.length)} comment violations; keep prose to one line, ${String(MAX_COMMENT_LENGTH)} characters, and no step narration`,
   )
   process.exitCode = 1
 }
