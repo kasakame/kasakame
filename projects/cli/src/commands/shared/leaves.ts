@@ -10,6 +10,11 @@ export interface SpendLabel {
   done: string
 }
 
+interface SpendRun {
+  wallet: WalletSession
+  spend: (wallet: WalletSession, leaf: BackerLeaf) => Promise<WriteConfirmation>
+}
+
 /**
  * Spend every live leaf of the signer, one wallet approval per leaf, and report partial failures.
  *
@@ -50,11 +55,22 @@ export async function spendLeaves(
     )
   }
 
+  return spendSelected(context, appId, label, selected, { wallet, spend })
+}
+
+async function spendSelected(
+  context: CommandContext,
+  appId: bigint,
+  label: SpendLabel,
+  selected: BackerLeaf[],
+  run: SpendRun,
+): Promise<number> {
+  const { options } = context
   let failed = 0
   for (const leaf of selected) {
     try {
       announceSubmit(options, `${label.verb} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO)`)
-      const confirmation = await spend(wallet, leaf)
+      const confirmation = await run.spend(run.wallet, leaf)
       console.log(`${label.done} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO).`)
       printConfirmation(confirmation, options.network)
     } catch (error) {

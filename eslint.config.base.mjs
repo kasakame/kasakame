@@ -82,13 +82,13 @@ export const UNICORN_RULES = {
 
 /** Source-size budgets catch monolithic functions and files without splitting cohesive units; SonarJS cognitive complexity stays at its plugin default of 15. */
 const SOURCE_BUDGET_RULES = {
-  complexity: ['error', 20],
+  complexity: ['error', 15],
   'max-depth': ['error', 4],
-  'max-lines': ['error', { max: 350, skipBlankLines: true, skipComments: true }],
-  'max-lines-per-function': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
+  'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
+  'max-lines-per-function': ['error', { max: 200, skipBlankLines: true, skipComments: true }],
   'max-params': ['error', 5],
-  'max-statements': ['error', 40],
-  'max-nested-callbacks': ['error', 4],
+  'max-statements': ['error', 30],
+  'max-nested-callbacks': ['error', 3],
 }
 
 /** Source style rules follow one house style: interfaces for object shapes, T[] arrays, property signatures, and explicit type exports. */
@@ -296,8 +296,8 @@ export function createBaseConfig(projectDir, options = {}) {
     },
     {
       files,
-      // Budgets catch outliers in source; test fixtures and cases stay free to be long and branchy.
-      ignores: testFiles ?? [],
+      // Budgets catch outliers in shipped source; tests and repo tooling scripts stay free to be long and branchy.
+      ignores: [...(testFiles ?? []), '**/scripts/**'],
       rules: SOURCE_BUDGET_RULES,
     },
     {

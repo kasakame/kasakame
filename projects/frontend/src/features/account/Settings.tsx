@@ -1,106 +1,26 @@
-import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useState } from 'react'
-import { adaptSignData, adaptSignTransaction, fetchSettings, saveSettings } from '../../lib/backend'
+import { THEMES, useSettings } from './useSettings'
 
 interface SettingsProps {
   onBack: () => void
 }
 
-const THEMES = ['light', 'dark', 'system'] as const
-
-function isTheme(value: string): value is (typeof THEMES)[number] {
-  return (THEMES as readonly string[]).includes(value)
-}
-
 const Settings = ({ onBack }: SettingsProps) => {
-  const { activeAddress, activeWallet, signData, signTransactions } = useWallet()
-  const { activeNetworkConfig } = useNetwork()
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [notifyFunded, setNotifyFunded] = useState(true)
-  const [notifyFailed, setNotifyFailed] = useState(true)
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system')
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [baseline, setBaseline] = useState<{ notify_funded: boolean; notify_failed: boolean; theme: string }>({
-    notify_funded: true,
-    notify_failed: true,
-    theme: 'system',
-  })
-
-  useEffect(() => {
-    if (!activeAddress) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setLoadError(null)
-    let cancelled = false
-    void fetchSettings({
-      address: activeAddress,
-      chainId: activeNetworkConfig.caipChainId,
-      sign: adaptSignData(signData),
-      signTxn: adaptSignTransaction(signTransactions),
-    })
-      .then((s) => {
-        if (!cancelled && s) {
-          setNotifyFunded(s.notify_funded)
-          setNotifyFailed(s.notify_failed)
-          setTheme(isTheme(s.theme) ? s.theme : 'system')
-          setBaseline({ notify_funded: s.notify_funded, notify_failed: s.notify_failed, theme: s.theme })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('Could not load settings. Please try again.')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeAddress, activeNetworkConfig.caipChainId, signData, signTransactions, reloadKey])
-
-  const handleSave = async () => {
-    // Defensive: the form only renders while connected, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (!activeAddress || !activeWallet) {
-      setError('Wallet not connected.')
-      return
-    }
-    setSaving(true)
-    setError(null)
-    setSuccess(null)
-    try {
-      const changes: { notifyFunded?: boolean; notifyFailed?: boolean; theme?: string } = {}
-      if (notifyFunded !== baseline.notify_funded) changes.notifyFunded = notifyFunded
-      if (notifyFailed !== baseline.notify_failed) changes.notifyFailed = notifyFailed
-      if (theme !== baseline.theme) changes.theme = theme
-      if (Object.keys(changes).length === 0) {
-        setSuccess('No changes.')
-        return
-      }
-      const updated = await saveSettings({
-        address: activeAddress,
-        chainId: activeNetworkConfig.caipChainId,
-        sign: adaptSignData(signData),
-        signTxn: adaptSignTransaction(signTransactions),
-        ...changes,
-      })
-      setNotifyFunded(updated.notify_funded)
-      setNotifyFailed(updated.notify_failed)
-      /* v8 ignore next - the load path already covers the invalid-theme fallback. */
-      setTheme(isTheme(updated.theme) ? updated.theme : 'system')
-      setBaseline({ notify_funded: updated.notify_funded, notify_failed: updated.notify_failed, theme: updated.theme })
-      setSuccess('Settings saved.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save settings.')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    activeAddress,
+    loading,
+    saving,
+    notifyFunded,
+    setNotifyFunded,
+    notifyFailed,
+    setNotifyFailed,
+    theme,
+    setTheme,
+    error,
+    success,
+    loadError,
+    retry,
+    save,
+  } = useSettings()
 
   if (!activeAddress) {
     return (
@@ -176,7 +96,7 @@ const Settings = ({ onBack }: SettingsProps) => {
           <div>
             <label className="mb-2 block text-sm">Theme</label>
             <div className="flex gap-4">
-              {(['light', 'dark', 'system'] as const).map((t) => (
+              {THEMES.map((t) => (
                 <label key={t} className="flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
@@ -207,9 +127,7 @@ const Settings = ({ onBack }: SettingsProps) => {
             <button
               type="button"
               className="cursor-pointer rounded-md border border-danger px-3 py-1 text-xs text-danger hover:bg-danger/10"
-              onClick={() => {
-                setReloadKey((key) => key + 1)
-              }}
+              onClick={retry}
             >
               Retry
             </button>
@@ -222,7 +140,7 @@ const Settings = ({ onBack }: SettingsProps) => {
           type="button"
           disabled={saving || loading}
           className="w-full cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => void handleSave()}
+          onClick={() => void save()}
         >
           {saving ? 'Saving…' : 'Save Settings'}
         </button>
