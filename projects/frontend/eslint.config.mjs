@@ -1,5 +1,6 @@
 import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
+import jsxA11y from 'eslint-plugin-jsx-a11y'
 import noUnsanitized from 'eslint-plugin-no-unsanitized'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -96,9 +97,12 @@ export default createBaseConfig(import.meta.dirname, {
     },
     {
       files: ['**/*.{jsx,tsx}'],
-      plugins: { react, 'react-hooks': reactHooks, 'react-refresh': reactRefreshPlugin },
+      plugins: { react, 'react-hooks': reactHooks, 'react-refresh': reactRefreshPlugin, 'jsx-a11y': jsxA11y },
       settings: { react: { version: 'detect' } },
       rules: {
+        ...jsxA11y.flatConfigs.recommended.rules,
+        // Toggle rows wrap the visible label in two layout spans.
+        'jsx-a11y/label-has-associated-control': ['error', { depth: 3 }],
         ...react.configs.recommended.rules,
         // Classic React 18 hooks rules; this project does not use the React Compiler.
         'react-hooks/rules-of-hooks': 'error',
