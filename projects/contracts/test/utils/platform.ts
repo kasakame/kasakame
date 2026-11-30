@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { expect } from 'vitest'
 import { CAMPAIGN_MBR, DEFAULT_GOAL, REGISTRY_MBR, VAULT_MBR } from './campaign'
+import { measureEnabled, recordMeasurement } from './measure'
 
 /** The three ARC-56 specs the integration suites deploy. */
 export interface ContractSpecs {
@@ -267,6 +268,10 @@ export async function deleteCampaign(
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
     extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
   })
+  if (measureEnabled()) {
+    const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
+    recordMeasurement('cleanup', simulation.simulateResponse, { takes: 0, appCalls: 0, feeMicroAlgos: CLEANUP_GROUP_FEE_MICRO_ALGOS })
+  }
   await composer.send({ suppressLog: true })
   const creatorAfter = await accountInfo(stack.algorand, creatorAddr)
   const registryAfter = await accountInfo(stack.algorand, stack.registry.address)

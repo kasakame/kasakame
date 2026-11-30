@@ -82,7 +82,7 @@ test('CON-241 cap-scale successful campaign claims and deletes', { tags: ['scale
   // The creator claims the full raised principal; the vault pays paidIn - paidOut.
   console.log('deadline passed: claiming')
   const creatorBeforeClaim = await actorSnapshot(stack.algorand, [creatorAddr])
-  await claimCampaign(stack, campaign.appClient, campaign.appId, creatorAddr)
+  await claimCampaign(stack, campaign.appId, creatorAddr)
   expectActorDeltas(creatorBeforeClaim, await actorSnapshot(stack.algorand, [creatorAddr]), {
     [creatorAddr]: { balance: run.principal - CLAIM_FEE_MICRO_ALGOS },
   })

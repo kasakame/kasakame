@@ -90,8 +90,8 @@ The campaign is **205 bytes over** the 1-page (2,048 B) limit. It is already a
 2-page app; the next page boundary is 4,096 B. Trimming 205 B would return it to
 one page and save 100,000 µA of creator MBR.
 
-`npm run test:size` pins these values in
-`test/utils/contract-sizes.ts` and runs in the `compile-contracts` CI
+`npm run test:size` pins these values and the program hashes in
+`test/utils/contract-budgets.ts` and runs in the `compile-contracts` CI
 job after `npm run build`. A byte, page, or schema change must update the snapshot
 and this table together.
 
@@ -360,6 +360,26 @@ for (const n of ['campaign/Campaign', 'claimsvault/ClaimsVault', 'registry/Regis
 }
 "
 ```
+
+### Check a contract change
+
+Run `npm run test:measure` before and after a contract change. It prints the
+compiled artifacts, group fees, OpUp takes, and `appBudgetConsumed` per app call,
+and compares them with `test/utils/contract-opcodes.json`. The hard gates remain
+`npm run test:size`, the offline formula suite, and the LocalNet lane.
+
+Check and record:
+
+1. ABI methods, state schema, box keys/layout, group shapes, inner-transaction counts.
+2. App MBR, box MBR, page count and headroom, registration deposit.
+3. Group fees and OpUp take counts for pledge, campaign cancel/refund, vault refund, claim, settle/delete.
+4. `appBudgetConsumed` against the guards and the 2^19−1 cap math.
+5. Program hashes and the release/deploy impact: new Registry + Vault bundle and a new SDK build.
+
+Hard fail: ABI/state/layout break, MBR increase, fee or take increase, page limit
+crossed, opcode guard exhausted. Size and opcode increases that stay inside the
+page limit and keep the cap guard are acceptable; the report prints them as
+warnings.
 
 ## See also
 

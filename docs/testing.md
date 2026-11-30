@@ -73,7 +73,8 @@ Run it with `npm run test:coverage`. The thresholds live in
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
 | Offline AVM unit | `**/*.algo.spec.ts`, `deploy/deployer.spec.ts`, `deploy/refund-window.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
-| Contract size budget | `test/08-size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
+| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
+| Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
 | Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |
 | Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | weekly `schedule` + `workflow_dispatch`, not required for PRs |
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when SDK, contracts, or `constants` change, manual |
@@ -302,18 +303,33 @@ class as it does not extend Contract or BaseContract".
 ## Contract size budget
 
 `npm run test:size` reads the built ARC-56 bytecode and asserts the pinned
-approval/clear/total bytes, extra pages, page capacity, global schema, and app
-MBR in `test/utils/contract-sizes.ts`. The checks live in
-`test/08-size-budget.spec.ts`. They run in the
+approval/clear/total bytes, extra pages, page capacity, global schema, app MBR,
+and program hash in `test/utils/contract-budgets.ts`. The checks live in
+`test/size-budget.spec.ts`. They run in the
 `compile-contracts` CI job after `npm run build`; update the snapshot and
 [`limits.md`](limits.md) together when a contract changes. It is excluded from
 `npm test` and `test:coverage` because those jobs do not build the artifacts.
 
 | ID | Test | Verifies |
 | --- | --- | --- |
-| `CON-300` | Campaign matches the pinned size and MBR | Campaign approval/clear bytes, pages, global schema, and app MBR |
-| `CON-301` | ClaimsVault matches the pinned size and MBR | ClaimsVault approval/clear bytes, pages, global schema, and app MBR |
-| `CON-302` | Registry matches the pinned size and MBR | Registry approval/clear bytes, pages, global schema, and app MBR |
+| `CON-300` | Campaign matches the pinned artifact | Campaign approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-301` | ClaimsVault matches the pinned artifact | ClaimsVault approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-302` | Registry matches the pinned artifact | Registry approval/clear bytes, pages, global schema, app MBR, and program hash |
+
+## Contract cost report
+
+`npm run test:measure` runs the size budget, deploys LocalNet, executes a fixed
+lifecycle, and prints the compiled artifacts, group fees, OpUp takes, and
+`appBudgetConsumed` per app call. The baseline is
+`test/utils/contract-opcodes.json`; `npm run test:measure:update` refreshes it
+after an intentional change. The report fails on a fee or take change and on an
+opcode-pool overflow, and warns when a path uses more opcodes than the baseline.
+It is opt-in because it is a profiler, not the behavior gate; the normal LocalNet
+lane still asserts roots, balances, and fees.
+
+The fixed lifecycle covers first and later pledges, campaign cancel/refund,
+vault refund, claim, and cleanup. The N=1,024 boundary rung stays in
+`06-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane.
 
 ## LocalNet integration notes
 
@@ -405,12 +421,12 @@ on the vault, released by `notifyDelete`/`releaseClaimed`/`finalize`), and the
 registration deposit (18,900 µA, returned by `unregister` in the
 `[unregister, delete]` group). Rejected transactions are asserted to move
 **nothing** (atomic failure charges no fee). The expected app MBRs come from
-`contract-sizes.ts`, so a schema or page change fails until the snapshot and
+`contract-budgets.ts`, so a schema or page change fails until the snapshot and
 `docs/limits.md` are updated.
 
 **Contract sizes.** `npm run test:size` reads the built ARC-56 bytecode and pins
-the approval/clear bytes, page count, schema, and app MBR in
-`test/utils/contract-sizes.ts`; it runs in the `compile-contracts` CI
+the approval/clear bytes, page count, schema, app MBR, and program hash in
+`test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
 job after `npm run build`. See [`limits.md`](limits.md) for the current values.
 
 **Differential tree assertions.** Pledge/cancel/refund tests drive the Python
