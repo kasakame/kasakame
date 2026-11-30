@@ -1,5 +1,5 @@
 import { buildApp } from './app.js'
-import { assertSessionSecret } from './auth.js'
+import { assertSessionSecret } from './auth/config.js'
 
 const PORT = Number(process.env.PORT ?? '3001')
 

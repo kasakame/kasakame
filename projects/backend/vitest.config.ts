@@ -9,7 +9,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       // App modules only: the listen entry and manually-run scripts/ are not counted.
-      include: ['src/app.ts', 'src/auth.ts', 'src/db.ts', 'src/uploads.ts'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/index.ts', 'src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
       thresholds: {
         lines: 100,
         branches: 100,
