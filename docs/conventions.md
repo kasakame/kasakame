@@ -29,7 +29,7 @@ ignores, and framework rules.
 | `frontend`  | React, hooks, Fast Refresh, and Tailwind rules on JSX/TSX. `src` gets browser and Node globals; scripts and config files get Node globals. Enables SonarJS. Test files include `.tsx` with typed mocks.                                                                                                                                                     |
 | `sdk`       | Published Node package. Ignores codegen output in `src/generated/`. Test relaxations cover `no-unsafe-return`, `no-unsafe-assignment`, and `src/**/test-fixtures.ts`.                                                                                                                                                                                       |
 | `cli`       | Published Node package. Test relaxations cover `no-unsafe-assignment` and the `test/**/*.ts` helpers.                                                                                                                                                                                                                                                       |
-| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. Enables SonarJS. `tsconfig.build.json` builds `src` only.                                                                                                                                                                            |
+| `backend`   | Fastify service. Ignores `migrations/`. Source enforces `no-unsafe-type-assertion`; tests keep the other unsafe rules. Enables SonarJS. `tsconfig.build.json` builds `src` without specs and `test-fixtures.ts`; coverage gates `src` except `index.ts` and test fixtures.                                                                                  |
 | `constants` | Published runtime values. No tests or scripts; enables SonarJS.                                                                                                                                                                                                                                                                                             |
 | `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config with SonarJS enabled.                                                                                                                                                                                                                                  |
 
@@ -200,7 +200,7 @@ modules.
   positive carries an inline reason. The frontend runs
   `eslint-plugin-no-unsanitized` (`method` and `property`) and has no findings.
 - **Fenced TypeScript and JavaScript blocks are linted.** `npm run lint:docs
-  --prefix projects/utils` processes `docs/**/*.md`, the root `README.md`, and
+--prefix projects/utils` processes `docs/**/*.md`, the root `README.md`, and
   every `projects/*/README.md` with `@eslint/markdown`, then applies the
   non-type-checked `typescript-eslint` recommended rules to `ts` blocks and the
   ESLint recommended rules to `js` blocks. Unused variables and `no-undef` are

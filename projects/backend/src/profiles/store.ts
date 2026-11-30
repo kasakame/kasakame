@@ -1,4 +1,4 @@
-import { pool } from './db.js'
+import { pool } from '../db.js'
 
 // Profile field caps and the SQL placeholder offset (address is $1).
 const MAX_DISPLAY_NAME = 64
@@ -105,6 +105,7 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     [address, ...fields.map(([, value]) => value)],
   )
   const [profile] = rows
+  /* v8 ignore next - RETURNING yields one row on every successful upsert. */
   if (profile === undefined) throw new Error('profile upsert returned no row')
   return profile
 }
@@ -161,6 +162,7 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     [address, ...fields.map(([, value]) => value)],
   )
   const [settings] = rows
+  /* v8 ignore next - RETURNING yields one row on every successful upsert. */
   if (settings === undefined) throw new Error('settings upsert returned no row')
   return settings
 }

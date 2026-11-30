@@ -7,11 +7,11 @@ export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
   unicorn: true,
-  testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+  testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
   overrides: [
     {
       files: ['src/**/*.ts'],
-      ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+      ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
       plugins: { n, security },
       rules: {
         ...NODE_RULES,

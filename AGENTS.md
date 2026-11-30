@@ -50,7 +50,11 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   signing). `src/app/` is the CLI shell, `src/auth/` holds the signer selector,
   mnemonic, and WalletConnect, `src/commands/` holds one module per command, and
   `test/` holds the built-binary LocalNet lane; see [`docs/cli.md`](docs/cli.md)
-- `projects/backend/` - optional Fastify + Postgres user service (wallet-signature auth, profiles/settings storage, pinning and catalog)
+- `projects/backend/` - optional Fastify + Postgres user service
+  (wallet-signature auth, profiles/settings storage, pinning and catalog).
+  `src/app.ts` composes the service; `auth/`, `profiles/`, and `uploads/` hold
+  one concern per folder, `http.ts` holds the shared HTTP helpers, and
+  `test-fixtures.ts` holds the shared auth test helpers.
 - [`docs/`](docs/) - technical docs: [`architecture.md`](docs/architecture.md)
   (overview), [`campaign.md`](docs/campaign.md) (contract reference),
   [`claim-tree-protocol.md`](docs/claim-tree-protocol.md) (tree math and
