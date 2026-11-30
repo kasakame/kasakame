@@ -83,7 +83,7 @@ describe('ClaimsVault', () => {
    * @returns Its app account.
    */
   function vaultAccount(vault: ClaimsVault) {
-    const address = ctx.ledger.getApplicationForContract(vault).address
+    const { address } = ctx.ledger.getApplicationForContract(vault)
     return ctx.ledger.getAccount(address)
   }
 

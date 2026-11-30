@@ -296,14 +296,14 @@ export function createBaseConfig(projectDir, options = {}) {
     },
     {
       files,
-      // Budgets catch outliers in shipped source; tests and repo tooling scripts stay free to be long and branchy.
+      // Budgets stay off for tests and repo tooling scripts: table-driven cases are intentionally long, and scripts orchestrate CLIs.
       ignores: [...(testFiles ?? []), '**/scripts/**'],
       rules: SOURCE_BUDGET_RULES,
     },
     {
       files,
-      // Tests keep their existing style; source follows the house style.
-      ignores: [...(testFiles ?? []), ...styleIgnores],
+      // Source and tests follow the house style; contract programs are outside style scope because the compiled program is pinned.
+      ignores: styleIgnores,
       plugins: { jsdoc },
       rules: {
         ...SOURCE_STYLE_RULES,

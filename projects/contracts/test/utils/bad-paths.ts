@@ -115,17 +115,17 @@ export async function attemptCampaignSpend(
  * @param amount Credit amount.
  */
 function addCreditCall(composer: Composer, params: CreditCallParams, options: CreditOptions, campaignId: bigint, amount: bigint): void {
-  if (options.rawSelector !== undefined) {
-    composer.addAppCall({
-      ...params,
-      ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
-      args: [options.rawSelector, appIdBytes(campaignId), appIdBytes(amount)],
-    })
-  } else {
+  if (options.rawSelector === undefined) {
     composer.addAppCallMethodCall({
       ...params,
       method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
       args: [campaignId, amount],
+    })
+  } else {
+    composer.addAppCall({
+      ...params,
+      ...(options.onComplete === undefined ? {} : { onComplete: options.onComplete }),
+      args: [options.rawSelector, appIdBytes(campaignId), appIdBytes(amount)],
     })
   }
 }
@@ -198,7 +198,7 @@ export async function buildPledgeGroup(
   const count = options.count ?? 1
   const composer = stack.algorand.send.newGroup()
   const defaultFee = payment.feePayer === undefined
-  const feePayer = payment.feePayer
+  const { feePayer } = payment
   if (feePayer !== undefined) {
     const groupSize = 3n + BigInt(count) + (options.trailingTxn === true ? 1n : 0n)
     composer.addPayment({

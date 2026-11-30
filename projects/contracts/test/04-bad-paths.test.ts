@@ -158,7 +158,7 @@ describe('04 bad paths', () => {
     await pledge(stack, campaign.appClient, campaign.appId, backerA.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
     const staleFrontier = campaign.oracle
       .frontier()
-      .peaks.map((peak) => (peak.slice(0, 2) === '00' ? `01${peak.slice(2)}` : `00${peak.slice(2)}`))
+      .peaks.map((peak) => (peak.startsWith('00') ? `01${peak.slice(2)}` : `00${peak.slice(2)}`))
     const composer = await buildPledgeGroup(stack, campaign, backerB.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, staleFrontier)
     await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /stale or forged frontier/u)
   })
@@ -804,12 +804,14 @@ describe('04 bad paths', () => {
     const fresh = campaign.oracle.path(1)
     const flip = (hex: string): string => `${hex.startsWith('00') ? '01' : '00'}${hex.slice(2)}`
     const first = fresh.siblings[0] ?? fresh.top ?? fresh.lower[0] ?? ''
-    const forged =
-      fresh.siblings.length > 0
-        ? { ...fresh, siblings: [flip(first), ...fresh.siblings.slice(1)] }
-        : fresh.top !== null
-          ? { ...fresh, top: flip(first) }
-          : { ...fresh, lower: [flip(first), ...fresh.lower.slice(1)] }
+    let forged: typeof fresh
+    if (fresh.siblings.length > 0) {
+      forged = { ...fresh, siblings: [flip(first), ...fresh.siblings.slice(1)] }
+    } else if (fresh.top === null) {
+      forged = { ...fresh, lower: [flip(first), ...fresh.lower.slice(1)] }
+    } else {
+      forged = { ...fresh, top: flip(first) }
+    }
     await expect(use(backerB, 1, txidB, forged)).rejects.toThrow(/proof does not match root/u)
     await spendCampaign(
       stack,

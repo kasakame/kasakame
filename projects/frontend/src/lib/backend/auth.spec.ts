@@ -184,7 +184,7 @@ describe('signInWithTransaction', () => {
     expect(unsigned.payment?.amount).toBe(BigInt(0))
     expect(Buffer.from(unsigned.note).toString('utf8')).toBe(`kasakame login ${location.host} abc123`)
 
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     expect(calls[1]?.[0]).toBe('http://backend/auth/verify-txn')
     const verifyInit = calls[1]?.[1]
     expect(verifyInit?.body).toContain(`"address":"${txnAddress}"`)

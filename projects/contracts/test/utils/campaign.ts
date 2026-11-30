@@ -132,7 +132,7 @@ export async function pledge(
     extraFee: microAlgos(FEE_MICRO_ALGOS),
   })
   const result = await composer.send({ suppressLog: true })
-  const payTxid = result.txIds[0]
+  const [payTxid] = result.txIds
   if (payTxid === undefined) throw new Error('pledge group returned no payment TxID')
   const txidHex = Buffer.from(base32ToBytes(payTxid)).toString('hex')
 

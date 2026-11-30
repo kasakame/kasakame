@@ -144,7 +144,7 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[3]?.[1]
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ notify_funded: false }))
   })

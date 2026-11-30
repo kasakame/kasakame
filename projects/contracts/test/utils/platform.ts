@@ -37,7 +37,11 @@ function readSpec(relativePath: string): Arc56Contract {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Arc56Contract
 }
 
-/** @returns The compiled ARC-56 specs (requires `npm run build`). */
+/**
+ * Load the compiled ARC-56 specs.
+ *
+ * @returns The compiled ARC-56 specs (requires `npm run build`).
+ */
 export function loadContractSpecs(): ContractSpecs {
   return {
     campaign: readSpec('campaign/Campaign.arc56.json'),
@@ -84,7 +88,7 @@ export interface DeployStackOptions {
  */
 export async function deployStack(fixture: AlgorandFixture, options: DeployStackOptions = {}): Promise<ContractStack> {
   await fixture.newScope()
-  const algorand = fixture.context.algorand
+  const { algorand } = fixture.context
   const specs = loadContractSpecs()
   const owner = await fixture.context.generateAccount({ initialFunds: (options.ownerAlgo ?? 50).algo(), suppressLog: true })
   const sweeper = await fixture.context.generateAccount({ initialFunds: (10).algo(), suppressLog: true })
@@ -208,7 +212,7 @@ export async function deployCampaign(
     appReferences: [vaultId],
     suppressLog: true,
   })
-  const appId = appClient.appId
+  const { appId } = appClient
   const creatorAfterCreate = await accountInfo(stack.algorand, creatorAddr)
   expect(creatorBefore.balance - creatorAfterCreate.balance).toEqual(FEE_MICRO_ALGOS)
   expect(creatorAfterCreate.minBalance - creatorBefore.minBalance).toEqual(CAMPAIGN_MBR)

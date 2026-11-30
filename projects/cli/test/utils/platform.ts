@@ -28,7 +28,7 @@ export interface CliStack {
  */
 export async function setupCliStack(fixture: AlgorandFixture): Promise<CliStack> {
   await fixture.newScope()
-  const algorand = fixture.context.algorand
+  const { algorand } = fixture.context
   const minFee = BigInt((await algorand.getSuggestedParams()).minFee)
   const owner = await fixture.context.generateAccount({
     initialFunds: microAlgos(50n * MICRO_ALGOS_PER_ALGO),

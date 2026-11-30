@@ -100,7 +100,7 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const metaInit = calls[3]?.[1]
     expect(metaInit?.body).toContain('"name":"My first novel"')
     expect(metaInit?.body).toContain('"description":"A tale of algorithms"')
@@ -399,7 +399,7 @@ describe('CreateCampaignForm', () => {
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    const calls = signDataMock.mock.calls
+    const { calls } = signDataMock.mock
     const payload = calls[0]?.[0]
     const siwa: unknown = JSON.parse(atob(required(payload, 'signData was not called')))
     expect(siwa).toMatchObject({

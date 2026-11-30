@@ -33,7 +33,7 @@ describe('uploadCover', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadCover(uploadInput())).resolves.toBe('ipfs://QmCover')
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     expect(calls[0]?.[0]).toBe('http://backend/auth/challenge')
     expect(calls[2]?.[0]).toBe('http://backend/uploads?filename=cover.png')
     const verifyInit = calls[1]?.[1]
@@ -82,7 +82,7 @@ describe('uploadCover', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadCover(uploadInput({ chainId: undefined }))).resolves.toBe('ipfs://QmCover')
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const verifyInit = calls[1]?.[1]
     expect(verifyInit?.body).toContain('\\"chain_id\\":\\"algorand:localnet\\"')
   })
@@ -95,7 +95,7 @@ describe('uploadCover', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await uploadCover(uploadInput({ file: new File(['bytes'], 'Kyogre art (1).png', { type: 'image/png' }) }))
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     expect(calls[2]?.[0]).toBe('http://backend/uploads?filename=Kyogre%20art%20(1).png')
   })
 
@@ -154,7 +154,7 @@ describe('uploadCover', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await uploadCover(uploadInput({ sign }))
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const verifyInit = calls[1]?.[1]
     // 'HELLO' in base64.
     expect(verifyInit?.body).toContain('SEVMTE8=')
@@ -262,7 +262,7 @@ describe('uploadMetadata', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadMetadata(metadataInput())).resolves.toBe('ipfs://QmMeta')
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     expect(calls[2]?.[0]).toBe('http://backend/uploads/metadata')
     const metaInit = calls[2]?.[1]
     expect(metaInit?.body).toStrictEqual(
@@ -278,7 +278,7 @@ describe('uploadMetadata', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(uploadMetadata(metadataInput({ description: '', category: '' }))).resolves.toBe('ipfs://QmMeta')
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const metaInit = calls[2]?.[1]
     expect(metaInit?.body).toStrictEqual(JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover' }))
   })

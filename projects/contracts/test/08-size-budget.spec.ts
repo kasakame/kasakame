@@ -26,7 +26,7 @@ const TEST_IDS = {
 } satisfies Record<keyof typeof CONTRACT_SIZES, string>
 
 describe('contract size budget', () => {
-  for (const directory of Object.keys(CONTRACT_SIZES) as Array<keyof typeof CONTRACT_SIZES>) {
+  for (const directory of Object.keys(CONTRACT_SIZES) as (keyof typeof CONTRACT_SIZES)[]) {
     const { contract, ...expected } = CONTRACT_SIZES[directory]
 
     test(`${TEST_IDS[directory]} ${contract} matches the pinned size and MBR`, () => {
