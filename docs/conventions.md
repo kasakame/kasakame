@@ -346,7 +346,8 @@ modules.
   fields; `no-unused-private-class-members` removes dead fields;
   `no-confusing-non-null-assertion` catches `!` in comparisons;
   `ban-tslint-comment`, `prefer-enum-initializers`, and `no-useless-empty-export`
-  remove leftovers. `no-empty-function` runs on source and is off in the test
+  remove leftovers. `no-loop-func` rejects closures in loops that capture a
+  mutable variable. `no-empty-function` runs on source and is off in the test
   globs, where empty mocks are intentional.
 - **Source follows one style.** Object shapes use `interface`; unions and aliases
   use `type`; names are PascalCase with no `I` prefix. Source enforces
@@ -378,8 +379,10 @@ modules.
   imports, `forEach`, redundant `undefined`, typed errors, `Set`/`Map` lookups,
   array find/some, string `slice`/`replaceAll`/trim methods, number properties,
   built-in `instanceof`, array construction, `globalThis`, `Date.now`,
-  structured clone, join separators, useless spreads, and promise
-  resolve/reject. `no-null`, `prefer-module`, and `prefer-ternary` stay off.
+  structured clone, join separators, useless spreads, promise resolve/reject,
+  abusive disable comments, export-from barrels, and single-promise
+  `Promise.all`/`race`/`any` wrappers. `no-null`, `prefer-module`, and
+  `prefer-ternary` stay off.
   `no-useless-undefined` checks variable and return positions but not arguments
   or arrow results, where TypeScript signatures need an explicit `undefined`.
   Contract `.algo.ts` files stay outside the Unicorn scope because its

@@ -1150,6 +1150,7 @@ describe('ClaimsVault', () => {
       for (const k of [2, 1, 0]) {
         const txid = txids[k] ?? ''
         const backer = backers[k] ?? ctx.defaultSender
+        // eslint-disable-next-line @typescript-eslint/no-loop-func -- the scope executes synchronously before the oracle advances.
         ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
           vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(k)))
         })

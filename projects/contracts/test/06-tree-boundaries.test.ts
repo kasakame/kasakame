@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-loop-func -- the cumulative ladder shares one campaign across boundary tests in order. */
 /* eslint-disable vitest/no-conditional-in-test -- the ladder resets its fixture and advances the clock at named boundaries. */
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'

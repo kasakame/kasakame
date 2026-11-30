@@ -78,6 +78,9 @@ export const UNICORN_RULES = {
   'unicorn/require-array-join-separator': 'error',
   'unicorn/no-useless-spread': 'error',
   'unicorn/no-useless-promise-resolve-reject': 'error',
+  'unicorn/no-abusive-eslint-disable': 'error',
+  'unicorn/prefer-export-from': ['error', { ignoreUsedVariables: true }],
+  'unicorn/no-single-promise-in-promise-methods': 'error',
 }
 
 /** Source-size budgets catch monolithic functions and files without splitting cohesive units; SonarJS cognitive complexity stays at its plugin default of 15. */
@@ -201,6 +204,7 @@ export function createBaseConfig(projectDir, options = {}) {
         '@typescript-eslint/consistent-type-assertions': ['error', { objectLiteralTypeAssertions: 'never' }],
         '@typescript-eslint/no-confusing-non-null-assertion': 'error',
         '@typescript-eslint/no-empty-function': 'error',
+        '@typescript-eslint/no-loop-func': 'error',
         '@typescript-eslint/no-restricted-types': [
           'error',
           { types: { object: { message: 'Use a specific shape or Record<string, unknown>.' } } },
