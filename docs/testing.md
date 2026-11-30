@@ -45,7 +45,7 @@ Commands:
 - `npm run test:cap:failed` / `npm run test:cap:claimed` - cap-scale suites in
   `99-*`: two separate campaigns that each fill the full 524,287-position tree
   (~5 h each). CI runs them in parallel in the separate `heavy-tests` workflow
-  (weekly + manual); they are not part of the PR gate.
+  (daily + manual); they are not part of the PR gate.
 - `npm run test:size` - contract size budget (requires `npm run build`).
 - `npm run test:all` - every contract suite, including LocalNet integration and the
   size budget (requires `algokit localnet start` and `npm run build`).
@@ -76,7 +76,7 @@ Run it with `npm run test:coverage`. The thresholds live in
 | Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
 | Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
 | Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |
-| Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | weekly `schedule` + `workflow_dispatch`, not required for PRs |
+| Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | daily `schedule` + `workflow_dispatch`, not required for PRs |
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when SDK, contracts, or `constants` change, manual |
 | CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when CLI, SDK, contracts, `utils_core`, or `constants` change, manual |
 
