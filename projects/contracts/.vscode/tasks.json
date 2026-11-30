@@ -59,7 +59,7 @@
     {
       "label": "Analyze TEAL contracts with AlgoKit Tealer integration",
       "command": "algokit",
-      "args": ["task", "analyze", "${workspaceFolder}/.algokit", "--recursive", "--force"],
+      "args": ["task", "analyze", "${workspaceFolder}/smart_contracts/artifacts", "--recursive", "--force"],
       "options": {
         "cwd": "${workspaceFolder}"
       },

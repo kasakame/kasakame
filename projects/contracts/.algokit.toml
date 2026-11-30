@@ -54,9 +54,9 @@ test-integration = { commands = [
   'npm run test:integration',
 ], description = 'Run contract integration tests against LocalNet' }
 audit-teal = { commands = [
-  # Strict TEAL validation: remove --exclude statements; this starter is not production-ready and is no substitute for an audit.
+  # Tealer 0.1.2 parses AVM 8-era TEAL and can fail on current AVM 10+ opcodes; local best-effort only, not a CI gate.
   'algokit task analyze smart_contracts/artifacts --recursive --force --exclude rekey-to --exclude is-updatable --exclude missing-fee-check --exclude is-deletable --exclude can-close-asset --exclude can-close-account --exclude unprotected-deletable --exclude unprotected-updatable',
-], description = 'Audit TEAL files' }
+], description = 'Audit TEAL files (Tealer, partial)' }
 
 # Commands intented for CI only, prefixed with `ci-` by convention
 ci-teal-diff = { commands = [
