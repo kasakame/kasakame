@@ -297,24 +297,33 @@ through `unregister`).
 
 ## Rules for contract changes
 
+A contract change is a measured decision, not an exception. Build, run
+`test:size` and `test:measure`, compare app/box MBR, group fees, and opcode
+headroom, then decide whether the gain justifies the change. Before MainNet, a
+new Registry + Vault bundle, new constants, and a new SDK build are the normal
+path; a program hash change is a deployment step, not a veto. After MainNet, the
+deployed bundle is a stronger product promise; it is still a decision.
+
 1. **Measure before and after.** Run `npm run build` in `projects/contracts`,
-   record the approval/clear bytecode sizes, page count, app MBR, box MBR, and
-   every affected group's fee. Update this page and the affected docs in the
-   same change set.
-2. **Do not silently change the creator cost.** The campaign create cost is a
-   product promise. A change that adds an extra page (+100,000 µA), adds a
+   record the approval/clear bytecode sizes, page count, app MBR, box MBR,
+   every affected group's fee, and opcode headroom. Update this page and the
+   affected docs in the same change set.
+2. **Call out creator-cost changes.** The campaign create cost is a product
+   promise. A change that adds an extra page (+100,000 µA), adds a
    global slot (+25,000 µA per entry, plus +25,000 µA for a byte slice or +3,500 µA for a uint), adds a box,
    or adds an inner txn to create/register must be called out in the commit/PR
-   and explicitly approved. The current cost is ~0.59 ALGO; the 1-page target is
-   ~0.49 ALGO. The frontend must disclose the current locked amount at create and
-   next to Delete (see [`frontend.md`](frontend.md)).
+   with the measured delta. Accept the cost only when the gain justifies it; the
+   decision is explicit, not automatic. The current cost is ~0.59 ALGO; the
+   1-page target is ~0.49 ALGO. The frontend must disclose the current locked
+   amount at create and next to Delete (see [`frontend.md`](frontend.md)).
 3. **Any campaign program change changes the Registry `campaignProgramHash`.**
-   Update the deploy script, tests, docs, specs/SDK release, and deploy a new
-   Registry + Vault bundle. The current formula is
+   Plan the new Registry + Vault bundle, update the deploy script, tests, docs,
+   specs/SDK release, and deploy it. This is the normal deployment path, not a
+   prohibition; old campaigns stay on the old bundle. The current formula is
    `sha256(itob(approval.length) ‖ approval ‖ clear)`; the length prefix binds the
    approval/clear split. The Campaign hash, Vault hash, sweep target, and refund
    window are all fixed at Registry `create`; there is no in-place update or
-   timelock. Old campaigns stay on the old bundle.
+   timelock.
 4. **Distinguish locked from spent.** App/box MBR and the registration deposit
    are locked and recoverable; transaction fees are spent. Do not describe the
    total locked amount as a fee.
@@ -366,7 +375,8 @@ for (const n of ['campaign/Campaign', 'claimsvault/ClaimsVault', 'registry/Regis
 Run `npm run test:measure` before and after a contract change. It prints the
 compiled artifacts, group fees, OpUp takes, and `appBudgetConsumed` per app call,
 and compares them with `test/utils/contract-opcodes.json`. The hard gates remain
-`npm run test:size`, the offline formula suite, and the LocalNet lane.
+`npm run test:size`, the offline formula suite, and the LocalNet lane; the heavy
+`failed` and `claimed` suites confirm the cap scale after the change.
 
 Check and record:
 
@@ -376,10 +386,11 @@ Check and record:
 4. `appBudgetConsumed` against the guards and the 2^19−1 cap math.
 5. Program hashes and the release/deploy impact: new Registry + Vault bundle and a new SDK build.
 
-Hard fail: ABI/state/layout break, MBR increase, fee or take increase, page limit
-crossed, opcode guard exhausted. Size and opcode increases that stay inside the
-page limit and keep the cap guard are acceptable; the report prints them as
-warnings.
+Hard fail: ABI/state/layout break, page limit crossed, opcode guard exhausted.
+App/box MBR, fee, or take increases are decision points: record the delta and
+accept only when the gain justifies it. Byte or hash changes fail the artifact
+pin until the pins and release plan are updated; refreshing the `test:measure`
+baseline is an intentional decision, not a prohibition.
 
 ## See also
 

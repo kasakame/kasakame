@@ -329,7 +329,9 @@ lane still asserts roots, balances, and fees.
 
 The fixed lifecycle covers first and later pledges, campaign cancel/refund,
 vault refund, claim, and cleanup. The N=1,024 boundary rung stays in
-`06-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane.
+`06-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane. See
+[`limits.md`](limits.md#check-a-contract-change) for the decision checklist and
+the release/deploy steps.
 
 ## LocalNet integration notes
 
