@@ -74,7 +74,7 @@ npm run dev             # API on http://127.0.0.1:3001
 | [`docs/testing.md`](docs/testing.md) | Contract, CLI, and frontend test strategy |
 | [`docs/work-tracking.md`](docs/work-tracking.md) | Issue creation, PR linking, work-tracking automation, and verification |
 | [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows and checks |
-| [`docs/conventions.md`](docs/conventions.md) | Lint, format, and TypeScript rules |
+| [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
 | [`docs/design.md`](docs/design.md) | Product decisions and open questions |
 
 Open work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).

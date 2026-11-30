@@ -14,6 +14,7 @@
 
 - [ ] Tests added or updated, and passing
 - [ ] Docs updated if behavior, commands, or limits changed
+- [ ] Layout: new code is in its owning package, no duplicate helper, specs and fixtures moved, module map updated
 - [ ] No secrets or generated artifacts committed
 
 ## Related issue

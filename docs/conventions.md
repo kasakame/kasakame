@@ -33,6 +33,207 @@ ignores, and framework rules.
 | `constants` | Published runtime values. No tests or scripts; enables SonarJS.                                                                                                                                                                                                                                                                                             |
 | `utils`     | Private repo helpers: `release/`, `scripts/`, `work-tracking/`, and `testing/`. Uses the base config with SonarJS enabled.                                                                                                                                                                                                                                  |
 
+## Code layout
+
+The repository is one AlgoKit workspace with one package per concern. New code
+goes in the package that owns the concept, and each package exposes its API from
+one entry point. The import zones, naming rules, and budgets are enforced by the
+lint config; this section is the canonical map and the move/split playbook. The
+zones and naming were introduced in #504 and recorded here for #508.
+
+### Ownership
+
+| Package     | Owns                                                                           | Public surface                                                           |
+| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `contracts` | Campaign, ClaimsVault, and Registry programs; deploy, demo, and LocalNet tests | `smart_contracts/*/contract.algo.ts`; ARC-56 artifacts are generated     |
+| `constants` | Protocol, fee, and AVM values                                                  | `src/index.ts`; `@kasakame/constants/source` for the Puya compiler       |
+| `sdk`       | Claim-tree math, campaign reads, and transaction assembly                      | `src/index.ts`; generated clients only through `transactions/clients.ts` |
+| `frontend`  | UI, view model, wallet flow, and the optional backend client                   | `src/Home.tsx`; feature barrels under `src/features/*/index.ts`          |
+| `cli`       | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID      | `src/index.ts`                                                           |
+| `backend`   | Optional Fastify + Postgres auth, profiles, settings, and uploads              | `src/index.ts`; `app.ts` composes the service                            |
+| `utils`     | Private repo-local and test helpers; never published                           | `.` (`program-hash.ts`) and `./testing`                                  |
+| `docs`      | Technical docs and this layout contract                                        | `docs/`                                                                  |
+
+### Folder maps
+
+Specs stay beside their source and are omitted from the trees for brevity.
+
+#### Frontend
+
+```text
+projects/frontend/src/
+├── App.tsx, Home.tsx, main.tsx
+├── features/
+│   ├── account/       Profile.tsx, Settings.tsx, useProfile.ts, useSettings.ts, index.ts
+│   ├── layout/        Nav.tsx, Footer.tsx, index.ts
+│   └── campaigns/
+│       ├── index.ts
+│       ├── browse/    CampaignList.tsx
+│       ├── create/    CreateCampaignForm.tsx, useCreateCampaign.ts
+│       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, CampaignSummary.tsx,
+│       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
+│       │              PledgeForm.tsx, PledgeSpendList.tsx, useCampaignDetail.ts
+│       ├── pledges/   MyPledges.tsx
+│       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, useCampaignMetadata.ts
+├── lib/               backend/, algorand.ts, campaign.ts, claimtree.ts, format.ts,
+│                      log.ts, transaction.ts, wallets.ts
+├── components/        ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
+├── utils/             ellipseAddress.ts, network/, orEmpty.ts
+├── interfaces/        network.ts
+├── styles/            App.css
+└── test/              campaign.ts, fetch.ts, required.ts, setup.ts, wallet.ts
+```
+
+#### Backend
+
+```text
+projects/backend/src/
+├── app.ts             Fastify composer and route registration
+├── index.ts           Process entry
+├── db.ts              Postgres access
+├── http.ts            Shared HTTP helpers
+├── test-fixtures.ts   Shared auth test helpers
+├── auth/              challenge.ts, routes.ts, token.ts, verify.ts, config.ts
+├── profiles/          routes.ts, store.ts
+└── uploads/           pinata.ts, routes.ts
+```
+
+`migrations/` sits at the package root and is ignored by ESLint because
+`node-pg-migrate` records applied file names.
+
+#### SDK
+
+```text
+projects/sdk/src/
+├── index.ts
+├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
+├── claim-tree/        tree.ts, proof.ts, fees.ts, selectors.ts, claim-tree.vectors.ts, index.ts
+│   └── indexer/       events.ts, load.ts, cache.ts, index.ts
+├── transactions/      clients.ts, fees.ts, vault.ts, errors.ts, create.ts, register.ts,
+│                      verify.ts, pledge.ts, refund.ts, claim.ts, delete.ts, cleanup.ts,
+│                      confirmation.ts, index.ts
+├── runtime/           config.ts, clock.ts, indexer.ts, log.ts
+└── generated/         Gitignored codegen output; production imports go through clients.ts
+```
+
+#### CLI
+
+```text
+projects/cli/src/
+├── index.ts           Process entry
+├── options.ts         Shared CliOptions and command/network/signer types
+├── app/               run.ts, parse.ts, usage.ts, network.ts
+├── commands/          one module per command, index.ts, test-fixtures.ts
+│   └── shared/        error-messages.ts, format.ts, leaves.ts, lookup.ts, vault.ts
+└── auth/              open-session.ts, mnemonic/, wallet/
+```
+
+The LocalNet lane lives in `projects/cli/test/` as `NN-*.test.ts`.
+
+#### Contracts
+
+```text
+projects/contracts/
+├── smart_contracts/   campaign/, claimsvault/, registry/ (contract.algo.ts + specs)
+├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, index.ts
+├── scripts/           advance-time.ts, fund-account.ts, demo/, packaging/
+├── test/              NN-*.test.ts, utils/, formulas.spec.ts, 08-size-budget.spec.ts
+└── smart_contracts/artifacts/   Generated TEAL, ARC-32/56 specs, and clients
+```
+
+#### Utils and constants
+
+```text
+projects/utils/
+├── program-hash.ts    `.` entry
+├── testing/           `./testing` entry
+├── scripts/           check-comments.ts and repo scripts
+├── release/           packaging/, publish/, smoke/
+└── work-tracking/     create-issue.ts, check-issue.ts, config.ts, and helpers
+
+projects/constants/
+├── src/index.ts       Only source file
+└── dist/              Committed build output for file-dependency consumers
+```
+
+### Import boundaries
+
+The zones are enforced by `import/no-restricted-paths` with the TypeScript
+resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
+
+- Frontend `lib`, `components`, and `utils` do not import `features`.
+  `Home.tsx` composes feature barrels; a feature imports shared layers.
+- A feature imports another feature only through
+  `features/<domain>/index.ts`.
+- SDK production code imports `src/generated` only through
+  `transactions/clients.ts`, which re-exports the clients, specs, and contract
+  errors.
+- The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
+  type module below all three.
+- Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
+- Contract source does not import `deploy`, `scripts`, or `test`.
+- Package imports use the package entry point or a documented subpath. Imports
+  into `@kasakame/*/src/` or `@kasakame/*/dist/` are blocked;
+  `@kasakame/constants/source` and `@kasakame/utils/testing` are the public
+  subpaths.
+
+### Naming
+
+| Item                   | Rule                                                                      |
+| ---------------------- | ------------------------------------------------------------------------- |
+| Frontend components    | PascalCase `.tsx`; `main.tsx` is the Vite entry                           |
+| Frontend modules/hooks | camelCase `.ts`; hooks start with `use`                                   |
+| Frontend specs         | `*.spec.ts(x)` beside the source                                          |
+| Node package modules   | kebab-case `.ts` (SDK, CLI, backend, contracts, utils)                    |
+| Backend identifiers    | camelCase functions and variables                                         |
+| Contract programs      | `contract.algo.ts`                                                        |
+| LocalNet suites        | `test/NN-*.test.ts`                                                       |
+| Folders                | kebab-case; `smart_contracts/` is snake_case                              |
+| Constants              | `UPPER_SNAKE_CASE` for protocol values                                    |
+| Specs and fixtures     | `*.spec.ts(x)` and `test-fixtures.ts`; move them with the code they serve |
+
+Backend file names follow the Node kebab-case rule; backend functions and
+variables are camelCase.
+
+`eslint-plugin-check-file` enforces the case rules, the `NN-*` test prefix, and
+the folder names. The `use*` prefix stays a documented convention because the
+rule sees file names, not exports. `*.d.ts` files are outside the filename rule.
+
+### Constants are one file
+
+`projects/constants/src/index.ts` is the only source file. Puya does not consume
+re-export declarations from `@kasakame/constants/source`, so the file uses direct
+`export const` declarations. `dist` is committed so consumers can install the
+package without a build step. Splitting constants needs multiple source entry
+points or an explicit size exception.
+
+### Split, move, and deduplicate
+
+Find the owner first. Search the package and its shared helpers; reuse, extend,
+or move the existing implementation. A second copy is a bug.
+
+Share at the lowest owner. Code used by two packages belongs to the lowest
+package that can own it, not to one consumer.
+
+Folder = concern, file = concept. Split by operation (`create`, `refund`) rather
+than by technical layer (`builders`, `senders`).
+
+Move in slices. Rename the file to its role in the new home, move the tests and
+fixtures with it, and update imports, config, CI, and docs in the same change.
+Keep the tree green at every step, and keep structural moves separate from
+behavior changes.
+
+Keep one public surface. Export the package or feature API from one entry point
+and pin it with a test. Generated code is reached through one adapter, never
+imported across the tree.
+
+Tests travel with the code. Unit specs sit next to the module, integration tests
+sit in the project's test folder, and fixtures move with the code they serve.
+
+Delete before adding. When a boundary moves, remove the wrapper or duplicate it
+replaced. Update this section and the area doc in the same PR when a folder or
+entry point changes.
+
 ## Type-aware linting
 
 `typescript-eslint` runs the `strictTypeChecked` preset through
@@ -202,24 +403,14 @@ modules.
   positive carries an inline reason. The frontend runs
   `eslint-plugin-no-unsanitized` (`method` and `property`) and has no findings.
 - **Imports follow the layer boundaries.** `import/no-restricted-paths` with
-  `eslint-import-resolver-typescript` enforces the source zones: frontend
-  `lib`/`components`/`utils` cannot import `features`; a feature imports another
-  feature only through `features/<domain>/index.ts`; SDK files import
-  `src/generated` only through `transactions/clients.ts`; CLI `commands` and
-  `auth` cannot import `app`, and `auth` cannot import `commands`; backend
-  `auth`, `profiles`, and `uploads` cannot import the `app.ts` composer;
-  contract source cannot import `deploy`, `scripts`, or `test`. Imports into a
-  `@kasakame/*` package's `src/` or `dist/` are blocked, while
-  `@kasakame/constants/source` and `@kasakame/utils/testing` remain the public
-  subpaths.
-- **File and folder names follow the owning layer.** `check-file` enforces
-  PascalCase frontend components (except `main.tsx`), camelCase frontend
-  modules and specs, kebab-case Node modules, `test/NN-*.test.ts` LocalNet
-  suites, and kebab-case folders. Specs keep the `*.spec.ts(x)` suffix through
-  `ignoreMiddleExtensions`. Contracts keep `contract.algo.ts` and the snake_case
-  `smart_contracts/` folder; declaration files (`*.d.ts`) are outside the
-  filename rule. Hooks are `use*` camelCase by convention; the rule enforces the
-  case but cannot infer the prefix.
+  `eslint-import-resolver-typescript` enforces the zones in
+  [Code layout](#import-boundaries). Imports into a `@kasakame/*` package's
+  `src/` or `dist/` are blocked, while `@kasakame/constants/source` and
+  `@kasakame/utils/testing` remain the public subpaths.
+- **File and folder names follow the owning layer.** `check-file` enforces the
+  naming table in [Code layout](#naming), including the `test/NN-*.test.ts`
+  prefix and the folder names. The `use*` hook prefix stays a documented
+  convention because the rule sees file names, not exports.
 - **Fenced TypeScript and JavaScript blocks are linted.** `npm run lint:docs
 --prefix projects/utils` processes `docs/**/*.md`, the root `README.md`, and
   every `projects/*/README.md` with `@eslint/markdown`, then applies the

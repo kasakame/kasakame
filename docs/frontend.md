@@ -37,6 +37,7 @@ projects/frontend/src/
 │   │   │   └── useCreateCampaign.ts    # create, pin, and register state
 │   │   ├── detail/
 │   │   │   ├── CampaignDetail.tsx      # page shell and action gating
+│   │   │   ├── CampaignActions.tsx     # pledge, claim, cancel, refund, delete, and status actions
 │   │   │   ├── CampaignSummary.tsx     # title, image, progress, deadline, refund window
 │   │   │   ├── ConfirmationLine.tsx    # confirmed round and explorer link
 │   │   │   ├── DeleteSection.tsx       # creator delete action
@@ -54,7 +55,9 @@ projects/frontend/src/
 │   ├── account/              # owner pages
 │   │   ├── index.ts
 │   │   ├── Profile.tsx
-│   │   └── Settings.tsx
+│   │   ├── Settings.tsx
+│   │   ├── useProfile.ts
+│   │   └── useSettings.ts
 │   └── layout/               # persistent app chrome
 │       ├── index.ts
 │       ├── Nav.tsx                 # brand, wallet button, address badge
