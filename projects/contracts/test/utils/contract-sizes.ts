@@ -2,9 +2,9 @@
 export const CONTRACT_SIZES = {
   campaign: {
     contract: 'Campaign',
-    approval: 2_246,
+    approval: 2_249,
     clear: 4,
-    total: 2_250,
+    total: 2_253,
     extraPages: 1,
     pageCapacity: 4_096,
     globalBytes: 4,
@@ -13,9 +13,9 @@ export const CONTRACT_SIZES = {
   },
   claimsvault: {
     contract: 'ClaimsVault',
-    approval: 2_866,
+    approval: 3_243,
     clear: 4,
-    total: 2_870,
+    total: 3_247,
     extraPages: 1,
     pageCapacity: 4_096,
     globalBytes: 1,

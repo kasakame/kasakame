@@ -385,9 +385,9 @@ export class Campaign extends Contract {
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
     assert(leaf !== ZERO_ROOT, 'leaf must not be zero')
-    assert(this.combineBlob(leaf, k, path, r, c, hasTop) === this.root.value, 'proof does not match root')
+    assert(this.combineBlob(leaf, k, path, r, hasTop) === this.root.value, 'proof does not match root')
 
-    this.root.value = this.combineBlob(ZERO_ROOT, k, path, r, c, hasTop)
+    this.root.value = this.combineBlob(ZERO_ROOT, k, path, r, hasTop)
     this.raised.value = this.raised.value - amount
 
     itxn
@@ -524,19 +524,19 @@ export class Campaign extends Contract {
    * @param siblings Within-peak sibling hashes, ascending level.
    * @param top Fold of higher peaks (empty when none).
    * @param lower Lower peaks, ascending level.
-   * @param r Within-peak path length.
-   * @param c Lower-peak count.
-   * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
+  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes): bytes {
+    const r: uint64 = siblings.length / Uint64(HASH_BYTES)
+    const c: uint64 = lower.length / Uint64(HASH_BYTES)
+    const hasTop = top.length > Uint64(0)
     let acc: bytes = start
     for (const l of urange(r)) {
       const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
-      if (!this.isOdd(op.shr(k, l))) {
-        acc = this.hashPair(acc, sib)
-      } else {
+      if (this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(sib, acc)
+      } else {
+        acc = this.hashPair(acc, sib)
       }
     }
     if (hasTop) {
@@ -556,16 +556,12 @@ export class Campaign extends Contract {
    * @param k Leaf position.
    * @param path The auth path blob.
    * @param r Within-peak path length.
-   * @param c Lower-peak count.
    * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
+  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
     const cut1: uint64 = r * Uint64(HASH_BYTES)
-    let topLen: uint64 = Uint64(0)
-    if (hasTop) {
-      topLen = Uint64(HASH_BYTES)
-    }
-    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen), r, c, hasTop)
+    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }

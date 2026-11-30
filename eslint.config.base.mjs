@@ -150,6 +150,7 @@ export function createBaseConfig(projectDir, options = {}) {
     sonarjs = false,
     unicorn = false,
     styleIgnores = [],
+    unicornIgnores = [],
     overrides = [],
   } = options
 
@@ -328,7 +329,7 @@ export function createBaseConfig(projectDir, options = {}) {
       ? [
           {
             files,
-            ignores: styleIgnores,
+            ignores: unicornIgnores,
             plugins: { unicorn: unicornPlugin },
             rules: UNICORN_RULES,
           },

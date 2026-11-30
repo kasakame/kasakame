@@ -8,8 +8,8 @@ export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts'],
   sonarjs: true,
   unicorn: true,
-  // AVM program shape is pinned by the compiled-size and program-hash checks; style rewrites would change it.
-  styleIgnores: ['smart_contracts/**/*.algo.ts'],
+  // Unicorn suggests JavaScript/Node APIs Puya does not implement; style and max-params apply to contract source.
+  unicornIgnores: ['smart_contracts/**/*.algo.ts'],
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
   testPlugins: { vitest },
   testRules: {
@@ -57,9 +57,8 @@ export default createBaseConfig(import.meta.dirname, {
     {
       files: ['smart_contracts/**/*.algo.ts'],
       rules: {
-        // AVM methods are constrained by the ABI and the pinned compiled size, not style; a signature or statement split changes the program.
+        // Structural or algorithmic refactors are separate; max-lines and max-statements stay off for the pinned program shape.
         'max-lines': 'off',
-        'max-params': 'off',
         'max-statements': 'off',
       },
     },
