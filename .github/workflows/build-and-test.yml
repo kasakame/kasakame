@@ -30,24 +30,27 @@ jobs:
       utils: ${{ steps.filter.outputs.utils }}
       utils_core: ${{ steps.filter.outputs.utils_core }}
       constants: ${{ steps.filter.outputs.constants }}
+      contracts_chain: ${{ steps.filter.outputs.contracts_chain }}
+      sdk_chain: ${{ steps.filter.outputs.sdk_chain }}
+      cli_chain: ${{ steps.filter.outputs.cli_chain }}
       ci: ${{ steps.filter.outputs.ci }}
       oracle: ${{ steps.filter.outputs.oracle }}
       markdown: ${{ steps.filter.outputs.markdown }}
       shell: ${{ steps.filter.outputs.shell }}
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
-      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
-      run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
-      run_cli_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
+      run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_cli_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.cli_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -92,6 +95,45 @@ jobs:
               - 'projects/utils/testing/**'
             constants:
               - 'projects/constants/**'
+              - '!**/*.md'
+              - '!**/LICENSE'
+            # What the compiled artifacts and the LocalNet suites read; offline specs and dev scripts stay out.
+            contracts_chain:
+              - 'projects/contracts/smart_contracts/**'
+              - 'projects/contracts/test/**'
+              - 'projects/contracts/package.json'
+              - 'projects/contracts/package-lock.json'
+              - 'projects/contracts/tsconfig*.json'
+              - 'projects/contracts/vitest.config.mts'
+              - 'projects/contracts/vitest.setup.ts'
+              - '!projects/contracts/smart_contracts/**/*.spec.ts'
+              - '!projects/contracts/test/formulas.spec.ts'
+              - '!**/*.md'
+              - '!**/LICENSE'
+            sdk_chain:
+              - 'projects/sdk/src/**'
+              - 'projects/sdk/test/**'
+              - 'projects/sdk/scripts/**'
+              - 'projects/sdk/package.json'
+              - 'projects/sdk/package-lock.json'
+              - 'projects/sdk/tsconfig*.json'
+              - 'projects/sdk/vitest.config.ts'
+              - 'projects/sdk/vitest.setup.ts'
+              - '!projects/sdk/src/**/*.spec.ts'
+              - '!projects/sdk/src/**/*.vectors.ts'
+              - '!projects/sdk/src/**/test-fixtures.ts'
+              - '!**/*.md'
+              - '!**/LICENSE'
+            cli_chain:
+              - 'projects/cli/src/**'
+              - 'projects/cli/test/**'
+              - 'projects/cli/package.json'
+              - 'projects/cli/package-lock.json'
+              - 'projects/cli/tsconfig*.json'
+              - 'projects/cli/vitest.config.ts'
+              - 'projects/cli/vitest.setup.ts'
+              - '!projects/cli/src/**/*.spec.ts'
+              - '!projects/cli/src/**/test-fixtures.ts'
               - '!**/*.md'
               - '!**/LICENSE'
             ci:

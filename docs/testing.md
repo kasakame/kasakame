@@ -112,13 +112,13 @@ constants`, and `Check utils`.
 
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
-| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
-| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
+| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request` / push to `main` when contracts, `utils_core`, `constants`, the oracle, or workspace change, manual |
+| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `utils_core`, `constants`, or the oracle change, manual |
 | Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
-| Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |
+| Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `utils_core`, `constants`, or the oracle change, manual |
 | Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | daily `schedule` + `workflow_dispatch`, not required for PRs |
-| SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when SDK, contracts, or `constants` change, manual |
-| CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when CLI, SDK, contracts, `utils_core`, or `constants` change, manual |
+| SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
+| CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 
 The LocalNet integration lane runs the small-shape suites plus the scale,
 boundary, and randomized-sequence suites. The larger shapes raise N,
