@@ -260,7 +260,7 @@ information.
   passes, because empty mock bodies are intentional.
 - **Test files run the Vitest recommended rules.** `@vitest/eslint-plugin` 1.5.4
   checks focused and disabled tests, missing assertions, conditional tests, and
-  duplicate titles. `frontend`, `sdk`, and `cli` raise
+  duplicate titles. `frontend`, `backend`, `sdk`, and `cli` raise
   `require-mock-type-parameters` to error, so every `vi.fn` declares its
   signature; `frontend` also enforces `prefer-strict-equal` and
   `no-conditional-in-test`. The version is pinned until the
@@ -480,10 +480,11 @@ modules.
   tightening split `Profile` and `Settings` into hooks, extracted
   `CampaignActions`, moved SDK create validation/registration into helpers, and
   split the CLI leaf-spend loop and the work-tracking config checks.
-- **Published source declares its boundaries.** `sdk`, `cli`, and `constants`
-  enforce `explicit-module-boundary-types` and `no-extraneous-dependencies` on
-  `src`, excluding specs, fixtures, and test helpers. Backend follows in its
-  wave.
+- **Runtime code declares its boundaries and packages.** `sdk`, `cli`, and
+  `constants` enforce `explicit-module-boundary-types` and
+  `no-extraneous-dependencies` on `src`; `backend` enforces both, and `frontend`
+  enforces `no-extraneous-dependencies`, excluding specs, fixtures, and test
+  helpers.
 - **ESLint directives need a reason.** `@eslint-community/eslint-plugin-eslint-comments`
   runs in every project through the base config. It bans blanket and duplicate
   disables, unused enables, and requires a description after `--` on every

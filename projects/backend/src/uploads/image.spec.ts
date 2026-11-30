@@ -66,7 +66,7 @@ describe('POST /uploads', () => {
   })
 
   it('rejects unauthenticated uploads', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
     const app = buildApp()
 
@@ -107,7 +107,7 @@ describe('POST /uploads', () => {
   it('returns 502 when Pinata returns no CID', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     const fetchMock = vi
-      .fn()
+      .fn<() => Promise<unknown>>()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({}) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: '' }) })
     vi.stubGlobal('fetch', fetchMock)
