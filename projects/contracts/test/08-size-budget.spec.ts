@@ -27,8 +27,8 @@ const TEST_IDS = {
 } satisfies Record<keyof typeof CONTRACT_SIZES, string>
 
 const PROGRAM_HASHES = {
-  campaign: '4853c332209b54a43c0319e241addd13929ebbf6e999cc38d54e6a6c3a00ede6',
-  claimsvault: '362503fc4af83481daf45f7e9c9e55e6acefd13c9c3a8c674e8feecc0500265f',
+  campaign: '4b3a7dc29e0097e0229ed733482690c9a359153d0c7b36cf0b509ba9c58d5a1d',
+  claimsvault: '486c50bd0e7cd88fa05630ec474e9424a51dd08a7f6b7e78e07ecd43118e402a',
   registry: 'd5c8b888f3487758b080847924213093c7d362dee3c006a07fff957d619a199d',
 } satisfies Record<keyof typeof CONTRACT_SIZES, string>
 

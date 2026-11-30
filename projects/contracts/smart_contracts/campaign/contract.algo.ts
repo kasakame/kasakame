@@ -66,13 +66,6 @@ const VAULT_CREDIT_AMOUNT_ARG = 2
 // `Z`, the consumed-leaf marker and the empty-tree root.
 const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
 
-/** Derived shape of a spend auth path: within-peak count, lower-peak count, and whether a top fold exists. */
-interface PathShape {
-  r: uint64
-  c: uint64
-  hasTop: boolean
-}
-
 // ARC-4 selectors for the ClaimsVault inner calls this contract makes, computed from the emitted ARC-56 (see claimsvault/contract.algo.ts; synced by the integration tests).
 const VAULT_PAY_BACK_SELECTOR = Bytes.fromHex('b0e0eedf') // payBack(uint64,address,uint64)void
 const VAULT_PAY_CLAIM_SELECTOR = Bytes.fromHex('f8c4e0cb') // payClaim(uint64)void
@@ -388,14 +381,13 @@ export class Campaign extends Contract {
       h = h + Uint64(1)
     }
     assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
-    const shape: PathShape = { r, c, hasTop }
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
     assert(leaf !== ZERO_ROOT, 'leaf must not be zero')
-    assert(this.combineBlob(leaf, k, path, shape) === this.root.value, 'proof does not match root')
+    assert(this.combineBlob(leaf, k, path, r, hasTop) === this.root.value, 'proof does not match root')
 
-    this.root.value = this.combineBlob(ZERO_ROOT, k, path, shape)
+    this.root.value = this.combineBlob(ZERO_ROOT, k, path, r, hasTop)
     this.raised.value = this.raised.value - amount
 
     itxn
@@ -563,12 +555,13 @@ export class Campaign extends Contract {
    * @param start The leaf value (genuine leaf to verify, Z to null).
    * @param k Leaf position.
    * @param path The auth path blob.
-   * @param shape The derived path shape.
+   * @param r Within-peak path length.
+   * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combineBlob(start: bytes, k: uint64, path: bytes, shape: PathShape): bytes {
-    const cut1: uint64 = shape.r * Uint64(HASH_BYTES)
-    const topLen: uint64 = shape.hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
+    const cut1: uint64 = r * Uint64(HASH_BYTES)
+    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
     return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }

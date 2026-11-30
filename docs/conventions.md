@@ -360,9 +360,7 @@ modules.
   `jsdoc/require-description`. Tests use the same style; the size budgets and
   `no-magic-numbers` stay off there for test data and table-driven cases, and
   `no-empty-function` stays off for intentional mocks. Contract `.algo.ts`
-  sources follow the same style; `ClaimsVault.packBox` keeps a documented inline
-  `max-params` exception because Puya ARC-4 encodes a struct parameter and adds
-  369 B to the pinned program.
+  sources follow the same style.
 - **Void callbacks return nothing.** `strict-void-return` rejects callbacks that
   return a value or promise where a `void` function is expected; use `void` for
   fire-and-forget work or a block. It complements `no-misused-promises`.
@@ -466,8 +464,7 @@ modules.
   budgets; `smart_contracts/**/*.algo.ts` keeps `max-lines` and `max-statements`
   off because the ABI and the pinned compiled size constrain those methods.
   `max-params`, `max-lines-per-function`, `complexity`, `max-depth`, and
-  `max-nested-callbacks` apply to contract source; `ClaimsVault.packBox` carries
-  a measured inline exception because a struct parameter costs 369 B.
+  `max-nested-callbacks` apply to contract source.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
