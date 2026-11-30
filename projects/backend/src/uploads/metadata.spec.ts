@@ -66,7 +66,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects unauthenticated uploads', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
     const app = buildApp()
 
@@ -144,7 +144,9 @@ describe('POST /uploads/metadata', () => {
 
   it('returns 500 without PINATA_JWT', async () => {
     vi.stubEnv('PINATA_JWT', '')
-    const pinOk = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
+    const pinOk = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
     vi.stubGlobal('fetch', pinOk)
     const app = buildApp()
 

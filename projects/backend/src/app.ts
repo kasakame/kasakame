@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify'
 import Fastify from 'fastify'
 import { registerAuthRoutes } from './auth/routes.js'
 import { HTTP_NO_CONTENT } from './http.js'
@@ -9,7 +10,7 @@ import { registerUploadRoutes } from './uploads/routes.js'
  *
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp() {
+export function buildApp(): FastifyInstance {
   const app = Fastify({ logger: true })
 
   // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
