@@ -18,7 +18,7 @@ import {
 import { accountInfo, addrHex, base32ToBytes, concatHex, registrationBoxRef, selectorOf, vaultBoxRef } from '@kasakame/utils/testing'
 import { ABIMethod } from 'algosdk'
 import { expect } from 'vitest'
-import { CONTRACT_SIZES } from './contract-sizes'
+import { CONTRACT_ARTIFACTS } from './contract-budgets'
 import type { ClaimTreeOracle, OraclePath } from './oracle'
 import type { ContractStack } from './platform'
 import { campaignBox, campaignBoxExists, campaignState } from './state'
@@ -26,11 +26,11 @@ import { campaignBox, campaignBoxExists, campaignState } from './state'
 /** Default campaign goal for lifecycle tests. */
 export const DEFAULT_GOAL = 10n * MICRO_ALGOS_PER_ALGO
 /** Campaign app MBR from the pinned size budget. */
-export const CAMPAIGN_MBR = BigInt(CONTRACT_SIZES.campaign.appMbr)
+export const CAMPAIGN_MBR = BigInt(CONTRACT_ARTIFACTS.campaign.appMbr)
 /** ClaimsVault app MBR from the pinned size budget. */
-export const VAULT_MBR = BigInt(CONTRACT_SIZES.claimsvault.appMbr)
+export const VAULT_MBR = BigInt(CONTRACT_ARTIFACTS.claimsvault.appMbr)
 /** Registry app MBR from the pinned size budget. */
-export const REGISTRY_MBR = BigInt(CONTRACT_SIZES.registry.appMbr)
+export const REGISTRY_MBR = BigInt(CONTRACT_ARTIFACTS.registry.appMbr)
 
 /** Selectors embedded in the contract bytecode and used by the integration tests. */
 export const SELECTORS = {

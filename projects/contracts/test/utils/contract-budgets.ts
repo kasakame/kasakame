@@ -1,5 +1,5 @@
-/** Pinned compiled sizes, schemas, and app MBR per contract; update with `docs/limits.md` in the same change. */
-export const CONTRACT_SIZES = {
+/** Pinned compiled artifacts, schema, MBR, and program hash per contract; update with `docs/limits.md` in the same change. */
+export const CONTRACT_ARTIFACTS = {
   campaign: {
     contract: 'Campaign',
     approval: 2_249,
@@ -10,6 +10,7 @@ export const CONTRACT_SIZES = {
     globalBytes: 4,
     globalInts: 6,
     appMbr: 571_000,
+    programHash: '4b3a7dc29e0097e0229ed733482690c9a359153d0c7b36cf0b509ba9c58d5a1d',
   },
   claimsvault: {
     contract: 'ClaimsVault',
@@ -21,6 +22,7 @@ export const CONTRACT_SIZES = {
     globalBytes: 1,
     globalInts: 2,
     appMbr: 307_000,
+    programHash: '486c50bd0e7cd88fa05630ec474e9424a51dd08a7f6b7e78e07ecd43118e402a',
   },
   registry: {
     contract: 'Registry',
@@ -32,5 +34,6 @@ export const CONTRACT_SIZES = {
     globalBytes: 3,
     globalInts: 2,
     appMbr: 307_000,
+    programHash: 'd5c8b888f3487758b080847924213093c7d362dee3c006a07fff957d619a199d',
   },
 } as const

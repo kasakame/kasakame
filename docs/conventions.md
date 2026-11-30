@@ -137,7 +137,7 @@ projects/contracts/
 ├── smart_contracts/   campaign/, claimsvault/, registry/ (contract.algo.ts + specs)
 ├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, index.ts
 ├── scripts/           advance-time.ts, fund-account.ts, demo/, packaging/
-├── test/              NN-*.test.ts, utils/, formulas.spec.ts, 08-size-budget.spec.ts
+├── test/              NN-*.test.ts, utils/, formulas.spec.ts, size-budget.spec.ts
 └── smart_contracts/artifacts/   Generated TEAL, ARC-32/56 specs, and clients
 ```
 
@@ -188,6 +188,7 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 | Backend identifiers    | camelCase functions and variables                                         |
 | Contract programs      | `contract.algo.ts`                                                        |
 | LocalNet suites        | `test/NN-*.test.ts`                                                       |
+| Offline specs          | `*.spec.ts(x)`; no numeric prefix                                         |
 | Folders                | kebab-case; `smart_contracts/` is snake_case                              |
 | Constants              | `UPPER_SNAKE_CASE` for protocol values                                    |
 | Specs and fixtures     | `*.spec.ts(x)` and `test-fixtures.ts`; move them with the code they serve |
@@ -196,8 +197,9 @@ Backend file names follow the Node kebab-case rule; backend functions and
 variables are camelCase.
 
 `eslint-plugin-check-file` enforces the case rules, the `NN-*` test prefix, and
-the folder names. The `use*` prefix stays a documented convention because the
-rule sees file names, not exports. `*.d.ts` files are outside the filename rule.
+the folder names. Only LocalNet suites carry the `NN-` prefix; offline specs are
+unnumbered. The `use*` prefix stays a documented convention because the rule
+sees file names, not exports. `*.d.ts` files are outside the filename rule.
 
 ### Constants are one file
 

@@ -77,13 +77,12 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
-      files: ['test/*.test.ts', 'test/[0-9][0-9]-*.spec.ts'],
+      files: ['test/*.test.ts'],
       rules: {
         'check-file/filename-naming-convention': [
           'error',
           {
             'test/*.test.ts': '[0-9][0-9]-*',
-            'test/[0-9][0-9]-*.spec.ts': '[0-9][0-9]-*',
           },
           { ignoreMiddleExtensions: true },
         ],

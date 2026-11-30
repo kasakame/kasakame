@@ -11,7 +11,7 @@ import { specProgramHash } from '@kasakame/utils'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { CONTRACT_SIZES } from './utils/contract-sizes'
+import { CONTRACT_ARTIFACTS } from './utils/contract-budgets'
 
 const ARTIFACTS = path.resolve(__dirname, '../smart_contracts/artifacts')
 
@@ -24,19 +24,13 @@ const TEST_IDS = {
   campaign: 'CON-300',
   claimsvault: 'CON-301',
   registry: 'CON-302',
-} satisfies Record<keyof typeof CONTRACT_SIZES, string>
-
-const PROGRAM_HASHES = {
-  campaign: '4b3a7dc29e0097e0229ed733482690c9a359153d0c7b36cf0b509ba9c58d5a1d',
-  claimsvault: '486c50bd0e7cd88fa05630ec474e9424a51dd08a7f6b7e78e07ecd43118e402a',
-  registry: 'd5c8b888f3487758b080847924213093c7d362dee3c006a07fff957d619a199d',
-} satisfies Record<keyof typeof CONTRACT_SIZES, string>
+} satisfies Record<keyof typeof CONTRACT_ARTIFACTS, string>
 
 describe('contract size budget', () => {
-  for (const directory of Object.keys(CONTRACT_SIZES) as (keyof typeof CONTRACT_SIZES)[]) {
-    const { contract, ...expected } = CONTRACT_SIZES[directory]
+  for (const directory of Object.keys(CONTRACT_ARTIFACTS) as (keyof typeof CONTRACT_ARTIFACTS)[]) {
+    const { contract, ...expected } = CONTRACT_ARTIFACTS[directory]
 
-    test(`${TEST_IDS[directory]} ${contract} matches the pinned size and MBR`, () => {
+    test(`${TEST_IDS[directory]} ${contract} matches the pinned artifact`, () => {
       const specPath = path.join(ARTIFACTS, directory, `${contract}.arc56.json`)
       const spec = JSON.parse(fs.readFileSync(specPath, 'utf8')) as Arc56SizeFields
       const approval = Buffer.from(spec.byteCode.approval, 'base64').length
@@ -52,17 +46,11 @@ describe('contract size budget', () => {
         APP_MBR_BYTES_MICRO_ALGOS * globalBytes +
         APP_MBR_UINT_MICRO_ALGOS * globalInts +
         APP_MBR_PAGE_MICRO_ALGOS * extraPages
+      const programHash = Buffer.from(specProgramHash(spec, `${contract}.arc56.json`)).toString('hex')
 
-      expect({ approval, clear, total, extraPages, pageCapacity, globalBytes, globalInts, appMbr }).toEqual(expected)
+      expect({ approval, clear, total, extraPages, pageCapacity, globalBytes, globalInts, appMbr, programHash }).toEqual(expected)
       expect(extraPages).toBeLessThanOrEqual(MAX_EXTRA_PAGES)
       expect(total).toBeLessThanOrEqual(pageCapacity)
-    })
-
-    test(`${TEST_IDS[directory]} ${contract} matches the pinned program hash`, () => {
-      const specPath = path.join(ARTIFACTS, directory, `${contract}.arc56.json`)
-      const spec = JSON.parse(fs.readFileSync(specPath, 'utf8')) as Arc56SizeFields
-      const hash = Buffer.from(specProgramHash(spec, `${contract}.arc56.json`)).toString('hex')
-      expect(hash).toEqual(PROGRAM_HASHES[directory])
     })
   }
 })
