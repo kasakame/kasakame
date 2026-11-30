@@ -289,8 +289,8 @@ listed in `allowDefaultProject` and linted without a full project.
 
 Every project enables `strict`, `noUnusedLocals`, `noUnusedParameters`,
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`,
-`noFallthroughCasesInSwitch`, `forceConsistentCasingInFileNames`, and
-`skipLibCheck`. All projects except `backend` also enable `noImplicitReturns`.
+`noFallthroughCasesInSwitch`, `noImplicitReturns`,
+`forceConsistentCasingInFileNames`, and `skipLibCheck`.
 The frontend enables `jsx: react-jsx`; `backend`, `sdk`, and `cli` use NodeNext
 modules.
 
@@ -486,9 +486,9 @@ modules.
   enforces `no-extraneous-dependencies`, excluding specs, fixtures, and test
   helpers.
 - **ESLint directives need a reason.** `@eslint-community/eslint-plugin-eslint-comments`
-  bans blanket disables and requires a description after `--` on every directive.
-  The plugin runs in `contracts`, `sdk`, and `cli`; `frontend` and `backend`
-  follow in their tickets.
+  runs in every project through the base config. It bans blanket and duplicate
+  disables, unused enables, and requires a description after `--` on every
+  directive.
 - **JSDoc is required on public and exported declarations.**
   `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset, with
   `require-jsdoc` and `require-returns` scoped through `publicOnly` so internal
