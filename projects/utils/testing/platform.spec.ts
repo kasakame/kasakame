@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-unsafe-class-instance-assignment, @typescript-eslint/no-unsafe-return, no-restricted-syntax -- minimal SDK doubles for the deploy helper */
+/* eslint-disable @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-unsafe-class-instance-assignment, @typescript-eslint/no-unsafe-return, no-restricted-syntax -- SDK doubles */
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
 import type { Account } from 'algosdk'
