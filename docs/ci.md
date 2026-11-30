@@ -460,6 +460,36 @@ The `05`-`07` scale, boundary, and randomized-sequence suites are **not** in thi
 workflow: they run in the `integration-test-contracts` job in the PR `build-and-test`
 workflow, together with the `00`-`04` contract files.
 
+## Workflow: codeql (separate file)
+
+Implemented at `.github/workflows/codeql.yml` with the query and path config in
+`.github/codeql/codeql-config.yml`. It uses advanced setup because the repository
+needs path filters for generated and build output; default setup and advanced
+setup cannot run CodeQL on the same repository at once, so default setup stays
+disabled.
+
+The workflow analyzes `javascript-typescript`, `actions`, and `python` in
+parallel with `build-mode: none`, so it needs no project build or dependency
+install. It uses the `security-extended` query suite and ignores
+`projects/constants/dist`, `projects/contracts/smart_contracts/artifacts`,
+`projects/sdk/src/generated`, `**/dist`, `**/coverage`, and `**/node_modules`.
+
+It runs:
+
+- on `pull_request` to `main` and `push` to `main`;
+- weekly on Monday at 04:17 UTC;
+- on `workflow_dispatch`.
+
+Each language uploads SARIF under `/language:<language>`. Results appear under
+**Security → Code scanning** and as pull-request annotations; they do not block
+a merge until a ruleset requires code-scanning results. Triage new alerts: fix
+real findings, dismiss false positives with a reason, and record follow-up
+issues for accepted risk. Alerts notify watchers with security notifications
+enabled, not every contributor.
+
+The three-language matrix typically completes in 5–10 minutes; the job timeout
+is 30 minutes.
+
 All four release workflows share the same shape: every `prep` job is gated on
 `refs/heads/main`, `assert-unpublished.ts` stops on anything other than an npm
 `E404`, and the tarball packed in prep is the artifact the smoke and publish
