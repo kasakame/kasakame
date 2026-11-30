@@ -48,6 +48,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           )
           .map((header) => campaignFromHeader(header, now))
         if (!cancelled) setDeletedCampaigns(deleted)
+        // eslint-disable-next-line no-restricted-syntax -- a failed supplementary enumeration omits the section; the live list still renders.
       } catch {
         // Supplementary section: a failed enumeration omits it, the live list still renders.
       }

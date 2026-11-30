@@ -76,7 +76,11 @@ vi.mock('../../../lib/wallets', async () => {
 })
 
 vi.mock('./PledgeForm', () => ({
-  default: ({ onPledged }: { onPledged: () => void }) => <button onClick={onPledged}>PLEDGE_FORM</button>,
+  default: ({ onPledged }: { onPledged: () => void }) => (
+    <button type="button" onClick={onPledged}>
+      PLEDGE_FORM
+    </button>
+  ),
 }))
 
 function vaultConfig(window: bigint, sweepTarget: string) {
