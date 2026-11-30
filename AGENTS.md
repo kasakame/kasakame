@@ -101,6 +101,9 @@ npm run lint                     # ESLint (also: npm run lint:fix)
 npm run format                   # Prettier check (also: npm run format:fix)
 npm run test:integration         # LocalNet integration lane (PR gate)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
+npm run test:size                # compiled size/page/schema/MBR/hash pins
+npm run test:measure             # opt-in cost/opcode report (LocalNet + build)
+npm run test:measure:update      # refresh test/utils/contract-opcodes.json
 npm run test:cap:failed          # cap-scale failed campaign (heavy-tests workflow, CI only)
 npm run test:cap:claimed         # cap-scale claimed campaign (heavy-tests workflow, CI only)
 npm run localnet:advance         # shift the LocalNet clock (SECONDS=...)
@@ -200,6 +203,8 @@ the product contract. The pinned values and the AVM limits are in
   pages, global schema, and app MBR in
   `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
   job after `npm run build`. Update the snapshot and `docs/limits.md` together.
+  `npm run test:measure` reports the LocalNet group fees, takes, and
+  `appBudgetConsumed` deltas against `test/utils/contract-opcodes.json`.
 - **The product input bounds are pinned.** Goal, pledge, refund window, and
   registration deposit bounds live in [`docs/limits.md`](docs/limits.md) and the
   contracts. `raised` and `paidIn` have explicit uint64 overflow guards; there is

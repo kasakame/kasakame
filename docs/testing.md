@@ -74,6 +74,7 @@ Run it with `npm run test:coverage`. The thresholds live in
 | --- | --- | --- | --- | --- |
 | Offline AVM unit | `**/*.algo.spec.ts`, `deploy/deployer.spec.ts`, `deploy/refund-window.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
 | Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
+| Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
 | Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |
 | Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | weekly `schedule` + `workflow_dispatch`, not required for PRs |
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when SDK, contracts, or `constants` change, manual |
@@ -314,6 +315,21 @@ MBR in `test/utils/contract-budgets.ts`. The checks live in
 | `CON-300` | Campaign matches the pinned size and MBR | Campaign approval/clear bytes, pages, global schema, and app MBR |
 | `CON-301` | ClaimsVault matches the pinned size and MBR | ClaimsVault approval/clear bytes, pages, global schema, and app MBR |
 | `CON-302` | Registry matches the pinned size and MBR | Registry approval/clear bytes, pages, global schema, and app MBR |
+
+## Contract cost report
+
+`npm run test:measure` runs the size budget, deploys LocalNet, executes a fixed
+lifecycle, and prints the compiled artifacts, group fees, OpUp takes, and
+`appBudgetConsumed` per app call. The baseline is
+`test/utils/contract-opcodes.json`; `npm run test:measure:update` refreshes it
+after an intentional change. The report fails on a fee or take change and on an
+opcode-pool overflow, and warns when a path uses more opcodes than the baseline.
+It is opt-in because it is a profiler, not the behavior gate; the normal LocalNet
+lane still asserts roots, balances, and fees.
+
+The fixed lifecycle covers first and later pledges, campaign cancel/refund,
+vault refund, claim, and cleanup. The N=1,024 boundary rung stays in
+`06-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane.
 
 ## LocalNet integration notes
 

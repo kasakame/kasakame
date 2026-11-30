@@ -361,6 +361,26 @@ for (const n of ['campaign/Campaign', 'claimsvault/ClaimsVault', 'registry/Regis
 "
 ```
 
+### Check a contract change
+
+Run `npm run test:measure` before and after a contract change. It prints the
+compiled artifacts, group fees, OpUp takes, and `appBudgetConsumed` per app call,
+and compares them with `test/utils/contract-opcodes.json`. The hard gates remain
+`npm run test:size`, the offline formula suite, and the LocalNet lane.
+
+Check and record:
+
+1. ABI methods, state schema, box keys/layout, group shapes, inner-transaction counts.
+2. App MBR, box MBR, page count and headroom, registration deposit.
+3. Group fees and OpUp take counts for pledge, campaign cancel/refund, vault refund, claim, settle/delete.
+4. `appBudgetConsumed` against the guards and the 2^19−1 cap math.
+5. Program hashes and the release/deploy impact: new Registry + Vault bundle and a new SDK build.
+
+Hard fail: ABI/state/layout break, MBR increase, fee or take increase, page limit
+crossed, opcode guard exhausted. Size and opcode increases that stay inside the
+page limit and keep the cap guard are acceptable; the report prints them as
+warnings.
+
 ## See also
 
 - [`campaign.md`](campaign.md) - Campaign methods, state, and the per-call fee table

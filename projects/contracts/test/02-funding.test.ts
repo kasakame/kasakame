@@ -188,7 +188,7 @@ describe('02 funding outcomes', () => {
       const creatorAddr = creator.addr.toString()
       const before = await actorSnapshot(stack.algorand, [creatorAddr])
       await advanceTime(fixture, SECONDS_PER_DAY)
-      await claimCampaign(stack, campaign.appClient, campaign.appId, creatorAddr)
+      await claimCampaign(stack, campaign.appId, creatorAddr)
 
       expectActorDeltas(before, await actorSnapshot(stack.algorand, [creatorAddr]), {
         [creatorAddr]: { balance: 3n * MICRO_ALGOS_PER_ALGO - CLAIM_FEE_MICRO_ALGOS },
@@ -248,7 +248,7 @@ describe('02 funding outcomes', () => {
 
     await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
-    await claimCampaign(stack, campaign.appClient, campaign.appId, creator.addr.toString())
+    await claimCampaign(stack, campaign.appId, creator.addr.toString())
     await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
 
     await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
@@ -354,7 +354,7 @@ describe('02 funding outcomes', () => {
     const oracle = new ClaimTreeOracle('release-claimed-')
     await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
-    await claimCampaign(stack, campaign.appClient, campaign.appId, creator.addr.toString())
+    await claimCampaign(stack, campaign.appId, creator.addr.toString())
     const box = await campaignBox(stack.vault.client, campaign.appId)
     expect(box.status).toEqual(3)
     expect(box.paidIn).toEqual(box.paidOut)

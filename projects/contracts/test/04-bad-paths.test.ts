@@ -526,7 +526,7 @@ describe('04 bad paths', () => {
         claimedOracle,
       )
       await advanceTime(fixture, SECONDS_PER_DAY)
-      await claimCampaign(stack, claimed.appClient, claimed.appId, claimedCreator.addr.toString())
+      await claimCampaign(stack, claimed.appId, claimedCreator.addr.toString())
       await expectSendRejected(
         stack,
         stack.vault.appId,
@@ -608,7 +608,7 @@ describe('04 bad paths', () => {
       const claimedOracle = new ClaimTreeOracle('settle-claimed-')
       await pledge(stack, claimed.appClient, claimed.appId, claimedBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, claimedOracle)
       await advanceTime(fixture, SECONDS_PER_DAY)
-      await claimCampaign(stack, claimed.appClient, claimed.appId, claimedCreator.addr.toString())
+      await claimCampaign(stack, claimed.appId, claimedCreator.addr.toString())
       await expectSendRejected(
         stack,
         claimed.appId,
