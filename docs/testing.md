@@ -52,34 +52,20 @@ Commands:
 - `npm run test:coverage` - offline tests with coverage; fails below the
   configured thresholds (see below).
 
-## Compiled-contract analyzers
+## Compiled-contract analysis
 
 The contract gate is the offline AVM suite, the LocalNet integration lane, and
-the size/cost pins. No source-level linter exists for Algorand TypeScript; the
-Puya compiler is the only AVM-aware source check.
+the size/opcode pins. The Puya compiler is the maintained source-level check:
+`npm run build` passes `--treat-warnings-as-errors`, and `compile-contracts`
+fails on any compiler warning. The Algorand TypeScript VS Code extension adds
+editor diagnostics for `.algo.ts`, but it is not a CI step.
 
-| Candidate | Input | Latest | Status |
-| --- | --- | --- | --- |
-| Tealer (`algokit task analyze`) | TEAL | 0.1.2 (February 2024) | Partial. Its opcode table is AVM 8-era; current AVM 10+ opcodes (`ec_*`, `box_splice`, `box_resize`, `mimc`, `json_ref`) can fail to parse. Local `audit-teal` only; not a CI gate. |
-| Trail of Bits Algorand vulnerability scanner | TEAL, PyTeal | Skill 1.2.2 (September 2026) | No. Agent skill, not a CLI; it does not read `.algo.ts`. |
-| Panda | TEAL | 2023 research | No. No commits since January 2023. |
-| KAVM | TEAL, PyTeal | Work in progress | No. The prover is unimplemented. |
-| AlgoScan | TEAL | Single-day repository | No. Unverified; no releases or docs. |
-| Puya compiler diagnostics | `.algo.ts` | 1.3.1 (September 2026) | Yes. Compile errors and `--treat-warnings-as-errors`. |
-| Algorand TypeScript language server | `.algo.ts` | 1.0.1 beta | Editor diagnostics and quick fixes; not a CI step. |
-
-Tealer installs through `algokit task analyze` and runs the detectors named in
-the `audit-teal` excludes (`rekey-to`, `is-updatable`, `missing-fee-check`,
-`is-deletable`, `can-close-asset`, `can-close-account`,
-`unprotected-deletable`, `unprotected-updatable`), but it targets AVM 8-era
-TEAL and does not reliably accept the current AVM 10+ artifacts; it is not in
-CI. The Trail of Bits scanner covers the 11 generic Algorand patterns but is an
-agent skill, not a CLI. Panda, KAVM, and AlgoScan have no maintained installable
-release or CI story.
-
-Decision: no maintained TEAL analyzer parses the current artifacts, so the
-simulator, LocalNet integration, and size/opcode pins remain the gate.
-`audit-teal` stays a local best-effort task with the exclusions above.
+`algokit task analyze` remains a local Tealer check. Tealer reads the compiled
+approval and clear programs, but it is not maintained for the current AVM
+output and does not understand every compiler pragma; the `audit-teal` task
+excludes the detectors that do not fit an application contract. It is a
+best-effort local review, not a CI gate. The simulator, LocalNet integration,
+and size/opcode pins remain the gate.
 
 ### Compiler warnings
 
