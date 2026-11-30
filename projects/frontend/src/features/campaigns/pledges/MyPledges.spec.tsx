@@ -13,6 +13,7 @@ const enumerateCampaignsMock = vi.mocked(enumerateCampaigns)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
+const PLEDGE_AMOUNT = 250_000n
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -97,7 +98,7 @@ describe('MyPledges', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
     fetchCampaignHeaderMock.mockResolvedValue(header(1n))
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     rerender(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
@@ -120,7 +121,7 @@ describe('MyPledges', () => {
     fetchMyLeavesMock.mockImplementation((id: bigint) => {
       if (id === 1n) {
         return Promise.resolve([
-          { position: 0, amount: 250_000n, txidHex: 'aa' },
+          { position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' },
           { position: 3, amount: 150_000n, txidHex: 'bb' },
         ])
       }
@@ -147,7 +148,7 @@ describe('MyPledges', () => {
       if (id === 6n) return Promise.resolve(header(id, { deadlineSeconds: nowSeconds + 1_500n }))
       return Promise.resolve(header(id, { status: 'claimed' }))
     })
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     await screen.findByText('CARD_5')
@@ -165,7 +166,7 @@ describe('MyPledges', () => {
     })
     fetchMyLeavesMock.mockImplementation((id: bigint) => {
       if (id === 3n) return Promise.reject(new Error('offline'))
-      return Promise.resolve([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+      return Promise.resolve([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     })
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
@@ -198,7 +199,7 @@ describe('MyPledges', () => {
 
     expect(await screen.findByText(/Loading your pledges/u)).toBeInTheDocument()
 
-    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
     expect(screen.queryByText(/Loading your pledges/u)).not.toBeInTheDocument()
   })
@@ -206,7 +207,7 @@ describe('MyPledges', () => {
   it('opens a campaign from its card', async () => {
     enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
     fetchCampaignHeaderMock.mockResolvedValue(header(1n))
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<MyPledges onSelectCampaign={onSelectCampaign} onBack={() => {}} />)
@@ -271,7 +272,7 @@ describe('MyPledges', () => {
     })
     unmount()
 
-    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     await new Promise((r) => {
       setTimeout(r, 0)
     })

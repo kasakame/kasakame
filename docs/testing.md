@@ -252,6 +252,13 @@ published:
   Node-`assert` checks. It does not import a test runner, so each consumer keeps
   Vitest.
 
+Tests use `@kasakame/constants` for protocol bounds and shared values, including
+the rejected `MAX + 1` / `MIN - 1` boundary cases, so a bounds test reads as the
+bound rather than a repeated literal. Repeated fixture values that are not
+protocol constants (app IDs, pledge amounts) get a local named constant when the
+name clarifies the scenario. `no-magic-numbers` stays off in the test globs
+because tables and fixtures are data, not magic numbers.
+
 Protocol values live in the public `projects/constants` package:
 
 - `@kasakame/constants` - compiled values for the SDK, CLI, frontend, and test

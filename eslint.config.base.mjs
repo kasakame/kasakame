@@ -5,13 +5,16 @@ const SONAR_RULES = {
   'sonarjs/cognitive-complexity': ['error', 15],
   'sonarjs/no-all-duplicated-branches': 'error',
   'sonarjs/no-collapsible-if': 'error',
+  'sonarjs/no-commented-code': 'error',
   'sonarjs/no-duplicated-branches': 'error',
   'sonarjs/no-element-overwrite': 'error',
   'sonarjs/no-extra-arguments': 'error',
   'sonarjs/no-identical-conditions': 'error',
+  'sonarjs/no-identical-expressions': 'error',
   'sonarjs/no-identical-functions': 'error',
   'sonarjs/no-ignored-return': 'error',
   'sonarjs/no-nested-functions': ['error', { threshold: 5 }],
+  'sonarjs/no-unthrown-error': 'error',
   'sonarjs/no-unused-collection': 'error',
   'sonarjs/prefer-immediate-return': 'error',
   'sonarjs/prefer-single-boolean-return': 'error',
@@ -136,6 +139,8 @@ export function createBaseConfig(projectDir, options = {}) {
   const jsdocModule = require('eslint-plugin-jsdoc')
   const jsdoc = jsdocModule.default ?? jsdocModule
   const importPlugin = require('eslint-plugin-import')
+  const regexpModule = require('eslint-plugin-regexp')
+  const regexp = regexpModule.default ?? regexpModule
   const eslintCommentsModule = require('@eslint-community/eslint-plugin-eslint-comments')
   const eslintComments = eslintCommentsModule.default ?? eslintCommentsModule
   const prettier = require('eslint-config-prettier')
@@ -307,6 +312,11 @@ export function createBaseConfig(projectDir, options = {}) {
           },
         ],
       },
+    },
+    {
+      files,
+      plugins: { regexp },
+      rules: regexp.configs.recommended.rules,
     },
     {
       files,
