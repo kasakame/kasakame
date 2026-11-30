@@ -354,7 +354,9 @@ modules.
   `ban-tslint-comment`, `prefer-enum-initializers`, and `no-useless-empty-export`
   remove leftovers. `no-loop-func` rejects closures in loops that capture a
   mutable variable. `no-empty-function` runs on source and is off in the test
-  globs, where empty mocks are intentional.
+  globs, where empty mocks are intentional. Empty catch blocks fail even when
+  they contain only a comment; name the expected error or add a reasoned
+  exception.
 - **Source follows one style.** Object shapes use `interface`; unions and aliases
   use `type`; names are PascalCase with no `I` prefix. Source enforces
   `array-type` (`T[]`), `consistent-type-definitions`, `consistent-type-exports`,
@@ -515,8 +517,9 @@ modules.
 React rules run on JSX/TSX only. The config enables `react-hooks/rules-of-hooks`
 and `react-hooks/exhaustive-deps` at `error` and turns off
 `react/prop-types` and `react/react-in-jsx-scope` because the components are typed
-and use the new JSX transform. The config skips the React Compiler rules because
-the frontend does not use the compiler.
+and use the new JSX transform. `react/button-has-type` requires an explicit
+`type` so a button inside a form cannot submit accidentally. The config skips
+the React Compiler rules because the frontend does not use the compiler.
 
 **Accessibility rules run on every TSX file.** `eslint-plugin-jsx-a11y` 6.10.2
 runs its recommended flat config at `error`. The only override raises

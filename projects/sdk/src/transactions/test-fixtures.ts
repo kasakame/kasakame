@@ -152,6 +152,7 @@ export const runtimeIndexerModule = {
   waitForIndexerCatchUpBestEffort: async (...args: unknown[]) => {
     try {
       await waitForIndexerCatchUpMock(...args)
+      // eslint-disable-next-line no-restricted-syntax -- the write is confirmed; the next read retries.
     } catch {
       // The write is confirmed; the next read retries.
     }
