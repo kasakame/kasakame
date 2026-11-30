@@ -1,0 +1,61 @@
+import ConfirmationLine from './ConfirmationLine'
+import DeleteSection from './DeleteSection'
+import PledgeForm from './PledgeForm'
+import PledgeSpendList from './PledgeSpendList'
+import type { CampaignDetailState } from './useCampaignDetail'
+
+const CLAIM_FEE_ALGO = '≈0.003 ALGO'
+
+interface CampaignActionsProps {
+  appId: bigint
+  detail: CampaignDetailState
+}
+
+const CampaignActions = ({ appId, detail }: CampaignActionsProps) => (
+  <>
+    {detail.canPledge && <PledgeForm appId={appId} onPledged={() => void detail.refreshSpend()} />}
+
+    {detail.canClaim && (
+      <div className="mt-5 border-t border-line pt-5">
+        <button
+          type="button"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={detail.busy}
+          onClick={() => {
+            detail.handleClaim()
+          }}
+        >
+          {detail.busy && detail.busyAction === 'claim' ? 'Claiming…' : 'Claim funds'}
+        </button>
+        <p className="text-sm text-muted">Network fee {CLAIM_FEE_ALGO}. No backer action needed after success.</p>
+      </div>
+    )}
+
+    {detail.canCancelPledge && (
+      <PledgeSpendList
+        leaves={detail.leaves}
+        kind="cancel"
+        busy={detail.busy}
+        busyAction={detail.busyAction}
+        onSpend={detail.handleSpend}
+      />
+    )}
+
+    {detail.canRefund && (
+      <PledgeSpendList
+        leaves={detail.leaves}
+        kind="refund"
+        busy={detail.busy}
+        busyAction={detail.busyAction}
+        onSpend={detail.handleSpend}
+      />
+    )}
+
+    {detail.canDelete && <DeleteSection busy={detail.busy} busyAction={detail.busyAction} onDelete={detail.handleDelete} />}
+
+    {detail.message && <p className="mt-3 mb-0 text-sm text-muted">{detail.message}</p>}
+    <ConfirmationLine confirmation={detail.confirmation} />
+  </>
+)
+
+export default CampaignActions

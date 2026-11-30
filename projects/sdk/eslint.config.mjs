@@ -67,5 +67,12 @@ export default createBaseConfig(import.meta.dirname, {
         'check-file/folder-naming-convention': ['error', { 'src/**/': 'KEBAB_CASE' }],
       },
     },
+    {
+      files: ['src/claim-tree/claim-tree.vectors.ts'],
+      rules: {
+        // Committed differential vectors are one data table, not logic to split.
+        'max-lines': 'off',
+      },
+    },
   ],
 })

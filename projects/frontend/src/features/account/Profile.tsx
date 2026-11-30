@@ -1,122 +1,29 @@
-import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useState } from 'react'
-import { adaptSignData, adaptSignTransaction, fetchMyProfile, saveProfile } from '../../lib/backend'
 import { ellipseAddress } from '../../utils/ellipseAddress'
-import { orEmpty } from '../../utils/orEmpty'
+import { useProfile } from './useProfile'
 
 interface ProfileProps {
   onBack: () => void
 }
 
 const Profile = ({ onBack }: ProfileProps) => {
-  const { activeAddress, signData, signTransactions } = useWallet()
-  const { activeNetworkConfig } = useNetwork()
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [displayName, setDisplayName] = useState('')
-  const [bio, setBio] = useState('')
-  const [avatarCid, setAvatarCid] = useState('')
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [baseline, setBaseline] = useState<{ display_name: string; bio: string; avatar_cid: string; email: string }>({
-    display_name: '',
-    bio: '',
-    avatar_cid: '',
-    email: '',
-  })
-
-  useEffect(() => {
-    if (!activeAddress) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setLoadError(null)
-    let cancelled = false
-
-    void fetchMyProfile({
-      address: activeAddress,
-      chainId: activeNetworkConfig.caipChainId,
-      sign: adaptSignData(signData),
-      signTxn: adaptSignTransaction(signTransactions),
-    })
-      .then((p) => {
-        if (!cancelled) {
-          const loaded = {
-            display_name: orEmpty(p?.display_name ?? null),
-            bio: orEmpty(p?.bio ?? null),
-            avatar_cid: orEmpty(p?.avatar_cid ?? null),
-            email: orEmpty(p?.email ?? null),
-          }
-          setBaseline(loaded)
-          if (p) {
-            setDisplayName(loaded.display_name)
-            setBio(loaded.bio)
-            setAvatarCid(loaded.avatar_cid)
-            setEmail(loaded.email)
-          }
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('Could not load your profile. Please try again.')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeAddress, activeNetworkConfig.caipChainId, signData, signTransactions, reloadKey])
-
-  const handleSave = async () => {
-    // Defensive: the form only renders while connected, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (!activeAddress) {
-      setError('Wallet not connected.')
-      return
-    }
-    setSaving(true)
-    setError(null)
-    setSuccess(null)
-    try {
-      const changes: { displayName?: string; bio?: string; avatarCid?: string; email?: string } = {}
-      if (displayName !== baseline.display_name) changes.displayName = displayName
-      if (bio !== baseline.bio) changes.bio = bio
-      if (avatarCid !== baseline.avatar_cid) changes.avatarCid = avatarCid
-      if (email !== baseline.email) changes.email = email
-      if (Object.keys(changes).length === 0) {
-        setSuccess('No changes.')
-        return
-      }
-      const updated = await saveProfile({
-        address: activeAddress,
-        chainId: activeNetworkConfig.caipChainId,
-        sign: adaptSignData(signData),
-        signTxn: adaptSignTransaction(signTransactions),
-        ...changes,
-      })
-      const saved = {
-        display_name: orEmpty(updated.display_name),
-        bio: orEmpty(updated.bio),
-        avatar_cid: orEmpty(updated.avatar_cid),
-        email: orEmpty(updated.email),
-      }
-      setBaseline(saved)
-      setDisplayName(saved.display_name)
-      setBio(saved.bio)
-      setAvatarCid(saved.avatar_cid)
-      setEmail(saved.email)
-      setSuccess('Profile saved.')
-    } catch (saveError) {
-      /* v8 ignore next - saveProfile always throws Error; the String fallback is defensive. */
-      setError(saveError instanceof Error ? saveError.message : String(saveError))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    activeAddress,
+    loading,
+    saving,
+    displayName,
+    setDisplayName,
+    bio,
+    setBio,
+    avatarCid,
+    setAvatarCid,
+    email,
+    setEmail,
+    error,
+    success,
+    loadError,
+    retry,
+    save,
+  } = useProfile()
 
   if (!activeAddress) {
     return (
@@ -222,9 +129,7 @@ const Profile = ({ onBack }: ProfileProps) => {
             <button
               type="button"
               className="cursor-pointer rounded-md border border-danger px-3 py-1 text-xs text-danger hover:bg-danger/10"
-              onClick={() => {
-                setReloadKey((key) => key + 1)
-              }}
+              onClick={retry}
             >
               Retry
             </button>
@@ -237,7 +142,7 @@ const Profile = ({ onBack }: ProfileProps) => {
           type="button"
           disabled={saving || loading}
           className="w-full cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => void handleSave()}
+          onClick={() => void save()}
         >
           {saving ? 'Saving…' : 'Save Profile'}
         </button>

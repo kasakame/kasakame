@@ -58,25 +58,22 @@ const isStatusField = (value: unknown): value is StatusFieldConfig =>
 const isComponentMap = (value: unknown): value is Record<string, number> =>
   isRecord(value) && Object.values(value).every((entry) => isNumber(entry))
 
+const isProject = (value: unknown): value is WorkTrackingConfig['project'] =>
+  isRecord(value) &&
+  isString(value.owner) &&
+  isString(value.title) &&
+  isNumber(value.number) &&
+  isString(value.id) &&
+  isStatusField(value.statusField)
+
+const isIssueFields = (value: unknown): value is WorkTrackingConfig['issueFields'] =>
+  isRecord(value) && isIssueField(value.Component) && isIssueField(value.Priority) && isIssueField(value.Effort)
+
 const isConfig = (value: unknown): value is WorkTrackingConfig => {
   if (!isRecord(value)) return false
   if (value.schemaVersion !== 1) return false
   if (!isString(value.lastVerified) || !isString(value.org) || !isString(value.repo)) return false
-  if (!isRecord(value.project)) return false
-  if (
-    !isString(value.project.owner) ||
-    !isString(value.project.title) ||
-    !isNumber(value.project.number) ||
-    !isString(value.project.id) ||
-    !isStatusField(value.project.statusField)
-  ) {
-    return false
-  }
-  if (!isRecord(value.issueFields)) return false
-  if (!isIssueField(value.issueFields.Component) || !isIssueField(value.issueFields.Priority) || !isIssueField(value.issueFields.Effort)) {
-    return false
-  }
-  return isComponentMap(value.components)
+  return isProject(value.project) && isIssueFields(value.issueFields) && isComponentMap(value.components)
 }
 
 export const loadWorkTracking = (): WorkTrackingConfig => {
