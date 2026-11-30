@@ -16,6 +16,7 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
     try {
       const health = await indexer.makeHealthCheck().do()
       if (health.round >= round) return
+      // eslint-disable-next-line no-restricted-syntax -- the health check is retried until the timeout.
     } catch {
       // Indexer temporarily unreachable - retry until the timeout elapses.
     }

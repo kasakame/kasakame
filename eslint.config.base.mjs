@@ -310,6 +310,10 @@ export function createBaseConfig(projectDir, options = {}) {
             selector: 'TSAsExpression > TSAsExpression',
             message: 'Double type assertion. Validate the value or use a type guard.',
           },
+          {
+            selector: 'CatchClause > BlockStatement[body.length=0]',
+            message: 'Empty catch: rethrow, return a typed error, or name the expected error.',
+          },
         ],
       },
     },

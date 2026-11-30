@@ -109,6 +109,7 @@ export default createBaseConfig(import.meta.dirname, {
         'react-hooks/exhaustive-deps': 'error',
         'react/prop-types': 'off',
         'react/react-in-jsx-scope': 'off',
+        'react/button-has-type': 'error',
         'react/jsx-fragments': ['error', 'syntax'],
         // Off: the remaining guards are strings, objects, or booleans whose falsy values render nothing; revisit if a numeric guard appears.
         'react/jsx-no-leaked-render': 'off',

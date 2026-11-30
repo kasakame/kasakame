@@ -63,6 +63,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
             campaign.myPledgeMicroAlgos = leaves.reduce((total, leaf) => total + leaf.amount, 0n)
             found.push(campaign)
             if (!cancelled) setCampaigns([...found].sort(byStatusThenDeadline))
+            // eslint-disable-next-line no-restricted-syntax -- a campaign whose reads fail is skipped; the other results still render.
           } catch {
             // A campaign whose reads fail is skipped; the other results still render.
           }
