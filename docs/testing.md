@@ -52,6 +52,35 @@ Commands:
 - `npm run test:coverage` - offline tests with coverage; fails below the
   configured thresholds (see below).
 
+## Compiled-contract analysis
+
+The contract gate is the offline AVM suite, the LocalNet integration lane, and
+the size/opcode pins. The Puya compiler is the maintained source-level check:
+`npm run build` passes `--treat-warnings-as-errors`, and `compile-contracts`
+fails on any compiler warning. The Algorand TypeScript VS Code extension adds
+editor diagnostics for `.algo.ts`, but it is not a CI step.
+
+`algokit task analyze` remains a local Tealer check. Run without exclusions on
+the eight current artifacts, Tealer 0.1.2 reports 56 high findings from eight
+detectors: `rekey-to`, `is-updatable`, `is-deletable`, `missing-fee-check`,
+`unprotected-updatable`, `unprotected-deletable`, `can-close-account`, and
+`can-close-asset`. The `audit-teal` task excludes exactly those detectors and
+passes with 0 findings. Four are stateless-only by Tealer's own documentation;
+the delete and update hits come from the `ensureBudget` OpUp inner transactions
+and the ARC-4 router, not from an unprotected app path. The contracts already
+reject raw update/delete and check payment close/rekey. Excluding every firing
+detector leaves no CI signal; Tealer is unmaintained, so it is a local review
+aid, not a gate. The simulator, LocalNet integration, and size/opcode pins
+remain the gate.
+
+### Compiler warnings
+
+`npm run build` passes `--treat-warnings-as-errors` to `algokit compile ts`. The
+`compile-contracts` CI job runs the same script, so any compiler warning fails
+the build. The flag covers ignored `debugger` and class declarations, duplicate
+completion actions, and approval overrides that do not call
+`super.approvalProgram()`. The current contracts emit no warnings.
+
 ## Coverage
 
 Coverage uses Vitest's built-in V8 provider (`@vitest/coverage-v8`). Every
