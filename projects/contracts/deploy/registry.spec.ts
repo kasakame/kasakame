@@ -7,8 +7,8 @@ import { deploy } from './registry'
 
 const mocks = vi.hoisted(() => {
   const readFileSync = vi.fn<(file: string) => string>()
-  const payment = vi.fn<(...args: unknown[]) => Promise<unknown>>()
-  const create = vi.fn<(...args: unknown[]) => Promise<unknown>>()
+  const payment = vi.fn<(args: { sender: unknown; receiver: unknown; amount: { microAlgos: bigint } }) => Promise<unknown>>()
+  const create = vi.fn<(args: { method: string; args: unknown[]; sender: unknown }) => Promise<unknown>>()
   const getAppClientById = vi.fn<(...args: unknown[]) => unknown>()
   const fromEnvironment = vi.fn<() => unknown>()
   const resolveDeployerAccount = vi.fn<() => Promise<unknown>>()
@@ -56,8 +56,8 @@ const algorand = { send: { payment: mocks.payment } }
 const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 
 function createArgs(): unknown[] {
-  const [call] = mocks.create.mock.calls
-  return (call?.[0] as { args: unknown[] }).args
+  const call = mocks.create.mock.calls[0]?.[0]
+  return call?.args ?? []
 }
 
 beforeEach(() => {
@@ -120,8 +120,8 @@ describe('deploy Registry', () => {
   it('funds the Registry account with the platform storage reserve', async () => {
     await deploy()
 
-    const payment = mocks.payment.mock.calls[0]?.[0] as { amount: { microAlgos: bigint } }
+    const payment = mocks.payment.mock.calls[0]?.[0]
     expect(mocks.payment).toHaveBeenCalledWith(expect.objectContaining({ sender: DEPLOYER.addr, receiver: APP_ADDRESS }))
-    expect(payment.amount.microAlgos).toBe(PLATFORM_STORAGE_RESERVE_MICRO_ALGOS)
+    expect(payment?.amount.microAlgos).toBe(PLATFORM_STORAGE_RESERVE_MICRO_ALGOS)
   })
 })

@@ -80,7 +80,7 @@ const PUBLIC_EXPORTS = [
 
 describe('public exports', () => {
   it('match the documented runtime surface', () => {
-    expect(Object.keys(sdk).sort()).toEqual(PUBLIC_EXPORTS)
+    expect(Object.keys(sdk).sort()).toStrictEqual(PUBLIC_EXPORTS)
   })
 })
 

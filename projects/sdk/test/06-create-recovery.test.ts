@@ -23,7 +23,7 @@ describe('SDK create recovery (localnet)', () => {
     expect(registerError).toMatch(/official vault not configured/u)
     expect(await isRegistered(appId)).toBe(false)
     expect(await fetchVaultBox(appId)).toBeUndefined()
-    expect((await headerOf(appId)).title).toEqual('SDK create recovery')
+    expect((await headerOf(appId)).title).toStrictEqual('SDK create recovery')
     const creatorAfterCreate = await accountInfo(stack.algorand, creator.address)
     const campaignMbr = creatorAfterCreate.minBalance - creatorBeforeCreate.minBalance
     expect(campaignMbr).toBeGreaterThan(0n)
@@ -38,8 +38,8 @@ describe('SDK create recovery (localnet)', () => {
     await registerCampaign(appId, creator)
     expect(await isRegistered(appId)).toBe(true)
     const registryAfterRegister = await accountInfo(stack.algorand, stack.registryAddress)
-    expect(registryAfterRegister.minBalance - registryBefore.minBalance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
-    expect(registryAfterRegister.balance - registryBefore.balance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
+    expect(registryAfterRegister.minBalance - registryBefore.minBalance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
+    expect(registryAfterRegister.balance - registryBefore.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
 
     // A retry after the registration landed is a no-op, not an error.
     await registerCampaign(appId, creator)
@@ -49,9 +49,9 @@ describe('SDK create recovery (localnet)', () => {
     await deleteCampaign(appId, creator)
     const creatorAfterDelete = await accountInfo(stack.algorand, creator.address)
     const registryAfterDelete = await accountInfo(stack.algorand, stack.registryAddress)
-    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toEqual(campaignMbr)
-    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
-    expect(registryAfterDelete).toEqual(registryBefore)
+    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toStrictEqual(campaignMbr)
+    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
+    expect(registryAfterDelete).toStrictEqual(registryBefore)
     expect(await isRegistered(appId)).toBe(false)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
   })
@@ -64,7 +64,7 @@ describe('SDK create recovery (localnet)', () => {
     await expect(createTestCampaign(creator, MICRO_ALGOS_PER_ALGO)).rejects.toThrow(/the Registry expects Campaign program hash/u)
 
     const after = await stack.algorand.account.getInformation(creator.address)
-    expect(after.totalCreatedApps).toEqual(before.totalCreatedApps)
-    expect(await enumerateCampaigns()).toEqual(new Set())
+    expect(after.totalCreatedApps).toStrictEqual(before.totalCreatedApps)
+    expect(await enumerateCampaigns()).toStrictEqual(new Set())
   })
 })

@@ -52,7 +52,7 @@ describe('SdkError', () => {
       txId: 'TX',
     })
     expect(error.cause).toBe(cause)
-    expect(error.details).toEqual({ raw: true })
+    expect(error.details).toStrictEqual({ raw: true })
   })
 
   it('leaves absent options undefined', () => {
@@ -170,7 +170,7 @@ describe('classifyChainError', () => {
       (entry) => entry.classified.code === undefined || entry.classified.type === 'unknown',
     )
 
-    expect(unclassified).toEqual([])
+    expect(unclassified).toStrictEqual([])
   })
 })
 

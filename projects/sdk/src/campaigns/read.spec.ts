@@ -136,7 +136,7 @@ describe('cached base list', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: 42n }) }))
 
     await listCampaigns()
-    expect(getCachedCampaigns()?.campaigns.map((c) => c.id)).toEqual([42n])
+    expect(getCachedCampaigns()?.campaigns.map((c) => c.id)).toStrictEqual([42n])
   })
 
   it('clears the cached list', async () => {
@@ -170,7 +170,7 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: 42n }) }))
 
     const { campaigns } = await listCampaigns()
-    expect(campaigns.map((c) => c.id)).toEqual([42n])
+    expect(campaigns.map((c) => c.id)).toStrictEqual([42n])
     expect(indexerMock.searchForApplications).not.toHaveBeenCalled()
   })
 
@@ -186,7 +186,7 @@ describe('listCampaigns', () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(44n) }]))
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
 
-    expect((await listCampaigns()).campaigns).toEqual([])
+    expect((await listCampaigns()).campaigns).toStrictEqual([])
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
@@ -205,7 +205,7 @@ describe('listCampaigns', () => {
     )
 
     const { campaigns } = await listCampaigns()
-    expect(campaigns.map((campaign) => campaign.id)).toEqual([42n])
+    expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([42n])
     expect(warn).toHaveBeenCalledWith('campaigns.list.lookup-failed', { appId: '43', message: 'not found' })
   })
 
@@ -223,7 +223,7 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation((id) => (id === 45n ? rejectingBuilder('offline') : lookupBuilder({})))
 
     const { campaigns } = await listCampaigns()
-    expect(campaigns).toEqual([])
+    expect(campaigns).toStrictEqual([])
     expect(warn).toHaveBeenCalledWith('campaigns.list.lookup-failed', { appId: '45', message: 'offline' })
   })
 
@@ -241,7 +241,7 @@ describe('listCampaigns', () => {
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [official, unrelated]))
 
     const { campaigns } = await listCampaigns()
-    expect(campaigns.map((c) => c.id)).toEqual([42n])
+    expect(campaigns.map((c) => c.id)).toStrictEqual([42n])
     expect(indexerMock.searchForApplicationBoxes).not.toHaveBeenCalled()
   })
 
@@ -258,7 +258,7 @@ describe('listCampaigns', () => {
     }))
 
     const { campaigns } = await listCampaigns()
-    expect(campaigns.map((c) => c.id)).toEqual([42n, 43n])
+    expect(campaigns.map((c) => c.id)).toStrictEqual([42n, 43n])
   })
 
   it('returns undefined for a missing application', async () => {
@@ -327,7 +327,7 @@ describe('getCampaign', () => {
       settledAt: 1_500n,
     })
 
-    expect(await getCampaign(44n, 3_000n)).toEqual({
+    expect(await getCampaign(44n, 3_000n)).toStrictEqual({
       id: 44n,
       creator: ZERO_ADDRESS,
       title: 'Deleted campaign',

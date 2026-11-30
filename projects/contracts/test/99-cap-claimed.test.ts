@@ -37,7 +37,7 @@ const BOX_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const BOX_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
 
 test('CON-241 cap-scale successful campaign claims and deletes', { tags: ['scale'], timeout: 20_000_000 }, async () => {
-  expect(pathShape(Number(MAX_TREE_SIZE), LAST_LEAF)).toEqual({ r: 0, c: 0, hasTop: true })
+  expect(pathShape(Number(MAX_TREE_SIZE), LAST_LEAF)).toStrictEqual({ r: 0, c: 0, hasTop: true })
 
   const fixture = algorandFixture()
   const stack = await deployStack(fixture)
@@ -54,7 +54,7 @@ test('CON-241 cap-scale successful campaign claims and deletes', { tags: ['scale
   const run = await runPledges(stack, campaign.appClient, campaign.appId, backerAddr, tree, Number(MAX_TREE_SIZE))
 
   const root = hex(tree.root())
-  expect(await campaignState(campaign.appClient)).toEqual({
+  expect(await campaignState(campaign.appClient)).toStrictEqual({
     n: MAX_TREE_SIZE,
     root,
     raised: run.principal,
@@ -100,7 +100,7 @@ test('CON-241 cap-scale successful campaign claims and deletes', { tags: ['scale
   // Cleanup releases the vault box and returns the campaign MBR and registration deposit.
   console.log('deleting campaign')
   await deleteCampaign(stack, campaign.appId, creatorAddr, { vaultBoxRelease: true })
-  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+  expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   expectActorDeltas(vaultBefore, await actorSnapshot(stack.algorand, [stack.vault.address]), {
     [stack.vault.address]: { balance: 0n, minBalance: 0n },
   })

@@ -17,7 +17,7 @@ describe('SDK bad-path smoke (localnet)', () => {
     const creator = await session(fixture, 50n)
     const { appId } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO)
     const snapshot = () => campaignSnapshot(appId, creator.address)
-    expect(await snapshot()).toEqual({ leaves: [], box: undefined, raised: 0n })
+    expect(await snapshot()).toStrictEqual({ leaves: [], box: undefined, raised: 0n })
 
     await assertRejectedUnchanged(
       () => pledge(appId, creator, MICRO_ALGOS_PER_ALGO),
@@ -30,7 +30,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         return true
       },
     )
-    expect(await snapshot()).toEqual({ leaves: [], box: undefined, raised: 0n })
+    expect(await snapshot()).toStrictEqual({ leaves: [], box: undefined, raised: 0n })
   })
 
   test('SDK-101 post-deadline cancel is rejected and keeps the leaf', { tags: ['bad', 'always'] }, async () => {
@@ -55,7 +55,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         return true
       },
     )
-    expect(await snapshot()).toEqual({ leaves: [leaf], box: boxBefore, raised: amount })
+    expect(await snapshot()).toStrictEqual({ leaves: [leaf], box: boxBefore, raised: amount })
   })
 
   test('SDK-102 pre-deadline refund is rejected without routing to the vault', { tags: ['bad', 'always'] }, async () => {
@@ -66,8 +66,8 @@ describe('SDK bad-path smoke (localnet)', () => {
     await pledge(appId, backer, amount)
     const leaf = leafAt(await fetchMyLeaves(appId, backer.address), 0)
     const boxBefore = await fetchVaultBox(appId)
-    expect(boxBefore?.status).toEqual(1)
-    expect(boxBefore?.paidOut).toEqual(0n)
+    expect(boxBefore?.status).toStrictEqual(1)
+    expect(boxBefore?.paidOut).toStrictEqual(0n)
     const snapshot = () => campaignSnapshot(appId, backer.address)
 
     await assertRejectedUnchanged(
@@ -81,7 +81,7 @@ describe('SDK bad-path smoke (localnet)', () => {
         return true
       },
     )
-    expect(await snapshot()).toEqual({ leaves: [leaf], box: boxBefore, raised: amount })
+    expect(await snapshot()).toStrictEqual({ leaves: [leaf], box: boxBefore, raised: amount })
   })
 
   test('SDK-103 a second refund of a spent leaf reports a stale proof', { tags: ['bad', 'always'] }, async () => {

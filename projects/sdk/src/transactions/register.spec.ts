@@ -31,7 +31,7 @@ describe('registerCampaign', () => {
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
 
     fixtures.sendRegisterMock.mockRejectedValueOnce(new Error('campaign already registered'))
-    await expect(transactions.registerCampaign(9n, fixtures.session)).resolves.toEqual({ txIds: [] })
+    await expect(transactions.registerCampaign(9n, fixtures.session)).resolves.toStrictEqual({ txIds: [] })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledTimes(2)
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', { appId: '9' })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()

@@ -18,16 +18,16 @@ describe('claim-tree guards', () => {
   })
 
   it('decodes unpadded base32', () => {
-    expect(hex(base32ToBytes('MZXW6'))).toEqual('666f6f')
+    expect(hex(base32ToBytes('MZXW6'))).toStrictEqual('666f6f')
   })
 
   it('encodes uint64 big-endian', () => {
-    expect(hex(u64be(0x0203040506070809n))).toEqual('0203040506070809')
-    expect(u64beDecode(u64be(123456789n))).toEqual(123456789n)
+    expect(hex(u64be(0x0203040506070809n))).toStrictEqual('0203040506070809')
+    expect(u64beDecode(u64be(123456789n))).toStrictEqual(123456789n)
   })
 
   it('folds no peaks to zero and concatenates hashes', () => {
-    expect(hex(foldPeaks([]))).toEqual(hex(zeroLeaf()))
-    expect(concatHashes([]).length).toEqual(0)
+    expect(hex(foldPeaks([]))).toStrictEqual(hex(zeroLeaf()))
+    expect(concatHashes([]).length).toStrictEqual(0)
   })
 })

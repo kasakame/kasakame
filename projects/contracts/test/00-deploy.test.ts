@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, test } from 'vitest'
 import type { ContractStack } from './utils'
-import { REGISTRY_MBR, SELECTORS, VAULT_MBR, deleteCampaign, deployCampaign, deployStack, registerCampaign } from './utils'
+import { REGISTRY_MBR, SELECTORS, VAULT_MBR, asBytes, deleteCampaign, deployCampaign, deployStack, registerCampaign } from './utils'
 
 /**
  * 00 - deployment and wiring: immutable hashes, one-time vault bind, and register/unregister round-trips.
@@ -30,17 +30,17 @@ describe('00 deployment and wiring', () => {
     expect(stack.specs.registry.methods.map((method) => method.name)).not.toContain('setApprovalHash')
     expect(stack.specs.registry.methods.map((method) => method.name)).not.toContain('setVault')
 
-    expect(await registry.state.global.getValue('vault')).toEqual(stack.vault.appId)
-    expect(Buffer.from((await registry.state.global.getValue('campaignProgramHash')) as Uint8Array)).toEqual(
+    expect(await registry.state.global.getValue('vault')).toStrictEqual(stack.vault.appId)
+    expect(Buffer.from(asBytes(await registry.state.global.getValue('campaignProgramHash')))).toStrictEqual(
       Buffer.from(specProgramHash(stack.specs.campaign, 'Campaign.arc56.json')),
     )
-    expect(Buffer.from((await registry.state.global.getValue('vaultProgramHash')) as Uint8Array)).toEqual(
+    expect(Buffer.from(asBytes(await registry.state.global.getValue('vaultProgramHash')))).toStrictEqual(
       Buffer.from(specProgramHash(stack.specs.vault, 'ClaimsVault.arc56.json')),
     )
-    expect(await registry.state.global.getValue('expectedSweepTarget')).toEqual(stack.sweeperAddress)
-    expect(await registry.state.global.getValue('expectedRefundWindow')).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
+    expect(await registry.state.global.getValue('expectedSweepTarget')).toStrictEqual(stack.sweeperAddress)
+    expect(await registry.state.global.getValue('expectedRefundWindow')).toStrictEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
 
-    expect(await accountInfo(stack.algorand, stack.registry.address)).toEqual({
+    expect(await accountInfo(stack.algorand, stack.registry.address)).toStrictEqual({
       balance: PLATFORM_STORAGE_RESERVE_MICRO_ALGOS,
       minBalance: ACCOUNT_BASE_MICRO_ALGOS,
     })
@@ -50,10 +50,10 @@ describe('00 deployment and wiring', () => {
   test('CON-002 ClaimsVault records the Registry, sweep target, and window', { tags: ['smoke', 'always'] }, async () => {
     const vault = stack.vault.client
     expect(stack.vault.appId).toBeGreaterThan(0n)
-    expect(await vault.state.global.getValue('registry')).toEqual(stack.registry.appId)
-    expect(await vault.state.global.getValue('sweepTarget')).toEqual(stack.sweeperAddress)
-    expect(await vault.state.global.getValue('refundWindow')).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
-    expect(await accountInfo(stack.algorand, stack.vault.address)).toEqual({
+    expect(await vault.state.global.getValue('registry')).toStrictEqual(stack.registry.appId)
+    expect(await vault.state.global.getValue('sweepTarget')).toStrictEqual(stack.sweeperAddress)
+    expect(await vault.state.global.getValue('refundWindow')).toStrictEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
+    expect(await accountInfo(stack.algorand, stack.vault.address)).toStrictEqual({
       balance: PLATFORM_STORAGE_RESERVE_MICRO_ALGOS,
       minBalance: ACCOUNT_BASE_MICRO_ALGOS,
     })
@@ -128,7 +128,7 @@ describe('00 deployment and wiring', () => {
         suppressLog: true,
       }),
     ).rejects.toThrow(/not the official vault program/u)
-    expect(await wrongProgram.registry.client.state.global.getValue('vault')).toEqual(0n)
+    expect(await wrongProgram.registry.client.state.global.getValue('vault')).toStrictEqual(0n)
 
     const otherSweep = await fixture.context.generateAccount({ initialFunds: (10).algo(), suppressLog: true })
     const wrongSweep = await deployStack(fixture, {
@@ -171,7 +171,7 @@ describe('00 deployment and wiring', () => {
       appReferences: [local.vault.appId],
       suppressLog: true,
     })
-    expect(await local.registry.client.state.global.getValue('vault')).toEqual(local.vault.appId)
+    expect(await local.registry.client.state.global.getValue('vault')).toStrictEqual(local.vault.appId)
   })
 
   test('CON-006 register and unregister round-trip after binding', { tags: ['smoke', 'always'] }, async () => {
@@ -182,7 +182,7 @@ describe('00 deployment and wiring', () => {
     const registeredBox = () => local.registry.client.state.box.getMapValue('registered', campaign.appId).catch(() => undefined)
 
     await registerCampaign(local, campaign.appId, creator.addr.toString())
-    expect(await registeredBox()).toEqual(creator.addr.toString())
+    expect(await registeredBox()).toStrictEqual(creator.addr.toString())
 
     await deleteCampaign(local, campaign.appId, creator.addr.toString())
     expect(await registeredBox()).toBeUndefined()

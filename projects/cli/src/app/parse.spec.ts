@@ -3,7 +3,7 @@ import { parseCliOptions } from './parse.js'
 
 describe('parseCliOptions', () => {
   it('defaults transaction commands to testnet with the deployed app ids', () => {
-    expect(parseCliOptions(['refund', '123'])).toEqual({
+    expect(parseCliOptions(['refund', '123'])).toStrictEqual({
       command: 'refund',
       appId: 123n,
       network: 'testnet',
@@ -33,7 +33,7 @@ describe('parseCliOptions', () => {
         '2',
         '--dry-run',
       ]),
-    ).toEqual({
+    ).toStrictEqual({
       command: 'withdraw',
       appId: 42n,
       network: 'localnet',
@@ -47,7 +47,7 @@ describe('parseCliOptions', () => {
   })
 
   it('reads --all for refund', () => {
-    expect(parseCliOptions(['refund', '1', '--all'])).toEqual({
+    expect(parseCliOptions(['refund', '1', '--all'])).toStrictEqual({
       command: 'refund',
       appId: 1n,
       network: 'testnet',
@@ -75,7 +75,7 @@ describe('parseCliOptions', () => {
   })
 
   it('defaults custom networks to the mnemonic signer', () => {
-    expect(parseCliOptions(['claim', '5', '--network', 'custom', '--vault', '7'])).toEqual({
+    expect(parseCliOptions(['claim', '5', '--network', 'custom', '--vault', '7'])).toStrictEqual({
       command: 'claim',
       appId: 5n,
       network: 'custom',
@@ -93,13 +93,13 @@ describe('parseCliOptions', () => {
   })
 
   it('defaults session commands to testnet wallet', () => {
-    expect(parseCliOptions(['login'])).toEqual({
+    expect(parseCliOptions(['login'])).toStrictEqual({
       command: 'login',
       network: 'testnet',
       signer: 'wallet',
       dryRun: false,
     })
-    expect(parseCliOptions(['whoami'])).toEqual({
+    expect(parseCliOptions(['whoami'])).toStrictEqual({
       command: 'whoami',
       network: 'testnet',
       signer: 'wallet',
@@ -108,7 +108,7 @@ describe('parseCliOptions', () => {
   })
 
   it('defaults whoami to mnemonic on localnet', () => {
-    expect(parseCliOptions(['whoami', '--network', 'localnet'])).toEqual({
+    expect(parseCliOptions(['whoami', '--network', 'localnet'])).toStrictEqual({
       command: 'whoami',
       network: 'localnet',
       signer: 'mnemonic',
@@ -117,7 +117,7 @@ describe('parseCliOptions', () => {
   })
 
   it('defaults reads to testnet with the deployed app ids', () => {
-    expect(parseCliOptions(['pledges'])).toEqual({
+    expect(parseCliOptions(['pledges'])).toStrictEqual({
       command: 'pledges',
       network: 'testnet',
       signer: 'wallet',
@@ -128,7 +128,7 @@ describe('parseCliOptions', () => {
   })
 
   it('carries an inspection address for reads', () => {
-    expect(parseCliOptions(['campaigns', '--address', 'ADDRESS'])).toEqual({
+    expect(parseCliOptions(['campaigns', '--address', 'ADDRESS'])).toStrictEqual({
       command: 'campaigns',
       address: 'ADDRESS',
       network: 'testnet',
@@ -199,7 +199,7 @@ describe('parseCliOptions', () => {
   })
 
   it('accepts delete with dry-run', () => {
-    expect(parseCliOptions(['delete', '7', '--dry-run'])).toEqual({
+    expect(parseCliOptions(['delete', '7', '--dry-run'])).toStrictEqual({
       command: 'delete',
       appId: 7n,
       network: 'testnet',

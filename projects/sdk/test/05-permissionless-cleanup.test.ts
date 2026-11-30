@@ -96,7 +96,7 @@ describe('SDK permissionless cleanup (localnet)', () => {
 
     // Residual finalize after the window: outer fee plus the one sweep inner; the vault box MBR returns.
     const { window, sweepTarget } = await fetchVaultConfig()
-    expect(window).toEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
+    expect(window).toStrictEqual(BigInt(MIN_REFUND_WINDOW_SECONDS))
     const sweeperBefore = await accountInfo(stack.algorand, sweepTarget)
     const vaultBeforeFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
     const strangerBeforeFinalize = await accountInfo(stack.algorand, stranger.address)

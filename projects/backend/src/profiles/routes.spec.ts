@@ -36,7 +36,7 @@ describe('profiles', () => {
 
     const get = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
     expect(get.statusCode).toBe(200)
-    expect(get.json()).toEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar' })
+    expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar' })
     expect(get.json()).not.toHaveProperty('email')
 
     const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { authorization: `Bearer ${auth}` } })

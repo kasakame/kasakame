@@ -58,7 +58,7 @@ describe('decodeGlobalState', () => {
       params: appParams([kv('other', tealUint(7n))]),
     })
     const state = decodeGlobalState(app)
-    expect(state).toEqual({})
+    expect(state).toStrictEqual({})
   })
 
   it('returns an empty object when global state is absent', () => {
@@ -69,7 +69,7 @@ describe('decodeGlobalState', () => {
         clearStateProgram: new Uint8Array(),
       }),
     })
-    expect(decodeGlobalState(app)).toEqual({})
+    expect(decodeGlobalState(app)).toStrictEqual({})
   })
 })
 

@@ -113,7 +113,7 @@ describe('enumerateCampaigns', () => {
       nextToken: undefined,
     }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 42n]))
+    expect(ids).toStrictEqual(new Set([7n, 42n]))
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
     expect(registryLimitMock).toHaveBeenCalledWith(1000)
@@ -123,19 +123,19 @@ describe('enumerateCampaigns', () => {
     registryBoxesValue = { boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 9n]))
+    expect(ids).toStrictEqual(new Set([7n, 9n]))
   })
 
   it('dedupes campaigns present in both the registry and the vault', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(7n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n]))
+    expect(ids).toStrictEqual(new Set([7n]))
   })
 
   it('returns an empty set when neither source lists campaigns', async () => {
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set())
+    expect(ids).toStrictEqual(new Set())
   })
 
   it('skips malformed box names from either source', async () => {
@@ -155,14 +155,14 @@ describe('enumerateCampaigns', () => {
       nextToken: undefined,
     }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 9n]))
+    expect(ids).toStrictEqual(new Set([7n, 9n]))
   })
 
   it('skips the registry when no registry is configured', async () => {
     registryAppIdMock.mockReturnValue(0n)
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([9n]))
+    expect(ids).toStrictEqual(new Set([9n]))
     expect(searchForApplicationBoxesMock).not.toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
   })
@@ -175,7 +175,7 @@ describe('enumerateCampaigns', () => {
       .mockResolvedValueOnce({ boxes: [], nextToken: 'vt' })
       .mockResolvedValueOnce({ boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined })
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 42n, 9n]))
+    expect(ids).toStrictEqual(new Set([7n, 42n, 9n]))
     expect(registryNextTokenMock).toHaveBeenCalledWith('t')
     expect(vaultNextTokenMock).toHaveBeenCalledWith('vt')
   })
@@ -192,7 +192,7 @@ describe('fetchRegisteredCampaignIds', () => {
       ]),
     )
     const ids = await fetchRegisteredCampaignIds(1001n)
-    expect([...ids]).toEqual([7n, 1_234_567_890n])
+    expect([...ids]).toStrictEqual([7n, 1_234_567_890n])
   })
 
   it('follows box search pages', async () => {
@@ -205,7 +205,7 @@ describe('fetchRegisteredCampaignIds', () => {
         do: () => Promise.resolve(pages.shift() ?? { boxes: [] }),
       }),
     }))
-    expect([...(await fetchRegisteredCampaignIds(1001n))]).toEqual([7n, 8n])
+    expect([...(await fetchRegisteredCampaignIds(1001n))]).toStrictEqual([7n, 8n])
   })
 })
 

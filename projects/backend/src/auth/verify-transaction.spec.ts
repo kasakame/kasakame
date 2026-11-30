@@ -1,8 +1,9 @@
 import algosdk from 'algosdk'
+import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../app.js'
 import { pool } from '../db.js'
-import { bytesToBase64, keypair, loginPaymentBlob } from '../test-fixtures.js'
+import { bytesToBase64, isRecord, keypair, loginPaymentBlob } from '../test-fixtures.js'
 import { base64ToBytes, createChallenge } from './challenge.js'
 
 describe('transaction-signature auth', () => {
@@ -24,7 +25,7 @@ describe('transaction-signature auth', () => {
 
     const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
     expect(me.statusCode).toBe(200)
-    expect(me.json()).toEqual({ address })
+    expect(me.json()).toStrictEqual({ address })
   })
 
   it('rejects reusing a signed payment', async () => {
@@ -52,7 +53,7 @@ describe('transaction-signature auth', () => {
       app.inject({ method: 'POST', url: '/auth/verify-txn', payload }),
     ])
 
-    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toEqual([200, 400])
+    expect(verified.map((response) => response.statusCode).sort((a, b) => a - b)).toStrictEqual([200, 400])
   })
 
   it('rejects an expired signed payment challenge', async () => {
@@ -104,15 +105,16 @@ describe('transaction-signature auth', () => {
     const { address, sk } = keypair()
 
     const { nonce } = await createChallenge(address)
-    const raw = algosdk.msgpackRawDecode(base64ToBytes(loginPaymentBlob(nonce, address, sk))) as Record<string, unknown>
-    const sigValue = raw['sig']
-    if (!(sigValue instanceof Uint8Array)) throw new Error('test setup broken')
+    const decoded: unknown = algosdk.msgpackRawDecode(base64ToBytes(loginPaymentBlob(nonce, address, sk)))
+    assert(isRecord(decoded))
+    const sigValue = decoded['sig']
+    assert(sigValue instanceof Uint8Array)
     const sig = Uint8Array.from(sigValue)
     const [first] = sig
-    if (first === undefined) throw new Error('test setup broken')
+    assert(first !== undefined)
     sig[0] = first ^ 1
-    raw['sig'] = sig
-    const signedTxn = bytesToBase64(algosdk.msgpackRawEncode(raw))
+    decoded['sig'] = sig
+    const signedTxn = bytesToBase64(algosdk.msgpackRawEncode(decoded))
 
     const verified = await app.inject({
       method: 'POST',
