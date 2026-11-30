@@ -190,8 +190,7 @@ describe('transaction-signature auth', () => {
       },
     })
     const signedTxn = bytesToBase64(
-      // Test fixture with an explicit fee; see the note on `signTransaction` above.
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- fixture fees are explicit; see the note on `signTransaction` above.
       algosdk.signTransaction(txn, sk).blob,
     )
 
@@ -243,8 +242,7 @@ describe('transaction-signature auth', () => {
         genesisHash: new Uint8Array(32),
       },
     })
-    // Test fixture with an explicit fee; see the note on `signTransaction` above.
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- fixture fees are explicit; see the note on `signTransaction` above.
     const signedTxn = bytesToBase64(algosdk.signMultisigTransaction(txn, { version: 1, threshold: 1, addrs: [address] }, sk).blob)
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
