@@ -14,13 +14,9 @@ vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
 
-vi.mock('../../../lib/transaction', async () => {
-  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/transaction')
-  return {
-    pledge: vi.fn<typeof pledge>(),
-    disconnectQuietly: actual.disconnectQuietly,
-  }
-})
+vi.mock('../../../lib/transaction', () => ({
+  pledge: vi.fn<typeof pledge>(),
+}))
 
 const disconnectMock = vi.fn<() => Promise<void>>()
 

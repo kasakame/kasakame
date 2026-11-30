@@ -1,7 +1,6 @@
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
-import { adaptSignData, adaptSignTransaction } from '../../lib/backend'
-import { fetchMyProfile, saveProfile } from '../../lib/profiles'
+import { adaptSignData, adaptSignTransaction, fetchMyProfile, saveProfile } from '../../lib/backend'
 import { ellipseAddress } from '../../utils/ellipseAddress'
 import { orEmpty } from '../../utils/orEmpty'
 

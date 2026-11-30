@@ -63,7 +63,7 @@ await pledge(appId, { address, signer }, amountMicroAlgos)
 
 ### Re-exports
 
-The frontend re-exports the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.ts`, and `src/lib/transaction.ts`, so existing importers keep working while the SDK owns the logic.
+The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.ts`, and `src/lib/transaction.ts`. These modules are the permanent frontend facade for the SDK, and the SDK owns the logic.
 
 ## Public API surface
 

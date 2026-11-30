@@ -26,14 +26,10 @@ vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
 
-vi.mock('../../../lib/transaction', async () => {
-  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/transaction')
-  return {
-    createCampaign: vi.fn<typeof createCampaign>(),
-    registerCampaign: vi.fn<typeof registerCampaign>(),
-    disconnectQuietly: actual.disconnectQuietly,
-  }
-})
+vi.mock('../../../lib/transaction', () => ({
+  createCampaign: vi.fn<typeof createCampaign>(),
+  registerCampaign: vi.fn<typeof registerCampaign>(),
+}))
 
 vi.mock('../../../lib/algorand', () => ({
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),

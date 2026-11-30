@@ -1,5 +1,6 @@
-import type { SignTxn } from './backend'
-import { backendUrl, ensureSession } from './backend'
+import type { SignTxn } from './auth'
+import { ensureSession } from './auth'
+import { backendUrl, isRecord } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -59,10 +60,6 @@ export function clearProfileCache(): void {
 /** Clear the cached settings (tests). */
 export function clearSettingsCache(): void {
   settingsCache.clear()
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {

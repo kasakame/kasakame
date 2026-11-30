@@ -10,8 +10,8 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-vi.mock('./features/app/Nav', () => ({
-  default: ({ onNavigateHome, onNavigatePledges }: { onNavigateHome: () => void; onNavigatePledges: () => void }) => (
+vi.mock('./features/layout', () => ({
+  Nav: ({ onNavigateHome, onNavigatePledges }: { onNavigateHome: () => void; onNavigatePledges: () => void }) => (
     <>
       <button type="button" onClick={onNavigateHome}>
         NAV_HOME
@@ -21,6 +21,7 @@ vi.mock('./features/app/Nav', () => ({
       </button>
     </>
   ),
+  Footer: () => <footer>FOOTER</footer>,
 }))
 
 vi.mock('./features/campaigns', () => ({

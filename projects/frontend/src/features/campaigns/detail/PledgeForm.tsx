@@ -7,8 +7,8 @@ import { parseAlgoToMicroAlgos } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
-import { disconnectQuietly, pledge } from '../../../lib/transaction'
-import { getWalletManager } from '../../../lib/wallets'
+import { pledge } from '../../../lib/transaction'
+import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 
 interface PledgeFormProps {
   appId: bigint
