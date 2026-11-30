@@ -34,13 +34,6 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
-      files: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
-      rules: {
-        // Tests keep unsafe casts until their typed fixtures replace them.
-        '@typescript-eslint/no-unsafe-type-assertion': 'off',
-      },
-    },
-    {
       files: ['src/**/*.ts'],
       plugins: { 'check-file': checkFile },
       rules: {
