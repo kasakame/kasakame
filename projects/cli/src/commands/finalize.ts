@@ -1,5 +1,5 @@
 import { fetchChainTimestamp, fetchVaultBox, fetchVaultConfig, finalize, refundWindowEndsAt } from '@kasakame/sdk'
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { formatAlgo, formatDeadline } from './shared/format.js'
 import { requireAppId } from './shared/lookup.js'
 import { runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'

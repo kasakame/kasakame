@@ -1,3 +1,4 @@
+import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import security from 'eslint-plugin-security'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES, SECURITY_RULES } from '../../eslint.config.base.mjs'
@@ -10,6 +11,10 @@ export default createBaseConfig(import.meta.dirname, {
   testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
   overrides: [
     {
+      files: ['**/*.ts'],
+      settings: { 'import/resolver': { typescript: true } },
+    },
+    {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
       plugins: { n, security },
@@ -18,6 +23,13 @@ export default createBaseConfig(import.meta.dirname, {
         ...SECURITY_RULES,
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
+        'import/no-restricted-paths': [
+          'error',
+          {
+            basePath: import.meta.dirname,
+            zones: [{ target: ['./src/auth', './src/profiles', './src/uploads'], from: './src/app.ts' }],
+          },
+        ],
         'no-console': 'error',
       },
     },
@@ -26,6 +38,14 @@ export default createBaseConfig(import.meta.dirname, {
       rules: {
         // Tests keep unsafe casts until their typed fixtures replace them.
         '@typescript-eslint/no-unsafe-type-assertion': 'off',
+      },
+    },
+    {
+      files: ['src/**/*.ts'],
+      plugins: { 'check-file': checkFile },
+      rules: {
+        'check-file/filename-naming-convention': ['error', { 'src/**/*.ts': 'KEBAB_CASE' }, { ignoreMiddleExtensions: true }],
+        'check-file/folder-naming-convention': ['error', { 'src/**/': 'KEBAB_CASE' }],
       },
     },
   ],

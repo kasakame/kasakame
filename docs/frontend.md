@@ -78,6 +78,11 @@ projects/frontend/src/
 └── utils/                    # ellipseAddress, network config
 ```
 
+The feature folders are the composition boundary: `Home.tsx` imports only
+`features/<domain>/index.ts`, and `lib`, `components`, and `utils` stay below
+`features` and never import them. The lint zones enforce both directions, and
+each feature page keeps its own components and hooks.
+
 `projects/frontend/scripts/` holds `reclaim.ts` (refunds/cancels known leaves, deletes, unregisters; reports unknown leaves); it reads the seed state from `projects/contracts/scripts/demo/.seed-state.testnet.json` or `SEED_STATE_PATH`. The claim-tree vectors and their generator live in `projects/sdk` (see [sdk.md](sdk.md)).
 
 ## Pages & routing

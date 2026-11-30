@@ -1,3 +1,4 @@
+import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
@@ -21,6 +22,14 @@ export default createBaseConfig(import.meta.dirname, {
       files: ['testing/**/*.ts'],
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
+      },
+    },
+    {
+      files: ['**/*.ts'],
+      plugins: { 'check-file': checkFile },
+      rules: {
+        'check-file/filename-naming-convention': ['error', { '**/*.ts': 'KEBAB_CASE' }, { ignoreMiddleExtensions: true }],
+        'check-file/folder-naming-convention': ['error', { '**/': 'KEBAB_CASE' }],
       },
     },
   ],

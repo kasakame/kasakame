@@ -186,7 +186,9 @@ modules.
   `eslint-plugin-react-refresh` requires files to export components only (with
   constant exports allowed) so Vite Fast Refresh keeps working.
   `jsx-no-leaked-render` stays off: its remaining guards are strings, objects,
-  or booleans whose falsy values render nothing. `@eslint-react` 5.30 requires
+  or booleans whose falsy values render nothing. `react/no-multi-comp` runs on
+  source and is off in specs, which define several fixture components;
+  `react/jsx-max-depth` caps JSX nesting at 6. `@eslint-react` 5.30 requires
   ESLint 10 while the repo runs ESLint 9, and its recommended preset duplicates
   these rules and includes React Compiler rules the project does not use, so it
   is not adopted.
@@ -199,6 +201,25 @@ modules.
   the session and mnemonic paths the user names; one timing-attack false
   positive carries an inline reason. The frontend runs
   `eslint-plugin-no-unsanitized` (`method` and `property`) and has no findings.
+- **Imports follow the layer boundaries.** `import/no-restricted-paths` with
+  `eslint-import-resolver-typescript` enforces the source zones: frontend
+  `lib`/`components`/`utils` cannot import `features`; a feature imports another
+  feature only through `features/<domain>/index.ts`; SDK files import
+  `src/generated` only through `transactions/clients.ts`; CLI `commands` and
+  `auth` cannot import `app`, and `auth` cannot import `commands`; backend
+  `auth`, `profiles`, and `uploads` cannot import the `app.ts` composer;
+  contract source cannot import `deploy`, `scripts`, or `test`. Imports into a
+  `@kasakame/*` package's `src/` or `dist/` are blocked, while
+  `@kasakame/constants/source` and `@kasakame/utils/testing` remain the public
+  subpaths.
+- **File and folder names follow the owning layer.** `check-file` enforces
+  PascalCase frontend components (except `main.tsx`), camelCase frontend
+  modules and specs, kebab-case Node modules, `test/NN-*.test.ts` LocalNet
+  suites, and kebab-case folders. Specs keep the `*.spec.ts(x)` suffix through
+  `ignoreMiddleExtensions`. Contracts keep `contract.algo.ts` and the snake_case
+  `smart_contracts/` folder; declaration files (`*.d.ts`) are outside the
+  filename rule. Hooks are `use*` camelCase by convention; the rule enforces the
+  case but cannot infer the prefix.
 - **Fenced TypeScript and JavaScript blocks are linted.** `npm run lint:docs
 --prefix projects/utils` processes `docs/**/*.md`, the root `README.md`, and
   every `projects/*/README.md` with `@eslint/markdown`, then applies the

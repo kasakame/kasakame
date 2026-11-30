@@ -1,6 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
-import { RegistryClient } from '../generated/RegistryClient.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { RegistryClient } from '../transactions/clients.js'
 import { decodeBoxAppId } from './decode.js'
 
 // Box name prefixes: a single byte plus an 8-byte big-endian campaign app id.

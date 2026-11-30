@@ -1,8 +1,8 @@
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '@kasakame/sdk'
 import { fetchMyLeaves } from '@kasakame/sdk'
-import type { CommandContext } from '../../app/context.js'
-import { cliErrorMessage } from '../../app/error-messages.js'
-import type { CliOptions } from '../../app/options.js'
+import type { CliOptions } from '../../options.js'
+import type { CommandContext } from '../context.js'
+import { cliErrorMessage } from './error-messages.js'
 import { announceSubmit, formatAlgo, pledges, printConfirmation, progress } from './format.js'
 
 export interface SpendLabel {

@@ -1,5 +1,5 @@
 import type { WalletSession } from '@kasakame/sdk'
-import type { CliOptions } from '../app/options.js'
+import type { CliOptions } from '../options.js'
 import { mnemonicSession } from './mnemonic/index.js'
 import { openWalletConnection } from './wallet/index.js'
 
