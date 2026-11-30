@@ -1,49 +1,49 @@
 {
   "pledge-first": {
-    "budgets": [0, 306, 244],
-    "total": 550,
+    "budgets": [0, 306, 213],
+    "total": 519,
     "takes": 0,
     "appCalls": 3,
     "feeMicroAlgos": "4000"
   },
   "pledge-later": {
-    "budgets": [0, 601, 314],
-    "total": 915,
+    "budgets": [0, 601, 263],
+    "total": 864,
     "takes": 0,
     "appCalls": 2,
     "feeMicroAlgos": "4000"
   },
   "campaign-cancel": {
-    "budgets": [1219],
-    "total": 1219,
+    "budgets": [1168],
+    "total": 1168,
     "takes": 1,
     "appCalls": 2,
     "feeMicroAlgos": "5000"
   },
   "campaign-refund": {
-    "budgets": [1220],
-    "total": 1220,
+    "budgets": [1169],
+    "total": 1169,
     "takes": 1,
     "appCalls": 2,
     "feeMicroAlgos": "5000"
   },
   "cleanup": {
-    "budgets": [163, 384],
-    "total": 547,
+    "budgets": [163, 334],
+    "total": 497,
     "takes": 0,
     "appCalls": 0,
     "feeMicroAlgos": "5000"
   },
   "vault-refund": {
-    "budgets": [773],
-    "total": 773,
+    "budgets": [722],
+    "total": 722,
     "takes": 1,
     "appCalls": 1,
     "feeMicroAlgos": "4000"
   },
   "claim": {
-    "budgets": [307],
-    "total": 307,
+    "budgets": [258],
+    "total": 258,
     "takes": 0,
     "appCalls": 2,
     "feeMicroAlgos": "3000"

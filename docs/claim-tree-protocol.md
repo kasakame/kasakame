@@ -614,7 +614,7 @@ Current program footprint (2026-11-30, `npm run build`; see [`limits.md`](limits
 | Contract | Approval + clear | Pages | App MBR |
 | --- | ---: | ---: | ---: |
 | Campaign | 2,253 B | 2 (1 extra) | 571,000 µA |
-| ClaimsVault | 3,247 B | 2 (1 extra) | 307,000 µA |
+| ClaimsVault | 2,878 B | 2 (1 extra) | 307,000 µA |
 | Registry | 965 B | 1 | 307,000 µA |
 
 Resource ceilings (hard limits, not Big-O):
