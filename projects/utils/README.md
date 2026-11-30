@@ -41,6 +41,12 @@ The `file:` link is in each consumer's `package.json`, so `npm ci` restores it.
 
 ```bash
 npm run check-types
+npm test
+npm run test:coverage
 npm run lint
 npm run format
 ```
+
+Coverage is 100% over `program-hash.ts`, `testing/**`,
+`scripts/check-comments.ts`, and the pure work-tracking config/gh helpers.
+Release tooling and the live-project CLIs are documented exclusions.

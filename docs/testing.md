@@ -54,25 +54,36 @@ Commands:
 
 ## Coverage
 
-Coverage uses Vitest's built-in V8 provider (`@vitest/coverage-v8`). It measures
-the contract source (`smart_contracts/**/*.algo.ts`) and excludes tests and
-generated artifacts.
+Coverage uses Vitest's built-in V8 provider (`@vitest/coverage-v8`). Every
+package with a test lane gates **100% lines, branches, functions, and
+statements**, except the contracts' `.algo.ts` statements: the `@abimethod`
+decorator wraps each signature in a statement V8 never marks, so contracts
+thresholds lines, branches, and functions only.
 
-The **meaningful** metrics are lines, branches, and functions - all gated at
-100% in `vitest.config.mts`. Statements are intentionally left un-thresholded:
-the `@abimethod` decorator wraps each method signature in a statement V8 never
-marks as executed, so statement coverage tops out at ~93% even when every real
-line is covered.
+Each package config names what it measures and excludes every skipped file with
+a one-line reason. The policy is: a source file is either matched by
+`coverage.include` or listed in `coverage.exclude`; new source under an included
+tree enters the gate automatically.
 
-Run it with `npm run test:coverage`. The thresholds live in
-`vitest.config.mts` and are enforced as a CI gate by the `check-contracts` job
-(see [`ci.md`](ci.md)).
+| Package | Config | Measured | Exclusions and reasons |
+| --- | --- | --- | --- |
+| `constants` | `vitest.config.ts` | `src/index.ts` | Specs. |
+| `utils` | `vitest.config.ts` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `work-tracking/config.ts`, `work-tracking/gh.ts` | `release/**` (npm/GitHub/tarball workflows), the issue/automation CLIs (live GitHub project). |
+| `contracts` | `vitest.config.mts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, generated artifacts, `deploy/index.ts` (deploy CLI), `scripts/advance-time.ts`, `scripts/fund-account.ts`, `scripts/demo/seed.ts`, and `scripts/demo/unseed.ts` (LocalNet/TestNet). |
+| `sdk` | `vitest.config.ts` | `src/**/*.ts` | Generated clients, fixtures, specs, `test/**`. |
+| `cli` | `vitest.config.ts` | `src/**/*.ts` | Bin entry, command fixtures, specs. |
+| `frontend` | `vitest.config.ts` | `src/**/*.{ts,tsx}` | `App.tsx` shell, `main.tsx` entry, `vite-env.d.ts` types, `interfaces/network.ts` type-only, `src/test/**` fixtures, `scripts/**` manual tools, specs. |
+| `backend` | `vitest.config.ts` | `src/**/*.ts` | `src/index.ts` listen entry, `scripts/**` manual tools, fixtures, specs. |
+
+Run it with `npm run test:coverage` in the package. CI runs it in `Check
+contracts`, `Check sdk`, `Check frontend`, `Check cli`, `Check backend`, `Check
+constants`, and `Check utils`.
 
 ## Suite map
 
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
-| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/deployer.spec.ts`, `deploy/refund-window.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
+| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
 | Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
 | Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
 | Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |

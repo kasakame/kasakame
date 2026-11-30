@@ -14,6 +14,8 @@
   ],
   "scripts": {
     "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:docs": "cd ../.. && npm exec --prefix projects/utils -- eslint --config projects/utils/eslint.markdown.config.mjs docs README.md projects/*/README.md",
@@ -34,6 +36,7 @@
     "@eslint/js": "^9.39.5",
     "@eslint/markdown": "^9.0.0",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "algosdk": "^3.9.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
@@ -48,7 +51,8 @@
     "prettier-plugin-jsdoc": "^1.8.1",
     "prettier-plugin-organize-imports": "^4.3.0",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.72.2"
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@algorandfoundation/algokit-utils": "^9.0.0",

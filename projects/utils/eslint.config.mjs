@@ -3,7 +3,7 @@ import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
-  allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs'],
+  allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
   unicorn: true,
   overrides: [
@@ -22,6 +22,12 @@ export default createBaseConfig(import.meta.dirname, {
       files: ['testing/**/*.ts'],
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
+      },
+    },
+    {
+      files: ['**/*.spec.ts'],
+      rules: {
+        '@typescript-eslint/no-magic-numbers': 'off',
       },
     },
     {

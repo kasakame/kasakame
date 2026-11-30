@@ -45,9 +45,21 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      // Coverage gates components and utils at 100%; App shell/entry files and generated contract clients are excluded, and unreachable branches carry a v8 ignore reason.
-      include: ['src/components/**/*.{ts,tsx}', 'src/features/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.spec.ts', 'src/**/*.spec.tsx', 'src/**/*.test.ts', 'src/**/*.test.tsx'],
+      // 100% gate over app source; excluded files are shell, entry, types, fixtures, or manual tools, reason beside each.
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/App.tsx', // Shell that mounts Home and the providers.
+        'src/main.tsx', // Vite entry that mounts the React root.
+        'src/vite-env.d.ts', // Vite ambient type declarations.
+        'src/interfaces/network.ts', // Type-only network config shapes.
+        'src/test/**', // Shared test fixtures and setup.
+        'scripts/**', // Manual TestNet reclaim tool.
+        // Test files assert behavior and are not shipped source.
+        'src/**/*.spec.ts',
+        'src/**/*.spec.tsx',
+        'src/**/*.test.ts',
+        'src/**/*.test.tsx',
+      ],
       reporter: ['text', 'json-summary'],
       thresholds: {
         lines: 100,

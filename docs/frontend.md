@@ -468,8 +468,11 @@ The frontend has its own Vitest config (jsdom environment) plus
 `@testing-library/react` and `@vitest/coverage-v8`. Run with `npm run test`;
 coverage via `npm run test:coverage`.
 
-Coverage gates `components`, `features`, `lib`, and `utils` (the app shell and generated
-clients fall outside the gate), with thresholds of 100% across lines/branches/functions/statements.
+Coverage gates all `src/**/*.{ts,tsx}`, including `Home`, with thresholds of
+100% across lines/branches/functions/statements. Explicit one-line excludes
+cover `App.tsx` (shell), `main.tsx` (entry), `vite-env.d.ts` (Vite types),
+`interfaces/network.ts` (types), `src/test/**` (fixtures), `scripts/**` (manual
+tools), and specs. Generated clients are outside `src`.
 Genuinely unreachable defensive branches carry `/* v8 ignore next */` with a
 reason instead of theater tests:
 

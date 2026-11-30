@@ -56,7 +56,7 @@ export function decodeCampaignBox(raw: Uint8Array): CampaignBox {
     paidOut: bytes.subarray(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET).readBigUInt64BE(),
     root: bytes.subarray(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET).toString('hex'),
     n: bytes.subarray(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET).readBigUInt64BE(),
-    status: raw[VAULT_BOX_STATUS_OFFSET] ?? 0,
+    status: bytes.readUInt8(VAULT_BOX_STATUS_OFFSET),
     settledAt: bytes.subarray(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES).readBigUInt64BE(),
   }
 }

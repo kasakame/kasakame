@@ -34,13 +34,6 @@ interface CommentViolation {
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const args = process.argv.slice(2)
-const report = args.includes('--report')
-const selfTest = args.includes('--self-test')
-const scopes = args
-  .filter((arg) => !arg.startsWith('--'))
-  .map((arg) => arg.replace(/^\.\//u, '').replace(/\/$/u, ''))
-  .map((arg) => arg.split(path.sep).join('/'))
 
 const SKIP_EXT = /\.(?:md|markdown|txt|map|lock|png|jpe?g|gif|ico|webp|svg|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|wasm|mp4|mov)$/iu
 const SKIP_NAME = /(?:^|\/)(?:LICENSE|COPYING|robots\.txt)$/iu
@@ -62,17 +55,17 @@ function isHash(file: string): boolean {
   return HASH.test(file) || HASH_NAME.test(file) || TEMPLATE.test(file)
 }
 
-function isInScope(file: string): boolean {
+function isInScope(file: string, scopes: string[]): boolean {
   if (!scopes.length) return true
   return scopes.some((scope) => file === scope || file.startsWith(`${scope}/`))
 }
 
-function isTrackedSource(file: string): boolean {
+function isTrackedSource(file: string, scopes: string[]): boolean {
   return (
     !SKIP_EXT.test(file) &&
     !SKIP_NAME.test(file) &&
     !GENERATED.test(file) &&
-    isInScope(file) &&
+    isInScope(file, scopes) &&
     (isSlash(file) || isHash(file) || /\.(?:css|html)$/iu.test(file))
   )
 }
@@ -93,8 +86,8 @@ function jsdocDescriptionLines(raw: string[]): number {
 function widestLine(raw: string[], startLine: number): { line: number | null; length: number } {
   let line: number | null = null
   let length = 0
-  for (let index = 0; index < raw.length; index += 1) {
-    const size = (raw[index] ?? '').length
+  for (const [index, value] of raw.entries()) {
+    const size = value.length
     if (size > length && size > MAX_COMMENT_LENGTH) {
       line = startLine + index
       length = size
@@ -111,7 +104,7 @@ function lineBlock(parts: string[], rawParts: string[], start: number): CommentB
     kind: 'line',
     line: start + 1,
     lines: parts.length,
-    text: parts[0] ?? '',
+    text: parts[0] as string,
     proseViolation,
     violation: proseViolation || widest.line !== null,
     longLine: widest.line,
@@ -125,7 +118,7 @@ function delimitedBlock(raw: string[], start: number, kind: BlockKind, proseViol
     kind,
     line: start + 1,
     lines: raw.length,
-    text: raw[0]?.trimStart() ?? '',
+    text: (raw[0] as string).trimStart(),
     proseViolation,
     violation: proseViolation || widest.line !== null,
     longLine: widest.line,
@@ -138,7 +131,7 @@ function scanLineRun(lines: string[], start: number): { block: CommentBlock; nex
   const rawParts: string[] = []
   let index = start
   while (index < lines.length) {
-    const full = lines[index] ?? ''
+    const full = lines[index] as string
     const next = full.trimStart()
     if (!next.startsWith('//')) break
     parts.push(next)
@@ -149,15 +142,15 @@ function scanLineRun(lines: string[], start: number): { block: CommentBlock; nex
 }
 
 function scanDelimitedRun(lines: string[], start: number): { block: CommentBlock; next: number } | undefined {
-  const trimmed = (lines[start] ?? '').trimStart()
+  const trimmed = (lines[start] as string).trimStart()
   if (!trimmed.startsWith('/*')) return undefined
   const isJsdoc = trimmed.startsWith('/**')
-  const raw: string[] = [lines[start] ?? '']
+  const raw: string[] = [lines[start] as string]
   const rest = trimmed.slice(2)
   let index = start + 1
   if (!rest.includes('*/')) {
     while (index < lines.length) {
-      const current = lines[index] ?? ''
+      const current = lines[index] as string
       raw.push(current)
       index += 1
       if (current.includes('*/')) break
@@ -172,7 +165,7 @@ function scanSlash(source: string): CommentBlock[] {
   const blocks: CommentBlock[] = []
   let index = 0
   while (index < lines.length) {
-    const trimmed = (lines[index] ?? '').trimStart()
+    const trimmed = (lines[index] as string).trimStart()
     if (trimmed.startsWith('//')) {
       const run = scanLineRun(lines, index)
       blocks.push(run.block)
@@ -195,13 +188,13 @@ function scanHash(source: string): CommentBlock[] {
   const blocks: CommentBlock[] = []
   let index = 0
   while (index < lines.length) {
-    const trimmed = (lines[index] ?? '').trimStart()
+    const trimmed = (lines[index] as string).trimStart()
     if (trimmed.startsWith('#') && !trimmed.startsWith('#!')) {
       const start = index
       const parts: string[] = []
       const rawParts: string[] = []
       while (index < lines.length) {
-        const full = lines[index] ?? ''
+        const full = lines[index] as string
         const next = full.trimStart()
         if (!next.startsWith('#') || next.startsWith('#!')) break
         parts.push(next)
@@ -215,7 +208,7 @@ function scanHash(source: string): CommentBlock[] {
         kind: 'hash',
         line: start + 1,
         lines: parts.length,
-        text: parts[0] ?? '',
+        text: parts[0] as string,
         proseViolation,
         violation: proseViolation || widest.line !== null,
         longLine: widest.line,
@@ -252,17 +245,16 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
 }
 
 function scanSource(file: string, source: string): CommentBlock[] {
-  if (isSlash(file)) return scanSlash(source)
   if (isHash(file)) return scanHash(source)
   if (/\.css$/iu.test(file)) return scanDelimited(source, /\/\*[\s\S]*?\*\//gu, 'css')
   if (/\.html$/iu.test(file)) return scanDelimited(source, /<!--[\s\S]*?-->/gu, 'html')
-  return []
+  return scanSlash(source)
 }
 
 function areaOf(file: string): string {
   const parts = file.split('/')
-  if (parts[0] === 'projects' && parts.length > 2) return `projects/${parts[1] ?? ''}`
-  return parts[0] ?? file
+  if (parts[0] === 'projects' && parts.length > 2) return `projects/${parts[1] as string}`
+  return parts[0] as string
 }
 
 function formatTable(rows: Map<string, FileStats>): void {
@@ -280,9 +272,9 @@ function formatTable(rows: Map<string, FileStats>): void {
       String(stats.longLines),
       String(stats.violations),
     ])
-  const widths = header.map((cell, column) => Math.max(cell.length, ...table.map((row) => (row[column] ?? '').length)))
+  const widths = header.map((cell, column) => Math.max(cell.length, ...table.map((row) => (row[column] as string).length)))
   const print = (row: string[]): void => {
-    console.log(row.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join('  '))
+    console.log(row.map((cell, column) => cell.padEnd(widths[column] as number)).join('  '))
   }
   print(header)
   for (const row of table) print(row)
@@ -299,6 +291,10 @@ function selfTestRun(): void {
     ['x.yaml', '# one\n# two\nkey: value\n', 1],
     ['x.yaml', '# one\nkey: value\n', 0],
     ['x.template', '# optional accounts:\n# A_MNEMONIC=\n# B_MNEMONIC=\n', 0],
+    ['x.sh', '#!/bin/sh\n# one\nexport X=1\n', 0],
+    ['x.ts', '// eslint-disable-next-line no-console\nconst a = 1\n', 0],
+    ['x.ts', '// one\n// eslint-disable-next-line no-console\n', 0],
+    ['x.yaml', '# one\n# A_MNEMONIC=\n', 0],
     ['x.css', '/*\n one\n two\n */\n', 1],
     ['x.html', '<!--\n one\n two\n -->\n', 1],
     ['x.ts', `// ${'a'.repeat(197)}\nexport const a = 1\n`, 0],
@@ -341,12 +337,26 @@ function recordFile(stats: Map<string, FileStats>, violations: CommentViolation[
   stats.set(area, entry)
 }
 
-function main(): void {
+/**
+ * Run the comment lint or its self-test.
+ *
+ * @param rawArgs CLI arguments.
+ */
+export function main(rawArgs: string[] = process.argv.slice(2)): void {
+  const report = rawArgs.includes('--report')
+  const selfTest = rawArgs.includes('--self-test')
+  const scopes = rawArgs
+    .filter((arg) => !arg.startsWith('--'))
+    .map((arg) => arg.replace(/^\.\//u, '').replace(/\/$/u, ''))
+    .map((arg) => arg.split(path.sep).join('/'))
   if (selfTest) {
     selfTestRun()
     return
   }
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean).filter(isTrackedSource)
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean)
+    .filter((file) => isTrackedSource(file, scopes))
   const stats = new Map<string, FileStats>()
   const violations: CommentViolation[] = []
   for (const file of files) {
@@ -373,4 +383,5 @@ function main(): void {
   process.exitCode = 1
 }
 
-main()
+/* v8 ignore next - CLI entry guard; tests call main directly. */
+if (process.argv[1] === fileURLToPath(import.meta.url)) main()

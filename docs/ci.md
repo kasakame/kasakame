@@ -115,8 +115,8 @@ flowchart TD
     frontend["Check frontend<br/>(checks + bundle)"]
     cli["Check CLI<br/>(checks + build)"]
     backend["Check backend<br/>(checks + Postgres)"]
-    utils["Check utils<br/>(format/lint/types)"]
-    constants["Check constants<br/>(build/format/lint/types)"]
+    utils["Check utils<br/>(format/lint/types/coverage)"]
+    constants["Check constants<br/>(build/format/lint/types/coverage)"]
     integrationcontracts["Contracts LocalNet integration<br/>(contracts, utils_core, or constants)"]
     integrationsdk["SDK LocalNet integration<br/>(SDK, contracts, utils_core, or constants)"]
     integrationcli["CLI LocalNet integration<br/>(CLI, SDK, contracts, utils_core, or constants)"]
@@ -274,11 +274,11 @@ outputs:
   `utils_core` is the surface consumers import: `package.json` (exports, `files`,
   and dependencies), `program-hash.ts` (the `.` entry), and `testing/**` (the
   `./testing` entry). `check-utils` runs the private helper package's format,
-  lint, type-check, and the work-tracking scripts' `--help` smoke checks;
-  `check-constants` rebuilds the public constants package and fails when the
-  committed `dist` drifts. Changes to `utils_core` or
-  `constants` re-run the contract and SDK checks that consume them; `release/`
-  and `smoke/` changes run only `check-utils`.
+  lint, type-check, coverage, and the work-tracking scripts' `--help` smoke
+  checks; `check-constants` rebuilds the public constants package, runs its
+  coverage gate, and fails when the committed `dist` drifts. Changes to
+  `utils_core` or `constants` re-run the contract and SDK checks that consume
+  them; `release/` and `smoke/` changes run only `check-utils`.
 - `ci` - `.github/**` (workflows and release scripts).
 - `oracle` - `docs/claim-tree-protocol-reference.py`, the contract/SDK test
   oracle. `check-sdk` also regenerates the committed claim-tree vectors from it
@@ -329,9 +329,9 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   retention.
 - **`check-contracts`** - runs when `run_check_contracts` is true (contracts,
   `utils_core`, oracle, or workspace). Pure Node: format, lint, type-check, and
-  `npm run test:coverage`. The offline suite runs the contract source directly,
-  so it never needs the compiled artifacts. A failed check does not stop the
-  rest.
+  `npm run test:coverage`. The offline suite runs the contract source, deploy
+  helpers, and pure scripts directly, so it never needs the compiled artifacts.
+  A failed check does not stop the rest.
 - **`build-sdk`** - runs when `run_build_sdk` is true (SDK, contracts,
   `utils_core`, or constants changed). Downloads `contracts-artifacts` when the contracts changed, installs
   the SDK dependencies, builds the package (`npm run build` → codegen + tsc),
@@ -359,8 +359,8 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   migrations and `npm run test:coverage`. It is independent of
   contracts/SDK/frontend/CLI.
 - **`check-utils`** - runs when `run_check_utils` is true (`utils`, `constants`,
-  or workspace): installs the private package, then format, lint, and
-  type-check. It produces no artifact and publishes nothing.
+  or workspace): installs the private package, then format, lint, type-check,
+  and `npm run test:coverage`. It produces no artifact and publishes nothing.
 - **`integration-test-contracts`** - runs when
   `run_contracts_integration` is true and waits for
   `compile-contracts` (the artifact) and `check-contracts` (verification). It
