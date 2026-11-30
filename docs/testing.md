@@ -65,9 +65,13 @@ the eight current artifacts, Tealer 0.1.2 reports 56 high findings from eight
 detectors: `rekey-to`, `is-updatable`, `is-deletable`, `missing-fee-check`,
 `unprotected-updatable`, `unprotected-deletable`, `can-close-account`, and
 `can-close-asset`. The `audit-teal` task excludes exactly those detectors and
-passes with 0 findings. Excluding every firing detector leaves no CI signal;
-Tealer is unmaintained, so it is a local review aid, not a gate. The simulator,
-LocalNet integration, and size/opcode pins remain the gate.
+passes with 0 findings. Four are stateless-only by Tealer's own documentation;
+the delete and update hits come from the `ensureBudget` OpUp inner transactions
+and the ARC-4 router, not from an unprotected app path. The contracts already
+reject raw update/delete and check payment close/rekey. Excluding every firing
+detector leaves no CI signal; Tealer is unmaintained, so it is a local review
+aid, not a gate. The simulator, LocalNet integration, and size/opcode pins
+remain the gate.
 
 ### Compiler warnings
 
