@@ -83,7 +83,7 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` +
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Campaign | 2,249 B | 4 B | 2,253 B | 1 (2 pages) | 4,096 B | 1,843 B |
-| ClaimsVault | 3,243 B | 4 B | 3,247 B | 1 (2 pages) | 4,096 B | 849 B |
+| ClaimsVault | 2,874 B | 4 B | 2,878 B | 1 (2 pages) | 4,096 B | 1,218 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
 The campaign is **205 bytes over** the 1-page (2,048 B) limit. It is already a

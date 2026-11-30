@@ -73,16 +73,6 @@ const CAMPAIGN_PLEDGE_SELECTOR = Bytes.fromHex('a4030bd2')
 // `Z`, the consumed-leaf marker and the empty-tree root.
 const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
 
-/** The six packed vault box fields, in wire order. */
-interface VaultBox {
-  paidIn: uint64
-  paidOut: uint64
-  root: bytes
-  n: uint64
-  status: bytes
-  settledAt: uint64
-}
-
 export class ClaimsVault extends Contract {
   /**
    * The Registry app id, stored in the `registry` key; its `registered` boxes are the canonical campaign records.
@@ -167,14 +157,14 @@ export class ClaimsVault extends Contract {
     } else {
       const paidIn: uint64 = op.btoi(existing.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
       assert(paidIn <= Uint64(MAX_UINT64) - amount, 'paidIn overflow')
-      this.campaignBox(app.id).value = this.packBox({
-        paidIn: paidIn + amount,
-        paidOut: op.btoi(existing.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
-        root: existing.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-        n: op.btoi(existing.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
-        status: BOX_OPEN,
-        settledAt: op.btoi(existing.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
-      })
+      this.campaignBox(app.id).value = this.packBox(
+        paidIn + amount,
+        op.btoi(existing.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
+        existing.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
+        op.btoi(existing.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+        BOX_OPEN,
+        op.btoi(existing.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+      )
     }
   }
 
@@ -203,14 +193,7 @@ export class ClaimsVault extends Contract {
    */
   /* v8 ignore next - reachable only for registered campaigns (see checkRegistration); covered on LocalNet. */
   private createBox(appId: uint64, amount: uint64): void {
-    this.campaignBox(appId).value = this.packBox({
-      paidIn: amount,
-      paidOut: Uint64(0),
-      root: ZERO_ROOT,
-      n: Uint64(0),
-      status: BOX_OPEN,
-      settledAt: Uint64(0),
-    })
+    this.campaignBox(appId).value = this.packBox(amount, Uint64(0), ZERO_ROOT, Uint64(0), BOX_OPEN, Uint64(0))
   }
 
   /**
@@ -231,14 +214,14 @@ export class ClaimsVault extends Contract {
     const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
-    this.campaignBox(app.id).value = this.packBox({
+    this.campaignBox(app.id).value = this.packBox(
       paidIn,
-      paidOut: paidOut + amount,
-      root: box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      n: op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
-      status: BOX_OPEN,
-      settledAt: op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
-    })
+      paidOut + amount,
+      box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
+      op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+      BOX_OPEN,
+      op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+    )
 
     itxn
       .payment({
@@ -265,14 +248,14 @@ export class ClaimsVault extends Contract {
     const payout: uint64 = paidIn - paidOut
     assert(payout > Uint64(0), 'nothing to claim')
 
-    this.campaignBox(app.id).value = this.packBox({
+    this.campaignBox(app.id).value = this.packBox(
       paidIn,
-      paidOut: paidOut + payout,
-      root: box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      n: op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
-      status: BOX_CLAIMED,
-      settledAt: op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
-    })
+      paidOut + payout,
+      box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
+      op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+      BOX_CLAIMED,
+      op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+    )
 
     itxn
       .payment({
@@ -303,14 +286,14 @@ export class ClaimsVault extends Contract {
     if (status === BOX_OPEN) {
       // 2^19 - 1: a cap-saturated campaign that missed its goal is failed in fact.
       assert(n <= Uint64(MAX_TREE_SIZE), 'n above maximum')
-      this.campaignBox(app.id).value = this.packBox({
-        paidIn: op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
-        paidOut: op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
+      this.campaignBox(app.id).value = this.packBox(
+        op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
+        op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
         root,
         n,
-        status: BOX_FAILED,
-        settledAt: Global.latestTimestamp,
-      })
+        BOX_FAILED,
+        Global.latestTimestamp,
+      )
     } else {
       assert(status === BOX_FAILED, 'already claimed')
     }
@@ -350,14 +333,14 @@ export class ClaimsVault extends Contract {
     assert(Global.latestTimestamp >= deadlineState[0] || nState[0] >= Uint64(MAX_TREE_SIZE), 'deadline has not passed')
     assert(raisedState[0] < goalState[0], 'goal was reached')
 
-    this.campaignBox(app.id).value = this.packBox({
-      paidIn: op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
-      paidOut: op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
-      root: rootState[0],
-      n: nState[0],
-      status: BOX_FAILED,
-      settledAt: Global.latestTimestamp,
-    })
+    this.campaignBox(app.id).value = this.packBox(
+      op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
+      op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
+      rootState[0],
+      nState[0],
+      BOX_FAILED,
+      Global.latestTimestamp,
+    )
   }
 
   /**
@@ -406,14 +389,14 @@ export class ClaimsVault extends Contract {
     assert(this.combineBlob(leaf, k, path, r, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET), 'proof does not match root')
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
-    this.campaignBox(app.id).value = this.packBox({
+    this.campaignBox(app.id).value = this.packBox(
       paidIn,
-      paidOut: paidOut + amount,
-      root: this.combineBlob(ZERO_ROOT, k, path, r, hasTop),
+      paidOut + amount,
+      this.combineBlob(ZERO_ROOT, k, path, r, hasTop),
       n,
-      status: BOX_FAILED,
+      BOX_FAILED,
       settledAt,
-    })
+    )
 
     itxn
       .payment({
@@ -523,17 +506,17 @@ export class ClaimsVault extends Contract {
   /**
    * Pack the vault box fields into the 65-byte value.
    *
-   * @param box The vault box fields.
+   * @param paidIn Verified inflows, in microAlgos.
+   * @param paidOut Outflows paid, in microAlgos.
+   * @param root Tree root (or Z before settlement).
+   * @param n Position count (0 before settlement).
+   * @param status One status byte.
+   * @param settledAt Settlement timestamp (0 before settlement).
    * @returns The packed box value.
    */
-  private packBox(box: VaultBox): bytes {
-    return op
-      .itob(box.paidIn)
-      .concat(op.itob(box.paidOut))
-      .concat(box.root)
-      .concat(op.itob(box.n))
-      .concat(box.status)
-      .concat(op.itob(box.settledAt))
+  // eslint-disable-next-line max-params -- a VaultBox struct adds 51 ops to credit and overruns the cap-scale pledge guard.
+  private packBox(paidIn: uint64, paidOut: uint64, root: bytes, n: uint64, status: bytes, settledAt: uint64): bytes {
+    return op.itob(paidIn).concat(op.itob(paidOut)).concat(root).concat(op.itob(n)).concat(status).concat(op.itob(settledAt))
   }
 
   /**

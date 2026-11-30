@@ -362,7 +362,9 @@ modules.
   `jsdoc/require-description`. Tests use the same style; the size budgets and
   `no-magic-numbers` stay off there for test data and table-driven cases, and
   `no-empty-function` stays off for intentional mocks. Contract `.algo.ts`
-  sources follow the same style.
+  sources follow the same style; `ClaimsVault.packBox` keeps a documented inline
+  `max-params` exception because a `VaultBox` struct parameter adds 51 ops to
+  `credit` and overruns the cap-scale pledge guard.
 - **Void callbacks return nothing.** `strict-void-return` rejects callbacks that
   return a value or promise where a `void` function is expected; use `void` for
   fire-and-forget work or a block. It complements `no-misused-promises`.
@@ -466,7 +468,9 @@ modules.
   budgets; `smart_contracts/**/*.algo.ts` keeps `max-lines` and `max-statements`
   off because the ABI and the pinned compiled size constrain those methods.
   `max-params`, `max-lines-per-function`, `complexity`, `max-depth`, and
-  `max-nested-callbacks` apply to contract source.
+  `max-nested-callbacks` apply to contract source. `ClaimsVault.packBox` carries
+  a measured inline exception: a struct parameter adds 51 ops to `credit` and
+  overruns the cap-scale pledge guard.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
