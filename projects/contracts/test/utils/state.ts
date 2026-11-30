@@ -39,6 +39,8 @@ export interface CampaignState {
 }
 
 /**
+ * Read the live campaign globals.
+ *
  * @param appClient The campaign client.
  * @returns The live campaign globals.
  */

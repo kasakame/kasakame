@@ -179,7 +179,7 @@ describe('Profile', () => {
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[3]?.[1]
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ display_name: 'New Name' }))
   })

@@ -166,7 +166,7 @@ describe('fetchMyProfile', () => {
       avatar_cid: 'QmAvatar',
       email: 'kyogre@example.com',
     })
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     expect(calls[2]?.[0]).toBe('http://backend/profiles/me')
     expect(calls[2]?.[1]).toMatchObject({ headers: { authorization: 'Bearer session' } })
   })
@@ -253,7 +253,7 @@ describe('saveProfile', () => {
       avatar_cid: 'QmAvatar',
       email: 'kyogre@example.com',
     })
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
     expect(saveInit?.body).toStrictEqual(
       JSON.stringify({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }),
@@ -282,7 +282,7 @@ describe('saveProfile', () => {
       avatar_cid: null,
       email: null,
     })
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ display_name: null, bio: null, avatar_cid: null, email: null }))
   })
@@ -297,7 +297,7 @@ describe('saveProfile', () => {
 
     await saveProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign(), displayName: 'New Name' })
 
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ display_name: 'New Name' }))
   })
@@ -469,7 +469,7 @@ describe('saveSettings', () => {
       notify_failed: true,
       theme: 'dark',
     })
-    const calls = fetchMock.mock.calls
+    const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toStrictEqual({

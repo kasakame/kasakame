@@ -112,7 +112,7 @@ describe('Registry', () => {
   }
 
   function registerAs(registry: Registry, app: Application, sender: Account = ctx.defaultSender): void {
-    const address = ctx.ledger.getApplicationForContract(registry).address
+    const { address } = ctx.ledger.getApplicationForContract(registry)
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender })]).execute(() => {
       registry.register(app, ctx.any.txn.payment({ sender, receiver: address, amount: Number(REGISTER_DEPOSIT_MICRO_ALGOS) }))
     })
@@ -422,7 +422,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      const address = ctx.ledger.getApplicationForContract(registry).address
+      const { address } = ctx.ledger.getApplicationForContract(registry)
       const app = ctx.any.application({ applicationId: 1234, creator: ctx.defaultSender })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
@@ -438,7 +438,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      const address = ctx.ledger.getApplicationForContract(registry).address
+      const { address } = ctx.ledger.getApplicationForContract(registry)
       const app = ctx.any.application({ applicationId: 1234, creator: ctx.defaultSender })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
@@ -454,7 +454,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      const address = ctx.ledger.getApplicationForContract(registry).address
+      const { address } = ctx.ledger.getApplicationForContract(registry)
       const other = ctx.any.account()
       const app = ctx.any.application({ applicationId: 1234, creator: ctx.defaultSender })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
@@ -483,7 +483,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      const address = ctx.ledger.getApplicationForContract(registry).address
+      const { address } = ctx.ledger.getApplicationForContract(registry)
       const app = ctx.any.application({ applicationId: 1234, creator: ctx.defaultSender })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
@@ -528,7 +528,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      const address = ctx.ledger.getApplicationForContract(registry).address
+      const { address } = ctx.ledger.getApplicationForContract(registry)
       const app = ctx.any.application({ applicationId: 1234, creator: ctx.defaultSender })
       const pay = ctx.any.txn.payment({ sender: ctx.defaultSender, receiver: address, amount: Number(REGISTER_DEPOSIT_MICRO_ALGOS) })
       const group = [

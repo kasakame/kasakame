@@ -40,7 +40,11 @@ export class ClaimTreeOracle {
     return JSON.parse(out) as unknown
   }
 
-  /** @returns The current frontier peaks. */
+  /**
+   * Return the current frontier peaks.
+   *
+   * @returns The current frontier peaks.
+   */
   frontier(): OracleFrontier {
     return this.cmd('frontier') as OracleFrontier
   }
@@ -58,6 +62,8 @@ export class ClaimTreeOracle {
   }
 
   /**
+   * Return the refund path for a leaf.
+   *
    * @param k Leaf position.
    * @returns The refund path for the leaf.
    */
@@ -76,7 +82,11 @@ export class ClaimTreeOracle {
     return this.cmd('null', k.toString(), amount.toString()) as OracleState
   }
 
-  /** @returns The current tree state. */
+  /**
+   * Return the current tree state.
+   *
+   * @returns The current tree state.
+   */
   state(): OracleState {
     return this.cmd('state') as OracleState
   }

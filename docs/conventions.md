@@ -357,7 +357,9 @@ modules.
   `no-unneeded-ternary`, `no-else-return`, `no-lonely-if`, `object-shorthand`,
   `logical-assignment-operators`, the useless-* family, `no-implicit-coercion`,
   `no-inferrable-types`, `no-import-type-side-effects`, and
-  `jsdoc/require-description`. Tests keep their existing style.
+  `jsdoc/require-description`. Tests use the same style; the size budgets and
+  `no-magic-numbers` stay off there for test data and table-driven cases, and
+  `no-empty-function` stays off for intentional mocks.
   `smart_contracts/**/*.algo.ts` is exempt because its compiled program shape is
   pinned by the size and program-hash checks.
 - **Void callbacks return nothing.** `strict-void-return` rejects callbacks that

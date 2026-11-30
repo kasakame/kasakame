@@ -210,7 +210,7 @@ export async function fastPledge(
     extraFee: microAlgos(FEE_MICRO_ALGOS),
   })
   const result = await composer.send({ suppressLog: true, populateAppCallResources: false })
-  const payTxid = result.txIds[0]
+  const [payTxid] = result.txIds
   if (payTxid === undefined) throw new Error('pledge group returned no payment TxID')
   const txid = Buffer.from(base32ToBytes(payTxid)).toString('hex')
   const leaf = leafFor(backer, amount, txid)

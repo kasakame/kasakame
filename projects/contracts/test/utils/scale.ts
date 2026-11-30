@@ -80,6 +80,8 @@ export function backersPerCampaign(config: ScaleConfig): number {
 }
 
 /**
+ * Describe the active scale for failure output.
+ *
  * @param config The active config.
  * @returns One line naming the active scale, for failure output.
  */

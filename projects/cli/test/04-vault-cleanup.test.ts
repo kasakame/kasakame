@@ -119,7 +119,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const appId = await failedCampaign(creator, backer, [2n * MICRO_ALGOS_PER_ALGO, MICRO_ALGOS_PER_ALGO])
     await settleOpen(appId, creator.wallet)
     await waitForIndexerCatchUp()
-    const leaf = (await leavesOf(appId, backer.address))[0]
+    const [leaf] = await leavesOf(appId, backer.address)
     if (leaf === undefined) throw new Error('missing refundable leaf')
     await refund(appId, backer.wallet, leaf)
     await waitForIndexerCatchUp()
@@ -150,7 +150,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const appId = await failedCampaign(creator, backer, [MICRO_ALGOS_PER_ALGO])
     await settleOpen(appId, creator.wallet)
     await waitForIndexerCatchUp()
-    const leaf = (await leavesOf(appId, backer.address))[0]
+    const [leaf] = await leavesOf(appId, backer.address)
     if (leaf === undefined) throw new Error('missing refundable leaf')
     await refund(appId, backer.wallet, leaf)
     await waitForIndexerCatchUp()
