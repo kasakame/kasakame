@@ -180,7 +180,7 @@ flowchart TD
 | `integration-test-contracts` | contracts, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `contracts-artifacts` |
 | `integration-test-sdk` | SDK, contracts, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-generated` |
 | `integration-test-cli` | CLI, SDK, contracts, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-dist` when built; `contracts-artifacts` when contracts changed |
-| `heavy-tests` (own workflow) | weekly schedule or manual | ✅ | ✅ | ✅ (algod only) | - (builds its own artifacts) |
+| `heavy-tests` (own workflow) | daily schedule or manual | ✅ | ✅ | ✅ (algod only) | - (builds its own artifacts) |
 | `work-tracking` (own workflow) | issue events or manual | ✅ | - | - | - |
 | `gate` | always | ✅ (runner only) | - | - | - |
 | `release-contracts` (own workflow) | manual | ✅ | ✅ | - | - |
@@ -430,7 +430,7 @@ LocalNet lane **outside** the PR graph: it never runs on `pull_request` or
 `push`, is not part of the `Gate`, and cannot block a merge. It runs the
 cap-scale suites (`test/99-*`). It runs:
 
-- on a weekly `schedule` (Monday 03:00 UTC), from the default branch; the
+- on a daily `schedule` (04:00 UTC = 05:00 CET, 06:00 CEST in summer), from the default branch; the
   schedule runs both cap outcomes;
 - on `workflow_dispatch`, with an optional `ref` input (branch, tag, or SHA) and
   a `suite` choice (`all`, `failed`, `claimed`; default `all`).
