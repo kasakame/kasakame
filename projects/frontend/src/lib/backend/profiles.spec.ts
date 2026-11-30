@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mockFetch } from '../test/fetch'
-import { clearSession } from './backend'
+import { mockFetch } from '../../test/fetch'
+import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
 import { clearProfileCache, clearSettingsCache, fetchMyProfile, fetchProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
 

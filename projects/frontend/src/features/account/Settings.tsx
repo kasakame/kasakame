@@ -1,7 +1,6 @@
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
-import { adaptSignData, adaptSignTransaction } from '../../lib/backend'
-import { fetchSettings, saveSettings } from '../../lib/profiles'
+import { adaptSignData, adaptSignTransaction, fetchSettings, saveSettings } from '../../lib/backend'
 
 interface SettingsProps {
   onBack: () => void

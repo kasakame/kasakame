@@ -51,15 +51,27 @@ projects/frontend/src/
 │   │       ├── CampaignImage.tsx   # metadata image with failure fallback
 │   │       ├── metadata.ts         # campaign metadata blob type and fetch
 │   │       └── useCampaignMetadata.ts  # metadata blob fetch hook
-│   └── app/                  # shared app chrome
+│   ├── account/              # owner pages
+│   │   ├── index.ts
+│   │   ├── Profile.tsx
+│   │   └── Settings.tsx
+│   └── layout/               # persistent app chrome
+│       ├── index.ts
 │       ├── Nav.tsx                 # brand, wallet button, address badge
 │       └── Footer.tsx              # brand, disclaimer
 ├── lib/                      # shared services
+│   ├── backend/              # optional backend client
+│   │   ├── index.ts          # public surface
+│   │   ├── client.ts         # backend URL and HTTP helpers
+│   │   ├── auth.ts           # SIWA/ARC-60 sign-in and session cache
+│   │   ├── uploads.ts        # cover and metadata pinning
+│   │   └── profiles.ts       # profile and settings reads and writes
 │   ├── algorand.ts           # AlgorandClient + IndexerClient singletons; configures the SDK session
 │   ├── campaign.ts           # re-exports the SDK read model (deleted-campaign recovery included)
 │   ├── claimtree.ts          # re-exports the SDK proof builder (tree math + indexer replay)
 │   ├── log.ts                # development-only structured logger + logError
-│   ├── transaction.ts        # wallet disconnect helper + re-export of the SDK write path
+│   ├── transaction.ts        # re-exports the SDK write path
+│   ├── wallets.ts            # wallet manager and disconnectQuietly
 │   └── format.ts             # microAlgo / deadline formatting
 ├── components/               # generic UI (ConnectWallet, Account, ErrorBoundary)
 ├── Home.tsx                  # state-based navigation between list/detail/create
@@ -459,11 +471,12 @@ reason instead of theater tests:
   oracle vectors, and indexer replay); its replay tests live in the SDK.
 - `lib/algorand.ts` / `lib/transaction.ts` - client singletons and the SDK
   session config (the timestamp/indexer waiters are re-exported from
-  `@kasakame/sdk`) plus the wallet `disconnectQuietly` helper; the
-  create/register/pledge/claim/refund/cancel/delete helpers are re-exported
-  from the SDK (mocked at the client/composer boundary in its suite).
-- `features/campaigns/**/*` and `features/app/*`, `components/*`,
-  `utils/*`.
+  `@kasakame/sdk`); the create/register/pledge/claim/refund/cancel/delete
+  helpers are re-exported from the SDK (mocked at the client/composer boundary
+  in its suite).
+- `lib/wallets.ts` - the shared wallet manager plus `disconnectQuietly`.
+- `features/campaigns/**/*`, `features/account/*`, and `features/layout/*`,
+  `components/*`, `utils/*`.
 
 Component tests mock `@txnlab/use-wallet-react` (wallet context) and the
 indexer/client services via `vi.mock`.

@@ -33,10 +33,7 @@ const fetchVaultBoxMock = vi.mocked(fetchVaultBox)
 const fetchVaultConfigMock = vi.mocked(fetchVaultConfig)
 
 vi.mock('../../../lib/transaction', async () => {
-  const actual: {
-    disconnectQuietly: (wallet: unknown) => Promise<void>
-    refundWindowEndsAt: (settledAt: bigint, window: bigint) => bigint
-  } = await vi.importActual('../../../lib/transaction')
+  const actual: { refundWindowEndsAt: (settledAt: bigint, window: bigint) => bigint } = await vi.importActual('../../../lib/transaction')
   return {
     claim: vi.fn<typeof claim>(),
     refund: vi.fn<typeof refund>(),
@@ -46,7 +43,6 @@ vi.mock('../../../lib/transaction', async () => {
     fetchVaultBox: vi.fn<typeof fetchVaultBox>(),
     fetchVaultConfig: vi.fn<typeof fetchVaultConfig>(),
     refundWindowEndsAt: actual.refundWindowEndsAt,
-    disconnectQuietly: actual.disconnectQuietly,
   }
 })
 
@@ -71,9 +67,13 @@ vi.mock('@txnlab/use-wallet-react', () => ({
 
 const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
 
-vi.mock('../../../lib/wallets', () => ({
-  getWalletManager: () => getWalletManagerMock(),
-}))
+vi.mock('../../../lib/wallets', async () => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/wallets')
+  return {
+    disconnectQuietly: actual.disconnectQuietly,
+    getWalletManager: () => getWalletManagerMock(),
+  }
+})
 
 vi.mock('./PledgeForm', () => ({
   default: ({ onPledged }: { onPledged: () => void }) => <button onClick={onPledged}>PLEDGE_FORM</button>,

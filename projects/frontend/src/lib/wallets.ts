@@ -54,3 +54,12 @@ export function getWalletManager(): WalletManager {
   }
   return cachedManager
 }
+
+/**
+ * Best-effort disconnect to clear a dead wallet session so reconnecting is one click; it never throws, so callers fire-and-forget with void disconnectQuietly(...).
+ *
+ * @param activeWallet The active wallet from useWallet, if any.
+ */
+export async function disconnectQuietly(activeWallet: { disconnect: () => Promise<void> } | null | undefined): Promise<void> {
+  await activeWallet?.disconnect().catch(() => undefined)
+}

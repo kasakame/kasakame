@@ -12,14 +12,13 @@ import {
   cancelPledge,
   claim,
   deleteCampaign,
-  disconnectQuietly,
   fetchMyLeaves,
   fetchVaultBox,
   fetchVaultConfig,
   refund,
   refundWindowEndsAt,
 } from '../../../lib/transaction'
-import { getWalletManager } from '../../../lib/wallets'
+import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const PERCENT = 100

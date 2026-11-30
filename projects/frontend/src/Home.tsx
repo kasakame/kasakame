@@ -1,10 +1,8 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useState } from 'react'
-import Footer from './features/app/Footer'
-import Nav from './features/app/Nav'
-import Profile from './features/app/Profile'
-import Settings from './features/app/Settings'
+import { Profile, Settings } from './features/account'
 import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
+import { Footer, Nav } from './features/layout'
 
 type View =
   | { kind: 'list' }

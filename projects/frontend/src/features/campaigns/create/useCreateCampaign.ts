@@ -14,8 +14,8 @@ import { classifyError, errorMessage } from '../../../lib/errors'
 import { formatDeadline, parseAlgoToMicroAlgos, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
-import { createCampaign, disconnectQuietly, registerCampaign } from '../../../lib/transaction'
-import { getWalletManager } from '../../../lib/wallets'
+import { createCampaign, registerCampaign } from '../../../lib/transaction'
+import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 
 // Keep in sync with Campaign.MIN_DURATION_SECONDS and MAX_DURATION_SECONDS.
 const MIN_DURATION_DAYS = MIN_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
