@@ -1,16 +1,83 @@
+import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { XHDWalletAPI } from '@algorandfoundation/xhd-wallet-api'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
-import { describe, expect, it } from 'vitest'
-import { peraUniversalWalletAccount } from './deployer'
+import type { Mock } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { peraUniversalWalletAccount, resolveDeployerAccount } from './deployer'
 
 // ARC-52 reference vector: m'/44'/283'/0'/0/0, Peikert mode.
 const VECTOR_MNEMONIC =
   'salon zoo engage submit smile frost later decide wing sight chaos renew lizard rely canal coral scene hobby scare step bus leaf tobacco slice'
 const VECTOR_ADDRESS = 'PPNHVQJGE6ZMEWPR35UHLUYMCCZV6VNTHLJMZDVCONXKUPV47K4WGQJWGI'
 
+const ENV_KEYS = ['DEPLOYER_MNEMONIC', 'DEPLOYER_ADDRESS'] as const
+
+function fakeAlgorand(): {
+  algorand: AlgorandClient
+  fromEnvironment: Mock<(...args: unknown[]) => unknown>
+  setSigner: Mock<(...args: unknown[]) => unknown>
+} {
+  const fromEnvironment = vi.fn<(...args: unknown[]) => unknown>(() => ({ addr: 'ENVDEPLOYER' }))
+  const setSigner = vi.fn<(...args: unknown[]) => unknown>()
+  // eslint-disable-next-line no-restricted-syntax -- partial double: resolveDeployerAccount reads only account.fromEnvironment and account.setSigner.
+  const algorand = { account: { fromEnvironment, setSigner } } as unknown as AlgorandClient
+  return { algorand, fromEnvironment, setSigner }
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+beforeEach(() => {
+  for (const key of ENV_KEYS) vi.stubEnv(key, undefined)
+})
+
 describe('deploy reserve', () => {
   it('funds each app account with 1 ALGO', () => {
     expect(PLATFORM_STORAGE_RESERVE_MICRO_ALGOS).toBe(1_000_000n)
+  })
+})
+
+describe('resolveDeployerAccount', () => {
+  it('uses the DEPLOYER environment account when no mnemonic is set', async () => {
+    const { algorand, fromEnvironment, setSigner } = fakeAlgorand()
+
+    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+    expect(fromEnvironment).toHaveBeenCalledWith('DEPLOYER')
+    expect(setSigner).not.toHaveBeenCalled()
+  })
+
+  it('treats an empty or short mnemonic as no mnemonic', async () => {
+    const { algorand, fromEnvironment } = fakeAlgorand()
+
+    vi.stubEnv('DEPLOYER_MNEMONIC', '')
+    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+
+    vi.stubEnv('DEPLOYER_MNEMONIC', 'one two three')
+    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+    expect(fromEnvironment).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires DEPLOYER_ADDRESS alongside a 24-word mnemonic', async () => {
+    vi.stubEnv('DEPLOYER_MNEMONIC', VECTOR_MNEMONIC)
+    const { algorand } = fakeAlgorand()
+
+    await expect(resolveDeployerAccount(algorand)).rejects.toThrow('DEPLOYER_ADDRESS is required')
+
+    vi.stubEnv('DEPLOYER_ADDRESS', '')
+    await expect(resolveDeployerAccount(algorand)).rejects.toThrow('DEPLOYER_ADDRESS is required')
+  })
+
+  it('derives the vector address and registers its signer', async () => {
+    vi.stubEnv('DEPLOYER_MNEMONIC', VECTOR_MNEMONIC)
+    vi.stubEnv('DEPLOYER_ADDRESS', VECTOR_ADDRESS)
+    const { algorand, fromEnvironment, setSigner } = fakeAlgorand()
+
+    const result = await resolveDeployerAccount(algorand)
+
+    expect(result.addr.toString()).toBe(VECTOR_ADDRESS)
+    expect(fromEnvironment).not.toHaveBeenCalled()
+    expect(setSigner).toHaveBeenCalledWith(result.addr, expect.any(Function))
   })
 })
 

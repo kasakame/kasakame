@@ -600,6 +600,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check-types
         working-directory: projects/constants
+      - name: Test coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:coverage
+        working-directory: projects/constants
       - name: Check the npm package
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:pack
@@ -636,6 +640,10 @@ jobs:
       - name: Type-check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check-types
+        working-directory: projects/utils
+      - name: Test coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:coverage
         working-directory: projects/utils
       - name: Check work-tracking script
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

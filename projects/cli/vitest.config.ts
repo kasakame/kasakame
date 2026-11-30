@@ -38,7 +38,12 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       // The bin entry only wires run() to process.exitCode; behavior is covered through src/app/run.ts.
-      exclude: ['src/index.ts', 'src/**/*.spec.ts', 'src/commands/test-fixtures.ts'],
+      exclude: [
+        'src/index.ts', // Bin entry; behavior is covered through src/app/run.ts.
+        'test/**', // Built-binary LocalNet suite.
+        'src/**/*.spec.ts', // Offline unit specs.
+        'src/commands/test-fixtures.ts', // Shared command fixtures.
+      ],
       reporter: ['text', 'json-summary'],
       thresholds: {
         lines: 100,

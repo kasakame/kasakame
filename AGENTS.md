@@ -99,6 +99,8 @@ npm run build                    # compile contracts + generate typed clients
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint (also: npm run lint:fix)
 npm run format                   # Prettier check (also: npm run format:fix)
+npm test                         # offline simulator + deploy/scripts specs
+npm run test:coverage            # 100% offline coverage gate
 npm run test:integration         # LocalNet integration lane (PR gate)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
 npm run test:size                # compiled size/page/schema/MBR/hash pins
@@ -113,18 +115,23 @@ npx vitest run test -t "<ID>"   # one test by ID (chain tests need the whole fil
 
 cd ../utils
 npm run check-types              # tsc --noEmit
+npm test                         # Vitest
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint
 npm run format                   # Prettier check
 
 cd ../constants
 npm run build                    # tsc emit to dist
 npm run check-types              # tsc --noEmit
+npm test                         # Vitest
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint
 npm run format                   # Prettier check
 
 cd ../frontend
 npm run dev:localnet             # Vite with the LocalNet env (published SDK)
 npm run check-types              # tsc --noEmit
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint (+ react/react-hooks plugins)
 npm run format                   # Prettier check
 
@@ -135,6 +142,7 @@ npm pack --dry-run               # inspect the published package contents
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
 npm run format                   # Prettier check
+npm run test:coverage            # 100% coverage gate
 npm run test:integration         # LocalNet (requires algokit localnet start + generated clients for the target contracts)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
 
@@ -152,6 +160,7 @@ npm run dev                      # Fastify in watch mode
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
 npm run format                   # Prettier check
+npm run test:coverage            # 100% coverage gate
 ```
 
 Or from the repo root: `algokit project run lint` / `algokit project run format` /
@@ -418,7 +427,10 @@ path; a program hash change is a deployment step, not a veto.
 
 ## Testing
 
-- Contracts: simulator tests for full behavioral coverage (every method × every branch).
+- Contracts: simulator tests for full behavioral coverage (every method × every branch),
+  plus 100% coverage of `deploy/**` and the pure `scripts/**` helpers. `.algo.ts`
+  gates lines/branches/functions; statements stay unthresholded for the Puya
+  decorator.
 - Contract cap scale: the cap-scale suites fill the maximum tree and run only in
   the separate `heavy-tests` workflow (scheduled and manual); do not run them
   locally.
@@ -426,7 +438,18 @@ path; a program hash change is a deployment step, not a veto.
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#sdk-localnet-integration)).
 - CLI: offline Vitest with 100% coverage plus the built-binary LocalNet suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#cli-localnet-integration)).
-- Frontend: Vitest, with line coverage at 100% on components and utils.
+- Frontend: Vitest at 100% on all `src/**/*.{ts,tsx}`, including `Home`; the app
+  shell, entry, Vite types, type-only network shapes, fixtures, and manual
+  scripts are explicit exclusions.
+- Backend: Vitest at 100% on `src/**/*.ts`; the listen entry, manual scripts,
+  and fixtures are explicit exclusions.
+- Constants: Vitest at 100% on `src/index.ts`, asserting the full export set and
+  pinned values.
+- Utils: Vitest at 100% on `program-hash.ts`, `testing/**`,
+  `scripts/check-comments.ts`, and the pure work-tracking config/gh helpers;
+  release tooling and live-project CLIs are explicit exclusions.
+- Coverage policy: every package has `test` and `test:coverage`; each config
+  names its included source and every exclusion with a one-line reason.
 - Test naming: `*.spec.ts(x)` for offline/unit tests, `test/NN-*.test.ts` for
   LocalNet integration, `test/utils/` for fixtures. There is no 1:1 source/test
   rule; behavior and coverage decide.

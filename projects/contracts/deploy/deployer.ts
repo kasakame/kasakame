@@ -13,6 +13,7 @@ async function loadXhdWallet(): Promise<XhdWalletModule> {
   try {
     return await import('@algorandfoundation/xhd-wallet-api')
   } catch {
+    /* v8 ignore next - reached only when the commonjs deploy build rewrites the dynamic import to require; vitest loads the ESM import. */
     return await nativeImport('@algorandfoundation/xhd-wallet-api')
   }
 }
