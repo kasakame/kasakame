@@ -303,8 +303,8 @@ class as it does not extend Contract or BaseContract".
 ## Contract size budget
 
 `npm run test:size` reads the built ARC-56 bytecode and asserts the pinned
-approval/clear/total bytes, extra pages, page capacity, global schema, and app
-MBR in `test/utils/contract-budgets.ts`. The checks live in
+approval/clear/total bytes, extra pages, page capacity, global schema, app MBR,
+and program hash in `test/utils/contract-budgets.ts`. The checks live in
 `test/size-budget.spec.ts`. They run in the
 `compile-contracts` CI job after `npm run build`; update the snapshot and
 [`limits.md`](limits.md) together when a contract changes. It is excluded from
@@ -312,9 +312,9 @@ MBR in `test/utils/contract-budgets.ts`. The checks live in
 
 | ID | Test | Verifies |
 | --- | --- | --- |
-| `CON-300` | Campaign matches the pinned size and MBR | Campaign approval/clear bytes, pages, global schema, and app MBR |
-| `CON-301` | ClaimsVault matches the pinned size and MBR | ClaimsVault approval/clear bytes, pages, global schema, and app MBR |
-| `CON-302` | Registry matches the pinned size and MBR | Registry approval/clear bytes, pages, global schema, and app MBR |
+| `CON-300` | Campaign matches the pinned artifact | Campaign approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-301` | ClaimsVault matches the pinned artifact | ClaimsVault approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-302` | Registry matches the pinned artifact | Registry approval/clear bytes, pages, global schema, app MBR, and program hash |
 
 ## Contract cost report
 
@@ -425,7 +425,7 @@ registration deposit (18,900 µA, returned by `unregister` in the
 `docs/limits.md` are updated.
 
 **Contract sizes.** `npm run test:size` reads the built ARC-56 bytecode and pins
-the approval/clear bytes, page count, schema, and app MBR in
+the approval/clear bytes, page count, schema, app MBR, and program hash in
 `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
 job after `npm run build`. See [`limits.md`](limits.md) for the current values.
 

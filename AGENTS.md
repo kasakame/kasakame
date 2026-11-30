@@ -200,7 +200,7 @@ the product contract. The pinned values and the AVM limits are in
   same change set. The report command is in
   [`docs/limits.md`](docs/limits.md#measure-the-current-sizes).
 - **The size budget is pinned.** `npm run test:size` asserts the compiled bytes,
-  pages, global schema, and app MBR in
+  pages, global schema, app MBR, and program hash in
   `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
   job after `npm run build`. Update the snapshot and `docs/limits.md` together.
   `npm run test:measure` reports the LocalNet group fees, takes, and
