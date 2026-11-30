@@ -362,14 +362,20 @@ The CLI keeps a small scope; these are the known limits.
 
 Source layout:
 
-- `src/app/` - the CLI shell: `run`, `parse`, `options`, `usage`, `network`, the lazy command `context`, and error messages.
+- `src/app/` - the CLI shell: `run`, `parse`, `usage`, and `network`.
+- `src/options.ts` - the shared `CliOptions` and command/network/signer types.
 - `src/auth/` - the signer selector (`open-session`), `mnemonic/` (Algo25 and
   Pera), and `wallet/` (the WalletConnect transport).
-- `src/commands/` - one module per command plus `shared/` formatting, lookup,
-  leaf selection, and vault writes.
+- `src/commands/` - one module per command plus `context.ts` (the lazy command
+  context) and `shared/` (error messages, formatting, lookup, leaf selection,
+  and vault writes).
 - `test/` - the LocalNet integration lane: `00-surface` (binary and parsing),
   `01-reads`, `02-backer-flows`, `03-creator-flows`, and `04-vault-cleanup`,
   with fixtures under `test/utils/`.
+
+The import direction is `app` -> `commands` -> `auth`; `src/options.ts` is the
+shared type module below all three, and the lint zones reject imports that point
+back up the chain.
 
 Unit specs stay colocated. `src/commands/test-fixtures.ts` holds plain test
 fixtures and is excluded from the build.

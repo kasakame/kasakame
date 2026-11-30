@@ -1,4 +1,5 @@
 import vitest from '@vitest/eslint-plugin'
+import checkFile from 'eslint-plugin-check-file'
 import noUnsanitized from 'eslint-plugin-no-unsanitized'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -29,6 +30,10 @@ export default createBaseConfig(import.meta.dirname, {
   },
   overrides: [
     {
+      files: ['**/*.{ts,tsx}'],
+      settings: { 'import/resolver': { typescript: true } },
+    },
+    {
       files: ['src/**/*.{ts,tsx}'],
       languageOptions: { globals: { ...globals.browser, ...globals.node } },
     },
@@ -49,6 +54,46 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
+      files: ['src/lib/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'],
+      rules: {
+        'import/no-restricted-paths': [
+          'error',
+          {
+            basePath: import.meta.dirname,
+            zones: [{ target: ['./src/lib', './src/components', './src/utils'], from: './src/features' }],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/features/**/*.{ts,tsx}'],
+      rules: {
+        'import/no-restricted-paths': [
+          'error',
+          {
+            basePath: import.meta.dirname,
+            zones: [
+              {
+                target: './src/features/account',
+                from: ['./src/features/campaigns', './src/features/layout'],
+                except: ['./index.ts'],
+              },
+              {
+                target: './src/features/campaigns',
+                from: ['./src/features/account', './src/features/layout'],
+                except: ['./index.ts'],
+              },
+              {
+                target: './src/features/layout',
+                from: ['./src/features/account', './src/features/campaigns'],
+                except: ['./index.ts'],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ['**/*.{jsx,tsx}'],
       plugins: { react, 'react-hooks': reactHooks, 'react-refresh': reactRefreshPlugin },
       settings: { react: { version: 'detect' } },
@@ -63,8 +108,10 @@ export default createBaseConfig(import.meta.dirname, {
         // Off: the remaining guards are strings, objects, or booleans whose falsy values render nothing; revisit if a numeric guard appears.
         'react/jsx-no-leaked-render': 'off',
         'react/jsx-no-script-url': 'error',
+        'react/jsx-max-depth': ['error', { max: 6 }],
         'react/no-array-index-key': 'error',
         'react/no-danger': 'error',
+        'react/no-multi-comp': 'error',
         'react/no-namespace': 'error',
         'react/no-unstable-nested-components': 'error',
         'react/self-closing-comp': 'error',
@@ -73,11 +120,34 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
+      files: ['**/*.spec.tsx'],
+      rules: {
+        // Test files define several small fixture components.
+        'react/no-multi-comp': 'off',
+      },
+    },
+    {
       files: ['src/**/*.{ts,tsx}'],
       plugins: { 'no-unsanitized': noUnsanitized },
       rules: {
         'no-unsanitized/method': 'error',
         'no-unsanitized/property': 'error',
+      },
+    },
+    {
+      files: ['src/**/*.ts', 'src/**/*.tsx'],
+      ignores: ['src/**/*.d.ts', 'src/main.tsx'],
+      plugins: { 'check-file': checkFile },
+      rules: {
+        'check-file/filename-naming-convention': [
+          'error',
+          {
+            'src/**/*.tsx': 'PASCAL_CASE',
+            'src/**/*.ts': 'CAMEL_CASE',
+          },
+          { ignoreMiddleExtensions: true },
+        ],
+        'check-file/folder-naming-convention': ['error', { 'src/**/': 'KEBAB_CASE' }],
       },
     },
     {

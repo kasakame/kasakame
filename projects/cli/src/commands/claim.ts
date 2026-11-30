@@ -1,5 +1,5 @@
 import { claim, fetchChainTimestamp, getCampaignStatus } from '@kasakame/sdk'
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { announceSubmit, printConfirmation } from './shared/format.js'
 import { campaignHeader, requireAppId } from './shared/lookup.js'
 

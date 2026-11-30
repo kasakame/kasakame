@@ -1,8 +1,8 @@
 import type * as Sdk from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommandContext } from '../app/context.js'
-import type { CliOptions } from '../app/options.js'
+import type { CliOptions } from '../options.js'
 import { runClaim } from './claim.js'
+import type { CommandContext } from './context.js'
 import type { FakeContext } from './test-fixtures.js'
 import { HEADER, WALLET, commandContext, commandContextWithoutAppId } from './test-fixtures.js'
 

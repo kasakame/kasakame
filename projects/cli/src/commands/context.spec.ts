@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CliOptions } from '../options.js'
 import { createCommandContext } from './context.js'
-import type { CliOptions } from './options.js'
 
 const openCliSessionMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 

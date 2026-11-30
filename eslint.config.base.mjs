@@ -219,6 +219,17 @@ export function createBaseConfig(projectDir, options = {}) {
         'no-promise-executor-return': 'error',
         'no-proto': 'error',
         'no-restricted-globals': ['error', 'isNaN', 'isFinite'],
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'],
+                message: 'Import the package entry point.',
+              },
+            ],
+          },
+        ],
         'no-return-assign': 'error',
         'no-script-url': 'error',
         'no-shadow': 'error',

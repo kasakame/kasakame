@@ -1,10 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
 import { u64be } from '../claim-tree/tree.js'
-import { APP_SPEC } from '../generated/CampaignClient.js'
-import { RegistryClient } from '../generated/RegistryClient.js'
-import { SPECS_VERSION } from '../generated/specs-version.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { APP_SPEC, RegistryClient, SPECS_VERSION } from './clients.js'
 import { classifyChainError, SdkError, throwSdkError } from './errors.js'
 
 // Byte width of the program-length prefix.

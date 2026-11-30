@@ -1,5 +1,5 @@
 import { fetchChainTimestamp, fetchVaultBox, getCampaignStatus, settleOpen } from '@kasakame/sdk'
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { campaignHeader, requireAppId } from './shared/lookup.js'
 import { runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
 

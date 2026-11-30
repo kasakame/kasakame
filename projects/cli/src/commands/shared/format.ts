@@ -1,6 +1,6 @@
 import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import type { CampaignHeader, CampaignStatus, WriteConfirmation } from '@kasakame/sdk'
-import type { CliOptions } from '../../app/options.js'
+import type { CliOptions } from '../../options.js'
 
 // ISO-8601 slice positions for `YYYY-MM-DD HH:MM`, and ALGO's six decimals.
 const MILLIS_PER_SECOND = 1000

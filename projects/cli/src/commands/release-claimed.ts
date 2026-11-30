@@ -1,5 +1,5 @@
 import { fetchVaultBox, releaseClaimed } from '@kasakame/sdk'
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { requireAppId } from './shared/lookup.js'
 import { runVaultWrite, VAULT_BOX_STATUS_CLAIMED } from './shared/vault.js'
 

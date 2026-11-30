@@ -1,6 +1,6 @@
 import type { SdkLogLevel } from '@kasakame/sdk'
 import { parseArgs } from 'node:util'
-import type { CliOptions, CommandName, NetworkName, SignerName } from './options.js'
+import type { CliOptions, CommandName, NetworkName, SignerName } from '../options.js'
 
 const TESTNET_VAULT_APP_ID = 774437570n
 const TESTNET_REGISTRY_APP_ID = 774437557n

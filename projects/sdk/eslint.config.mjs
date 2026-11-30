@@ -1,5 +1,6 @@
 import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
+import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
@@ -22,6 +23,10 @@ export default createBaseConfig(import.meta.dirname, {
   },
   overrides: [
     {
+      files: ['**/*.ts'],
+      settings: { 'import/resolver': { typescript: true } },
+    },
+    {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
       plugins: { n },
@@ -32,6 +37,34 @@ export default createBaseConfig(import.meta.dirname, {
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
         'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
         'no-console': 'error',
+      },
+    },
+    {
+      files: ['src/**/*.ts'],
+      ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**', 'src/transactions/clients.ts'],
+      rules: {
+        'import/no-restricted-paths': [
+          'error',
+          {
+            basePath: import.meta.dirname,
+            zones: [{ target: './src', from: './src/generated' }],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/**/*.ts', 'test/*.test.ts'],
+      plugins: { 'check-file': checkFile },
+      rules: {
+        'check-file/filename-naming-convention': [
+          'error',
+          {
+            'src/**/*.ts': 'KEBAB_CASE',
+            'test/*.test.ts': '[0-9][0-9]-*',
+          },
+          { ignoreMiddleExtensions: true },
+        ],
+        'check-file/folder-naming-convention': ['error', { 'src/**/': 'KEBAB_CASE' }],
       },
     },
   ],

@@ -1,8 +1,8 @@
 import type * as Sdk from '@kasakame/sdk'
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CliOptions } from '../options.js'
 import { configureNetwork } from './network.js'
-import type { CliOptions } from './options.js'
 
 const algorandMocks = vi.hoisted(() => {
   const testnet = { network: 'testnet' }

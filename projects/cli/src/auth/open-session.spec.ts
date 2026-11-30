@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CliOptions } from '../app/options.js'
+import type { CliOptions } from '../options.js'
 import { openCliSession } from './open-session.js'
 
 const mnemonicSessionMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())

@@ -2,7 +2,7 @@ import { AlgorandClient, Config } from '@algorandfoundation/algokit-utils'
 import { warningConsoleLogger } from '@algorandfoundation/algokit-utils/types/logging'
 import type { SdkLogger } from '@kasakame/sdk'
 import { configureSdk, createLevelLogger } from '@kasakame/sdk'
-import type { CliOptions, NetworkName } from './options.js'
+import type { CliOptions, NetworkName } from '../options.js'
 
 function algorandFor(network: NetworkName): AlgorandClient {
   if (network === 'testnet') return AlgorandClient.testNet()

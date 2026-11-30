@@ -1,8 +1,8 @@
 import type * as Sdk from '@kasakame/sdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
-import type { CommandContext } from '../app/context.js'
-import type { CliOptions } from '../app/options.js'
+import type { CliOptions } from '../options.js'
+import type { CommandContext } from './context.js'
 
 export const WALLET: Sdk.WalletSession = { address: 'BACKER', signer: () => Promise.resolve([]) }
 export const VALID_ADDRESS = '4JBYQTVKROJEKG6IZWFAOGGAM2KH65E7JUSC3S5C4EPYOCWGZJOYIRKGRI'

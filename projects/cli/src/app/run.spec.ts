@@ -1,6 +1,6 @@
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommandContext } from './context.js'
+import type { CommandContext } from '../commands/context.js'
 import { run } from './run.js'
 
 const configureNetworkMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())

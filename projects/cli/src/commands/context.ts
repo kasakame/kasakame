@@ -1,6 +1,6 @@
 import type { SignerSession } from '../auth/open-session.js'
 import { openCliSession } from '../auth/open-session.js'
-import type { CliOptions } from './options.js'
+import type { CliOptions } from '../options.js'
 
 /** Per-invocation command state: parsed options plus a signer opened on first use. */
 export interface CommandContext {

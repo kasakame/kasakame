@@ -1,3 +1,4 @@
+import { createCommandContext } from '../commands/context.js'
 import {
   runCampaigns,
   runClaim,
@@ -12,10 +13,9 @@ import {
   runWhoami,
   runWithdraw,
 } from '../commands/index.js'
-import { createCommandContext } from './context.js'
-import { cliErrorMessage } from './error-messages.js'
+import { cliErrorMessage } from '../commands/shared/error-messages.js'
+import type { CliOptions } from '../options.js'
 import { configureNetwork } from './network.js'
-import type { CliOptions } from './options.js'
 import { parseCliOptions } from './parse.js'
 import { USAGE } from './usage.js'
 

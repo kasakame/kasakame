@@ -6,12 +6,12 @@ import {
   MIN_CAMPAIGN_DURATION_SECONDS,
   MIN_GOAL_MICRO_ALGOS,
 } from '@kasakame/constants'
-import { CampaignFactory } from '../generated/CampaignClient.js'
 import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { waitForIndexerCatchUpBestEffort } from '../runtime/indexer.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { WalletSession } from './clients.js'
+import { CampaignFactory } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import {
