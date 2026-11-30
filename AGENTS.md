@@ -68,6 +68,19 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
 - `.github/ISSUE_TEMPLATE/` - issue forms for Task, Bug, Feature, Epic, and Component
 - [`README.md`](README.md) - project overview, quick start, and docs map
 
+## Code layout
+
+The canonical ownership table, folder maps, naming rules, import boundaries, and
+move/split playbook are in
+[`docs/conventions.md#code-layout`](docs/conventions.md#code-layout).
+
+- Put new code in the package that owns the concept; use the existing helper before adding another.
+- Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
+- Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
+- SDK generated clients are reached only through `transactions/clients.ts`.
+- CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
+- Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
+
 ## Commands
 
 Run from the repo root unless noted.
