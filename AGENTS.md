@@ -26,7 +26,10 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
     `create`; permissionless one-time `bindVault`; `register`/`unregister`, readonly
     `isRegistered`)
   - `smart_contracts/artifacts/` - **generated** (compiled TEAL, ARC-32/56 specs, clients)
-- `projects/frontend/` - React + Vite + TypeScript dApp
+- `projects/frontend/` - React + Vite + TypeScript dApp. `src/features/campaigns/`
+  groups pages under `browse/`, `create/`, `detail/`, and `pledges/`, with
+  `shared/` for cross-page pieces; `lib/` holds adapters and singletons, and
+  `test/` holds shared test helpers.
 - `projects/utils/` - private `@kasakame/utils` repo helpers: the `.` entry holds
   production-neutral hash/selector/bytes helpers, `./testing` holds LocalNet
   deploy/ledger helpers. Never published; consumers link it with a `file:`

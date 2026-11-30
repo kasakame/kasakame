@@ -1,7 +1,11 @@
-import { CampaignSummary, ConfirmationLine, DeleteSection, DeletedCampaign, PledgeSpendList } from './CampaignDetailSections'
+import { useCampaignMetadata } from '../shared/useCampaignMetadata'
+import CampaignSummary from './CampaignSummary'
+import ConfirmationLine from './ConfirmationLine'
+import DeleteSection from './DeleteSection'
+import DeletedCampaign from './DeletedCampaign'
 import PledgeForm from './PledgeForm'
+import PledgeSpendList from './PledgeSpendList'
 import { useCampaignDetail } from './useCampaignDetail'
-import { useCampaignMetadata } from './useCampaignMetadata'
 
 interface CampaignDetailProps {
   appId: bigint

@@ -1,5 +1,5 @@
-import type { CampaignViewModel } from '../../lib/campaign'
-import { formatAlgo, formatCountdown, formatDeadline } from '../../lib/format'
+import type { CampaignViewModel } from '../../../lib/campaign'
+import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from './CampaignImage'
 
 interface CampaignCardProps {

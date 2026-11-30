@@ -2,15 +2,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchChainTimestamp } from '../../lib/algorand'
-import { clearSession } from '../../lib/backend'
-import { toDateTimeLocal } from '../../lib/format'
-import { logError } from '../../lib/log'
-import { createCampaign, registerCampaign } from '../../lib/transaction'
-import { mockFetch } from '../../test/fetch'
-import { record, required } from '../../test/required'
-import type { WalletSignData } from '../../test/wallet'
-import { mockNetwork, mockWallet } from '../../test/wallet'
+import { fetchChainTimestamp } from '../../../lib/algorand'
+import { clearSession } from '../../../lib/backend'
+import { toDateTimeLocal } from '../../../lib/format'
+import { logError } from '../../../lib/log'
+import { createCampaign, registerCampaign } from '../../../lib/transaction'
+import { mockFetch } from '../../../test/fetch'
+import { record, required } from '../../../test/required'
+import type { WalletSignData } from '../../../test/wallet'
+import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
 
 const CHAIN_NOW = 1_000_000_020n
@@ -22,12 +22,12 @@ const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logErrorMock = vi.mocked(logError)
 const signDataMock = vi.fn<WalletSignData>()
 
-vi.mock('../../lib/log', () => ({
+vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
 
-vi.mock('../../lib/transaction', async () => {
-  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../lib/transaction')
+vi.mock('../../../lib/transaction', async () => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/transaction')
   return {
     createCampaign: vi.fn<typeof createCampaign>(),
     registerCampaign: vi.fn<typeof registerCampaign>(),
@@ -35,7 +35,7 @@ vi.mock('../../lib/transaction', async () => {
   }
 })
 
-vi.mock('../../lib/algorand', () => ({
+vi.mock('../../../lib/algorand', () => ({
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 

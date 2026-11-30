@@ -1,14 +1,14 @@
 import { MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
-import { classifyError, errorMessage } from '../../lib/errors'
-import { explorerTxUrl } from '../../lib/explorer'
-import { parseAlgoToMicroAlgos } from '../../lib/format'
-import { logError } from '../../lib/log'
-import { ensureLiveSessionFor } from '../../lib/session'
-import type { WriteConfirmation } from '../../lib/transaction'
-import { disconnectQuietly, pledge } from '../../lib/transaction'
-import { getWalletManager } from '../../lib/wallets'
+import { classifyError, errorMessage } from '../../../lib/errors'
+import { explorerTxUrl } from '../../../lib/explorer'
+import { parseAlgoToMicroAlgos } from '../../../lib/format'
+import { logError } from '../../../lib/log'
+import { ensureLiveSessionFor } from '../../../lib/session'
+import type { WriteConfirmation } from '../../../lib/transaction'
+import { disconnectQuietly, pledge } from '../../../lib/transaction'
+import { getWalletManager } from '../../../lib/wallets'
 
 interface PledgeFormProps {
   appId: bigint

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { CampaignMetadata } from '../../lib/metadata'
-import { fetchCampaignMetadata } from '../../lib/metadata'
+import type { CampaignMetadata } from './metadata'
+import { fetchCampaignMetadata } from './metadata'
 
 /**
  * Load the off-chain metadata blob for a `metadataUri`; null while blank/failed.

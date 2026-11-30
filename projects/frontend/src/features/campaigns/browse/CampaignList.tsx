@@ -1,6 +1,6 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
-import type { CampaignHeader, CampaignViewModel } from '../../lib/campaign'
+import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import {
   campaignFromHeader,
   enumerateCampaigns,
@@ -8,8 +8,8 @@ import {
   fetchMyPledge,
   getCachedCampaigns,
   listCampaigns,
-} from '../../lib/campaign'
-import CampaignCard from './CampaignCard'
+} from '../../../lib/campaign'
+import CampaignCard from '../shared/CampaignCard'
 
 interface CampaignListProps {
   /** Set when the user opens a specific campaign (state-based navigation). */

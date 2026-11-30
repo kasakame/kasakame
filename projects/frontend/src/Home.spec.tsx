@@ -23,8 +23,8 @@ vi.mock('./features/app/Nav', () => ({
   ),
 }))
 
-vi.mock('./features/campaigns/CampaignList', () => ({
-  default: ({ onSelectCampaign }: { onSelectCampaign: (id: bigint) => void }) => (
+vi.mock('./features/campaigns', () => ({
+  CampaignList: ({ onSelectCampaign }: { onSelectCampaign: (id: bigint) => void }) => (
     <button
       type="button"
       onClick={() => {
@@ -34,10 +34,7 @@ vi.mock('./features/campaigns/CampaignList', () => ({
       OPEN_CAMPAIGN_42
     </button>
   ),
-}))
-
-vi.mock('./features/campaigns/CampaignDetail', () => ({
-  default: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
+  CampaignDetail: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
     <div>
       DETAIL_{appId.toString()}
       <button type="button" onClick={onBack}>
@@ -45,10 +42,7 @@ vi.mock('./features/campaigns/CampaignDetail', () => ({
       </button>
     </div>
   ),
-}))
-
-vi.mock('./features/campaigns/CreateCampaignForm', () => ({
-  default: ({ onCreated, onCancel }: { onCreated: (id: bigint) => void; onCancel: () => void }) => (
+  CreateCampaignForm: ({ onCreated, onCancel }: { onCreated: (id: bigint) => void; onCancel: () => void }) => (
     <div>
       CREATE_FORM
       <button
@@ -64,6 +58,7 @@ vi.mock('./features/campaigns/CreateCampaignForm', () => ({
       </button>
     </div>
   ),
+  MyPledges: () => <div>MY_PLEDGES</div>,
 }))
 
 describe('Home', () => {

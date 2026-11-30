@@ -1,8 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FetchResult } from '../../test/fetch'
-import { mockFetch } from '../../test/fetch'
-import { required } from '../../test/required'
+import type { FetchResult } from '../../../test/fetch'
+import { mockFetch } from '../../../test/fetch'
+import { required } from '../../../test/required'
 import { useCampaignMetadata } from './useCampaignMetadata'
 
 describe('useCampaignMetadata', () => {

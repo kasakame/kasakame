@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchChainTimestamp } from '../../lib/algorand'
-import type { CampaignHeader, CampaignViewModel } from '../../lib/campaign'
-import { enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../lib/campaign'
-import { required } from '../../test/required'
-import { mockWallet } from '../../test/wallet'
+import { fetchChainTimestamp } from '../../../lib/algorand'
+import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
+import { enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../../lib/campaign'
+import { required } from '../../../test/required'
+import { mockWallet } from '../../../test/wallet'
 import MyPledges from './MyPledges'
 
 const useWalletMock = mockWallet()
@@ -18,12 +18,12 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-vi.mock('../../lib/algorand', () => ({
+vi.mock('../../../lib/algorand', () => ({
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
-vi.mock('../../lib/campaign', async () => {
-  const actual = await vi.importActual('../../lib/campaign')
+vi.mock('../../../lib/campaign', async () => {
+  const actual = await vi.importActual('../../../lib/campaign')
   return {
     ...actual,
     enumerateCampaigns: vi.fn<typeof enumerateCampaigns>(),
@@ -32,7 +32,7 @@ vi.mock('../../lib/campaign', async () => {
   }
 })
 
-vi.mock('./CampaignCard', () => ({
+vi.mock('../shared/CampaignCard', () => ({
   default: ({ campaign, onSelect }: { campaign: CampaignViewModel; onSelect: (id: bigint) => void }) => (
     <div>
       <button
