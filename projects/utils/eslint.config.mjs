@@ -25,6 +25,18 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
+      files: ['release/smoke/constants.ts'],
+      rules: {
+        // The smoke test resolves the source entry to prove the shipped package exposes it.
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [{ group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'], message: 'Import the package entry point.' }],
+          },
+        ],
+      },
+    },
+    {
       files: ['**/*.spec.ts'],
       rules: {
         '@typescript-eslint/no-magic-numbers': 'off',

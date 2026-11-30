@@ -228,6 +228,10 @@ export function createBaseConfig(projectDir, options = {}) {
                 group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'],
                 message: 'Import the package entry point.',
               },
+              {
+                group: ['@kasakame/constants/source'],
+                message: 'Import @kasakame/constants; /source is only for Puya contract programs.',
+              },
             ],
           },
         ],
