@@ -69,6 +69,7 @@ algokit project bootstrap all    # install deps for contracts + frontend + sdk +
 algokit localnet start           # start algod + indexer (Docker)
 
 npx --yes markdownlint-cli2@0.23.2        # markdownlint across all docs (add --fix to autofix)
+npm run lint:docs --prefix projects/utils  # lint TS/JS fenced blocks in docs and package READMEs
 git ls-files -z '*.sh' '*.bash' | xargs -0 -r shellcheck  # ShellCheck all tracked shell scripts
 node projects/utils/scripts/check-comments.ts  # one-line/200-char comment rule (--report for the baseline)
 

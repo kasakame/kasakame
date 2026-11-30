@@ -85,12 +85,13 @@ reasoning behind the splits.
 - **CI calls the per-project npm scripts directly** (`npm run lint`, …), not
   `algokit project run`. The algokit wrapper is a local convenience and runs
   projects sequentially.
-- **Repo checks cover workflows, shell scripts, and Markdown.** The
-  `repo-lint` job runs actionlint for `.github/**`, the runner's preinstalled
+- **Repo checks cover workflows, shell scripts, Markdown, and its code blocks.**
+  The `repo-lint` job runs actionlint for `.github/**`, the runner's preinstalled
   ShellCheck over every tracked `.sh`/`.bash` file via `git ls-files`
-  (`shellcheck -x` follows sourced files), and markdownlint. Each step is
-  conditional on its filter and independent, so one failure does not hide the
-  others. Workflow files are checked by actionlint; the multi-line AlgoKit and
+  (`shellcheck -x` follows sourced files), markdownlint, and `@eslint/markdown`
+  over the TypeScript/JavaScript fenced blocks in `docs/` and the READMEs. Each
+  step is conditional on its filter and independent, so one failure does not
+  hide the others. Workflow files are checked by actionlint; the multi-line AlgoKit and
   local-SDK install blocks live in `.github/scripts/*.sh` and are checked by
   ShellCheck.
 - **Run once per change.** The workflow triggers on `pull_request` (any branch)
@@ -262,8 +263,9 @@ change detection and forces every `run_*` output, so it executes the full
 graph. The workflow defaults to
 `permissions: contents: read`; `changes` adds `pull-requests: read` for the PR
 changed-files API. No job needs repository write access. Licenses are excluded
-from every filter; Markdown files and `.markdownlint-cli2.jsonc` only set
-`markdown`. It exposes the raw filters plus derived trigger outputs:
+from every filter; Markdown files, `.markdownlint-cli2.jsonc`, and the docs
+lint config only set `markdown`. It exposes the raw filters plus derived trigger
+outputs:
 
 - `contracts`, `sdk`, `frontend`, `cli`, `backend`, `utils`, `utils_core`,
   `constants` - the project path itself, no folding. A contracts change does not
@@ -282,7 +284,8 @@ from every filter; Markdown files and `.markdownlint-cli2.jsonc` only set
   oracle. `check-sdk` also regenerates the committed claim-tree vectors from it
   and fails on drift. An oracle-only change does not trigger LocalNet, so it
   runs the offline suites, not `integration-test-contracts`.
-- `markdown` - `**/*.md` and `.markdownlint-cli2.jsonc`.
+- `markdown` - `**/*.md`, `.markdownlint-cli2.jsonc`, and
+  `projects/utils/eslint.markdown.config.mjs`.
 - `shell` - tracked shell scripts: `**/*.sh` and `**/*.bash`.
 - `workspace` - any other non-inert root path outside the seven projects (root
   config, `.prettierrc.json`, a new project). It fails open to the verification
@@ -317,8 +320,9 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   actionlint in the `rhysd/actionlint:1.7.12` container (which bundles
   ShellCheck for workflow `run:` blocks), the runner's preinstalled ShellCheck
   over every tracked `.sh`/`.bash` file via `git ls-files`, and
-  `npx --yes markdownlint-cli2@0.23.2` over every `*.md` file. The steps are
-  independent, so one failure does not hide the others.
+  `npx --yes markdownlint-cli2@0.23.2` over every `*.md` file, and
+  `npm run lint:docs --prefix projects/utils` over the fenced code blocks. The
+  steps are independent, so one failure does not hide the others.
 - **`compile-contracts`** - runs when `run_compile_contracts` is true. Installs Node + AlgoKit,
   compiles the contracts (`npm run build` → TEAL + ARC-56 specs and generated
   clients), and uploads `contracts-artifacts` with `overwrite: true` and 7-day
