@@ -1,4 +1,3 @@
-import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
@@ -15,11 +14,6 @@ export default createBaseConfig(import.meta.dirname, {
     ...vitest.configs.recommended.rules,
     'vitest/require-mock-type-parameters': 'error',
     '@typescript-eslint/no-unsafe-type-assertion': 'error',
-  },
-  extraPlugins: { '@eslint-community/eslint-plugin-eslint-comments': comments },
-  extraRules: {
-    '@eslint-community/eslint-plugin-eslint-comments/no-unlimited-disable': 'error',
-    '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
   },
   overrides: [
     {

@@ -1,3 +1,4 @@
+import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import security from 'eslint-plugin-security'
@@ -9,6 +10,11 @@ export default createBaseConfig(import.meta.dirname, {
   sonarjs: true,
   unicorn: true,
   testFiles: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/test-fixtures.ts'],
+  testPlugins: { vitest },
+  testRules: {
+    ...vitest.configs.recommended.rules,
+    'vitest/require-mock-type-parameters': 'error',
+  },
   overrides: [
     {
       files: ['**/*.ts'],
@@ -21,8 +27,10 @@ export default createBaseConfig(import.meta.dirname, {
       rules: {
         ...NODE_RULES,
         ...SECURITY_RULES,
+        '@typescript-eslint/explicit-module-boundary-types': 'error',
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
+        'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
         'import/no-restricted-paths': [
           'error',
           {

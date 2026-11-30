@@ -1,4 +1,3 @@
-import comments from '@eslint-community/eslint-plugin-eslint-comments'
 import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
 import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
@@ -16,11 +15,6 @@ export default createBaseConfig(import.meta.dirname, {
     ...vitest.configs.recommended.rules,
     // Contract tests assert through shared flow helpers; name the ones the rule cannot follow.
     'vitest/expect-expect': ['error', { assertFunctionNames: ['expect*', 'assert*', 'runSequence'] }],
-  },
-  extraPlugins: { '@eslint-community/eslint-plugin-eslint-comments': comments },
-  extraRules: {
-    '@eslint-community/eslint-plugin-eslint-comments/no-unlimited-disable': 'error',
-    '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
   },
   overrides: [
     {

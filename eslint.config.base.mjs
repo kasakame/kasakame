@@ -123,7 +123,7 @@ const SOURCE_STYLE_RULES = {
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
  * @param {string} projectDir Absolute project directory.
- * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, extra plugins and rules, SonarJS, and overrides.
+ * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, SonarJS, Unicorn, and overrides.
  * @returns {import('eslint').Linter.Config[]} Flat config blocks.
  */
 export function createBaseConfig(projectDir, options = {}) {
@@ -133,6 +133,8 @@ export function createBaseConfig(projectDir, options = {}) {
   const jsdocModule = require('eslint-plugin-jsdoc')
   const jsdoc = jsdocModule.default ?? jsdocModule
   const importPlugin = require('eslint-plugin-import')
+  const eslintCommentsModule = require('@eslint-community/eslint-plugin-eslint-comments')
+  const eslintComments = eslintCommentsModule.default ?? eslintCommentsModule
   const prettier = require('eslint-config-prettier')
   const globals = require('globals')
   const { defineConfig } = require('eslint/config')
@@ -145,8 +147,6 @@ export function createBaseConfig(projectDir, options = {}) {
     testFiles,
     testPlugins = {},
     testRules = {},
-    extraPlugins = {},
-    extraRules = {},
     sonarjs = false,
     unicorn = false,
     styleIgnores = [],
@@ -322,8 +322,13 @@ export function createBaseConfig(projectDir, options = {}) {
     },
     {
       files,
-      plugins: extraPlugins,
-      rules: extraRules,
+      plugins: { '@eslint-community/eslint-plugin-eslint-comments': eslintComments },
+      rules: {
+        '@eslint-community/eslint-plugin-eslint-comments/no-duplicate-disable': 'error',
+        '@eslint-community/eslint-plugin-eslint-comments/no-unlimited-disable': 'error',
+        '@eslint-community/eslint-plugin-eslint-comments/no-unused-enable': 'error',
+        '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
+      },
     },
     ...(sonarjsPlugin
       ? [

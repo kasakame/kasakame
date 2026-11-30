@@ -43,6 +43,7 @@ export default createBaseConfig(import.meta.dirname, {
       rules: {
         '@typescript-eslint/no-magic-numbers': NO_MAGIC_NUMBERS,
         '@typescript-eslint/no-unsafe-type-assertion': 'error',
+        'import/no-extraneous-dependencies': ['error', { devDependencies: false }],
         'no-console': 'error',
       },
     },

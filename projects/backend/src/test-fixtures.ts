@@ -123,8 +123,7 @@ function loginPaymentBlob(
       genesisHash: new Uint8Array(32),
     },
   })
-  // Test fixtures use explicit fees, so the deprecation's flat-fee rationale does not apply.
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- fixtures use explicit fees, so the deprecation's flat-fee rationale does not apply.
   return bytesToBase64(algosdk.signTransaction(txn, sk).blob)
 }
 
