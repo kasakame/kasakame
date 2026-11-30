@@ -179,6 +179,7 @@ function formatDelta(value: number): string {
  */
 function readBaseline(): Baseline {
   if (!fs.existsSync(BASELINE_PATH)) return {}
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the committed baseline follows this module's own schema.
   return JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) as Baseline
 }
 

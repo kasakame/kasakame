@@ -12,8 +12,10 @@ import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete, decodeAddress, getApplicationAddress } from 'algosdk'
 import { beforeAll, describe, expect, test } from 'vitest'
 import type { CampaignFixture, ContractStack, CreditOptions, RegisterAttemptOptions } from './utils'
+/* eslint-disable vitest/no-conditional-in-test -- the forged path follows the tree's popcount shape. */
 import {
   ClaimTreeOracle,
+  asBytes,
   attemptCampaignSpend,
   buildCreditGroup,
   buildPledgeGroup,
@@ -168,7 +170,7 @@ describe('04 bad paths', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, [], false)
     await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /credit must follow pledge/u)
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   })
 
   test('CON-107 unregistered campaign cannot be credited', { tags: ['bad', 'always'] }, async () => {
@@ -176,7 +178,7 @@ describe('04 bad paths', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 1n * MICRO_ALGOS_PER_ALGO }, [])
     await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign not registered/u)
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   })
 
   test('CON-108 cancel after the deadline is rejected', { tags: ['bad', 'always'] }, async () => {
@@ -238,7 +240,7 @@ describe('04 bad paths', () => {
       /cancel would drop below goal in the final day/u,
       { accounts: [backerA.addr.toString()], campaignBox: campaign.appId },
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(2n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(2n * MICRO_ALGOS_PER_ALGO)
   })
 
   test('CON-131 final-day cancel that keeps the goal is allowed', { tags: ['bad', 'always'] }, async () => {
@@ -267,7 +269,7 @@ describe('04 bad paths', () => {
       'cancelPledge(uint64,uint64,byte[],byte[])void',
       campaign.oracle,
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
   })
 
   test('CON-132 a goal-dropping cancel before the final day is allowed', { tags: ['bad', 'always'] }, async () => {
@@ -295,7 +297,7 @@ describe('04 bad paths', () => {
       'cancelPledge(uint64,uint64,byte[],byte[])void',
       campaign.oracle,
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(1n * MICRO_ALGOS_PER_ALGO)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
   })
 
   test('CON-109 refund before the deadline is rejected', { tags: ['bad', 'always'] }, async () => {
@@ -392,7 +394,7 @@ describe('04 bad paths', () => {
       () => strangerGroup.send({ suppressLog: true }),
       /only the campaign creator can unregister/u,
     )
-    expect(await isRegistered(stack.registry.client, pristine.appId, stack.ownerAddress)).toEqual(true)
+    expect(await isRegistered(stack.registry.client, pristine.appId, stack.ownerAddress)).toStrictEqual(true)
   })
 
   test('CON-114 credit without a preceding pledge is rejected', { tags: ['bad', 'always'] }, async () => {
@@ -511,7 +513,7 @@ describe('04 bad paths', () => {
         /campaign is not refundable/u,
         { campaignBox: open.campaign.appId },
       )
-      expect(await campaignState(open.campaign.appClient)).toEqual(openState)
+      expect(await campaignState(open.campaign.appClient)).toStrictEqual(openState)
 
       const claimedCreator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const claimedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
@@ -591,7 +593,7 @@ describe('04 bad paths', () => {
         /deadline has not passed/u,
         { accounts: [earlyBacker.addr.toString()], campaignBox: early.appId },
       )
-      expect(await campaignState(early.appClient)).toEqual(earlyState)
+      expect(await campaignState(early.appClient)).toStrictEqual(earlyState)
 
       const goal = await createBadPathCampaign(fixture, stack, { goal: 1n * MICRO_ALGOS_PER_ALGO })
       const goalBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
@@ -779,8 +781,8 @@ describe('04 bad paths', () => {
 
     await expect(use(backerA, 0, txidA, oldPathA)).rejects.toThrow(/proof does not match root/u)
     await expect(use(backerB, 1, txidB, oldPathB)).rejects.toThrow(/proof does not match root/u)
-    expect(await campaignState(campaign.appClient)).toEqual(state)
-    expect(await campaignBox(stack.vault.client, campaign.appId)).toEqual(box)
+    expect(await campaignState(campaign.appClient)).toStrictEqual(state)
+    expect(await campaignBox(stack.vault.client, campaign.appId)).toStrictEqual(box)
 
     const current = campaign.oracle.path(1)
     const currentBlob = concatHex([...current.siblings, ...(current.top === null ? [] : [current.top]), ...current.lower])
@@ -798,8 +800,8 @@ describe('04 bad paths', () => {
       })
     }
     await expect(doubleGroup.send({ suppressLog: true })).rejects.toThrow(/proof does not match root/u)
-    expect(await campaignState(campaign.appClient)).toEqual(state)
-    expect(await campaignBox(stack.vault.client, campaign.appId)).toEqual(box)
+    expect(await campaignState(campaign.appClient)).toStrictEqual(state)
+    expect(await campaignBox(stack.vault.client, campaign.appId)).toStrictEqual(box)
 
     const fresh = campaign.oracle.path(1)
     const flip = (hex: string): string => `${hex.startsWith('00') ? '01' : '00'}${hex.slice(2)}`
@@ -1036,8 +1038,8 @@ describe('04 bad paths', () => {
     await expectRegisterRejected({ sender: campaign.creator, paymentSender: stranger }, /payment must come from the caller/u)
     await expectRegisterRejected({ trailing: true }, /register must be the final transaction in the group/u)
     await expectRegisterRejected({ rekeyTo: creator }, /payment must not rekey/u)
-    expect((await campaignState(campaign.appClient)).n).toEqual(0n)
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   })
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {
@@ -1046,10 +1048,10 @@ describe('04 bad paths', () => {
       title: 't'.repeat(123),
       uri: 'u'.repeat(117),
     })
-    const title = (await campaign.appClient.state.global.getValue('title')) as Uint8Array
-    const uri = (await campaign.appClient.state.global.getValue('metadataUri')) as Uint8Array
-    expect(title.length).toEqual(123)
-    expect(uri.length).toEqual(117)
+    const title = asBytes(await campaign.appClient.state.global.getValue('title'))
+    const uri = asBytes(await campaign.appClient.state.global.getValue('metadataUri'))
+    expect(title.length).toStrictEqual(123)
+    expect(uri.length).toStrictEqual(117)
 
     await expect(deployCampaign(stack, creator, { title: 't'.repeat(124) })).rejects.toThrow(/title must be 123 bytes or fewer/u)
     await expect(deployCampaign(stack, creator, { uri: 'u'.repeat(118) })).rejects.toThrow(/metadata uri must be 117 bytes or fewer/u)

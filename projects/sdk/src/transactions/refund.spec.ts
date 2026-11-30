@@ -42,7 +42,7 @@ describe('refund', () => {
     await transactions.refundGroup(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
 
     const call = fixtures.paramsCampaignRefundMock.mock.calls[0]?.[0]
-    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 7_000n })
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 7_000n } })
   })
 
   it('refund routes straight to the vault once settled', async () => {
@@ -56,7 +56,7 @@ describe('refund', () => {
     expect(fixtures.paramsCampaignRefundMock).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'vault' })
     const call = fixtures.paramsVaultRefundMock.mock.calls[0]?.[0]
-    expect(call?.extraFee).toEqual({ amountInMicroAlgo: 3_000n })
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 3_000n } })
   })
 
   it('refund routes through the campaign when no box exists yet', async () => {

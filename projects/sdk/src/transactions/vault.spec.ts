@@ -43,7 +43,7 @@ describe('vault helpers', () => {
     refundWindowMock.mockResolvedValue(63_072_000n)
     sweepTargetMock.mockResolvedValue('SWEEP')
     vaultRegistryMock.mockResolvedValue(1_001n)
-    await expect(fetchVaultConfig()).resolves.toEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
+    await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
   })
 
   it('fetchVaultConfig defaults a missing Registry to zero', async () => {

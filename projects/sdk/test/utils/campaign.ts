@@ -77,7 +77,7 @@ export function leafAt(leaves: BackerLeaf[], position: number): BackerLeaf {
  * @param expected The expected positions and amounts.
  */
 export function expectLeaves(leaves: BackerLeaf[], expected: { position: number; amount: bigint }[]): void {
-  expect(leaves.map(({ position, amount }) => ({ position, amount }))).toEqual(expected)
+  expect(leaves.map(({ position, amount }) => ({ position, amount }))).toStrictEqual(expected)
 }
 
 /**

@@ -2,6 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, MIN_REFUND_WINDOW_SECONDS, SECONDS_PER_DAY, VAULT_BOX_MBR_MICRO_ALGOS } from '@kasakame/constants'
 import { claim, deleteCampaign, fetchChainTimestamp, pledge, refund, settleOpen, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { accountInfo, advanceTime, assertAccountDelta } from '@kasakame/utils/testing'
+import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
 import type { CliSigner, CliStack } from './utils/index.js'
 import {
@@ -60,7 +61,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const refunded = await runCli(['refund', appId.toString(), '--all'], options(backer))
     expectCliOk(refunded)
     expect(refunded.stdout).toContain('Refunded 1 pledge.')
-    expect(await leavesOf(appId, backer.address)).toEqual([])
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
     expect((await campaignState(appId, backer.address)).box).toMatchObject({ paidOut: 2n * MICRO_ALGOS_PER_ALGO })
   })
 
@@ -75,7 +76,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const openSnapshot = await campaignState(open.appId, backer.address)
     const openResult = await runCli(['settle-open', open.appId.toString()], options(backer))
     expectCliError(openResult, 'The deadline has not passed yet.')
-    expect(await campaignState(open.appId, backer.address)).toEqual(openSnapshot)
+    expect(await campaignState(open.appId, backer.address)).toStrictEqual(openSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n
     const successful = await createTestCampaign(creator.wallet, MICRO_ALGOS_PER_ALGO, { deadline })
@@ -109,7 +110,7 @@ describe('CLI vault cleanup (localnet)', () => {
     expectCliOk(dryRun)
     expect(dryRun.stdout).toContain(`Would settle campaign ${failed.appId.toString()} as failed.`)
     expect(dryRun.stdout).toContain('Dry run: nothing submitted.')
-    expect(await campaignState(failed.appId, backer.address)).toEqual(failedSnapshot)
+    expect(await campaignState(failed.appId, backer.address)).toStrictEqual(failedSnapshot)
   })
 
   test('CLI-042 finalize sweeps the residual after the refund window', { tags: ['smoke', 'happy', 'always'] }, async () => {
@@ -120,7 +121,7 @@ describe('CLI vault cleanup (localnet)', () => {
     await settleOpen(appId, creator.wallet)
     await waitForIndexerCatchUp()
     const [leaf] = await leavesOf(appId, backer.address)
-    if (leaf === undefined) throw new Error('missing refundable leaf')
+    assert(leaf !== undefined, 'missing refundable leaf')
     await refund(appId, backer.wallet, leaf)
     await waitForIndexerCatchUp()
     await advanceTime(fixture, MIN_REFUND_WINDOW_SECONDS + 4_000)
@@ -151,7 +152,7 @@ describe('CLI vault cleanup (localnet)', () => {
     await settleOpen(appId, creator.wallet)
     await waitForIndexerCatchUp()
     const [leaf] = await leavesOf(appId, backer.address)
-    if (leaf === undefined) throw new Error('missing refundable leaf')
+    assert(leaf !== undefined, 'missing refundable leaf')
     await refund(appId, backer.wallet, leaf)
     await waitForIndexerCatchUp()
 
@@ -198,7 +199,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const before = await accountInfo(stack.algorand, stranger.address)
     const openWindow = await runCli(['finalize', failed.toString()], options(stranger))
     expectCliError(openWindow, `The refund window for campaign ${failed.toString()} is open until`)
-    expect(await campaignState(failed, backer.address)).toEqual(failedSnapshot)
+    expect(await campaignState(failed, backer.address)).toStrictEqual(failedSnapshot)
     assertAccountDelta('stranger', before, await accountInfo(stack.algorand, stranger.address), { balance: 0n })
 
     const claimedDeadline = (await fetchChainTimestamp()) + DAY + 60n
@@ -271,7 +272,7 @@ describe('CLI vault cleanup (localnet)', () => {
     expectCliOk(dryRun)
     expect(dryRun.stdout).toContain(`Would release the vault box for claimed campaign ${claimed.appId.toString()}.`)
     expect(dryRun.stdout).toContain('Dry run: nothing submitted.')
-    expect(await campaignState(claimed.appId, backer.address)).toEqual(claimedSnapshot)
+    expect(await campaignState(claimed.appId, backer.address)).toStrictEqual(claimedSnapshot)
   })
 
   test('CLI-047 refund rejects a closed refund window', { tags: ['bad', 'always'] }, async () => {
@@ -286,7 +287,7 @@ describe('CLI vault cleanup (localnet)', () => {
     const before = await accountInfo(stack.algorand, backer.address)
     const result = await runCli(['refund', appId.toString(), '--all'], options(backer))
     expectCliError(result, /The refund window has closed\.|Could not refund the pledges\. Please try again\./u)
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: 0n })
   })
 })

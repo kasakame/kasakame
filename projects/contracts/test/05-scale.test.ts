@@ -67,17 +67,17 @@ describe('05 many actors and campaigns', () => {
         }
 
         const state = await campaignState(campaign.appClient)
-        expect(state.n).toEqual(BigInt(total))
-        expect(state.raised).toEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
+        expect(state.n).toStrictEqual(BigInt(total))
+        expect(state.raised).toStrictEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
 
         campaigns.push(campaign)
         backers.push(campaignBackers)
         txids.push(campaignTxids)
       }
 
-      expect(new Set(campaigns.map((campaign) => campaign.appId.toString())).size).toEqual(scale.campaigns)
-      expect(new Set(backers.flat().map((backer) => backer.addr.toString())).size).toEqual(scale.backers)
-      expect(creators.length).toEqual(scale.creators)
+      expect(new Set(campaigns.map((campaign) => campaign.appId.toString())).size).toStrictEqual(scale.campaigns)
+      expect(new Set(backers.flat().map((backer) => backer.addr.toString())).size).toStrictEqual(scale.backers)
+      expect(creators.length).toStrictEqual(scale.creators)
 
       await advanceTime(fixture, SECONDS_PER_DAY)
       for (let leaf = 0; leaf < total; leaf++) {
@@ -95,12 +95,12 @@ describe('05 many actors and campaigns', () => {
         )
       }
 
-      expect((await campaignState(at(campaigns, 0).appClient)).raised).toEqual(0n)
-      expect((await campaignState(at(campaigns, 1).appClient)).raised).toEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
+      expect((await campaignState(at(campaigns, 0).appClient)).raised).toStrictEqual(0n)
+      expect((await campaignState(at(campaigns, 1).appClient)).raised).toStrictEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
       const box0 = await campaignBox(stack.vault.client, at(campaigns, 0).appId)
       const box1 = await campaignBox(stack.vault.client, at(campaigns, 1).appId)
-      expect(box0.paidOut).toEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
-      expect(box1.paidOut).toEqual(0n)
+      expect(box0.paidOut).toStrictEqual(BigInt(total) * MICRO_ALGOS_PER_ALGO)
+      expect(box1.paidOut).toStrictEqual(0n)
     },
   )
 })

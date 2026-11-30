@@ -55,7 +55,7 @@ describe('CLI creator flows (localnet)', () => {
 
     const after = await accountInfo(stack.algorand, creator.address)
     assertAccountDelta('creator', before, after, { balance: MICRO_ALGOS_PER_ALGO - 3n * stack.minFee })
-    expect((await headerOf(appId))?.status).toEqual('claimed')
+    expect((await headerOf(appId))?.status).toStrictEqual('claimed')
     expect((await campaignState(appId, backer.address)).box).toMatchObject({
       status: 3,
       paidIn: MICRO_ALGOS_PER_ALGO,
@@ -75,7 +75,7 @@ describe('CLI creator flows (localnet)', () => {
     const openSnapshot = await campaignState(open.appId, creator.address)
     const openResult = await runCli(['claim', open.appId.toString()], options(creator))
     expectCliError(openResult, `Campaign ${open.appId.toString()} is still open; claim opens after its deadline`)
-    expect(await campaignState(open.appId, creator.address)).toEqual(openSnapshot)
+    expect(await campaignState(open.appId, creator.address)).toStrictEqual(openSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n
     const successful = await createTestCampaign(creator.wallet, MICRO_ALGOS_PER_ALGO, { deadline })
@@ -92,15 +92,15 @@ describe('CLI creator flows (localnet)', () => {
     expectCliOk(dryRun)
     expect(dryRun.stdout).toContain(`Would claim campaign ${successful.appId.toString()} as ${creator.address}.`)
     expect(dryRun.stdout).toContain('Dry run: nothing submitted.')
-    expect(await campaignState(successful.appId, creator.address)).toEqual(successfulSnapshot)
+    expect(await campaignState(successful.appId, creator.address)).toStrictEqual(successfulSnapshot)
 
     const failedResult = await runCli(['claim', failed.appId.toString()], options(creator))
     expectCliError(failedResult, `Campaign ${failed.appId.toString()} failed; there is nothing to claim`)
-    expect(await campaignState(failed.appId, creator.address)).toEqual(failedSnapshot)
+    expect(await campaignState(failed.appId, creator.address)).toStrictEqual(failedSnapshot)
 
     const strangerResult = await runCli(['claim', successful.appId.toString()], options(stranger))
     expectCliError(strangerResult, `Campaign ${successful.appId.toString()} was created by ${creator.address}; only the creator can claim`)
-    expect(await campaignState(successful.appId, creator.address)).toEqual(successfulSnapshot)
+    expect(await campaignState(successful.appId, creator.address)).toStrictEqual(successfulSnapshot)
     assertAccountDelta('creator', before, await accountInfo(stack.algorand, creator.address), { balance: 0n })
 
     await claim(successful.appId, creator.wallet)
@@ -177,7 +177,7 @@ describe('CLI creator flows (localnet)', () => {
     const liveSnapshot = await campaignState(live.appId, creator.address)
     const liveResult = await runCli(['delete', live.appId.toString()], options(creator))
     expectCliError(liveResult, `Campaign ${live.appId.toString()} is still open with live pledges; cancel them or wait for the deadline`)
-    expect(await campaignState(live.appId, creator.address)).toEqual(liveSnapshot)
+    expect(await campaignState(live.appId, creator.address)).toStrictEqual(liveSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n
     const successful = await createTestCampaign(creator.wallet, MICRO_ALGOS_PER_ALGO, { deadline })
@@ -186,7 +186,7 @@ describe('CLI creator flows (localnet)', () => {
     const successfulSnapshot = await campaignState(successful.appId, creator.address)
     const successfulResult = await runCli(['delete', successful.appId.toString()], options(creator))
     expectCliError(successfulResult, `Campaign ${successful.appId.toString()} reached its goal; claim it before deleting`)
-    expect(await campaignState(successful.appId, creator.address)).toEqual(successfulSnapshot)
+    expect(await campaignState(successful.appId, creator.address)).toStrictEqual(successfulSnapshot)
 
     const pristine = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO)
     const strangerResult = await runCli(['delete', pristine.appId.toString()], options(backer))
@@ -216,7 +216,7 @@ describe('CLI creator flows (localnet)', () => {
     await pledge(withdrawn.appId, backer.wallet, MICRO_ALGOS_PER_ALGO)
     const withdrawResult = await runCli(['withdraw', withdrawn.appId.toString()], options(backer))
     expectCliOk(withdrawResult)
-    expect(await leavesOf(withdrawn.appId, backer.address)).toEqual([])
+    expect(await leavesOf(withdrawn.appId, backer.address)).toStrictEqual([])
 
     const before = await accountInfo(stack.algorand, creator.address)
     const deleteResult = await runCli(['delete', withdrawn.appId.toString()], options(creator))

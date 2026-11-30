@@ -6,26 +6,26 @@ import { MAX_TREE_SIZE, pledgeOpUpIterations, refundOpUpIterations } from './ind
 
 describe('fee sizing', () => {
   it('computes pledge OpUp iterations from the tree size', () => {
-    expect(pledgeOpUpIterations(0n)).toEqual(0)
-    expect(pledgeOpUpIterations(4n)).toEqual(0)
-    expect(pledgeOpUpIterations(15n)).toEqual(1)
-    expect(pledgeOpUpIterations(1023n)).toEqual(3)
-    expect(pledgeOpUpIterations(MAX_TREE_SIZE)).toEqual(6)
+    expect(pledgeOpUpIterations(0n)).toStrictEqual(0)
+    expect(pledgeOpUpIterations(4n)).toStrictEqual(0)
+    expect(pledgeOpUpIterations(15n)).toStrictEqual(1)
+    expect(pledgeOpUpIterations(1023n)).toStrictEqual(3)
+    expect(pledgeOpUpIterations(MAX_TREE_SIZE)).toStrictEqual(6)
   })
 
   it('computes spend OpUp iterations from the zero-headroom path bound', () => {
-    expect(refundOpUpIterations(1n, 0n)).toEqual(2)
-    expect(refundOpUpIterations(4n, 0n)).toEqual(2)
-    expect(refundOpUpIterations(15n, 0n)).toEqual(4)
-    expect(refundOpUpIterations(47n, 0n)).toEqual(5)
-    expect(refundOpUpIterations(100n, 0n)).toEqual(5)
-    expect(refundOpUpIterations(100n, 64n)).toEqual(4)
-    expect(refundOpUpIterations(1_024n, 0n)).toEqual(5)
-    expect(refundOpUpIterations(MAX_TREE_SIZE, 0n)).toEqual(15)
+    expect(refundOpUpIterations(1n, 0n)).toStrictEqual(2)
+    expect(refundOpUpIterations(4n, 0n)).toStrictEqual(2)
+    expect(refundOpUpIterations(15n, 0n)).toStrictEqual(4)
+    expect(refundOpUpIterations(47n, 0n)).toStrictEqual(5)
+    expect(refundOpUpIterations(100n, 0n)).toStrictEqual(5)
+    expect(refundOpUpIterations(100n, 64n)).toStrictEqual(4)
+    expect(refundOpUpIterations(1_024n, 0n)).toStrictEqual(5)
+    expect(refundOpUpIterations(MAX_TREE_SIZE, 0n)).toStrictEqual(15)
   })
 
   it('pins the supported tree size to 524,287', () => {
-    expect(MAX_TREE_SIZE).toEqual(524_287n)
+    expect(MAX_TREE_SIZE).toStrictEqual(524_287n)
   })
 
   it('uses the shared contract budget constants', () => {

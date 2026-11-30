@@ -1,3 +1,4 @@
+import vitest from '@vitest/eslint-plugin'
 import { createBaseConfig } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
@@ -5,6 +6,7 @@ export default createBaseConfig(import.meta.dirname, {
   sonarjs: true,
   unicorn: true,
   testFiles: ['src/**/*.spec.ts'],
+  testPlugins: { vitest },
   overrides: [
     {
       files: ['src/**/*.ts'],

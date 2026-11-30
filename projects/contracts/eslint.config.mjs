@@ -13,8 +13,6 @@ export default createBaseConfig(import.meta.dirname, {
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
-    // Tests keep unsafe casts until the typed-mock tickets replace them.
-    '@typescript-eslint/no-unsafe-type-assertion': 'off',
     // Contract tests assert through shared flow helpers; name the ones the rule cannot follow.
     'vitest/expect-expect': ['error', { assertFunctionNames: ['expect*', 'assert*', 'runSequence'] }],
   },

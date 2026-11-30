@@ -15,6 +15,12 @@ import { campaignState } from './state'
 
 const Z = new Uint8Array(32)
 
+function at<T>(values: T[], index: number): T {
+  const value = values[index]
+  if (value === undefined) throw new Error(`missing index ${index.toString()}`)
+  return value
+}
+
 const sha = (data: Uint8Array): Uint8Array => createHash('sha512-256').update(data).digest()
 const pair = (left: Uint8Array, right: Uint8Array): Uint8Array => sha(Buffer.concat([left, right]))
 
@@ -42,10 +48,10 @@ interface PeaksWithLevels {
 function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
   const nodes: Uint8Array[][] = [leaves]
   for (let level = 1; 2 ** level <= leaves.length; level++) {
-    const previous = nodes[level - 1] as Uint8Array[]
+    const previous = at(nodes, level - 1)
     const count = Math.floor(leaves.length / 2 ** level)
     const row: Uint8Array[] = []
-    for (let i = 0; i < count; i++) row.push(pair(previous[2 * i] as Uint8Array, previous[2 * i + 1] as Uint8Array))
+    for (let i = 0; i < count; i++) row.push(pair(at(previous, 2 * i), at(previous, 2 * i + 1)))
     nodes.push(row)
   }
   return nodes
@@ -54,15 +60,15 @@ function buildNodes(leaves: Uint8Array[]): Uint8Array[][] {
 function peaksWithLevels(n: number, nodes: Uint8Array[][]): PeaksWithLevels[] {
   const peaks: PeaksWithLevels[] = []
   for (let level = 0; 2 ** level <= n; level++) {
-    if (((n >> level) & 1) === 1) peaks.push({ level, value: nodes[level]?.[(n >> level) - 1] as Uint8Array })
+    if (((n >> level) & 1) === 1) peaks.push({ level, value: at(at(nodes, level), (n >> level) - 1) })
   }
   return peaks
 }
 
 function fold(peaks: Uint8Array[]): Uint8Array {
   if (peaks.length === 0) return Z
-  let acc = peaks[peaks.length - 1] as Uint8Array
-  for (let i = peaks.length - 2; i >= 0; i--) acc = pair(acc, peaks[i] as Uint8Array)
+  let acc = at(peaks, peaks.length - 1)
+  for (let i = peaks.length - 2; i >= 0; i--) acc = pair(acc, at(peaks, i))
   return acc
 }
 
@@ -123,7 +129,7 @@ export class FastTree {
   append(leaf: Uint8Array, txid: string): void {
     let merged = leaf
     const trailing = this.trailingOnes(this.leaves.length)
-    for (let i = 0; i < trailing; i++) merged = pair(this.peaksValue[i] as Uint8Array, merged)
+    for (let i = 0; i < trailing; i++) merged = pair(at(this.peaksValue, i), merged)
     this.peaksValue = [merged, ...this.peaksValue.slice(trailing)]
     this.leaves.push(leaf)
     this.txids.push(txid)
@@ -135,7 +141,7 @@ export class FastTree {
     const siblings: Uint8Array[] = []
     for (let level = 0; level < r; level++) {
       const i = Math.floor(k / 2 ** level)
-      siblings.push(nodes[level]?.[i % 2 === 0 ? i + 1 : i - 1] as Uint8Array)
+      siblings.push(at(at(nodes, level), i % 2 === 0 ? i + 1 : i - 1))
     }
     const peaks = peaksWithLevels(this.n, nodes)
     const higher = peaks.filter((peak) => peak.level > r).map((peak) => peak.value)

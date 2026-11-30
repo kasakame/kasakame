@@ -1,7 +1,8 @@
+import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.js'
 import { pool } from '../db.js'
-import { token } from '../test-fixtures.js'
+import { isRecord, token } from '../test-fixtures.js'
 
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
@@ -31,11 +32,12 @@ describe('POST /uploads/metadata', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ cid: 'QmMeta' })
+    expect(response.json()).toStrictEqual({ cid: 'QmMeta' })
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://api.pinata.cloud/pinning/pinJSONToIPFS')
-    const body = JSON.parse(String(seen[0]?.init.body)) as Record<string, unknown>
-    expect(body).toEqual({
+    const body: unknown = JSON.parse(String(seen[0]?.init.body))
+    assert(isRecord(body))
+    expect(body).toStrictEqual({
       pinataContent: { name: 'Kyogre', description: 'A story', image: 'ipfs://QmCover', category: 'Games' },
       pinataMetadata: { name: 'Kyogre' },
     })
@@ -61,8 +63,9 @@ describe('POST /uploads/metadata', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    const body = JSON.parse(String(seen[0]?.body)) as Record<string, unknown>
-    expect(body).toEqual({ pinataContent: { name: 'Kyogre', image: 'ipfs://QmCover' }, pinataMetadata: { name: 'Kyogre' } })
+    const body: unknown = JSON.parse(String(seen[0]?.body))
+    assert(isRecord(body))
+    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: 'ipfs://QmCover' }, pinataMetadata: { name: 'Kyogre' } })
   })
 
   it('rejects unauthenticated uploads', async () => {

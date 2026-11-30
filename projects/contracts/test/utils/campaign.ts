@@ -152,18 +152,18 @@ export async function pledge(
 
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerBefore.balance - backerAfter.balance - amount).toEqual(PLEDGE_GROUP_FEE_MICRO_ALGOS + extraFee)
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultAfter.balance - vaultBefore.balance).toEqual(amount)
-  expect(vaultAfter.minBalance - vaultBefore.minBalance).toEqual(hadBox ? 0n : VAULT_BOX_MBR_MICRO_ALGOS)
+  expect(backerBefore.balance - backerAfter.balance - amount).toStrictEqual(PLEDGE_GROUP_FEE_MICRO_ALGOS + extraFee)
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultAfter.balance - vaultBefore.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance - vaultBefore.minBalance).toStrictEqual(hadBox ? 0n : VAULT_BOX_MBR_MICRO_ALGOS)
 
   const exp = oracle.append(addrHex(backerAddr), amount, txidHex)
   const st = await campaignState(appClient)
-  expect(st.n).toEqual(BigInt(exp.n))
-  expect(st.root).toEqual(exp.root)
-  expect(st.raised).toEqual(BigInt(exp.raised))
+  expect(st.n).toStrictEqual(BigInt(exp.n))
+  expect(st.root).toStrictEqual(exp.root)
+  expect(st.raised).toStrictEqual(BigInt(exp.raised))
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidIn - box.paidOut).toEqual(BigInt(exp.raised))
+  expect(box.paidIn - box.paidOut).toStrictEqual(BigInt(exp.raised))
   return txidHex
 }
 
@@ -248,21 +248,21 @@ export async function spendCampaign(
     feeMicroAlgos: spendFee(path, 2),
   })
   await composer.send({ suppressLog: true })
-  if (options.expectedTakes !== undefined) expect(takes).toEqual(options.expectedTakes)
+  if (options.expectedTakes !== undefined) expect(takes).toStrictEqual(options.expectedTakes)
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerAfter.balance - backerBefore.balance).toEqual(amount - spendFee(path, 2))
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultBefore.balance - vaultAfter.balance).toEqual(amount)
-  expect(vaultAfter.minBalance).toEqual(vaultBefore.minBalance)
+  expect(backerAfter.balance - backerBefore.balance).toStrictEqual(amount - spendFee(path, 2))
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultBefore.balance - vaultAfter.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance).toStrictEqual(vaultBefore.minBalance)
 
   const exp = oracle.spend(k, amount)
   const st = await campaignState(appClient)
-  expect(st.n).toEqual(BigInt(exp.n))
-  expect(st.root).toEqual(exp.root)
-  expect(st.raised).toEqual(BigInt(exp.raised))
+  expect(st.n).toStrictEqual(BigInt(exp.n))
+  expect(st.root).toStrictEqual(exp.root)
+  expect(st.raised).toStrictEqual(BigInt(exp.raised))
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidOut).toEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
   return takes
 }
 
@@ -304,18 +304,18 @@ export async function spendVault(
   })
   const takes = await simulatedTakeCount(composer, 'vault-refund', { appCalls: 1, feeMicroAlgos: spendFee(path, 1) })
   await composer.send({ suppressLog: true })
-  if (options.expectedTakes !== undefined) expect(takes).toEqual(options.expectedTakes)
+  if (options.expectedTakes !== undefined) expect(takes).toStrictEqual(options.expectedTakes)
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerAfter.balance - backerBefore.balance).toEqual(amount - spendFee(path, 1))
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultBefore.balance - vaultAfter.balance).toEqual(amount)
-  expect(vaultAfter.minBalance).toEqual(vaultBefore.minBalance)
+  expect(backerAfter.balance - backerBefore.balance).toStrictEqual(amount - spendFee(path, 1))
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultBefore.balance - vaultAfter.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance).toStrictEqual(vaultBefore.minBalance)
 
   const exp = oracle.spend(k, amount)
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.root).toEqual(exp.root)
-  expect(box.paidOut).toEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.root).toStrictEqual(exp.root)
+  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
   return takes
 }
 

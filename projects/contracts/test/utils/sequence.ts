@@ -147,11 +147,11 @@ export async function runSequence(fixture: AlgorandFixture, stack: ContractStack
     })
 
     const spent = leaves.filter((leaf) => leaf.spent).length
-    expect(await balanceOf(stack.algorand, stack.sweeperAddress)).toEqual(
+    expect(await balanceOf(stack.algorand, stack.sweeperAddress)).toStrictEqual(
       sweeperBefore + BigInt(config.maxN - spent) * MICRO_ALGOS_PER_ALGO,
     )
-    expect(await minBalanceOf(stack.algorand, stack.vault.address)).toEqual(vaultMinBefore - VAULT_BOX_MBR_MICRO_ALGOS)
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await minBalanceOf(stack.algorand, stack.vault.address)).toStrictEqual(vaultMinBefore - VAULT_BOX_MBR_MICRO_ALGOS)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(

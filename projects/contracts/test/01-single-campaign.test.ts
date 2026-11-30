@@ -56,10 +56,10 @@ describe('01 single campaign', () => {
       campaign = await deployCampaign(stack, creator.addr.toString())
       oracle = new ClaimTreeOracle('single-campaign-')
 
-      expect((await campaignState(campaign.appClient)).n).toEqual(0n)
-      expect((await campaignState(campaign.appClient)).raised).toEqual(0n)
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
-      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toEqual(true)
+      expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
+      expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
+      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(true)
     })
 
     test('CON-011 pledge to campaign A', async () => {
@@ -67,9 +67,9 @@ describe('01 single campaign', () => {
       txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
 
       const state = await campaignState(campaign.appClient)
-      expect(state.n).toEqual(1n)
-      expect(state.raised).toEqual(2n * MICRO_ALGOS_PER_ALGO)
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(true)
+      expect(state.n).toStrictEqual(1n)
+      expect(state.raised).toStrictEqual(2n * MICRO_ALGOS_PER_ALGO)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(true)
     })
 
     test('CON-012 cancel the pledge', async () => {
@@ -85,15 +85,15 @@ describe('01 single campaign', () => {
         oracle,
       )
 
-      expect((await campaignState(campaign.appClient)).raised).toEqual(0n)
+      expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
     })
 
     test('CON-013 delete the cancelled campaign', async () => {
       await deleteCampaign(stack, campaign.appId, creator.addr.toString())
 
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(true)
-      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toEqual(false)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(true)
+      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
     })
   })
 
@@ -104,7 +104,7 @@ describe('01 single campaign', () => {
     await deleteCampaign(stack, campaign.appId, creator.addr.toString())
 
     await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
-    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toEqual(false)
+    expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
 
     const unregisteredCreator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const unregistered = await deployCampaign(stack, unregisteredCreator.addr.toString(), { register: false })
@@ -142,8 +142,8 @@ describe('01 single campaign', () => {
     const oracle = new ClaimTreeOracle('min-pledge-')
 
     const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle)
-    expect((await campaignState(campaign.appClient)).raised).toEqual(MIN_PLEDGE_MICRO_ALGOS)
-    expect((await campaignBox(stack.vault.client, campaign.appId)).paidIn).toEqual(MIN_PLEDGE_MICRO_ALGOS)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)
+    expect((await campaignBox(stack.vault.client, campaign.appId)).paidIn).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)
 
     await spendCampaign(
       stack,
@@ -156,7 +156,7 @@ describe('01 single campaign', () => {
       'cancelPledge(uint64,uint64,byte[],byte[])void',
       oracle,
     )
-    expect((await campaignState(campaign.appClient)).raised).toEqual(0n)
+    expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
 
     await deleteCampaign(stack, campaign.appId, creator.addr.toString())
   })

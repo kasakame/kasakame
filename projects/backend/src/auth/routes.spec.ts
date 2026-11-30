@@ -48,7 +48,7 @@ describe('auth routes', () => {
     const app = buildApp()
     const health = await app.inject({ method: 'GET', url: '/health' })
     expect(health.statusCode).toBe(200)
-    expect(health.json()).toEqual({ status: 'ok' })
+    expect(health.json()).toStrictEqual({ status: 'ok' })
   })
 
   it('rejects malformed challenge requests', async () => {

@@ -36,9 +36,9 @@ describe('fetchMyLeaves', () => {
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA, payB, callB]]])))
 
     const leaves = await fetchMyLeaves(CAMPAIGN, BACKER_A)
-    expect(leaves).toEqual([])
+    expect(leaves).toStrictEqual([])
     const leavesB = await fetchMyLeaves(CAMPAIGN, BACKER_B)
-    expect(leavesB.map((leaf) => [leaf.position, leaf.amount])).toEqual([[1, 1_000_000n]])
+    expect(leavesB.map((leaf) => [leaf.position, leaf.amount])).toStrictEqual([[1, 1_000_000n]])
   })
 })
 
@@ -67,8 +67,8 @@ describe('loadTree', () => {
     )
 
     const tree = await loadTree(CAMPAIGN, VAULT_ID, VAULT)
-    expect(tree.leaves.length).toEqual(2)
-    expect(tree.raised).toEqual(1_000_000n)
+    expect(tree.leaves.length).toStrictEqual(2)
+    expect(tree.raised).toStrictEqual(1_000_000n)
   })
 
   it('rejects a spend for a position that was never pledged', async () => {

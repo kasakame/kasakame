@@ -19,7 +19,7 @@ function fakeAlgorand(): {
 } {
   const fromEnvironment = vi.fn<(...args: unknown[]) => unknown>(() => ({ addr: 'ENVDEPLOYER' }))
   const setSigner = vi.fn<(...args: unknown[]) => unknown>()
-  // eslint-disable-next-line no-restricted-syntax -- partial double: resolveDeployerAccount reads only account.fromEnvironment and account.setSigner.
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial double: resolveDeployerAccount reads only account.fromEnvironment and account.setSigner.
   const algorand = { account: { fromEnvironment, setSigner } } as unknown as AlgorandClient
   return { algorand, fromEnvironment, setSigner }
 }
@@ -42,7 +42,7 @@ describe('resolveDeployerAccount', () => {
   it('uses the DEPLOYER environment account when no mnemonic is set', async () => {
     const { algorand, fromEnvironment, setSigner } = fakeAlgorand()
 
-    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+    await expect(resolveDeployerAccount(algorand)).resolves.toStrictEqual({ addr: 'ENVDEPLOYER' })
     expect(fromEnvironment).toHaveBeenCalledWith('DEPLOYER')
     expect(setSigner).not.toHaveBeenCalled()
   })
@@ -51,10 +51,10 @@ describe('resolveDeployerAccount', () => {
     const { algorand, fromEnvironment } = fakeAlgorand()
 
     vi.stubEnv('DEPLOYER_MNEMONIC', '')
-    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+    await expect(resolveDeployerAccount(algorand)).resolves.toStrictEqual({ addr: 'ENVDEPLOYER' })
 
     vi.stubEnv('DEPLOYER_MNEMONIC', 'one two three')
-    await expect(resolveDeployerAccount(algorand)).resolves.toEqual({ addr: 'ENVDEPLOYER' })
+    await expect(resolveDeployerAccount(algorand)).resolves.toStrictEqual({ addr: 'ENVDEPLOYER' })
     expect(fromEnvironment).toHaveBeenCalledTimes(2)
   })
 

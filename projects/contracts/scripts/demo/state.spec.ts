@@ -72,7 +72,7 @@ describe('readSeedState', () => {
     existsSync.mockReturnValue(true)
     readFileSync.mockReturnValue(JSON.stringify(seedState))
 
-    expect(readSeedState()).toEqual(seedState)
+    expect(readSeedState()).toStrictEqual(seedState)
     expect(readFileSync).toHaveBeenCalledWith(STATE_PATH, 'utf8')
   })
 })
@@ -95,12 +95,12 @@ describe('clearSeedState', () => {
 
 describe('ABI helpers', () => {
   it('encodes an app id as eight big-endian bytes', () => {
-    expect([...appIdBytes(0x0102_0304_0506_0708n)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
-    expect([...appIdBytes(0n)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+    expect([...appIdBytes(0x0102_0304_0506_0708n)]).toStrictEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect([...appIdBytes(0n)]).toStrictEqual([0, 0, 0, 0, 0, 0, 0, 0])
   })
 
   it('builds the vault box key from the campaign app id', () => {
-    expect([...vaultBoxName(0x0102_0304_0506_0708n)]).toEqual([0x63, 1, 2, 3, 4, 5, 6, 7, 8])
-    expect([...vaultBoxName(0n)]).toEqual([0x63, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect([...vaultBoxName(0x0102_0304_0506_0708n)]).toStrictEqual([0x63, 1, 2, 3, 4, 5, 6, 7, 8])
+    expect([...vaultBoxName(0n)]).toStrictEqual([0x63, 0, 0, 0, 0, 0, 0, 0, 0])
   })
 })

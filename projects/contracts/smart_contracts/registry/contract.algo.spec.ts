@@ -82,7 +82,7 @@ describe('Registry', () => {
   function createVault(registry: Registry, sweep: Account = ctx.defaultSender, window: number = MIN_REFUND_WINDOW_SECONDS): Application {
     const vault = ctx.contract.create(ClaimsVault)
     vault.create(ctx.ledger.getApplicationForContract(registry), sweep, window)
-    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(vault.registry as unknown as { value: unknown }).value = ctx.ledger.getApplicationForContract(registry).id
     return ctx.ledger.getApplicationForContract(vault)
   }
@@ -93,7 +93,7 @@ describe('Registry', () => {
   ): Application {
     const campaign = ctx.contract.create(Campaign)
     campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE)
-    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(campaign.vault as unknown as { value: unknown }).value = vault.id
     if (fields !== undefined) {
       campaign.status.value = fields.status
@@ -121,7 +121,7 @@ describe('Registry', () => {
   function isRegistered(registry: Registry, app: Application): boolean {
     let result = false
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: registry, sender: ctx.defaultSender })]).execute(() => {
-      // eslint-disable-next-line no-restricted-syntax -- the simulator returns the branded ABI value; the test compares the external boolean.
+      // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the simulator returns the branded ABI value; the test compares the external boolean.
       result = toExternalValue(registry.isRegistered(app) as unknown as string) as unknown as boolean
     })
     return result
@@ -168,11 +168,11 @@ describe('Registry', () => {
       const vaultHash = new Uint8Array(32).fill(0x22)
       const registry = createRegistry({ campaignHash, vaultHash })
 
-      expect(Buffer.from(toExternalValue(registry.campaignProgramHash.value))).toEqual(Buffer.from(campaignHash))
-      expect(Buffer.from(toExternalValue(registry.vaultProgramHash.value))).toEqual(Buffer.from(vaultHash))
-      expect(registry.expectedSweepTarget.value).toEqual(ctx.defaultSender)
-      expect(registry.expectedRefundWindow.value).toEqual(MIN_REFUND_WINDOW_SECONDS)
-      expect(registry.vault.value).toEqual(0)
+      expect(Buffer.from(toExternalValue(registry.campaignProgramHash.value))).toStrictEqual(Buffer.from(campaignHash))
+      expect(Buffer.from(toExternalValue(registry.vaultProgramHash.value))).toStrictEqual(Buffer.from(vaultHash))
+      expect(registry.expectedSweepTarget.value).toStrictEqual(ctx.defaultSender)
+      expect(registry.expectedRefundWindow.value).toStrictEqual(MIN_REFUND_WINDOW_SECONDS)
+      expect(registry.vault.value).toStrictEqual(0)
     })
 
     test('rejects a campaign program hash of the wrong length', () => {
@@ -213,12 +213,12 @@ describe('Registry', () => {
 
     test('accepts a refund window exactly at the 30-day minimum', () => {
       const registry = createRegistry({ window: MIN_REFUND_WINDOW_SECONDS })
-      expect(registry.expectedRefundWindow.value).toEqual(MIN_REFUND_WINDOW_SECONDS)
+      expect(registry.expectedRefundWindow.value).toStrictEqual(MIN_REFUND_WINDOW_SECONDS)
     })
 
     test('accepts a refund window exactly at the 10-year maximum', () => {
       const registry = createRegistry({ window: MAX_REFUND_WINDOW_SECONDS })
-      expect(registry.expectedRefundWindow.value).toEqual(MAX_REFUND_WINDOW_SECONDS)
+      expect(registry.expectedRefundWindow.value).toStrictEqual(MAX_REFUND_WINDOW_SECONDS)
     })
 
     test('rejects a refund window above the cap', () => {
@@ -242,7 +242,7 @@ describe('Registry', () => {
       const registry = createRegistry({ vaultHash: vaultProgramHash() })
       const vault = createVault(registry)
       bind(registry, vault)
-      expect(registry.vault.value).toEqual(vault.id)
+      expect(registry.vault.value).toStrictEqual(vault.id)
       expect(() => {
         bind(registry, vault)
       }).toThrow('vault already bound')
@@ -322,9 +322,9 @@ describe('Registry', () => {
       const app = createCampaign(vault)
 
       registerAs(registry, app)
-      expect(registry.registered(app.id).value).toEqual(ctx.defaultSender)
-      expect(isRegistered(registry, app)).toEqual(true)
-      expect(isRegistered(registry, ctx.any.application({ applicationId: 999 }))).toEqual(false)
+      expect(registry.registered(app.id).value).toStrictEqual(ctx.defaultSender)
+      expect(isRegistered(registry, app)).toStrictEqual(true)
+      expect(isRegistered(registry, ctx.any.application({ applicationId: 999 }))).toStrictEqual(false)
     })
 
     test('rejects registration before the official vault is bound', () => {
@@ -565,8 +565,8 @@ describe('Registry', () => {
 
       expect(registry.registered(app.id).exists).toBe(false)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(payout.receiver).toEqual(ctx.defaultSender)
-      expect(payout.amount).toEqual(Number(REGISTER_DEPOSIT_MICRO_ALGOS))
+      expect(payout.receiver).toStrictEqual(ctx.defaultSender)
+      expect(payout.amount).toStrictEqual(Number(REGISTER_DEPOSIT_MICRO_ALGOS))
     })
 
     test('allows an all-cancelled campaign before the deadline', () => {

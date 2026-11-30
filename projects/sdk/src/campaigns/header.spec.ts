@@ -143,7 +143,7 @@ describe('fetchCampaignHeader', () => {
 
   it('reads a live campaign from global state', async () => {
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: 'My first novel',
@@ -166,7 +166,7 @@ describe('fetchCampaignHeader', () => {
       },
     })
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: '',
@@ -193,7 +193,7 @@ describe('fetchCampaignHeader', () => {
       },
     })
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'failed' }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'failed' }))
   })
 
   it('live campaign with claimed status maps to claimed', async () => {
@@ -210,7 +210,7 @@ describe('fetchCampaignHeader', () => {
       },
     })
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed' }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed' }))
   })
 
   it('decodes a deleted campaign from its creation transaction and vault box', async () => {
@@ -252,7 +252,7 @@ describe('fetchCampaignHeader', () => {
     fetchVaultBoxMock.mockResolvedValue(vaultBox)
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: 'Deleted campaign',
@@ -305,7 +305,7 @@ describe('fetchCampaignHeader', () => {
     fetchVaultBoxMock.mockResolvedValue(undefined)
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: 'Deleted campaign',
@@ -336,7 +336,7 @@ describe('fetchCampaignHeader', () => {
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 3_000_000n, paidOut: 0n, status: VAULT_BOX_STATUS_OPEN, settledAt: 0n })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: '',
       title: '',
@@ -364,7 +364,7 @@ describe('fetchCampaignHeader', () => {
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 5_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_FAILED, settledAt: 0n })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: '',
@@ -400,7 +400,7 @@ describe('fetchCampaignHeader', () => {
     fetchVaultBoxMock.mockResolvedValue(undefined)
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: '',
@@ -447,7 +447,7 @@ describe('fetchCampaignHeader', () => {
     )
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
+    expect(header).toStrictEqual({
       id: 42n,
       creator: 'SENDER',
       title: 'Deleted campaign',
@@ -469,7 +469,7 @@ describe('fetchCampaignHeader', () => {
     })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
@@ -477,7 +477,7 @@ describe('fetchCampaignHeader', () => {
     mockDeletedCampaign({ createdAtRound: 100n, deletedAtRound: 200n, deletion: {} })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
@@ -488,7 +488,7 @@ describe('fetchCampaignHeader', () => {
     })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n, title: '', goalMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n, title: '', goalMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
@@ -500,7 +500,7 @@ describe('fetchCampaignHeader', () => {
     })
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 
   it('keeps claimed status with a zero total when payClaim is missing', async () => {
@@ -514,7 +514,7 @@ describe('fetchCampaignHeader', () => {
     )
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 
   it('keeps claimed status with a zero total when the payout payment is missing', async () => {
@@ -533,6 +533,6 @@ describe('fetchCampaignHeader', () => {
     )
 
     const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 })

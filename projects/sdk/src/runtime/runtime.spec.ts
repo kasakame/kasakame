@@ -34,8 +34,8 @@ describe('configureSdk', () => {
     const algorand = fakeAlgorand()
     configureSdk({ algorand, registryAppId: 1001n, vaultAppId: 2002n })
     expect(getSdkConfig().algorand).toBe(algorand)
-    expect(getSdkConfig().registryAppId).toEqual(1001n)
-    expect(getSdkConfig().vaultAppId).toEqual(2002n)
+    expect(getSdkConfig().registryAppId).toStrictEqual(1001n)
+    expect(getSdkConfig().vaultAppId).toStrictEqual(2002n)
   })
 
   it('installs the structured logger and resets it when omitted', () => {
@@ -69,7 +69,7 @@ describe('chain plumbing', () => {
   it('reads the latest block header timestamp', async () => {
     algodStatus.mockResolvedValue({ lastRound: 42n })
     algodBlock.mockResolvedValue({ block: { header: { timestamp: 123n } } })
-    expect(await fetchChainTimestamp()).toEqual(123n)
+    expect(await fetchChainTimestamp()).toStrictEqual(123n)
     expect(algodBlock).toHaveBeenCalledWith(42n, true)
   })
 

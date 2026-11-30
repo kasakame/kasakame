@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { describe, expect, it } from 'vitest'
 import * as constants from './index.js'
 
@@ -85,15 +86,20 @@ const PINNED = {
   REGISTRY_BOX_PREFIX: 'r',
 } satisfies Record<keyof typeof constants, bigint | number | string>
 
+function isConstantName(value: string): value is keyof typeof constants {
+  return value in constants
+}
+
 describe('constants', () => {
   it('exports exactly the pinned surface', () => {
-    expect(Object.keys(constants).sort((left, right) => left.localeCompare(right))).toEqual(
+    expect(Object.keys(constants).sort((left, right) => left.localeCompare(right))).toStrictEqual(
       Object.keys(PINNED).sort((left, right) => left.localeCompare(right)),
     )
   })
 
-  it.each(Object.entries(PINNED))('pins %s', (name, value) => {
-    expect(constants[name as keyof typeof constants]).toBe(value)
+  it.each(Object.keys(PINNED))('pins %s', (name) => {
+    assert(isConstantName(name))
+    expect(constants[name]).toBe(PINNED[name])
   })
 })
 

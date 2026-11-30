@@ -10,6 +10,16 @@ interface Keypair {
 }
 
 /**
+ * Narrow a decoded value to a plain object.
+ *
+ * @param value Decoded value.
+ * @returns True when the value is a plain record.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
  * Generate a test keypair.
  *
  * @returns The address and signing key.
@@ -127,5 +137,5 @@ function loginPaymentBlob(
   return bytesToBase64(algosdk.signTransaction(txn, sk).blob)
 }
 
-export { arc60Sign, bytesToBase64, keypair, loginPaymentBlob, siwaData, token }
+export { arc60Sign, bytesToBase64, isRecord, keypair, loginPaymentBlob, siwaData, token }
 export type { Keypair }
