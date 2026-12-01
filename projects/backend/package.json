@@ -33,7 +33,7 @@
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.1",
-    "@vitest/eslint-plugin": "1.5.4",
+    "@vitest/eslint-plugin": "1.6.28",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",

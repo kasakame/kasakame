@@ -78,7 +78,7 @@
     "@types/node": "^24.0.0",
     "@types/qrcode-terminal": "^0.12.2",
     "@vitest/coverage-v8": "^5.0.5",
-    "@vitest/eslint-plugin": "1.5.4",
+    "@vitest/eslint-plugin": "1.6.28",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",
