@@ -24,7 +24,7 @@ function appParams(globalState: algosdk.indexerModels.TealKeyValue[]): algosdk.i
   })
 }
 
-function campaignApp(overrides: { status?: bigint; raised?: bigint } = {}): algosdk.indexerModels.Application {
+function campaignApp(overrides: { status?: bigint; raised?: bigint; n?: bigint } = {}): algosdk.indexerModels.Application {
   const globalState = [
     kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
     kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
@@ -34,14 +34,14 @@ function campaignApp(overrides: { status?: bigint; raised?: bigint } = {}): algo
     kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
     kv('status', tealUint(overrides.status ?? 0n)),
     kv('root', tealBytes(new Uint8Array(32))),
-    kv('n', tealUint(0n)),
+    kv('n', tealUint(overrides.n ?? 0n)),
   ]
   return new algosdk.indexerModels.Application({ id: 42n, params: appParams(globalState) })
 }
 
 describe('decodeGlobalState', () => {
-  it('decodes creator, title, metadata uri, goal, deadline, raised, and status', () => {
-    const app = campaignApp()
+  it('decodes creator, title, metadata uri, goal, deadline, raised, status, and n', () => {
+    const app = campaignApp({ n: 3n })
     const state = decodeGlobalState(app)
     expect(state.creator).toBe(ZERO_ADDRESS)
     expect(state.title).toBe('My first novel')
@@ -50,6 +50,7 @@ describe('decodeGlobalState', () => {
     expect(state.deadline).toBe(2_000n)
     expect(state.raised).toBe(5_000_000n)
     expect(state.status).toBe(0n)
+    expect(state.n).toBe(3n)
   })
 
   it('ignores unknown keys', () => {

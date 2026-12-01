@@ -1,3 +1,4 @@
+import { MAX_TREE_SIZE } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import type { CampaignHeader } from './index.js'
@@ -25,7 +26,7 @@ function appParams(globalState: algosdk.indexerModels.TealKeyValue[]): algosdk.i
   })
 }
 
-function campaignApp(overrides: { status?: bigint; raised?: bigint } = {}): algosdk.indexerModels.Application {
+function campaignApp(overrides: { status?: bigint; raised?: bigint; n?: bigint } = {}): algosdk.indexerModels.Application {
   const globalState = [
     kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
     kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
@@ -35,7 +36,7 @@ function campaignApp(overrides: { status?: bigint; raised?: bigint } = {}): algo
     kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
     kv('status', tealUint(overrides.status ?? 0n)),
     kv('root', tealBytes(new Uint8Array(32))),
-    kv('n', tealUint(0n)),
+    kv('n', tealUint(overrides.n ?? 0n)),
   ]
   return new algosdk.indexerModels.Application({ id: 42n, params: appParams(globalState) })
 }
@@ -72,6 +73,22 @@ describe('getCampaignStatus', () => {
 
   it('returns successful when claimed after the deadline', () => {
     expect(getCampaignStatus(header({ status: 'claimed', deadlineSeconds: 500n }), 1_000n)).toBe('successful')
+  })
+
+  it('returns failed for a settled-failed campaign before the deadline', () => {
+    expect(getCampaignStatus(header({ status: 'failed' }), 500n)).toBe('failed')
+  })
+
+  it('returns failed for a cap-saturated campaign before the deadline', () => {
+    expect(getCampaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 5n }), 500n)).toBe('failed')
+  })
+
+  it('stays open at the cap when the goal is met', () => {
+    expect(getCampaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 10n }), 500n)).toBe('open')
+  })
+
+  it('returns failed for a deleted failed campaign before the deadline', () => {
+    expect(getCampaignStatus(header({ status: 'failed', deleted: true }), 500n)).toBe('failed')
   })
 })
 
@@ -132,19 +149,25 @@ describe('toCampaignViewModel', () => {
     expect(vm.status).toBe('failed')
   })
 
-  it('maps stored status 1 (failed) to failed', () => {
+  it('maps stored status 1 (failed) to failed before the deadline', () => {
     const app = new algosdk.indexerModels.Application({
       id: 7n,
       params: appParams([
         kv('goal', tealUint(10n)),
         kv('raised', tealUint(5n)),
-        kv('deadline', tealUint(500n)),
+        kv('deadline', tealUint(2_000n)),
         kv('status', tealUint(1n)),
       ]),
     })
     const vm = toCampaignViewModel(app, 1_000n)
     expect(vm.status).toBe('failed')
     expect(vm.claimed).toBe(false)
+  })
+
+  it('maps a cap-saturated campaign to failed before the deadline', () => {
+    const vm = toCampaignViewModel(campaignApp({ n: MAX_TREE_SIZE }), 1_000n)
+    expect(vm.raisedMicroAlgos).toBeLessThan(vm.goalMicroAlgos)
+    expect(vm.status).toBe('failed')
   })
 
   it('maps stored status 2 (claimed) to successful', () => {

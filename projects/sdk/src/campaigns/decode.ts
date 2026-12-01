@@ -50,6 +50,7 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
   deadline?: bigint
   raised?: bigint
   status?: bigint
+  n?: bigint
 } {
   const result: {
     creator?: string
@@ -59,6 +60,7 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
     deadline?: bigint
     raised?: bigint
     status?: bigint
+    n?: bigint
   } = {}
 
   for (const kv of app.params.globalState ?? []) {
@@ -79,6 +81,8 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
       result.raised = kv.value.uint
     } else if (key === 'status') {
       result.status = kv.value.uint
+    } else if (key === 'n') {
+      result.n = kv.value.uint
     }
   }
 

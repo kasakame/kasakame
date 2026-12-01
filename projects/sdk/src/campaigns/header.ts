@@ -94,7 +94,7 @@ type HeaderFields = Omit<CampaignHeader, 'id' | 'creator' | 'deleted'>
  */
 function liveFields(application: algosdk.indexerModels.Application): HeaderFields {
   const state = decodeGlobalState(application)
-  return {
+  const fields: HeaderFields = {
     title: state.title ?? '',
     metadataUri: state.metadataUri ?? '',
     goalMicroAlgos: state.goal ?? 0n,
@@ -102,6 +102,8 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
     raisedMicroAlgos: state.raised ?? 0n,
     status: campaignStatusFromRaw(state.status),
   }
+  if (state.n !== undefined) fields.n = state.n
+  return fields
 }
 
 /**
@@ -142,7 +144,11 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     return { ...fields, raisedMicroAlgos: box.paidIn - box.paidOut, status }
   }
   const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
-  return { ...fields, raisedMicroAlgos: claimedPayout ?? 0n, status: claimedPayout === undefined ? 'open' : 'claimed' }
+  if (claimedPayout !== undefined) {
+    return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
+  }
+  // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
+  return { ...fields, raisedMicroAlgos: 0n, status: goalMicroAlgos === 0n ? 'failed' : 'open' }
 }
 
 /**
