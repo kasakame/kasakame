@@ -553,7 +553,7 @@ jobs:
         run: npm run test:pack
         working-directory: projects/cli
 
-  # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations or tests.
+  # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations, tests, or the build.
   check-backend:
     name: Check backend
     needs: changes
@@ -608,6 +608,11 @@ jobs:
       - name: Run unit tests with coverage
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.migrate.outcome == 'success' }}
         run: npm run test:coverage
+        working-directory: projects/backend
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
         working-directory: projects/backend
 
   # Shared constants package verification; public, but built and checked here before the consumer lanes install it.

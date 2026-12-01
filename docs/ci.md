@@ -206,7 +206,7 @@ offline contract suite runs the contract source directly, and only
 artifacts or the pinned release; SDK verification consumes the resulting clients,
 and the frontend and CLI install the published SDK or the packed `sdk-dist` copy -
 see below. The backend lane is the exception: its suite runs against a throwaway
-Postgres service (static checks first, then migrations and tests).
+Postgres service (static checks first, then migrations, tests, and the build).
 
 Verification jobs run format → lint → type-check → tests → build (where a build
 belongs to the job). A failed check does not stop the remaining checks: the job
@@ -385,7 +385,7 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   [`cli.md`](cli.md) and the [CLI tests](testing.md#cli-tests).
 - **`check-backend`** - runs when `run_check_backend` is true (backend or
   workspace): starts a Postgres service, runs format, lint, and type-check, then
-  migrations and `npm run test:coverage`. It is independent of
+  migrations, `npm run test:coverage`, and `npm run build`. It is independent of
   contracts/SDK/frontend/CLI.
 - **`check-utils`** - runs when `run_check_utils` is true (`utils`, `constants`,
   or workspace): installs the private package, then format, lint, type-check,
