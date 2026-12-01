@@ -125,8 +125,7 @@ updates:
         update-types:
           - minor
           - patch
-    # Majors are tracked in #65; remove each ignore when its upgrade lands.
-    # The lint toolchain moves together in #486: ESLint 10, TypeScript 6, and the plugin set.
+    # Majors are tracked in #65; lint toolchain majors wait for #486 (ESLint 10, TypeScript 6, plugin set).
     ignore:
       - dependency-name: eslint-plugin-unicorn
         update-types:
