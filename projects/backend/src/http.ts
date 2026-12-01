@@ -26,6 +26,16 @@ function authenticatedAddress(request: FastifyRequest): string {
   return request.address
 }
 
+/**
+ * Narrow an unknown value to a plain record, rejecting null, arrays, and primitives.
+ *
+ * @param value Value to check.
+ * @returns True for non-null, non-array objects.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export {
   authenticatedAddress,
   HTTP_BAD_GATEWAY,
@@ -35,4 +45,5 @@ export {
   HTTP_NOT_FOUND,
   HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
+  isRecord,
 }

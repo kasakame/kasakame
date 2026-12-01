@@ -1,4 +1,5 @@
 import { pool } from '../db.js'
+import { isRecord } from '../http.js'
 
 // Profile field caps and the SQL placeholder offset (address is $1).
 const MAX_DISPLAY_NAME = 64
@@ -28,10 +29,6 @@ export interface Settings {
 }
 
 const SETTINGS_DEFAULTS = { notify_funded: true, notify_failed: true, theme: 'system' }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function textField(body: Record<string, unknown>, field: string, max: number): string | null | undefined {
   const value = body[field]
