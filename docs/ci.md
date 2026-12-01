@@ -74,7 +74,8 @@ reasoning behind the splits.
   outputs (`run_repo_lint`, `run_compile_contracts`, `run_check_contracts`,
   `run_build_sdk`, `run_check_sdk`, `run_check_frontend`, `run_check_cli`,
   `run_check_backend`, `run_check_utils`, `run_check_constants`,
-  `run_contracts_integration`, `run_sdk_integration`, `run_cli_integration`).
+  `run_contracts_suite`, `run_contracts_integration`, `run_sdk_integration`,
+  `run_cli_integration`).
   The producer and LocalNet outputs read the chain and deploy filters; the
   `check_*` outputs read the broad project filters, so offline specs and tooling
   still run their verification job. Every job reads one boolean, so the trigger
@@ -327,7 +328,11 @@ outputs:
 - `run_check_backend` - `backend || workspace`.
 - `run_check_utils` - `utils || constants || workspace`.
 - `run_check_constants` - `constants || workspace`.
-- `run_contracts_integration` - `contracts_chain || contracts_deploy || utils_core || constants || oracle`.
+- `run_contracts_suite` - `contracts_chain || utils_core || constants || oracle`;
+  runs the full `test/00`-`08` suite.
+- `run_contracts_integration` - `contracts_chain || contracts_deploy ||
+  utils_core || constants || oracle`; the job runs the full suite when
+  `run_contracts_suite` is true and the deploy smoke alone otherwise.
 - `run_sdk_integration` - `sdk_chain || contracts_chain || utils_core || constants`.
 - `run_cli_integration` - `cli_chain || sdk_chain || contracts_chain || utils_core || constants`.
 
@@ -389,10 +394,11 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   `run_contracts_integration` is true and waits for
   `compile-contracts` (the artifact) and `check-contracts` (verification). It
   runs even if contract verification failed, so a lint/test failure still
-  reports the LocalNet result: downloads `contracts-artifacts`, starts LocalNet,
-  and runs the compiled TEAL against a live algod (files `00`-`08`: the normal,
-  scale, boundary, and randomized-sequence suites, plus the `deploy:localnet`
-  smoke).
+  reports the LocalNet result: downloads `contracts-artifacts` and starts
+  LocalNet. When `run_contracts_suite` is true it runs the compiled TEAL against
+  a live algod (files `00`-`08`: the normal, scale, boundary, and
+  randomized-sequence suites, plus the `deploy:localnet` smoke). A deploy-only
+  change runs `npm run test:deploy:localnet` (the `08` file) alone.
 - **`integration-test-sdk`** - runs when `run_sdk_integration` is true and
   `build-sdk` succeeded. It installs the SDK dependencies, downloads
   `sdk-generated`, starts LocalNet, and runs the SDK send-path suite (files

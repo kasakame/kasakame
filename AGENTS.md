@@ -103,6 +103,7 @@ npm test                         # offline simulator + deploy/scripts specs
 npm run test:coverage            # 100% offline coverage gate
 npm run test:integration         # LocalNet integration lane (PR gate)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
+npm run test:deploy:localnet     # deploy-script smoke only (the 08 LocalNet file)
 npm run test:size                # compiled size/page/schema/MBR/hash pins
 npm run test:measure             # opt-in cost/opcode report (LocalNet + build)
 npm run test:measure:update      # refresh test/utils/contract-opcodes.json

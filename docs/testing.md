@@ -120,6 +120,9 @@ constants`, and `Check utils`.
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 | CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 
+A `contracts_deploy` change runs `npm run test:deploy:localnet` (the `08` file)
+without files `00`-`07`; every other contract change runs the full lane.
+
 The LocalNet integration lane runs the small-shape suites plus the scale,
 boundary, and randomized-sequence suites. The larger shapes raise N,
 campaigns/backers, and the seed count through the same config, without changing
@@ -187,7 +190,7 @@ chain-global time travel from overlapping.
 | `test/05-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
 | `test/06-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
 | `test/07-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
-| `test/08-deploy.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
+| `test/08-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
 | `test/99-cap-failed.test.ts` | `CON-240` | `scale` | full 2¹⁹−1 tree, rejected append at the cap, early `settleOpen` + Registry-backed delete, the worst-case vault refund (36-element path), two top-fold refunds, the nulled-sibling and top-only paths, and the residual sweep |
 | `test/99-cap-claimed.test.ts` | `CON-241` | `scale` | full 2¹⁹−1 tree, rejected early settlement when the goal was reached, claim of the 52,428.7 ALGO principal, and delete with the vault box release |
 

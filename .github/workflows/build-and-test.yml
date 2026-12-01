@@ -49,6 +49,7 @@ jobs:
       run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
+      run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_cli_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.cli_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
@@ -710,7 +711,7 @@ jobs:
         run: node work-tracking/epic-automation.ts --help
         working-directory: projects/utils
 
-  # Deploy and exercise the compiled TEAL on a live LocalNet with the same-run artifacts, after contract verification even if it failed.
+  # Exercise the compiled TEAL on a live LocalNet with same-run artifacts; a deploy-only change runs just the deploy smoke.
   integration-test-contracts:
     name: Contracts LocalNet integration
     needs: [changes, compile-contracts, check-contracts]
@@ -757,7 +758,13 @@ jobs:
         run: algokit localnet start
 
       - name: Run LocalNet integration tests
+        if: needs.changes.outputs.run_contracts_suite == 'true'
         run: npm run test:integration
+        working-directory: projects/contracts
+
+      - name: Run deploy script smoke
+        if: needs.changes.outputs.run_contracts_suite != 'true'
+        run: npm run test:deploy:localnet
         working-directory: projects/contracts
 
   # SDK send-path verification reuses `build-sdk` clients from the same-run artifacts or the released contracts package, keeping the contract lane independent.
