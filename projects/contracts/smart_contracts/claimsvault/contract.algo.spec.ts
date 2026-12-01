@@ -21,7 +21,7 @@ import { Campaign } from '../campaign/contract.algo'
 import { ClaimsVault } from './contract.algo'
 
 /**
- * Behavioral tests for the ClaimsVault (claim-tree design) against the offline AVM emulation; the Registry registration inner call runs on LocalNet (`test/04-bad-paths`, CON-107).
+ * Behavioral tests for the ClaimsVault (claim-tree design) against the offline AVM emulation; the Registry registration inner call runs on LocalNet (`test/05-bad-paths`, CON-107).
  */
 
 const CAMPAIGN_APP_ID = 42

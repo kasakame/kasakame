@@ -7,7 +7,7 @@ import { runSequence } from './utils/sequence'
 
 const scale = scaleConfig('heavy')
 
-describe('07 seeded sequences', () => {
+describe('08 seeded sequences', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

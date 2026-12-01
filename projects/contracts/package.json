@@ -55,7 +55,7 @@
     "test": "vitest run --no-color --exclude 'test/**/*.test.ts' --exclude '**/size-budget.spec.ts'",
     "test:integration": "vitest run --no-color --no-file-parallelism test --exclude 'test/**/*.spec.ts' --exclude 'test/99-*.test.ts'",
     "test:integration:logs": "KASAKAME_TEST_LOG=debug npm run test:integration",
-    "test:deploy:localnet": "vitest run --no-color test/08-deploy-command.test.ts",
+    "test:deploy:localnet": "vitest run --no-color test/01-deploy-command.test.ts",
     "test:size": "vitest run --no-color test/size-budget.spec.ts",
     "test:measure": "npm run test:size && KASAKAME_MEASURE=1 vitest run --no-color --no-file-parallelism test/99-measure.test.ts",
     "test:measure:update": "npm run test:size && KASAKAME_MEASURE=update vitest run --no-color --no-file-parallelism test/99-measure.test.ts",

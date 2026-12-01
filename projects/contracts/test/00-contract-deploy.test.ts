@@ -9,9 +9,9 @@ import type { ContractStack } from './utils'
 import { REGISTRY_MBR, SELECTORS, VAULT_MBR, asBytes, deleteCampaign, deployCampaign, deployStack, registerCampaign } from './utils'
 
 /**
- * 00 - deployment and wiring: immutable hashes, one-time vault bind, and register/unregister round-trips.
+ * 00 - contract deployment and wiring: immutable hashes, one-time vault bind, and register/unregister round-trips.
  */
-describe('00 deployment and wiring', () => {
+describe('00 contract deployment and wiring', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 
