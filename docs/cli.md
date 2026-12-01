@@ -211,9 +211,8 @@ app IDs before it connects to anything.
 
 ## Networks
 
-TestNet is the default. The CLI embeds the v0.2.0 ownerless Registry bundle:
-Registry `776939068` and ClaimsVault `776939077`. Campaigns created on the old
-deployment (`774437557` / `774437570`) stay there.
+TestNet is the default. The CLI embeds the v0.3.0 ownerless Registry bundle:
+Registry `778736539` and ClaimsVault `778736545`.
 
 | Network | algod and indexer | Deployment IDs |
 | --- | --- | --- |
