@@ -1,8 +1,10 @@
 import type algosdk from 'algosdk'
+import type { SpendOptions } from '../claim-tree/index.js'
 import { fetchMyLeaves } from '../claim-tree/index.js'
 import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { sdkLogger } from '../runtime/log.js'
+import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../transactions/vault.js'
 import { setCachedCampaigns } from './cache.js'
 import { isCampaignApp } from './decode.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
@@ -17,12 +19,28 @@ const APPLICATION_PAGE_LIMIT = 100
  *
  * @param appId Campaign application id.
  * @param address Viewer's Algorand address.
+ * @param options Vault fallback control.
  * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
  */
-export async function fetchMyPledge(appId: bigint, address: string): Promise<bigint | undefined> {
-  const leaves = await fetchMyLeaves(appId, address)
+export async function fetchMyPledge(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
+  const leaves = await fetchMyLeaves(appId, address, options)
   if (leaves.length === 0) return undefined
   return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
+}
+
+/**
+ * Attach the viewer's live pledge to a campaign view, using the vault fallback only for failed campaigns.
+ *
+ * @param campaign Campaign view.
+ * @param viewerAddress Viewer's Algorand address, if any.
+ * @returns The campaign with its pledge, when any.
+ */
+async function withMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
+  if (viewerAddress === undefined) return campaign
+  const vaultFallback = campaign.status === 'failed' && (await fetchVaultBox(campaign.id))?.status === VAULT_BOX_STATUS_FAILED
+  const myPledge = await fetchMyPledge(campaign.id, viewerAddress, { vaultFallback })
+  if (myPledge === undefined) return campaign
+  return { ...campaign, myPledgeMicroAlgos: myPledge }
 }
 
 /**
@@ -50,11 +68,7 @@ export async function listCampaigns(viewerAddress?: string): Promise<{ campaigns
     const campaigns: CampaignViewModel[] = []
     for (const app of applications) {
       if (!isCampaignApp(app)) continue
-      let myPledge: bigint | undefined
-      if (viewerAddress) {
-        myPledge = await fetchMyPledge(app.id, viewerAddress)
-      }
-      campaigns.push(toCampaignViewModel(app, now, myPledge))
+      campaigns.push(await withMyPledge(toCampaignViewModel(app, now), viewerAddress))
     }
     const result = { campaigns, nowSeconds: now }
     setCachedCampaigns(result)
@@ -105,9 +119,5 @@ export async function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddre
   }
   if (!isCampaignApp(app)) return undefined
 
-  let myPledge: bigint | undefined
-  if (viewerAddress) {
-    myPledge = await fetchMyPledge(app.id, viewerAddress)
-  }
-  return toCampaignViewModel(app, nowSeconds, myPledge)
+  return withMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
 }

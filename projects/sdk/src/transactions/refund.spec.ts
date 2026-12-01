@@ -33,6 +33,7 @@ describe('refund', () => {
     expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
     expect(fixtures.paramsVaultRefundMock).not.toHaveBeenCalled()
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
+    expect(fixtures.loadTreeMock.mock.calls[0]?.[3]).toStrictEqual({ vaultFallback: false })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'campaign' })
   })
 
@@ -54,9 +55,10 @@ describe('refund', () => {
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
     expect(fixtures.paramsVaultRefundMock).toHaveBeenCalledOnce()
     expect(fixtures.paramsCampaignRefundMock).not.toHaveBeenCalled()
+    expect(fixtures.loadTreeMock.mock.calls[0]?.[3]).toStrictEqual({ vaultFallback: true })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'vault' })
     const call = fixtures.paramsVaultRefundMock.mock.calls[0]?.[0]
-    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 3_000n } })
+    expect(call).toMatchObject({ appReferences: [9n], extraFee: { amountInMicroAlgo: 3_000n } })
   })
 
   it('refund routes through the campaign when no box exists yet', async () => {

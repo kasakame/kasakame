@@ -1,11 +1,11 @@
 import type algosdk from 'algosdk'
 
-// Session memo for indexer reads, cleared wholesale by `clearTreeCache` around proof-carrying submissions; one invalidation rule keeps the cost to one re-download per mutation.
+// Session memo for campaign app calls, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
 export const blockCache = new Map<bigint, Promise<{ transactions?: algosdk.indexerModels.Transaction[] }>>()
 // Keep concurrent block reads small enough that a large replay does not trip the indexer rate limit.
 export const BLOCK_LOOKUP_CHUNK = 16
-// Per-map count bound; the vault entry stays hot because every campaign read touches it.
+// Per-map count bound for memoized campaign histories and blocks.
 export const TREE_CACHE_MAX_ENTRIES = 32
 
 /**
@@ -27,7 +27,7 @@ export function clearTreeCache(): void {
 export function cached<T>(cache: Map<bigint, Promise<T>>, key: bigint, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key)
   if (hit !== undefined) {
-    // Promote the hit so the shared vault history survives eviction.
+    // Promote the hit so recently read campaigns survive eviction.
     cache.delete(key)
     cache.set(key, hit)
     return hit

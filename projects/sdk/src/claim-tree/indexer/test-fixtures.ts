@@ -10,6 +10,7 @@ function mock(): Mock {
 }
 
 export const indexerMock = { searchForTransactions: mock(), lookupBlock: mock() }
+export const minRoundMock = mock()
 
 export const CAMPAIGN = 42n
 export const VAULT_ID = 7n
@@ -115,6 +116,10 @@ export function searchMock(pagesByApp: Map<bigint, unknown[][]>) {
     const builder = {
       applicationID: (id: number | bigint) => {
         appId = BigInt(id)
+        return builder
+      },
+      minRound: (round: number | bigint) => {
+        minRoundMock(round)
         return builder
       },
       limit: () => builder,
