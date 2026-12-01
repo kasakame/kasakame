@@ -836,7 +836,6 @@ the same dev-mode offset helper as the SDK suite.
 - `vitest.config.mts` must override `compilerOptions.module: 'esnext'` (the contract
   tsconfig is CommonJS); otherwise the transformer-injected `runtime-helpers` import
   fails against the package's ESM-only exports map.
-- `package.json` test script uses `--no-color` to keep AlgoKit's command output clean.
 - PuyaTs arithmetic: `+ - *` and comparisons are overloaded for `uint64`, but
   `/ % >> << ^ & |` fall back to JS `number` semantics - use `op.shr`/`op.shl`
   and annotate every derived numeric local, or compilation fails with
