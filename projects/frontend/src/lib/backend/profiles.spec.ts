@@ -171,6 +171,29 @@ describe('fetchMyProfile', () => {
     expect(calls[2]?.[1]).toMatchObject({ headers: { authorization: 'Bearer session' } })
   })
 
+  it('clears the session on 401 and signs in again on retry', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(notOkJson(401))
+      .mockResolvedValueOnce(okJson({ nonce: 'b' }))
+      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
+      'Session expired. Try again.',
+    )
+    await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toMatchObject({
+      address: 'ADDRESS',
+      display_name: 'Kyogre Fan',
+    })
+    const { calls } = fetchMock.mock
+    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+  })
+
   it('returns null for a missing profile', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
@@ -265,6 +288,24 @@ describe('saveProfile', () => {
       avatar_cid: 'QmAvatar',
     })
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('clears the session on 401 and saves again after signing in', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(notOkJson(401))
+      .mockResolvedValueOnce(okJson({ nonce: 'b' }))
+      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(saveProfile(profileInput())).rejects.toThrow('Session expired. Try again.')
+    await expect(saveProfile(profileInput())).resolves.toMatchObject({ address: 'ADDRESS', display_name: 'Kyogre Fan' })
+    const { calls } = fetchMock.mock
+    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
   it('clears blank fields', async () => {
@@ -378,6 +419,29 @@ describe('fetchSettings', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  it('clears the session on 401 and signs in again on retry', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(notOkJson(401))
+      .mockResolvedValueOnce(okJson({ nonce: 'b' }))
+      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
+      'Session expired. Try again.',
+    )
+    await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toMatchObject({
+      address: 'ADDRESS',
+      theme: 'dark',
+    })
+    const { calls } = fetchMock.mock
+    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+  })
+
   it('caches settings per address', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
@@ -479,6 +543,24 @@ describe('saveSettings', () => {
       theme: 'dark',
     })
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('clears the session on 401 and saves again after signing in', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(notOkJson(401))
+      .mockResolvedValueOnce(okJson({ nonce: 'b' }))
+      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(saveSettings(settingsInput())).rejects.toThrow('Session expired. Try again.')
+    await expect(saveSettings(settingsInput())).resolves.toMatchObject({ address: 'ADDRESS', theme: 'dark' })
+    const { calls } = fetchMock.mock
+    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
   it('throws when the backend is not configured', async () => {
