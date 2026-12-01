@@ -43,13 +43,30 @@ updates:
         patterns:
           - '@algorandfoundation/algokit-client-generator'
           - '@algorandfoundation/xhd-wallet-api'
+          - '@eslint-community/eslint-plugin-eslint-comments'
           - '@eslint/js'
+          - '@eslint/markdown'
           - '@types/node'
           - '@vitest/coverage-v8'
+          - '@vitest/eslint-plugin'
           - eslint
           - eslint-config-prettier
+          - eslint-import-resolver-typescript
+          - eslint-plugin-check-file
           - eslint-plugin-import
           - eslint-plugin-jsdoc
+          - eslint-plugin-jsx-a11y
+          - eslint-plugin-n
+          - eslint-plugin-no-unsanitized
+          - eslint-plugin-react
+          - eslint-plugin-react-hooks
+          - eslint-plugin-react-refresh
+          - eslint-plugin-regexp
+          - eslint-plugin-security
+          - eslint-plugin-sonarjs
+          - eslint-plugin-tailwindcss
+          - eslint-plugin-testing-library
+          - eslint-plugin-unicorn
           - globals
           - prettier
           - prettier-plugin-jsdoc
@@ -67,13 +84,30 @@ updates:
         patterns:
           - '@algorandfoundation/algokit-client-generator'
           - '@algorandfoundation/xhd-wallet-api'
+          - '@eslint-community/eslint-plugin-eslint-comments'
           - '@eslint/js'
+          - '@eslint/markdown'
           - '@types/node'
           - '@vitest/coverage-v8'
+          - '@vitest/eslint-plugin'
           - eslint
           - eslint-config-prettier
+          - eslint-import-resolver-typescript
+          - eslint-plugin-check-file
           - eslint-plugin-import
           - eslint-plugin-jsdoc
+          - eslint-plugin-jsx-a11y
+          - eslint-plugin-n
+          - eslint-plugin-no-unsanitized
+          - eslint-plugin-react
+          - eslint-plugin-react-hooks
+          - eslint-plugin-react-refresh
+          - eslint-plugin-regexp
+          - eslint-plugin-security
+          - eslint-plugin-sonarjs
+          - eslint-plugin-tailwindcss
+          - eslint-plugin-testing-library
+          - eslint-plugin-unicorn
           - globals
           - prettier
           - prettier-plugin-jsdoc
@@ -91,8 +125,18 @@ updates:
         update-types:
           - minor
           - patch
-    # Majors are tracked in #65; remove each ignore when its upgrade lands.
+    # Majors are tracked in #65; lint toolchain majors wait for #486 (ESLint 10, TypeScript 6, plugin set).
     ignore:
+      - dependency-name: eslint-plugin-unicorn
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@vitest/eslint-plugin'
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
+      - dependency-name: typescript-eslint
+        update-types:
+          - version-update:semver-major
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
