@@ -31,6 +31,7 @@ jobs:
       utils_core: ${{ steps.filter.outputs.utils_core }}
       constants: ${{ steps.filter.outputs.constants }}
       contracts_chain: ${{ steps.filter.outputs.contracts_chain }}
+      contracts_deploy: ${{ steps.filter.outputs.contracts_deploy }}
       sdk_chain: ${{ steps.filter.outputs.sdk_chain }}
       cli_chain: ${{ steps.filter.outputs.cli_chain }}
       ci: ${{ steps.filter.outputs.ci }}
@@ -39,7 +40,7 @@ jobs:
       shell: ${{ steps.filter.outputs.shell }}
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
-      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
+      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
@@ -48,7 +49,8 @@ jobs:
       run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
+      run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
+      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_cli_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.cli_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
     steps:
@@ -108,6 +110,11 @@ jobs:
               - 'projects/contracts/vitest.setup.ts'
               - '!projects/contracts/smart_contracts/**/*.spec.ts'
               - '!projects/contracts/test/formulas.spec.ts'
+              - '!**/*.md'
+              - '!**/LICENSE'
+            # The operator deploy path; compile runs only to feed its LocalNet smoke, and the SDK/CLI lanes ignore it.
+            contracts_deploy:
+              - 'projects/contracts/deploy/**'
               - '!**/*.md'
               - '!**/LICENSE'
             sdk_chain:
@@ -704,7 +711,7 @@ jobs:
         run: node work-tracking/epic-automation.ts --help
         working-directory: projects/utils
 
-  # Deploy and exercise the compiled TEAL on a live LocalNet with the same-run artifacts, after contract verification even if it failed.
+  # Exercise the compiled TEAL on a live LocalNet with same-run artifacts; a deploy-only change runs just the deploy smoke.
   integration-test-contracts:
     name: Contracts LocalNet integration
     needs: [changes, compile-contracts, check-contracts]
@@ -751,7 +758,13 @@ jobs:
         run: algokit localnet start
 
       - name: Run LocalNet integration tests
+        if: needs.changes.outputs.run_contracts_suite == 'true'
         run: npm run test:integration
+        working-directory: projects/contracts
+
+      - name: Run deploy script smoke
+        if: needs.changes.outputs.run_contracts_suite != 'true'
+        run: npm run test:deploy:localnet
         working-directory: projects/contracts
 
   # SDK send-path verification reuses `build-sdk` clients from the same-run artifacts or the released contracts package, keeping the contract lane independent.

@@ -113,12 +113,15 @@ constants`, and `Check utils`.
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
 | Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request` / push to `main` when contracts, `utils_core`, `constants`, the oracle, or workspace change, manual |
-| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `utils_core`, `constants`, or the oracle change, manual |
+| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
 | Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
-| Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `utils_core`, `constants`, or the oracle change, manual |
+| Contract LocalNet | `test/00`-`08` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
 | Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | daily `schedule` + `workflow_dispatch`, not required for PRs |
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 | CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
+
+A `contracts_deploy` change runs `npm run test:deploy:localnet` (the `08` file)
+without files `00`-`07`; every other contract change runs the full lane.
 
 The LocalNet integration lane runs the small-shape suites plus the scale,
 boundary, and randomized-sequence suites. The larger shapes raise N,
@@ -171,7 +174,7 @@ and actions in its failure messages.
 
 The contract integration tests are numbered files. The custom sequencer in
 `vitest.config.mts` runs test files in path order, so the LocalNet integration
-files execute `00` → `07`; tests inside keep their own IDs. Files `00`-`07` are
+files execute `00` → `08`; tests inside keep their own IDs. Files `00`-`08` are
 the LocalNet integration lane and `99-*` are the cap lane. The files are
 independent (each deploys its own stack); only the `chain` tests depend on
 earlier tests in the same file, and `--no-file-parallelism` keeps the
@@ -187,6 +190,7 @@ chain-global time travel from overlapping.
 | `test/05-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
 | `test/06-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
 | `test/07-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
+| `test/08-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
 | `test/99-cap-failed.test.ts` | `CON-240` | `scale` | full 2¹⁹−1 tree, rejected append at the cap, early `settleOpen` + Registry-backed delete, the worst-case vault refund (36-element path), two top-fold refunds, the nulled-sibling and top-only paths, and the residual sweep |
 | `test/99-cap-claimed.test.ts` | `CON-241` | `scale` | full 2¹⁹−1 tree, rejected early settlement when the goal was reached, claim of the 52,428.7 ALGO principal, and delete with the vault box release |
 
