@@ -32,12 +32,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/constants/package-lock.json
 
       - name: Install dependencies
@@ -93,10 +93,12 @@ jobs:
           node projects/utils/release/packaging/verify-tarball.ts constants "$tarball"
 
       - name: Dry-run the publish
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/publish/publish.ts projects/constants --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
+          node projects/utils/release/publish/publish.ts projects/constants --tag "$TAG" --tarball "$tarball" --ignore-scripts --dry-run
 
       # A clean consumer must import the compiled values from the tarball.
       - name: Smoke-test the packed package
@@ -124,11 +126,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
           registry-url: https://registry.npmjs.org
 
       - name: Download the tested tarball
@@ -151,10 +154,11 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           TAG: ${{ needs.prep.outputs.tag }}
+          VERSION: ${{ needs.prep.outputs.version }}
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          echo "publishing @kasakame/constants@${{ needs.prep.outputs.version }} from $tarball with dist-tag $TAG using OIDC"
+          echo "publishing @kasakame/constants@$VERSION from $tarball with dist-tag $TAG using OIDC"
           node projects/utils/release/publish/publish.ts projects/constants --tag "$TAG" --tarball "$tarball" --ignore-scripts
 
       - name: Skip publish (dry run)

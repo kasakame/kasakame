@@ -1,0 +1,24 @@
+name: Set up AlgoKit
+description: Install the pinned AlgoKit CLI and optionally start LocalNet
+inputs:
+  start-localnet:
+    description: Start LocalNet after installing AlgoKit
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - uses: actions/cache@v6
+      with:
+        path: ~/.local
+        key: algokit-2.10.2-py3.12-${{ runner.os }}
+    - name: Install AlgoKit CLI
+      shell: bash
+      run: bash .github/scripts/install-algokit.sh
+    - name: Start LocalNet
+      if: inputs.start-localnet == 'true'
+      shell: bash
+      run: algokit localnet start
