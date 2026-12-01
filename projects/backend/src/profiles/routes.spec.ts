@@ -20,6 +20,18 @@ describe('profiles', () => {
     expect(noAddress.statusCode).toBe(400)
   })
 
+  it('allows PUT in the profile and settings preflight', async () => {
+    const app = buildApp()
+
+    const profiles = await app.inject({ method: 'OPTIONS', url: '/profiles' })
+    const settings = await app.inject({ method: 'OPTIONS', url: '/settings' })
+
+    expect(profiles.statusCode).toBe(204)
+    expect(settings.statusCode).toBe(204)
+    expect(profiles.headers['access-control-allow-methods']).toContain('PUT')
+    expect(settings.headers['access-control-allow-methods']).toContain('PUT')
+  })
+
   it('creates and reads a profile', async () => {
     const app = buildApp()
     const { address, sk } = keypair()

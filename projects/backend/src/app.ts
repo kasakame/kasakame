@@ -16,7 +16,7 @@ export function buildApp(): FastifyInstance {
   // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('access-control-allow-origin', '*')
-    reply.header('access-control-allow-methods', 'GET, POST, OPTIONS')
+    reply.header('access-control-allow-methods', 'GET, POST, PUT, OPTIONS')
     reply.header('access-control-allow-headers', 'authorization, content-type')
     return payload
   })
