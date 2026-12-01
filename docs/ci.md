@@ -913,7 +913,7 @@ available yet:
   ESM-only, so an override breaks `require`, and Defly still ships
   WalletConnect v1 through `@txnlab/use-wallet-defly`. Accepted: the exposure
   is parsing a wallet URI in the browser (a client-side denial of service), and
-  the fix waits for a WalletConnect v2 wallet stack.
+  the fix waits for a Defly SDK that no longer ships WalletConnect v1.
 - `glob` (backend runtime): `node-pg-migrate@9` pins `glob@~13`; the patched
   release is glob 14. Accepted until `node-pg-migrate` allows the major;
   migrations scan trusted local files.
