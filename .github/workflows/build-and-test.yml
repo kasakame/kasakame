@@ -34,12 +34,14 @@ jobs:
       contracts_deploy: ${{ steps.filter.outputs.contracts_deploy }}
       sdk_chain: ${{ steps.filter.outputs.sdk_chain }}
       cli_chain: ${{ steps.filter.outputs.cli_chain }}
-      ci: ${{ steps.filter.outputs.ci }}
+      ci: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci }}
       oracle: ${{ steps.filter.outputs.oracle }}
-      markdown: ${{ steps.filter.outputs.markdown }}
-      shell: ${{ steps.filter.outputs.shell }}
+      markdown: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.markdown }}
+      shell: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.shell }}
+      dependencies: ${{ steps.filter.outputs.dependencies }}
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
+      run_dependency_review: ${{ github.event_name == 'pull_request' && steps.filter.outputs.dependencies == 'true' }}
       run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
       run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
@@ -57,11 +59,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Detect changed paths
         id: filter
         if: github.event_name != 'workflow_dispatch'
-        uses: dorny/paths-filter@v4.0.3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # PRs diff against the merge base, pushes against the previous main commit, and a dispatch forces every output; unmatched paths fall to workspace, never compile or integration.
           base: ${{ github.event_name == 'push' && github.ref || '' }}
@@ -99,6 +102,10 @@ jobs:
               - 'projects/constants/**'
               - '!**/*.md'
               - '!**/LICENSE'
+            # Dependency-graph changes reviewed on pull requests; manifests and lockfiles only.
+            dependencies:
+              - '**/package.json'
+              - '**/package-lock.json'
             # What the compiled artifacts and the LocalNet suites read; offline specs and dev scripts stay out.
             contracts_chain:
               - 'projects/contracts/smart_contracts/**'
@@ -145,6 +152,7 @@ jobs:
               - '!**/LICENSE'
             ci:
               - '.github/**'
+              - 'zizmor.yml'
               - '!**/*.md'
             oracle:
               - 'docs/claim-tree-protocol-reference.py'
@@ -166,6 +174,7 @@ jobs:
               - '!projects/utils/**'
               - '!projects/constants/**'
               - '!.github/**'
+              - '!zizmor.yml'
               - '!docs/claim-tree-protocol-reference.py'
               - '!docs/**/*.{png,jpg,jpeg,gif,svg,webp,pdf}'
               - '!**/LICENSE'
@@ -185,10 +194,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
       - name: Test comment scanner
         run: node projects/utils/scripts/check-comments.ts --self-test
       - name: Run comment-lint
@@ -204,34 +213,55 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Run actionlint
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ci == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.ci == 'true' }}
         run: |
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
             rhysd/actionlint:1.7.12
+      - name: Run zizmor
+        if: ${{ !cancelled() && needs.changes.outputs.ci == 'true' }}
+        run: pipx run --spec zizmor==1.33.1 zizmor --format=github .
       - name: Run shellcheck
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.shell == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.shell == 'true' }}
         run: |
           shellcheck --version
           git ls-files -z '*.sh' '*.bash' | xargs -0 -r shellcheck -x
       - name: Set up Node.js
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
-        uses: actions/setup-node@v7
+        if: ${{ !cancelled() && needs.changes.outputs.markdown == 'true' }}
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/utils/package-lock.json
       - name: Install docs lint dependencies
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.markdown == 'true' }}
         run: npm ci --prefix projects/utils
       - name: Run markdownlint
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.markdown == 'true' }}
         run: npx --yes markdownlint-cli2@0.23.2
       - name: Run ESLint on docs
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.markdown == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.markdown == 'true' }}
         run: npm run lint:docs --prefix projects/utils
+
+  # Dependency-graph review on pull requests; the action reads the dependency diff from the API and never writes to the repo.
+  dependency-review:
+    name: Review dependencies
+    needs: changes
+    if: needs.changes.outputs.run_dependency_review == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5.0.1
+        with:
+          comment-summary-in-pr: never
+          fail-on-severity: high
 
   # Compile the contracts once, only when they changed; the artifact feeds `build-sdk` and `integration-test-contracts`.
   compile-contracts:
@@ -243,27 +273,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/contracts/package-lock.json
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
 
       - name: Install dependencies
         run: npm ci
@@ -300,11 +318,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/contracts/package-lock.json
       - name: Install dependencies
         id: install
@@ -337,12 +355,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/sdk/package-lock.json
 
       - name: Download contract artifacts
@@ -401,11 +419,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/sdk/package-lock.json
       - name: Install dependencies
         id: install
@@ -460,11 +478,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/frontend/package-lock.json
       - name: Download the local SDK
         if: needs.changes.outputs.run_build_sdk == 'true'
@@ -509,11 +527,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/cli/package-lock.json
       - name: Download the local SDK
         if: needs.changes.outputs.run_build_sdk == 'true'
@@ -578,11 +596,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/backend/package-lock.json
       - name: Install dependencies
         id: install
@@ -625,11 +643,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/constants/package-lock.json
       - name: Install dependencies
         id: install
@@ -673,11 +691,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
           cache-dependency-path: projects/utils/package-lock.json
       - name: Install dependencies
         id: install
@@ -726,12 +744,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/contracts/package-lock.json
 
       - name: Download contract artifacts
@@ -740,27 +758,14 @@ jobs:
           name: contracts-artifacts
           path: projects/contracts/smart_contracts/artifacts
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
+          start-localnet: 'true'
 
       - name: Install contract dependencies
         run: npm ci
         working-directory: projects/contracts
-
-      - name: Start LocalNet (algod + indexer)
-        run: algokit localnet start
 
       - name: Run LocalNet integration tests
         if: needs.changes.outputs.run_contracts_suite == 'true'
@@ -782,12 +787,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/sdk/package-lock.json
 
       - name: Install SDK dependencies
@@ -800,23 +805,10 @@ jobs:
           name: sdk-generated
           path: projects/sdk/src/generated
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
-
-      - name: Start LocalNet (algod + indexer)
-        run: algokit localnet start
+          start-localnet: 'true'
 
       - name: Run SDK LocalNet integration tests
         run: npm run test:integration
@@ -832,12 +824,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/cli/package-lock.json
 
       - name: Download contract artifacts
@@ -861,27 +853,11 @@ jobs:
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
 
-      - name: Set up Python (for AlgoKit CLI)
+      - name: Set up AlgoKit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        uses: actions/setup-python@v7
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
-
-      - name: Start LocalNet (algod + indexer)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: algokit localnet start
+          start-localnet: 'true'
 
       - name: Run CLI LocalNet integration tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -898,6 +874,7 @@ jobs:
       - changes
       - comment-lint
       - repo-lint
+      - dependency-review
       - compile-contracts
       - check-contracts
       - build-sdk
@@ -915,9 +892,11 @@ jobs:
     steps:
       - name: Fail if a job failed or was cancelled
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "One or more jobs failed or were cancelled:" >&2
-          echo '${{ toJSON(needs) }}' >&2
+          echo "$NEEDS" >&2
           exit 1
       - name: Pass
         if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

@@ -17,20 +17,22 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   check-issue:
     name: Check issue metadata
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
       - name: Check metadata
         run: node projects/utils/work-tracking/check-issue.ts
         env:
@@ -41,13 +43,16 @@ jobs:
     name: Update epic status
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
       # The project token needs Organization Projects read and write.
       - name: Update parent epic
         run: node projects/utils/work-tracking/epic-automation.ts

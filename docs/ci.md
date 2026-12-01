@@ -2,8 +2,8 @@
 
 This page describes the GitHub Actions setup: a consolidated
 [`build-and-test`](../.github/workflows/build-and-test.yml) workflow with one
-verification job per project plus repo-wide workflow, shell, Markdown, and
-comment lint,
+verification job per project plus repo-wide workflow, shell, Markdown,
+dependency, and comment checks,
 the [`work-tracking`](../.github/workflows/work-tracking.yml) workflow, the
 separate scheduled/manual
 [`heavy-tests`](../.github/workflows/heavy-tests.yml) workflow, and the manual
@@ -35,6 +35,12 @@ reasoning behind the splits.
   downloaded artifacts (`SDK_SPECS=local`) in runs where `compile-contracts`
   produced artifacts and from
   the pinned release otherwise.
+- **Setup lives in composite actions.** `.github/actions/setup-node-project`
+  installs Node 24 with the project's npm cache, and
+  `.github/actions/setup-algokit` installs the pinned AlgoKit CLI, restores its
+  `~/.local` cache, and optionally starts LocalNet. Every workflow calls them,
+  so a Node or AlgoKit bump edits one file. The actions run inside the caller's
+  job, so the job graph, runner, and logs stay the same.
 - **The compiled footprint is gated.** `compile-contracts` runs
   `npm run test:size` after `npm run build`, so a byte, page, or schema change
   fails unless `test/utils/contract-budgets.ts` and `docs/limits.md` are
@@ -75,7 +81,7 @@ reasoning behind the splits.
   `run_build_sdk`, `run_check_sdk`, `run_check_frontend`, `run_check_cli`,
   `run_check_backend`, `run_check_utils`, `run_check_constants`,
   `run_contracts_suite`, `run_contracts_integration`, `run_sdk_integration`,
-  `run_cli_integration`).
+  `run_cli_integration`, `run_dependency_review`).
   The producer and LocalNet outputs read the chain and deploy filters; the
   `check_*` outputs read the broad project filters, so offline specs and tooling
   still run their verification job. Every job reads one boolean, so the trigger
@@ -102,6 +108,13 @@ reasoning behind the splits.
   hide the others. Workflow files are checked by actionlint; the multi-line AlgoKit and
   local-SDK install blocks live in `.github/scripts/*.sh` and are checked by
   ShellCheck.
+- **Workflow security is checked.** `repo-lint` runs zizmor over the workflows,
+  composite actions, and Dependabot config using the policy in
+  [`zizmor.yml`](../zizmor.yml). Every checkout sets
+  `persist-credentials: false`, so an uploaded artifact cannot carry the
+  repository token. The `dependency-review` job fails a pull request that adds a
+  high-severity runtime vulnerability, and Dependabot waits seven days before
+  proposing a new release.
 - **Run once per change.** The workflow triggers on `pull_request` (any branch)
   and on `push` to `main` only - a same-repo branch would otherwise fire both
   `push` and `pull_request` events and run everything twice. Superseded PR runs
@@ -115,7 +128,8 @@ reasoning behind the splits.
 flowchart TD
     changes["Detect changes<br/>(changed paths)"]
     comments["Lint comments<br/>(one-line prose rule)"]
-    repo["Lint repo<br/>(workflows / shell / markdown)"]
+    repo["Lint repo<br/>(workflows / shell / markdown / security)"]
+    deps["Review dependencies<br/>(manifest or lockfile)"]
     buildc["Compile contracts<br/>(TEAL + specs + clients)"]
     contracts["Check contracts<br/>(format/lint/types/tests)"]
     buildsdk["Build SDK package<br/>(codegen + tsc)"]
@@ -131,6 +145,7 @@ flowchart TD
     gate["Gate<br/>(single required check)"]
 
     changes --> repo
+    changes --> deps
     comments --> gate
     changes --> buildc
     changes --> contracts
@@ -155,6 +170,7 @@ flowchart TD
     buildsdk -->|"sdk-dist"| cli
     buildsdk -->|"sdk-dist"| integrationcli
     repo --> gate
+    deps --> gate
     buildc --> gate
     contracts --> gate
     buildsdk --> gate
@@ -176,6 +192,7 @@ flowchart TD
 | `changes` | always | - | - | - | - |
 | `comment-lint` | always | ✅ | - | - | - |
 | `repo-lint` | `ci`, `shell`, or `markdown` changed | ✅ | - | ✅ (actionlint image) | - |
+| `dependency-review` | PR changes a `package.json` or `package-lock.json` | - | - | - | - |
 | `compile-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | - | - (produces `contracts-artifacts`) |
 | `check-contracts` | contracts, `utils_core`, `constants`, `oracle`, or `workspace` changed | ✅ | - | - | - |
 | `build-sdk` | `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | - | - | `contracts-artifacts` when `compile-contracts` ran; produces `sdk-generated` + `sdk-dist` |
@@ -196,8 +213,9 @@ flowchart TD
 | `release-sdk` (own workflow) | manual | ✅ | - | - | - |
 | `release-cli` (own workflow) | manual | ✅ | - | - | - |
 
-Key point: **format/lint/type-check, unit-test, markdown, shell, and comment
-lint need no AlgoKit install**. `eslint`, `prettier`, `tsc`, `vitest`,
+`repo-lint` also installs the pinned zizmor with pipx; it needs no extra
+permission and no token. Key point: **format/lint/type-check, unit-test,
+markdown, shell, and comment lint need no AlgoKit install**. `eslint`, `prettier`, `tsc`, `vitest`,
 `markdownlint-cli2`, and `shellcheck` are standalone tools; the comment check
 runs on Node's TypeScript stripping. `actionlint` is the one repo-lint step that
 uses a container. The contracts verification job does not build anything: the
@@ -264,7 +282,7 @@ downloads `sdk-generated` from the producer; when the producer is skipped
 
 ## Workflow: build-and-test
 
-Implemented at `.github/workflows/build-and-test.yml`. Sixteen jobs. `changes`
+Implemented at `.github/workflows/build-and-test.yml`. Seventeen jobs. `changes`
 runs `dorny/paths-filter@v4.0.3`: PRs use the changed-files API (hence
 `pull-requests: read`), and pushes to `main` diff against the previous commit
 on the branch (`github.ref` as the base on pushes). Manual dispatch skips
@@ -273,8 +291,8 @@ graph. The workflow defaults to
 `permissions: contents: read`; `changes` adds `pull-requests: read` for the PR
 changed-files API. No job needs repository write access. Licenses are excluded
 from every filter; Markdown files, `.markdownlint-cli2.jsonc`, and the docs
-lint config only set `markdown`. It exposes the raw filters plus derived trigger
-outputs:
+lint config only set `markdown`. It exposes the filter outputs plus derived
+trigger outputs:
 
 - `contracts`, `sdk`, `frontend`, `cli`, `backend`, `utils`, `utils_core`,
   `constants` - the project path itself, no folding. A contracts change does not
@@ -288,6 +306,8 @@ outputs:
   coverage gate, and fails when the committed `dist` drifts. Changes to
   `utils_core` or `constants` re-run the contract and SDK checks that consume
   them; `release/` and `smoke/` changes run only `check-utils`.
+- `dependencies` - `**/package.json` and `**/package-lock.json`; the manifest
+  and lockfile changes the dependency review reads.
 - `contracts_chain` - what the compiled artifacts and the contract LocalNet
   suites read: `smart_contracts/**` source (offline specs excluded), `test/**`
   fixtures and suites, the package manifest and lockfile, `tsconfig*.json`, and
@@ -302,7 +322,8 @@ outputs:
 - `cli_chain` - what the CLI package and LocalNet suite read: `src/**` (specs and
   `test-fixtures.ts` excluded), `test/**`, the package manifest and lockfile,
   `tsconfig*.json`, and the vitest config and setup.
-- `ci` - `.github/**` (workflows and release scripts).
+- `ci` - `.github/**` (workflows, composite actions, and release scripts) and
+  `zizmor.yml`.
 - `oracle` - `docs/claim-tree-protocol-reference.py`, the contract/SDK test
   oracle. `check-sdk` regenerates the committed claim-tree vectors from it and
   fails on drift, and the contract LocalNet suites call it through
@@ -317,7 +338,8 @@ outputs:
   lanes run only for a chain, `utils_core`, `constants`, or the oracle. Markdown,
   shell scripts, docs images, licenses, and inert root files are excluded from
   it.
-- `run_repo_lint` - `ci || shell || markdown`.
+- `run_repo_lint` - `ci || shell || markdown`; the `ci`, `shell`, and
+  `markdown` outputs are true on a manual dispatch.
 - `run_compile_contracts` - `contracts_chain || contracts_deploy || utils_core || constants || oracle`.
 - `run_check_contracts` - `contracts || utils_core || constants || oracle || workspace`.
 - `run_build_sdk` - `contracts_chain || sdk_chain || utils_core || constants`; the frontend and CLI lanes
@@ -335,8 +357,9 @@ outputs:
   `run_contracts_suite` is true and the deploy smoke alone otherwise.
 - `run_sdk_integration` - `sdk_chain || contracts_chain || utils_core || constants`.
 - `run_cli_integration` - `cli_chain || sdk_chain || contracts_chain || utils_core || constants`.
+- `run_dependency_review` - `github.event_name == 'pull_request' && dependencies`.
 
-Every `run_*` output is true on a manual `workflow_dispatch`.
+Every other `run_*` output is true on a manual `workflow_dispatch`.
 
 - **`changes`** - checkout with `fetch-depth: 0`, the paths-filter action, and
   the outputs; no Node setup, seconds of work.
@@ -344,13 +367,19 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   install. Runs the scanner self-test, then fails when a tracked source or
   config file carries more than one line of comment prose or a line over 200
   characters; JSDoc `@param`/`@returns` tags may stack.
-- **`repo-lint`** - runs when `run_repo_lint` is true. Runs
-  actionlint in the `rhysd/actionlint:1.7.12` container (which bundles
-  ShellCheck for workflow `run:` blocks), the runner's preinstalled ShellCheck
-  over every tracked `.sh`/`.bash` file via `git ls-files`, and
-  `npx --yes markdownlint-cli2@0.23.2` over every `*.md` file, and
-  `npm run lint:docs --prefix projects/utils` over the fenced code blocks. The
-  steps are independent, so one failure does not hide the others.
+- **`repo-lint`** - runs when `run_repo_lint` is true. Runs actionlint in the
+  `rhysd/actionlint:1.7.12` container (which bundles ShellCheck for workflow
+  `run:` blocks), zizmor with the [`zizmor.yml`](../zizmor.yml) policy over the
+  workflows, composite actions, and Dependabot config, the runner's
+  preinstalled ShellCheck over every tracked `.sh`/`.bash` file via
+  `git ls-files`, `npx --yes markdownlint-cli2@0.23.2` over every `*.md` file,
+  and `npm run lint:docs --prefix projects/utils` over the fenced code blocks.
+  The steps are independent, so one failure does not hide the others.
+- **`dependency-review`** - runs on a pull request that changes a
+  `package.json` or `package-lock.json`. `actions/dependency-review-action`
+  reads the dependency diff and fails on high-severity runtime vulnerabilities.
+  It posts no PR comment and needs only `contents: read`; `push` and manual
+  dispatches skip it.
 - **`compile-contracts`** - runs when `run_compile_contracts` is true. Installs Node + AlgoKit,
   compiles the contracts (`npm run build` → TEAL + ARC-56 specs and generated
   clients), and uploads `contracts-artifacts` with `overwrite: true` and 7-day
@@ -412,6 +441,10 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
 - **`gate`** - depends on all of the above and passes when every job is
   `success` or `skipped`; it fails on `failure`/`cancelled`. Branch protection
   requires only this check, so skipped jobs don't block a merge.
+
+Every job that needs Node or AlgoKit calls `setup-node-project` or
+`setup-algokit`; the actions keep the runner, check names, and step order
+unchanged.
 
 Verification jobs order the checks format → lint → type-check → tests → build,
 and a failed check does not stop the later ones. The step conditions use
@@ -475,8 +508,9 @@ with its own LocalNet:
 - `claimed` - `npm run test:cap:claimed`: fills the same tree, then claims and
   deletes.
 
-Each job builds the contracts, starts LocalNet, and stops the indexer pipeline
-(`indexer`, `conduit`, `postgres`) before the run: the suites read algod only,
+Each job builds the contracts, starts LocalNet through `setup-algokit`, and
+stops the indexer pipeline (`indexer`, `conduit`, `postgres`) before the run:
+the suites read algod only,
 and the indexer's database would otherwise consume the runner disk over the
 multi-hour run. The measured pledge path is about 35 positions/s, so each job
 needs roughly 5 hours; the timeout is the 360-minute GitHub-hosted maximum. The
@@ -838,18 +872,16 @@ lanes install the published SDK or the packed `sdk-dist` copy.
 No custom Docker image is built for any job. Tooling installs on the runner
 and caches:
 
-- **Node** - `actions/setup-node@v7` with `cache: npm` and
-  `cache-dependency-path` pointing at the project's `package-lock.json`
-  (`build-sdk` uses the SDK lockfile; the frontend and CLI jobs use their own
-  lockfiles). This caches the npm cache, so `npm ci` installs from it and is
-  usually seconds on cache hits.
-- **AlgoKit (Python)** - installed via `pipx` in the `compile-contracts`,
-  `integration-test-contracts`, `integration-test-sdk`, and
-  `integration-test-cli` jobs (and the separate
-  `heavy-tests` workflow). `~/.local`
-  is cached by AlgoKit version, Python version, and runner OS, so a cache hit
-  skips the install entirely. The install is fast relative to the Docker
-  container startup that dominates the integration jobs.
+- **Node** - `.github/actions/setup-node-project` wraps `actions/setup-node@v7`
+  with Node 24 and `cache: npm`, keyed on the project's `package-lock.json`.
+  This caches the npm cache, so `npm ci` installs from it and is usually
+  seconds on cache hits.
+- **AlgoKit (Python)** - `.github/actions/setup-algokit` installs the pinned
+  AlgoKit CLI via `pipx`, caches `~/.local` by AlgoKit version, Python version,
+  and runner OS, and optionally starts LocalNet. It is used by the contract and
+  integration jobs, the release workflows, and `heavy-tests`. The install is
+  fast relative to the Docker container startup that dominates the integration
+  jobs.
 
 The Docker images in CI are **prebuilt**: `rhysd/actionlint:1.7.12` for
 `repo-lint`, the Postgres service (backend job), and the algod/indexer
@@ -865,8 +897,8 @@ shared toolchain (lint, format, test, and codegen) updates through
 cross-directory groups: each shared dependency gets one pull request that
 updates every project using it. Project-specific minor and patch updates stay
 grouped per project. Major updates of shared tooling get one pull request per
-dependency across projects; project-specific majors stay individual. The
-default three-day cooldown applies to version updates.
+dependency across projects; project-specific majors stay individual. A
+seven-day cooldown applies to version updates.
 
 Security updates stay ungrouped, so Dependabot can deduplicate each one
 against open version pull requests; major security fixes and the major-version
@@ -895,8 +927,9 @@ Revisit these when the parents allow the fixed majors; do not force major
 overrides. They stay tracked under #65.
 
 Dependabot PRs run the normal change-filtered lanes, so a dependency update
-gets the same checks as any other change. A shared update touches several
-projects, so their lanes run together in one pull request.
+gets the same checks as any other change. A manifest or lockfile change also
+runs `dependency-review`. A shared update touches several projects, so their
+lanes run together in one pull request.
 
 ## Artifacts - sharing build output between jobs
 

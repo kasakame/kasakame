@@ -38,29 +38,18 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/contracts/package-lock.json
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
+          start-localnet: 'true'
 
       - name: Install contract dependencies
         run: npm ci
@@ -70,11 +59,9 @@ jobs:
         run: npm run build
         working-directory: projects/contracts
 
-      - name: Start LocalNet (algod only)
-        run: |
-          algokit localnet start
-          # The cap suites read algod only; stopping the indexer pipeline keeps its database from consuming the runner disk during the multi-hour run.
-          docker stop algokit_sandbox_indexer algokit_sandbox_conduit algokit_sandbox_postgres
+      # The cap suites read algod only; stopping the indexer pipeline keeps its database from consuming the runner disk during the multi-hour run.
+      - name: Stop the indexer pipeline
+        run: docker stop algokit_sandbox_indexer algokit_sandbox_conduit algokit_sandbox_postgres
 
       - name: Run cap-scale failed-campaign suite
         run: npm run test:cap:failed
@@ -89,29 +76,18 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/contracts/package-lock.json
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
+          start-localnet: 'true'
 
       - name: Install contract dependencies
         run: npm ci
@@ -121,11 +97,9 @@ jobs:
         run: npm run build
         working-directory: projects/contracts
 
-      - name: Start LocalNet (algod only)
-        run: |
-          algokit localnet start
-          # The cap suites read algod only; stopping the indexer pipeline keeps its database from consuming the runner disk during the multi-hour run.
-          docker stop algokit_sandbox_indexer algokit_sandbox_conduit algokit_sandbox_postgres
+      # The cap suites read algod only; stopping the indexer pipeline keeps its database from consuming the runner disk during the multi-hour run.
+      - name: Stop the indexer pipeline
+        run: docker stop algokit_sandbox_indexer algokit_sandbox_conduit algokit_sandbox_postgres
 
       - name: Run cap-scale claimed-campaign suite
         run: npm run test:cap:claimed
