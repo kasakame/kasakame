@@ -14,6 +14,7 @@ import {
   searchMock,
   setupIndexer,
   spendCall,
+  vaultRefundCall,
 } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
@@ -39,6 +40,24 @@ describe('fetchMyLeaves', () => {
     expect(leaves).toStrictEqual([])
     const leavesB = await fetchMyLeaves(CAMPAIGN, BACKER_B)
     expect(leavesB.map((leaf) => [leaf.position, leaf.amount])).toStrictEqual([[1, 1_000_000n]])
+  })
+
+  it('skips the vault fallback when asked', async () => {
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    const vaultRefund = vaultRefundCall('RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR', BACKER_A, 101n, CAMPAIGN, 0n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[callA]]],
+          [VAULT_ID, [[vaultRefund]]],
+        ]),
+      ),
+    )
+    indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
+
+    const leaves = await fetchMyLeaves(CAMPAIGN, BACKER_A, { vaultFallback: false })
+    expect(leaves.map((leaf) => leaf.position)).toStrictEqual([0])
   })
 })
 

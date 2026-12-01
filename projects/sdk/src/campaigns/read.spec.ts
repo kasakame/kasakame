@@ -25,6 +25,7 @@ vi.mock('../claim-tree/index.js', async () => {
 })
 
 vi.mock('../transactions/vault.js', () => ({
+  VAULT_BOX_STATUS_FAILED: 2,
   fetchVaultBox: (...args: unknown[]) => fetchVaultBoxMock(...args),
 }))
 
@@ -55,15 +56,17 @@ function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexe
   return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
 }
 
-function campaignApp(overrides: { id?: bigint } = {}): algosdk.indexerModels.Application {
+function campaignApp(
+  overrides: { id?: bigint; deadline?: bigint; raised?: bigint; status?: bigint } = {},
+): algosdk.indexerModels.Application {
   const globalState = [
     kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
     kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
     kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
     kv('goal', tealUint(10_000_000n)),
-    kv('deadline', tealUint(2_000n)),
-    kv('raised', tealUint(5_000_000n)),
-    kv('status', tealUint(0n)),
+    kv('deadline', tealUint(overrides.deadline ?? 2_000n)),
+    kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
+    kv('status', tealUint(overrides.status ?? 0n)),
     kv('root', tealBytes(new Uint8Array(32))),
     kv('n', tealUint(0n)),
   ]
@@ -158,6 +161,7 @@ describe('fetchMyPledge', () => {
       { position: 2, amount: 400_000n, txidHex: 'bb' },
     ])
     expect(await fetchMyPledge(CAMPAIGN_ID, 'ADDRESS')).toBe(1_000_000n)
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', {})
   })
 
   it('returns undefined when the viewer has no live leaves', async () => {
@@ -277,16 +281,56 @@ describe('listCampaigns', () => {
 
     const { campaigns } = await listCampaigns('ADDRESS')
     expect(campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+  })
+
+  it('uses the vault fallback for a failed campaign in the full scan', async () => {
+    configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
+    indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID, deadline: 500n })]))
+    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
+    fetchMyLeavesMock.mockResolvedValue([])
+
+    const { campaigns } = await listCampaigns('ADDRESS')
+    expect(campaigns[0]?.status).toBe('failed')
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 })
 
 describe('getCampaign', () => {
   it('returns the campaign with the viewer pledge', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
     fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.id).toBe(CAMPAIGN_ID)
     expect(vm?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
+  })
+
+  it('skips the vault fallback for a failed campaign without a settled box', async () => {
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
+    expect(vm?.status).toBe('failed')
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+  })
+
+  it('skips the vault fallback for an open campaign', async () => {
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
+    expect(vm?.status).toBe('open')
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+  })
+
+  it('leaves the pledge unset when the viewer has no live leaves', async () => {
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+    fetchMyLeavesMock.mockResolvedValue([])
+
+    const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
+    expect(vm?.myPledgeMicroAlgos).toBeUndefined()
   })
 
   it('recovers a deleted campaign from its creation transaction and vault box', async () => {
