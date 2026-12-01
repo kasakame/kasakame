@@ -1,3 +1,4 @@
+import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { campaignStatusFromRaw, decodeGlobalState } from './decode.js'
 
@@ -46,6 +47,8 @@ export interface CampaignHeader {
   raisedMicroAlgos: bigint
   /** Raw on-chain status byte (open/failed/claimed), kept for completeness. */
   status: 'open' | 'failed' | 'claimed'
+  /** Current tree position count; undefined for deleted campaigns, whose globals are gone. */
+  n?: bigint
   /** True when the application was deleted on-chain (global state is gone; fields recovered from history). */
   deleted: boolean
 }
@@ -59,6 +62,8 @@ export interface CampaignHeader {
  */
 export function getCampaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed' {
   if (header.status === 'claimed') return 'successful'
+  if (header.status === 'failed') return 'failed'
+  if ((header.n ?? 0n) >= MAX_TREE_SIZE && header.raisedMicroAlgos < header.goalMicroAlgos) return 'failed'
   if (header.deadlineSeconds <= nowSeconds) {
     return header.raisedMicroAlgos >= header.goalMicroAlgos ? 'successful' : 'failed'
   }
@@ -124,6 +129,7 @@ export function toCampaignViewModel(
         deadlineSeconds: deadline,
         raisedMicroAlgos: raised,
         status: chainStatus,
+        ...(state.n === undefined ? {} : { n: state.n }),
         deleted: app.deleted === true,
       },
       nowSeconds,

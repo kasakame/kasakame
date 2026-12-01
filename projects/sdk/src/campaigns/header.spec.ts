@@ -130,6 +130,7 @@ describe('fetchCampaignHeader', () => {
             kv('deadline', tealUint(2_000n)),
             kv('raised', tealUint(5_000_000n)),
             kv('status', tealUint(0n)),
+            kv('n', tealUint(3n)),
           ],
         },
       },
@@ -155,6 +156,7 @@ describe('fetchCampaignHeader', () => {
       deadlineSeconds: 2_000n,
       raisedMicroAlgos: 5_000_000n,
       status: 'open',
+      n: 3n,
       deleted: false,
     })
     expect(lookupApplicationsMock).toHaveBeenCalledWith(CAMPAIGN_ID)
@@ -381,7 +383,7 @@ describe('fetchCampaignHeader', () => {
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
   })
 
-  it('deleted campaign whose creation tx has no args stays open with zero raised', async () => {
+  it('deleted campaign whose creation tx has no args falls back to failed with zero raised', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: CAMPAIGN_ID,
@@ -411,7 +413,7 @@ describe('fetchCampaignHeader', () => {
       goalMicroAlgos: 0n,
       deadlineSeconds: 0n,
       raisedMicroAlgos: 0n,
-      status: 'open',
+      status: 'failed',
       deleted: true,
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
