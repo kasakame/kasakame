@@ -1,10 +1,10 @@
 import algosdk from 'algosdk'
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildApp } from '../app.js'
-import { pool } from '../db.js'
-import { bytesToBase64, isRecord, keypair, loginPaymentBlob } from '../test-fixtures.js'
-import { base64ToBytes, createChallenge } from './challenge.js'
+import { buildApp } from '../app.ts'
+import { pool } from '../db.ts'
+import { bytesToBase64, isRecord, keypair, loginPaymentBlob } from '../test-fixtures.ts'
+import { base64ToBytes, createChallenge } from './challenge.ts'
 
 describe('transaction-signature auth', () => {
   afterEach(async () => {

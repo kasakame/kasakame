@@ -1,5 +1,5 @@
 import algosdk from 'algosdk'
-import { pool } from '../db.js'
+import { pool } from '../db.ts'
 
 const CHALLENGE_TTL_MS = 300_000
 const NONCE_BYTES = 16

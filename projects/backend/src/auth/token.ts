@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { SignJWT, jwtVerify } from 'jose'
-import { HTTP_UNAUTHORIZED } from '../http.js'
-import { sessionSecret } from './config.js'
+import { HTTP_UNAUTHORIZED } from '../http.ts'
+import { sessionSecret } from './config.ts'
 
 const TOKEN_TTL = '7d'
 const TOKEN_ISSUER = 'kasakame'

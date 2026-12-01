@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.js'
-import { assertSessionSecret } from './config.js'
+import { buildApp } from '../app.ts'
+import { assertSessionSecret } from './config.ts'
 
 describe('session token', () => {
   afterEach(() => {

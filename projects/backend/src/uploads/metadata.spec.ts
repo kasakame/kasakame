@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.js'
-import { pool } from '../db.js'
-import { isRecord, token } from '../test-fixtures.js'
+import { buildApp } from '../app.ts'
+import { pool } from '../db.ts'
+import { isRecord, token } from '../test-fixtures.ts'
 
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
