@@ -1,6 +1,6 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { HTTP_BAD_REQUEST, HTTP_TOO_MANY_REQUESTS } from '../http.js'
+import { HTTP_BAD_REQUEST, HTTP_TOO_MANY_REQUESTS, isRecord } from '../http.js'
 import { createChallenge } from './challenge.js'
 import { authenticate } from './token.js'
 import { verifyChallenge, verifyTransactionChallenge } from './verify.js'
@@ -38,17 +38,19 @@ function registerAuthRoutes(app: FastifyInstance): void {
   }
 
   app.post<{ Body: { address: unknown } }>('/auth/challenge', { preHandler: limitChallenge }, async (request, reply) => {
-    if (typeof request.body.address !== 'string' || !algosdk.isValidAddress(request.body.address)) {
+    const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
+    if (typeof body.address !== 'string' || !algosdk.isValidAddress(body.address)) {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
       return
     }
-    await reply.send(await createChallenge(request.body.address))
+    await reply.send(await createChallenge(body.address))
   })
 
   app.post<{ Body: { address: unknown; data: unknown; authenticatorData: unknown; signature: unknown } }>(
     '/auth/verify',
     async (request, reply) => {
-      const { address, data, authenticatorData, signature } = request.body
+      const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
+      const { address, data, authenticatorData, signature } = body
       if (
         typeof address !== 'string' ||
         typeof data !== 'string' ||
@@ -67,7 +69,8 @@ function registerAuthRoutes(app: FastifyInstance): void {
   )
 
   app.post<{ Body: { address: unknown; signedTxn: unknown } }>('/auth/verify-txn', async (request, reply) => {
-    const { address, signedTxn } = request.body
+    const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
+    const { address, signedTxn } = body
     if (typeof address !== 'string' || typeof signedTxn !== 'string') {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'address and signedTxn are required' })
       return
