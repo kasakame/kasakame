@@ -79,7 +79,7 @@ describe('POST /uploads/metadata', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('rejects missing names and images', async () => {
+  it('rejects missing names and empty metadata', async () => {
     const app = buildApp()
     const auth = await token(app)
     const headers = { authorization: `Bearer ${auth}` }
@@ -98,6 +98,88 @@ describe('POST /uploads/metadata', () => {
     expect(noImage.statusCode).toBe(400)
     expect(blankImage.statusCode).toBe(400)
     expect(badCategory.statusCode).toBe(400)
+  })
+
+  it('rejects oversized metadata fields', async () => {
+    const app = buildApp()
+    const auth = await token(app)
+    const headers = { authorization: `Bearer ${auth}` }
+
+    const tooLongName = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'x'.repeat(124), image: 'ipfs://QmCover' },
+    })
+    const tooLongDescription = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', description: 'x'.repeat(2_001), image: 'ipfs://QmCover' },
+    })
+    const tooLongImage = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: 'x'.repeat(513) },
+    })
+    const tooLongCategory = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: 'ipfs://QmCover', category: 'x'.repeat(65) },
+    })
+    const badImage = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: 7, description: 'A story' },
+    })
+
+    expect(tooLongName.statusCode).toBe(400)
+    expect(tooLongDescription.statusCode).toBe(400)
+    expect(tooLongImage.statusCode).toBe(400)
+    expect(tooLongCategory.statusCode).toBe(400)
+    expect(badImage.statusCode).toBe(400)
+  })
+
+  it('pins text-only metadata with no image or a blank one', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const seen: { body?: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: unknown, init: { body?: unknown }) => {
+        seen.push({ body: init.body })
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
+      }),
+    )
+    const app = buildApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+
+    const descriptionOnly = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', description: 'A story' },
+    })
+    const blankImage = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: '', category: 'Games' },
+    })
+
+    expect(descriptionOnly.statusCode).toBe(200)
+    expect(blankImage.statusCode).toBe(200)
+    const pinned = seen.map(({ body }) => {
+      const json: unknown = JSON.parse(String(body))
+      assert(isRecord(json))
+      return json.pinataContent
+    })
+    expect(pinned).toStrictEqual([
+      { name: 'Kyogre', description: 'A story' },
+      { name: 'Kyogre', category: 'Games' },
+    ])
   })
 
   it('rejects missing and null bodies', async () => {

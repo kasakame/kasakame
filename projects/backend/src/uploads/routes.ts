@@ -5,14 +5,41 @@ import { PinningError, pinImage, pinJson, safeFilename } from './pinata.js'
 
 const MAX_UPLOAD_BYTES = 5_242_880
 
+// Keep one wallet from pinning oversized blobs to the platform's Pinata account.
+const MAX_METADATA_NAME = 123 // Matches the contract's title cap.
+const MAX_METADATA_DESCRIPTION = 2_000
+const MAX_METADATA_IMAGE = 512
+const MAX_METADATA_CATEGORY = 64
+
 /**
- * True when an optional metadata field is absent or a string.
+ * True when an optional field is absent or a string within its cap.
  *
  * @param value Field value.
- * @returns True for undefined or string values.
+ * @param max Maximum length.
+ * @returns True for undefined or in-range string values.
  */
-function isOptionalString(value: unknown): value is string | undefined {
-  return value === undefined || typeof value === 'string'
+function isOptionalStringWithin(value: unknown, max: number): value is string | undefined {
+  if (value === undefined) return true
+  return typeof value === 'string' && value.length <= max
+}
+
+/**
+ * Validate the metadata body and normalize it for pinning; blanks are omitted.
+ *
+ * @param body Decoded request body.
+ * @returns The metadata to pin, or undefined when a field is invalid or nothing beyond the name remains.
+ */
+function parseMetadataBody(body: Record<string, unknown>): Record<string, string> | undefined {
+  const { name, description, image, category } = body
+  if (typeof name !== 'string' || name === '' || name.length > MAX_METADATA_NAME) return undefined
+  if (!isOptionalStringWithin(description, MAX_METADATA_DESCRIPTION)) return undefined
+  if (!isOptionalStringWithin(image, MAX_METADATA_IMAGE)) return undefined
+  if (!isOptionalStringWithin(category, MAX_METADATA_CATEGORY)) return undefined
+  const metadata: Record<string, string> = { name }
+  if (description !== undefined && description !== '') metadata.description = description
+  if (image !== undefined && image !== '') metadata.image = image
+  if (category !== undefined && category !== '') metadata.category = category
+  return Object.keys(metadata).length === 1 ? undefined : metadata
 }
 
 /**
@@ -54,21 +81,11 @@ function registerUploadRoutes(app: FastifyInstance): void {
     { preHandler: authenticate },
     async (request, reply) => {
       const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
-      const { name, description, image, category } = body
-      if (
-        typeof name !== 'string' ||
-        name === '' ||
-        typeof image !== 'string' ||
-        image === '' ||
-        !isOptionalString(description) ||
-        !isOptionalString(category)
-      ) {
-        await reply.code(HTTP_BAD_REQUEST).send({ error: 'a name and image are required' })
+      const metadata = parseMetadataBody(body)
+      if (metadata === undefined) {
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'metadata fields are missing, invalid, or too long' })
         return
       }
-      const metadata: Record<string, string> = { name, image }
-      if (description !== undefined && description !== '') metadata.description = description
-      if (category !== undefined && category !== '') metadata.category = category
       try {
         await reply.send({ cid: await pinJson(metadata) })
       } catch (error) {
