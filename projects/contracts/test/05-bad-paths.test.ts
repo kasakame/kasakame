@@ -81,7 +81,7 @@ int 1
 return
 `
 
-describe('04 bad paths', () => {
+describe('05 bad paths', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

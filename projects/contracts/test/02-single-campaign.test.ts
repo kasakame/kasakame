@@ -23,9 +23,9 @@ interface CampaignFixture {
 }
 
 /**
- * 01 - one campaign: pledge -> cancel -> delete, plus standalone tests that run alone with `vitest -t <ID>`.
+ * 02 - one campaign: pledge -> cancel -> delete, plus standalone tests that run alone with `vitest -t <ID>`.
  */
-describe('01 single campaign', () => {
+describe('02 single campaign', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

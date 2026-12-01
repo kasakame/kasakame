@@ -22,7 +22,7 @@ function at<T>(items: T[], index: number): T {
 
 const scale = scaleConfig('heavy')
 
-describe('05 many actors and campaigns', () => {
+describe('06 many actors and campaigns', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

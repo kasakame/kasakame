@@ -12,7 +12,7 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
 - `projects/contracts/` - AlgoKit contract project (Algorand TypeScript → AVM)
   - `deploy/` - deploy runner, deployer-account resolution, Registry/Vault deploy configs, and refund-window/sweep-target parsing
   - `scripts/` - demo seed/unseed (`demo/`) and the LocalNet clock/funding helpers
-  - `test/` - LocalNet suites (`00-deploy`, `01-single-campaign`, ...), run in path order
+  - `test/` - LocalNet suites (`00-contract-deploy`, `01-deploy-command`, ...), run in path order
   - `test/utils/` - contract-only LocalNet fixtures, campaign flows, the reference-oracle wrapper and `oracle.py`, scale knobs, and the compiled-size snapshot
   - `test/formulas.spec.ts`, `test/size-budget.spec.ts` - offline pins for the fee formulas, embedded selectors, compiled size, and app MBR
   - `smart_contracts/campaign/contract.algo.ts` - the `Campaign` app

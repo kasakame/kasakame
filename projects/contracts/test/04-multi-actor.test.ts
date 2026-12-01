@@ -39,9 +39,9 @@ function at<T>(items: T[], index: number): T {
 }
 
 /**
- * 03 - multiple actors and campaigns: ten creators, shared backers, and isolation of the vault pool.
+ * 04 - multiple actors and campaigns: ten creators, shared backers, and isolation of the vault pool.
  */
-describe('03 multiple actors and campaigns', () => {
+describe('04 multiple actors and campaigns', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

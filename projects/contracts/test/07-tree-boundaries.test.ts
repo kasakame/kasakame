@@ -47,7 +47,7 @@ async function createCampaign(fixture: AlgorandFixture, stack: ContractStack, op
   return { ...campaign, oracle: new ClaimTreeOracle('scale-') }
 }
 
-describe('06 tree boundaries', () => {
+describe('07 tree boundaries', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

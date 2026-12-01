@@ -398,7 +398,7 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   LocalNet. When `run_contracts_suite` is true it runs the compiled TEAL against
   a live algod (files `00`-`08`: the normal, scale, boundary, and
   randomized-sequence suites, plus the `deploy:localnet` smoke). A deploy-only
-  change runs `npm run test:deploy:localnet` (the `08` file) alone.
+  change runs `npm run test:deploy:localnet` (the `01` file) alone.
 - **`integration-test-sdk`** - runs when `run_sdk_integration` is true and
   `build-sdk` succeeded. It installs the SDK dependencies, downloads
   `sdk-generated`, starts LocalNet, and runs the SDK send-path suite (files

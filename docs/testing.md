@@ -120,8 +120,8 @@ constants`, and `Check utils`.
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 | CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 
-A `contracts_deploy` change runs `npm run test:deploy:localnet` (the `08` file)
-without files `00`-`07`; every other contract change runs the full lane.
+A `contracts_deploy` change runs `npm run test:deploy:localnet` (the `01` file)
+instead of the full `00`-`08` suite; every other contract change runs the full lane.
 
 The LocalNet integration lane runs the small-shape suites plus the scale,
 boundary, and randomized-sequence suites. The larger shapes raise N,
@@ -182,23 +182,23 @@ chain-global time travel from overlapping.
 
 | File | Tests | Tags | What it proves |
 | --- | --- | --- | --- |
-| `test/00-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, permissionless one-time `bindVault`, app accounts, selectors, and the register/unregister round trip |
-| `test/01-single-campaign.test.ts` | `CON-010`..`CON-016` | `smoke`, `happy`, `always`/`chain` | create one campaign, pledge, cancel, delete; pristine delete (registered and unregistered); one full solo workflow; a minimum pledge accepted and cancelled; registration round trip |
-| `test/02-funding.test.ts` | `CON-020`..`CON-025`, `CON-030`..`CON-033`, `CON-040`..`CON-044` | `happy`, `always`/`chain` | failed refund path, successful claim path, early-finalize rejection, residual sweep, standalone workflows, `settleOpen`, `releaseClaimed` |
-| `test/03-multi-actor.test.ts` | `CON-050`..`CON-055`, `CON-060`/`CON-061`, `CON-062` | `happy`, `scale`, `always`/`chain` | 10 campaigns/10 creators, five backers, creator-as-backer, isolation, vault pool accounting, one seeded normal-lane sequence |
-| `test/04-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | pledge and credit guards (close/rekey, ClearState, wrong app/args/onCompletion), app upgrade and raw on-completion guards, stale and forged proofs with retry, sender-bound and cross-campaign replay rejection, tampered amount and position proofs, final-day goal protection, vault refund and `settleOpen`/`releaseClaimed` matrices, deleted-campaign spends, Registry register deposit/group guards and overpay rejection, create byte caps |
-| `test/05-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
-| `test/06-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
-| `test/07-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
-| `test/08-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
+| `test/00-contract-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, permissionless one-time `bindVault`, app accounts, selectors, and the register/unregister round trip |
+| `test/01-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
+| `test/02-single-campaign.test.ts` | `CON-010`..`CON-016` | `smoke`, `happy`, `always`/`chain` | create one campaign, pledge, cancel, delete; pristine delete (registered and unregistered); one full solo workflow; a minimum pledge accepted and cancelled; registration round trip |
+| `test/03-funding.test.ts` | `CON-020`..`CON-025`, `CON-030`..`CON-033`, `CON-040`..`CON-044` | `happy`, `always`/`chain` | failed refund path, successful claim path, early-finalize rejection, residual sweep, standalone workflows, `settleOpen`, `releaseClaimed` |
+| `test/04-multi-actor.test.ts` | `CON-050`..`CON-055`, `CON-060`/`CON-061`, `CON-062` | `happy`, `scale`, `always`/`chain` | 10 campaigns/10 creators, five backers, creator-as-backer, isolation, vault pool accounting, one seeded normal-lane sequence |
+| `test/05-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | pledge and credit guards (close/rekey, ClearState, wrong app/args/onCompletion), app upgrade and raw on-completion guards, stale and forged proofs with retry, sender-bound and cross-campaign replay rejection, tampered amount and position proofs, final-day goal protection, vault refund and `settleOpen`/`releaseClaimed` matrices, deleted-campaign spends, Registry register deposit/group guards and overpay rejection, create byte caps |
+| `test/06-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
+| `test/07-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
+| `test/08-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
 | `test/99-cap-failed.test.ts` | `CON-240` | `scale` | full 2¹⁹−1 tree, rejected append at the cap, early `settleOpen` + Registry-backed delete, the worst-case vault refund (36-element path), two top-fold refunds, the nulled-sibling and top-only paths, and the residual sweep |
 | `test/99-cap-claimed.test.ts` | `CON-241` | `scale` | full 2¹⁹−1 tree, rejected early settlement when the goal was reached, claim of the 52,428.7 ALGO principal, and delete with the vault box release |
 
 - `beforeAll` deploys only the platform and wallets; campaigns are created by the tests.
 - `always` tests run alone with `vitest -t <ID>` and after unrelated failures.
 - `chain` tests share campaign A and skip the rest of the chain after the first failure.
-- The `06` ladder grows one campaign through N=15..1,024; run it in order (only `CON-210` creates the campaign).
-- `07` runs three heavy seeds; `CON-062` runs one normal-lane seed through the same engine.
+- The `07` ladder grows one campaign through N=15..1,024; run it in order (only `CON-210` creates the campaign).
+- `08` runs three heavy seeds; `CON-062` runs one normal-lane seed through the same engine.
 - The legacy `smart_contracts/**/contract.integration.test.ts` files are retired; their coverage lives in these files (see [Legacy migration map](#legacy-migration-map)).
 
 **Boundary policy.** The exact deadline, refund-window-end, and 180-day
@@ -250,7 +250,7 @@ npx vitest list test -t "CON-042"
 npx vitest run test -t "CON-042"
 
 # chain tests depend on the earlier tests in their file: run the file
-npx vitest run test/02-funding.test.ts
+npx vitest run test/03-funding.test.ts
 
 # run by tag
 npx vitest run test --tags-filter="smoke"
@@ -380,7 +380,7 @@ lane still asserts roots, balances, and fees.
 
 The fixed lifecycle covers first and later pledges, campaign cancel/refund,
 vault refund, claim, and cleanup. The N=1,024 boundary rung stays in
-`06-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane. See
+`07-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane. See
 [`limits.md`](limits.md#check-a-contract-change) for the decision checklist and
 the release/deploy steps.
 
@@ -495,7 +495,7 @@ Every integration test carries a stable `CON-<NNN>` ID in its title. `Class` is
 `always` (independent; runs alone with `vitest -t <ID>`) or `chain` (depends on
 earlier tests in the same file, which stop on first failure).
 
-#### `test/00-deploy.test.ts` (6 tests)
+#### `test/00-contract-deploy.test.ts` (6 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -506,7 +506,13 @@ earlier tests in the same file, which stop on first failure).
 | `CON-005` | bindVault is permissionless | always | A stranger can bind the first correct vault |
 | `CON-006` | register and unregister round-trip after binding | always | `register` creates the box, `[unregister, delete]` removes it and returns the deposit |
 
-#### `test/01-single-campaign.test.ts` (7 tests)
+#### `test/01-deploy-command.test.ts` (1 test)
+
+| ID | Test | Class | Verifies |
+| --- | --- | --- | --- |
+| `CON-007` | deploy:localnet creates and binds the Registry and vault | always | The operator command reads the built specs, creates and funds the Registry and vault with the default LocalNet config, binds the vault, and matches the spec hashes. |
+
+#### `test/02-single-campaign.test.ts` (7 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -518,7 +524,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-015` | single-test happy path: create, pledge, cancel, delete | always | One standalone end-to-end lifecycle with ledger assertions |
 | `CON-016` | a minimum pledge is accepted and cancelled | always | 100,000 µA pledge records one leaf, the vault box, and the exact payback |
 
-#### `test/02-funding.test.ts` (15 tests)
+#### `test/03-funding.test.ts` (15 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -538,7 +544,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-043` | `settleOpen` makes the campaign refund path reject | always | After permissionless settlement the campaign path rejects; the backer balance is unchanged |
 | `CON-044` | `releaseClaimed` recovers a claimed box permissionlessly | always | Stranger releases a fully-paid Claimed box and its MBR; the creator's later `delete` still works |
 
-#### `test/03-multi-actor.test.ts` (9 tests)
+#### `test/04-multi-actor.test.ts` (9 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -552,7 +558,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-061` | refunding one campaign leaves the other untouched | always | Per-campaign accounting isolation |
 | `CON-062` | seeded pledge/cancel/refund/finalize sequence | always | One normal-lane seed through the shared sequence engine (N ≤ 100) |
 
-#### `test/04-bad-paths.test.ts` (38 tests)
+#### `test/05-bad-paths.test.ts` (38 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -595,13 +601,13 @@ earlier tests in the same file, which stop on first failure).
 | `CON-252` | OptIn and CloseOut are rejected on Campaign, ClaimsVault, and Registry | always | The apps accept no local state; both calls fail and the apps stay unchanged |
 | `CON-253` | ClearState cannot delete or alter the apps | always | No account can opt in, so ClearState fails; the apps stay unchanged |
 
-#### `test/05-scale.test.ts` (1 test)
+#### `test/06-scale.test.ts` (1 test)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
 | `CON-202` | 25 campaigns by 25 creators with 4 backers each (config-driven) | always | Scale-lane isolation and pool accounting under load |
 
-#### `test/06-tree-boundaries.test.ts` (15 tests)
+#### `test/07-tree-boundaries.test.ts` (15 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -609,7 +615,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-201` | N=100 refunds the worst-case and an interior leaf | always | Deep-path refund and an interior leaf at N=100 |
 | `CON-210`..`CON-222` | cumulative ladder at N=15,16,31,32,63,64,100,127,128,255,1,000,1,023,1,024 | chain | Each boundary pledges up to N and cancels one leaf with its pinned take count; N=1,023/k=11 pins the h=18 prelude guard; at N=1,024 it also settles, refunds through the campaign, deletes, refunds through the vault, and finalizes |
 
-#### `test/07-sequences.test.ts` (1 test)
+#### `test/08-sequences.test.ts` (1 test)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |

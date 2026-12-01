@@ -37,9 +37,9 @@ interface CampaignFixture {
 }
 
 /**
- * 02 - funding outcomes: failed refunds and sweep, successful claim and delete; standalone tests can run alone.
+ * 03 - funding outcomes: failed refunds and sweep, successful claim and delete; standalone tests can run alone.
  */
-describe('02 funding outcomes', () => {
+describe('03 funding outcomes', () => {
   const fixture = algorandFixture()
   let stack: ContractStack
 

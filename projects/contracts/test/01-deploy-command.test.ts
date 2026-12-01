@@ -42,9 +42,9 @@ async function appCreator(algorand: AlgorandClient, appId: bigint): Promise<stri
 }
 
 /**
- * 08 - the operator deploy command: `npm run deploy:localnet` creates and binds the platform from the built artifacts.
+ * 01 - the operator deploy command: `npm run deploy:localnet` creates and binds the platform from the built artifacts.
  */
-describe('08 deploy command', () => {
+describe('01 deploy command', () => {
   test('CON-007 deploy:localnet creates and binds the Registry and vault', { tags: ['smoke', 'always'] }, async () => {
     assertLocalNet()
 

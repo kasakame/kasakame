@@ -173,7 +173,7 @@ export class ClaimsVault extends Contract {
    *
    * @param app The campaign application.
    */
-  /* v8 ignore next - the offline ledger cannot emulate the inner call's log; covered on LocalNet (test/04-bad-paths, CON-107). */
+  /* v8 ignore next - the offline ledger cannot emulate the inner call's log; covered on LocalNet (test/05-bad-paths, CON-107). */
   private checkRegistration(app: Application): void {
     const registrationCheck = itxn
       .applicationCall({
