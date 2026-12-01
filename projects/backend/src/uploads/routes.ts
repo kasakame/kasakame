@@ -1,9 +1,19 @@
 import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../auth/token.js'
-import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR } from '../http.js'
+import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, isRecord } from '../http.js'
 import { PinningError, pinImage, pinJson, safeFilename } from './pinata.js'
 
 const MAX_UPLOAD_BYTES = 5_242_880
+
+/**
+ * True when an optional metadata field is absent or a string.
+ *
+ * @param value Field value.
+ * @returns True for undefined or string values.
+ */
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string'
+}
 
 /**
  * Register the image and metadata pinning endpoints.
@@ -43,14 +53,15 @@ function registerUploadRoutes(app: FastifyInstance): void {
     '/uploads/metadata',
     { preHandler: authenticate },
     async (request, reply) => {
-      const { name, description, image, category } = request.body
+      const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
+      const { name, description, image, category } = body
       if (
         typeof name !== 'string' ||
         name === '' ||
         typeof image !== 'string' ||
         image === '' ||
-        (description !== undefined && typeof description !== 'string') ||
-        (category !== undefined && typeof category !== 'string')
+        !isOptionalString(description) ||
+        !isOptionalString(category)
       ) {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'a name and image are required' })
         return

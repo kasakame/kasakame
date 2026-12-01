@@ -95,6 +95,22 @@ describe('auth routes', () => {
     expect(primitive.statusCode).toBe(400)
   })
 
+  it('rejects missing and null bodies on every auth route', async () => {
+    const app = buildApp()
+
+    for (const url of ['/auth/challenge', '/auth/verify', '/auth/verify-txn']) {
+      const missing = await app.inject({ method: 'POST', url })
+      const nullBody = await app.inject({
+        method: 'POST',
+        url,
+        headers: { 'content-type': 'application/json' },
+        payload: 'null',
+      })
+      expect(missing.statusCode).toBe(400)
+      expect(nullBody.statusCode).toBe(400)
+    }
+  })
+
   it('rejects malformed verify-txn requests', async () => {
     const app = buildApp()
 

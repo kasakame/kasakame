@@ -2,19 +2,10 @@ import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
 import nacl from 'tweetnacl'
 import { pool } from '../db.js'
+import { isRecord } from '../http.js'
 import { base64ToBytes, consumeNonce, decodeLoginPayment, loginNote } from './challenge.js'
 import { appDomain, appUri } from './config.js'
 import { issueSessionToken } from './token.js'
-
-/**
- * Narrow an unknown value to a string-keyed record.
- *
- * @param value Value to check.
- * @returns True for non-null objects.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 /**
  * Concat two byte arrays (tweetnacl works on plain Uint8Arrays in every realm).

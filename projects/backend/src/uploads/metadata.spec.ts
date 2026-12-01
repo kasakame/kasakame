@@ -100,6 +100,22 @@ describe('POST /uploads/metadata', () => {
     expect(badCategory.statusCode).toBe(400)
   })
 
+  it('rejects missing and null bodies', async () => {
+    const app = buildApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+
+    const missing = await app.inject({ method: 'POST', url: '/uploads/metadata', headers })
+    const nullBody = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { ...headers, 'content-type': 'application/json' },
+      payload: 'null',
+    })
+
+    expect(missing.statusCode).toBe(400)
+    expect(nullBody.statusCode).toBe(400)
+  })
+
   it('returns 502 when Pinata rejects the pin', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) }))
