@@ -17,8 +17,10 @@ reasoning behind the splits.
 
 - **Build once, share the output.** The compiled contract artifacts (TEAL +
   ARC specs) are gitignored and regenerable. A `contracts_chain`, `utils_core`,
-  `constants`, or `oracle` change triggers `compile-contracts`, which compiles them once and
-  uploads `contracts-artifacts`; `build-sdk`, `integration-test-contracts`, and
+  `constants`, or `oracle` change triggers `compile-contracts`, which compiles
+  them once and uploads `contracts-artifacts`; `contracts_deploy` also runs it
+  so the deploy smoke has the same-run artifacts. `build-sdk`,
+  `integration-test-contracts`, and
   `integration-test-cli` download it
   instead of recompiling. When `contracts_chain`, `sdk_chain`, `utils_core`, or
   `constants` changed, `build-sdk` runs codegen once, compiles the
@@ -54,12 +56,14 @@ reasoning behind the splits.
   what every other job runs against. Each filter is a lane input: the project
   filters (contracts, SDK, frontend, CLI, backend, `utils`, `utils_core`,
   `constants`), the chain filters (`contracts_chain`, `sdk_chain`, `cli_chain`),
-  `ci` (workflows/scripts), `oracle` (the contract/SDK test oracle), `markdown`,
+  `contracts_deploy` (the operator deploy path), `ci` (workflows/scripts),
+  `oracle` (the contract/SDK test oracle), `markdown`,
   `shell`, and `workspace`. Unknown root paths land in `workspace`, which fails
-  open to the verification lanes but never sets a chain filter:
-  `compile-contracts` and the LocalNet lanes run only for a chain, `utils_core`,
-  `constants`, or the oracle, and `check-contracts` runs for any contracts
-  change, `utils_core`, `constants`, the oracle, or workspace changes. Markdown, shell, and
+  open to the verification lanes but never sets a chain or deploy filter:
+  `compile-contracts` and the LocalNet lanes run only for a chain,
+  `contracts_deploy`, `utils_core`, `constants`, or the oracle, and
+  `check-contracts` runs for any contracts change, `utils_core`, `constants`,
+  the oracle, or workspace changes. Markdown, shell, and
   workflow files run `repo-lint`; `comment-lint` runs on every change. Docs
   images, licenses, and inert root files run no project lane.
   `.prettierrc.json` is part of `workspace`, so formatting-config changes are
@@ -71,11 +75,10 @@ reasoning behind the splits.
   `run_build_sdk`, `run_check_sdk`, `run_check_frontend`, `run_check_cli`,
   `run_check_backend`, `run_check_utils`, `run_check_constants`,
   `run_contracts_integration`, `run_sdk_integration`, `run_cli_integration`).
-  The producer and LocalNet
-  outputs read the chain filters; the `check_*` outputs read the broad project
-  filters, so offline specs and tooling still run their verification job. Every
-  job reads one boolean, so the trigger rules live in one place instead of
-  repeated `if` expressions.
+  The producer and LocalNet outputs read the chain and deploy filters; the
+  `check_*` outputs read the broad project filters, so offline specs and tooling
+  still run their verification job. Every job reads one boolean, so the trigger
+  rules live in one place instead of repeated `if` expressions.
   Separate jobs (no matrix) keep the conditional presence and the status-check
   names stable.
 - **The frontend and CLI resolve the SDK by what changed.** A frontend-only,
@@ -121,7 +124,7 @@ flowchart TD
     backend["Check backend<br/>(checks + Postgres)"]
     utils["Check utils<br/>(format/lint/types/coverage)"]
     constants["Check constants<br/>(build/format/lint/types/coverage)"]
-    integrationcontracts["Contracts LocalNet integration<br/>(contracts_chain, utils_core, constants, or oracle)"]
+    integrationcontracts["Contracts LocalNet integration<br/>(contracts_chain, contracts_deploy, utils_core, constants, or oracle)"]
     integrationsdk["SDK LocalNet integration<br/>(sdk_chain, contracts_chain, utils_core, or constants)"]
     integrationcli["CLI LocalNet integration<br/>(cli_chain, sdk_chain, contracts_chain, utils_core, or constants)"]
     gate["Gate<br/>(single required check)"]
@@ -172,7 +175,7 @@ flowchart TD
 | `changes` | always | - | - | - | - |
 | `comment-lint` | always | ✅ | - | - | - |
 | `repo-lint` | `ci`, `shell`, or `markdown` changed | ✅ | - | ✅ (actionlint image) | - |
-| `compile-contracts` | `contracts_chain`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | - | - (produces `contracts-artifacts`) |
+| `compile-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | - | - (produces `contracts-artifacts`) |
 | `check-contracts` | contracts, `utils_core`, `constants`, `oracle`, or `workspace` changed | ✅ | - | - | - |
 | `build-sdk` | `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | - | - | `contracts-artifacts` when `compile-contracts` ran; produces `sdk-generated` + `sdk-dist` |
 | `check-sdk` | contracts, SDK, `utils_core`, `constants`, `oracle`, or `workspace` changed | ✅ | - | - | `sdk-generated` when the producer ran; regenerates from the pinned release otherwise |
@@ -181,7 +184,7 @@ flowchart TD
 | `check-backend` | backend or `workspace` changed | ✅ | - | ✅ (Postgres service) | - |
 | `check-utils` | `utils`, `constants`, or `workspace` changed | ✅ | - | - | - |
 | `check-constants` | `constants` or `workspace` changed | ✅ | - | - | - |
-| `integration-test-contracts` | `contracts_chain`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | ✅ (algod + indexer) | `contracts-artifacts` |
+| `integration-test-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | ✅ (algod + indexer) | `contracts-artifacts` |
 | `integration-test-sdk` | `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-generated` |
 | `integration-test-cli` | `cli_chain`, `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-dist` when built; `contracts-artifacts` when the contract chain changed |
 | `heavy-tests` (own workflow) | daily schedule or manual | ✅ | ✅ | ✅ (algod only) | - (builds its own artifacts) |
@@ -288,6 +291,10 @@ outputs:
   suites read: `smart_contracts/**` source (offline specs excluded), `test/**`
   fixtures and suites, the package manifest and lockfile, `tsconfig*.json`, and
   the vitest config and setup. `test/formulas.spec.ts` is offline and excluded.
+- `contracts_deploy` - `projects/contracts/deploy/**`, the operator deploy path.
+  It feeds `compile-contracts` as the artifact producer and
+  `integration-test-contracts` as the deploy smoke; the SDK and CLI lanes ignore
+  it.
 - `sdk_chain` - what the SDK package and clients read: `src/**` (specs, vectors,
   and `test-fixtures.ts` excluded), `test/**`, `scripts/**`, the package manifest
   and lockfile, `tsconfig*.json`, and the vitest config and setup.
@@ -310,7 +317,7 @@ outputs:
   shell scripts, docs images, licenses, and inert root files are excluded from
   it.
 - `run_repo_lint` - `ci || shell || markdown`.
-- `run_compile_contracts` - `contracts_chain || utils_core || constants || oracle`.
+- `run_compile_contracts` - `contracts_chain || contracts_deploy || utils_core || constants || oracle`.
 - `run_check_contracts` - `contracts || utils_core || constants || oracle || workspace`.
 - `run_build_sdk` - `contracts_chain || sdk_chain || utils_core || constants`; the frontend and CLI lanes
   also use it to choose the packed local SDK instead of the published package.
@@ -320,7 +327,7 @@ outputs:
 - `run_check_backend` - `backend || workspace`.
 - `run_check_utils` - `utils || constants || workspace`.
 - `run_check_constants` - `constants || workspace`.
-- `run_contracts_integration` - `contracts_chain || utils_core || constants || oracle`.
+- `run_contracts_integration` - `contracts_chain || contracts_deploy || utils_core || constants || oracle`.
 - `run_sdk_integration` - `sdk_chain || contracts_chain || utils_core || constants`.
 - `run_cli_integration` - `cli_chain || sdk_chain || contracts_chain || utils_core || constants`.
 
@@ -383,8 +390,9 @@ Every `run_*` output is true on a manual `workflow_dispatch`.
   `compile-contracts` (the artifact) and `check-contracts` (verification). It
   runs even if contract verification failed, so a lint/test failure still
   reports the LocalNet result: downloads `contracts-artifacts`, starts LocalNet,
-  and runs the compiled TEAL against a live algod (files `00`-`07`: the normal,
-  scale, boundary, and randomized-sequence suites).
+  and runs the compiled TEAL against a live algod (files `00`-`08`: the normal,
+  scale, boundary, and randomized-sequence suites, plus the `deploy:localnet`
+  smoke).
 - **`integration-test-sdk`** - runs when `run_sdk_integration` is true and
   `build-sdk` succeeded. It installs the SDK dependencies, downloads
   `sdk-generated`, starts LocalNet, and runs the SDK send-path suite (files
