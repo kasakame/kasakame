@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../auth/token.ts'
 import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
-import { createRateLimiter } from '../rate-limit.ts'
+import { routeRateLimit } from '../rate-limit.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 /**
@@ -10,8 +10,6 @@ import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSetting
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: FastifyInstance): void {
-  const limit = createRateLimiter()
-
   app.get<{ Querystring: { address: unknown } }>('/profiles', async (request, reply) => {
     const { address } = request.query
     if (typeof address !== 'string' || address === '') {
@@ -27,7 +25,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
   })
 
   // Owner-only: the email is never part of the public profile response.
-  app.get('/profiles/me', { preHandler: [limit, authenticate] }, async (request, reply) => {
+  app.get('/profiles/me', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const profile = await getProfile(authenticatedAddress(request))
     if (profile === null) {
       await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
@@ -36,7 +34,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
     await reply.send(profile)
   })
 
-  app.put('/profiles', { preHandler: [limit, authenticate] }, async (request, reply) => {
+  app.put('/profiles', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     try {
       await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
     } catch {
@@ -44,11 +42,11 @@ function registerProfileRoutes(app: FastifyInstance): void {
     }
   })
 
-  app.get('/settings', { preHandler: [limit, authenticate] }, async (request) => {
+  app.get('/settings', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request) => {
     return getSettings(authenticatedAddress(request))
   })
 
-  app.put('/settings', { preHandler: [limit, authenticate] }, async (request, reply) => {
+  app.put('/settings', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     try {
       await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
     } catch {

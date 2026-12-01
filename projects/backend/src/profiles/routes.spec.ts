@@ -136,16 +136,12 @@ describe('settings', () => {
     expect(response.json()).toMatchObject({ address, notify_funded: true, notify_failed: true, theme: 'system' })
   })
 
-  it('rate-limits the authenticated profile and settings routes', async () => {
+  it('rate-limits each authenticated profile and settings route', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       const app = buildApp()
       const { address, sk } = keypair()
       const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
-
-      for (let index = 0; index < 30; index++) {
-        expect((await app.inject({ method: 'GET', url: '/settings', headers })).statusCode).toBe(200)
-      }
 
       for (const request of [
         { method: 'GET' as const, url: '/profiles/me' },
@@ -153,6 +149,9 @@ describe('settings', () => {
         { method: 'GET' as const, url: '/settings' },
         { method: 'PUT' as const, url: '/settings', payload: {} },
       ]) {
+        for (let index = 0; index < 30; index++) {
+          expect((await app.inject({ ...request, headers })).statusCode).toBeLessThan(429)
+        }
         expect((await app.inject({ ...request, headers })).statusCode).toBe(429)
       }
 

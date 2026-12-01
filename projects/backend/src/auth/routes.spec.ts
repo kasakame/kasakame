@@ -56,11 +56,13 @@ describe('auth routes', () => {
     for (let index = 0; index < 30; index++) {
       expect((await app.inject({ method: 'POST', url: '/auth/verify', payload })).statusCode).toBe(400)
     }
+    expect((await app.inject({ method: 'POST', url: '/auth/verify', payload })).statusCode).toBe(429)
 
-    const blocked = await app.inject({ method: 'POST', url: '/auth/verify', payload })
-    expect(blocked.statusCode).toBe(429)
-    expect(blocked.json()).toStrictEqual({ error: 'too many verification requests' })
-    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: {} })).statusCode).toBe(429)
+    const transaction = { address: payload.address, signedTxn: 'e30=' }
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: transaction })).statusCode).toBe(400)
+    }
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: transaction })).statusCode).toBe(429)
   })
 
   it('answers the health probe', async () => {

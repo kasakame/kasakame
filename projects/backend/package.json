@@ -54,6 +54,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
     "algosdk": "^3.8.0",
     "fastify": "^5.12.8",
     "jose": "^6.2.18",
