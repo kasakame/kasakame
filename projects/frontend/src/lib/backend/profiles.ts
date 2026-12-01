@@ -1,6 +1,6 @@
 import type { SignTxn } from './auth'
-import { ensureSession } from './auth'
-import { backendUrl, isRecord } from './client'
+import { clearSession, ensureSession } from './auth'
+import { HTTP_UNAUTHORIZED, backendUrl, isRecord } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -70,6 +70,17 @@ function settingsFromJson(json: Record<string, unknown>, address: string): UserS
 
 function textField(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
+}
+
+/**
+ * Clear the cached session and fail when the backend rejects the token.
+ *
+ * @param response Backend response.
+ */
+function requireSession(response: Response): void {
+  if (response.status !== HTTP_UNAUTHORIZED) return
+  clearSession()
+  throw new Error('Session expired. Try again.')
 }
 
 /**
@@ -149,6 +160,7 @@ export async function fetchMyProfile({
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
+  requireSession(response)
   if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await response.json()
@@ -207,6 +219,7 @@ export async function fetchSettings({
   } catch {
     throw new Error('Could not load settings. Check your connection and try again.')
   }
+  requireSession(response)
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
@@ -273,6 +286,7 @@ export async function saveProfile({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
+  requireSession(response)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
@@ -342,6 +356,7 @@ export async function saveSettings({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
+  requireSession(response)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await response.json()
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
