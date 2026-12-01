@@ -44,6 +44,25 @@ describe('auth routes', () => {
     }
   })
 
+  it('rate-limits verification across both proof routes', async () => {
+    const app = buildApp()
+    const payload = {
+      address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+      data: '{}',
+      authenticatorData: 'e30=',
+      signature: 'e30=',
+    }
+
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'POST', url: '/auth/verify', payload })).statusCode).toBe(400)
+    }
+
+    const blocked = await app.inject({ method: 'POST', url: '/auth/verify', payload })
+    expect(blocked.statusCode).toBe(429)
+    expect(blocked.json()).toStrictEqual({ error: 'too many verification requests' })
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: {} })).statusCode).toBe(429)
+  })
+
   it('answers the health probe', async () => {
     const app = buildApp()
     const health = await app.inject({ method: 'GET', url: '/health' })
