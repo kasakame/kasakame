@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.js'
-import { pool } from '../db.js'
-import { token } from '../test-fixtures.js'
+import { buildApp } from '../app.ts'
+import { pool } from '../db.ts'
+import { token } from '../test-fixtures.ts'
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 

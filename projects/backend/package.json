@@ -12,13 +12,13 @@
     "npm": ">=9.0"
   },
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/index.ts",
+    "dev": "node --watch --env-file=.env src/index.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "db:migrate": "node -r dotenv/config ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
+    "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
     "upload-image": "node scripts/upload-image.ts",
     "check-types": "tsc --noEmit",
@@ -49,14 +49,12 @@
     "prettier": "^3.10.1",
     "prettier-plugin-jsdoc": "^1.8.1",
     "prettier-plugin-organize-imports": "^4.3.0",
-    "tsx": "^4.23.15",
     "typescript": "^5.1.6",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.0.5"
   },
   "dependencies": {
     "algosdk": "^3.8.0",
-    "dotenv": "^18.0.10",
     "fastify": "^5.12.8",
     "jose": "^6.2.18",
     "node-pg-migrate": "^9.0.0",

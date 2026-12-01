@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import Fastify from 'fastify'
-import { registerAuthRoutes } from './auth/routes.js'
-import { HTTP_NO_CONTENT } from './http.js'
-import { registerProfileRoutes } from './profiles/routes.js'
-import { registerUploadRoutes } from './uploads/routes.js'
+import { registerAuthRoutes } from './auth/routes.ts'
+import { HTTP_NO_CONTENT } from './http.ts'
+import { registerProfileRoutes } from './profiles/routes.ts'
+import { registerUploadRoutes } from './uploads/routes.ts'
 
 /**
  * Build the Fastify application with all routes. Exported for inject-based tests.

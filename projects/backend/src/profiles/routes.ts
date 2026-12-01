@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
-import { authenticate } from '../auth/token.js'
-import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.js'
-import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.js'
+import { authenticate } from '../auth/token.ts'
+import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
+import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 /**
  * Register the public profile, owner profile, and settings endpoints.

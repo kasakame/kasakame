@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildApp } from '../app.js'
-import { pool } from '../db.js'
-import { arc60Sign, keypair, siwaData } from '../test-fixtures.js'
-import { createChallenge } from './challenge.js'
+import { buildApp } from '../app.ts'
+import { pool } from '../db.ts'
+import { arc60Sign, keypair, siwaData } from '../test-fixtures.ts'
+import { createChallenge } from './challenge.ts'
 
 describe('challenge lifecycle', () => {
   afterEach(async () => {

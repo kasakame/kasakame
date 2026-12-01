@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildApp } from '../app.js'
-import { pool } from '../db.js'
-import { keypair, token } from '../test-fixtures.js'
+import { buildApp } from '../app.ts'
+import { pool } from '../db.ts'
+import { keypair, token } from '../test-fixtures.ts'
 
 describe('profiles', () => {
   afterEach(async () => {

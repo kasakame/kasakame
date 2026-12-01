@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
-import { authenticate } from '../auth/token.js'
-import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, isRecord } from '../http.js'
-import { PinningError, pinImage, pinJson, safeFilename } from './pinata.js'
+import { authenticate } from '../auth/token.ts'
+import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, isRecord } from '../http.ts'
+import { PinningError, pinImage, pinJson, safeFilename } from './pinata.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
 

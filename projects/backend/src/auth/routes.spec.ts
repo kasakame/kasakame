@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.js'
-import { keypair } from '../test-fixtures.js'
+import { buildApp } from '../app.ts'
+import { keypair } from '../test-fixtures.ts'
 
 describe('auth routes', () => {
   it('rate-limits challenge creation', async () => {

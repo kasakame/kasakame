@@ -1,11 +1,11 @@
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
 import nacl from 'tweetnacl'
-import { pool } from '../db.js'
-import { isRecord } from '../http.js'
-import { base64ToBytes, consumeNonce, decodeLoginPayment, loginNote } from './challenge.js'
-import { appDomain, appUri } from './config.js'
-import { issueSessionToken } from './token.js'
+import { pool } from '../db.ts'
+import { isRecord } from '../http.ts'
+import { base64ToBytes, consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
+import { appDomain, appUri } from './config.ts'
+import { issueSessionToken } from './token.ts'
 
 /**
  * Concat two byte arrays (tweetnacl works on plain Uint8Arrays in every realm).

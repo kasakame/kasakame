@@ -1,9 +1,9 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { HTTP_BAD_REQUEST, HTTP_TOO_MANY_REQUESTS, isRecord } from '../http.js'
-import { createChallenge } from './challenge.js'
-import { authenticate } from './token.js'
-import { verifyChallenge, verifyTransactionChallenge } from './verify.js'
+import { HTTP_BAD_REQUEST, HTTP_TOO_MANY_REQUESTS, isRecord } from '../http.ts'
+import { createChallenge } from './challenge.ts'
+import { authenticate } from './token.ts'
+import { verifyChallenge, verifyTransactionChallenge } from './verify.ts'
 
 const CHALLENGE_WINDOW_MS = 60_000
 const CHALLENGE_MAX = 30

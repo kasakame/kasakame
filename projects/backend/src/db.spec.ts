@@ -5,7 +5,7 @@ describe('db', () => {
     vi.stubEnv('DATABASE_URL', '')
     vi.resetModules()
     try {
-      const { pool: freshPool } = await import('./db.js')
+      const { pool: freshPool } = await import('./db.ts')
       expect(() => freshPool()).toThrow()
     } finally {
       vi.unstubAllEnvs()
