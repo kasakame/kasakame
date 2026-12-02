@@ -163,7 +163,8 @@ KASAKAME_TEST_LOG=debug npm test
 
 An invalid value fails before the tests start. The switch controls AlgoKit's
 logger and the SDK's structured logger; the SDK LocalNet fixture passes a
-level-filtered logger to `configureSdk`. Explicit `console.log` calls need their
+level-filtered logger to `configureSdk`. The event names and context keys are in
+the [SDK event catalog](sdk.md#logging). Explicit `console.log` calls need their
 own removal. The cap-scale progress lines in `fast-pledge.ts` remain, because
 that workflow runs for hours and needs a heartbeat. Assertion failures print
 expected and received values

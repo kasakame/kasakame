@@ -92,7 +92,7 @@ It records the contracts package version the generated clients were built
 against. The same run emits `src/generated/contract-errors.ts`, the assert-message
 list the error classifier uses.
 
-### Chain plumbing (`chain.ts`)
+### Chain plumbing (`runtime/`)
 
 ```ts
 interface SdkConfig {
@@ -120,18 +120,96 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 `configureSdk` stores the session and installs an optional structured logger, defaulting to a no-op. The SDK never calls `console.*` and never configures AlgoKit's global logger. `createLevelLogger` wraps a sink and drops events below the chosen level, so each host exposes its own switch while the SDK always emits every event. `getSdkConfig` throws until you call `configureSdk`. `fetchChainTimestamp` reads the latest block header; use this, not `Date.now()`, for deadline and status decisions. The two waiters poll the indexer until it catches up to a round or to algod's tip.
 
+### Logging
+
+The catalog below is the contract for the SDK logger, and the observability tickets in #52 implement it. Event names follow `<domain>.<event>`. Read snapshots name the resource (`chain.timestamp`, `vault.box`); operation events use a past-tense verb (`write.confirmed`, `read.failed`). Context keys are camelCase. A `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings; durations are milliseconds; byte arrays are lowercase hex strings; errors become a message and name. Omit absent keys instead of sending `undefined`.
+
+`debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. `operation.failed` and `read.failed` choose `warn` or `error` from the classified `SdkErrorType`.
+
+#### Runtime and deployment
+
 | Event | Level | Context |
 | --- | --- | --- |
-| `refund.route` | `debug` | `appId`, `route` |
-| `stale-proof.retry` | `debug` | `operation`, `appId` |
-| `refund.reroute` | `debug` | `appId`, `type`, optional `code` |
-| `register.already-registered` | `debug` | `appId` |
-| `write.confirmed` | `info` | `operation`, `appId`, `txIds`, optional `confirmedRound`, `position`, `amount` |
-| `indexer.timeout` | `warn` | `round`, `timeoutMs` |
+| `sdk.configured` | `info` | `registryAppId`, `vaultAppId`, `specsVersion` |
+| `chain.timestamp` | `debug` | `round`, `timestamp`, `durationMs` |
+| `indexer.wait.start` | `debug` | `round`, `timeoutMs` |
+| `indexer.wait.caught-up` | `debug` | `round`, `indexedRound`, `waitedMs` |
+| `indexer.health-failed` | `debug` | `attempt`, `message` |
+| `indexer.timeout` | `warn` | `round`, `lastIndexedRound`, `timeoutMs`, `attempts`, `message?` |
 | `indexer.wait-failed` | `warn` | `message` |
-| `operation.failed` | `warn` for `validation`, `routing`, `not-found`, `chain-state`, `stale-proof`; `error` for `registry-mismatch`, `network`, `unknown` | optional `operation`, `appId`, `code`, `txId`; `type` |
+| `deployment.verified` | `debug` | `registryAppId`, `specsVersion`, `programHash` |
+| `deployment.skipped` | `debug` | `reason` |
+| `fees.minimum` | `debug` | `minFee` |
 
-Logs never include mnemonics, private keys, or signing material; addresses, app ids, tx ids, types, and codes are safe. The CLI uses `--log-level` (or `--verbose` for `debug`), the frontend reads `VITE_LOG_LEVEL` in development, and the SDK LocalNet fixture uses `KASAKAME_TEST_LOG`.
+#### Campaign and registry reads
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `campaigns.list` | `debug` | `registryAppId`, `registeredCount`, `returnedCount`, `failedCount`, `durationMs` |
+| `campaign.read` | `debug` | `appId`, `deleted`, `status`, `durationMs` |
+| `campaign.read.skipped` | `debug` | `appId`, `reason` |
+| `campaign.recovered` | `debug` | `appId`, `source`, `status`, `raisedMicroAlgos` |
+| `campaign.decode.invalid-status` | `warn` | `appId`, `rawStatus` |
+| `campaign.decode.invalid-box` | `debug` | `nameHex`, `prefix` |
+| `registry.scan` | `debug` | `registryAppId`, `pages`, `boxes`, `decoded`, `durationMs` |
+| `registry.is-registered` | `debug` | `appId`, `registered` |
+| `vault.scan` | `debug` | `vaultAppId`, `pages`, `boxes`, `decoded`, `durationMs` |
+
+#### Vault reads
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `vault.box` | `debug` | `appId`, `boxStatus`, `paidIn`, `paidOut`, `settledAt`, `durationMs` |
+| `vault.box.missing` | `debug` | `appId` |
+| `vault.config` | `debug` | `registryAppId`, `window`, `sweepTarget` |
+
+#### Claim-tree reads
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `tree.load` | `debug` | `campaignId`, `pledges`, `spends`, `n`, `raised`, `cacheHits`, `durationMs` |
+| `tree.cache.hit` | `debug` | `kind`, `key` |
+| `tree.cache.evict` | `debug` | `kind`, `key`, `reason` |
+| `leaves.read` | `debug` | `campaignId`, `address`, `count` |
+| `indexer.replay` | `debug` | `campaignId`, `pages`, `blocks` |
+| `replay.invalid` | `warn` | `campaignId`, `selector`, `reason` |
+
+#### Writes
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `write.attempt` | `debug` | `operation`, `appId`, `sender`, `position?`, `amount?`, `route?`, `minFee`, `extraFee` |
+| `write.prepared` | `debug` | `operation`, `appId`, `txCount` |
+| `write.confirmed` | `info` | `operation`, `appId`, `sender`, `txIds`, `confirmedRound?`, `position?`, `amount?`, `durationMs` |
+| `write.skipped` | `debug` | `operation`, `appId`, `reason` |
+| `refund.route` | `debug` | `appId`, `route` |
+| `refund.reroute` | `debug` | `appId`, `type`, `code?`, `message`, `txId?` |
+| `stale-proof.retry` | `debug` | `operation`, `appId`, `position?`, `amount?`, `message`, `txId?` |
+| `register.already-registered` | `debug` | `appId`, `message`, `txId?` |
+
+#### Failures
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `operation.failed` | `warn` or `error` | `operation?`, `appId?`, `type`, `code?`, `txId?`, `message`, `name` |
+| `operation.diagnostic` | `debug` | `operation?`, `appId?`, `txId?`, `pc`, `trace` |
+| `read.failed` | `warn` or `error` | `operation`, `appId?`, `type`, `code?`, `txId?`, `message`, `name`, `durationMs` |
+| `read.skipped` | `debug` | `operation`, `appId?`, `reason` |
+
+`validation`, `routing`, `not-found`, `chain-state`, and `stale-proof` log at `warn`; `registry-mismatch`, `network`, and `unknown` log at `error`. `operation.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; `operation.failed` keeps the message and ids.
+
+Enumerated context values:
+
+- `route`: `campaign` or `vault`.
+- `status`: `open`, `successful`, or `failed`.
+- `boxStatus`: `1` (open), `2` (failed), or `3` (claimed).
+- `source`: `vault-box`, `claim-history`, or `fallback`.
+- `kind`: `calls` or `block`.
+- `reason`: `not-indexed`, `not-a-campaign`, `missing-box`, `no-registry`, `already-registered`, `load-failed`, `cleared`, `evicted`, or `short-args`.
+
+Never log mnemonics, secret keys, signing material, signed or unsigned transaction bytes, wallet session tokens, API tokens, or raw HTTP request configuration and headers. Addresses, app ids, tx ids, amounts, rounds, operation names, error messages, types, codes, and truncated TEAL `pc` and trace lines are safe.
+
+The CLI uses `--log-level` (or `--verbose` for `debug`), the frontend reads `VITE_LOG_LEVEL` in development, and the SDK LocalNet fixture reads `KASAKAME_TEST_LOG`. See [frontend logging](frontend.md#logging), [CLI verbose diagnostics](cli.md#verbose-diagnostics), and [test logging](testing.md#test-logging).
 
 ### Claim-tree math and replay (`claim-tree/`)
 
@@ -271,7 +349,7 @@ function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string):
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined>
 ```
 
-`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logging `campaigns.list.lookup-failed` at `warn`; a failed Registry or timestamp read still rejects the call.
+`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logging `read.failed` at `warn` with the app id; a failed Registry or timestamp read still rejects the call.
 
 ### Writes (`transactions/`)
 

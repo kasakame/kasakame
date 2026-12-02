@@ -250,7 +250,8 @@ level and above to stderr; `--verbose` is shorthand for `--log-level debug`.
 Without either flag, default output stays unchanged. Diagnostics name the refund
 route, stale-proof retries, refund re-routes, already-registered retries, indexer
 wait timeouts, confirmed writes, and final failures, with app ids and error
-types/codes as JSON context.
+types/codes as JSON context. The event names, levels, and context keys are in the
+[SDK event catalog](sdk.md#logging).
 
 ### Wallet (default on TestNet)
 
