@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SdkLogger } from '../../runtime/log.js'
+import { setSdkLogger } from '../../runtime/log.js'
 import { SdkError } from '../../runtime/sdk-error.js'
 import { fetchMyLeaves, loadTree } from '../index.js'
 import {
@@ -20,8 +22,19 @@ import {
 
 beforeEach(setupIndexer)
 
+afterEach(() => {
+  setSdkLogger(undefined)
+})
+
 describe('fetchMyLeaves', () => {
-  it('returns only the viewer’s live leaves', async () => {
+  it('returns only the viewer’s live leaves and logs the count', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
@@ -41,6 +54,8 @@ describe('fetchMyLeaves', () => {
     expect(leaves).toStrictEqual([])
     const leavesB = await fetchMyLeaves(CAMPAIGN, BACKER_B)
     expect(leavesB.map((leaf) => [leaf.position, leaf.amount])).toStrictEqual([[1, 1_000_000n]])
+    expect(debug).toHaveBeenCalledWith('leaves.read', { campaignId: '42', address: BACKER_A, count: 0 })
+    expect(debug).toHaveBeenCalledWith('leaves.read', { campaignId: '42', address: BACKER_B, count: 1 })
   })
 
   it('skips the vault fallback when asked', async () => {
@@ -63,7 +78,14 @@ describe('fetchMyLeaves', () => {
 })
 
 describe('loadTree', () => {
-  it('replays pledges in order then nulls spends', async () => {
+  it('replays pledges in order then nulls spends and logs the summary', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
@@ -89,6 +111,37 @@ describe('loadTree', () => {
     const tree = await loadTree(CAMPAIGN, VAULT_ID, VAULT)
     expect(tree.leaves.length).toStrictEqual(2)
     expect(tree.raised).toStrictEqual(1_000_000n)
+    expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 3, blocks: 2 })
+    const load = debug.mock.calls.find(([event]) => event === 'tree.load')?.[1]
+    expect(load).toMatchObject({
+      campaignId: '42',
+      pledges: 2,
+      spends: 1,
+      n: 2,
+      raised: '1000000',
+      cacheHits: 1,
+    })
+    expect(load?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('reuses cached campaign calls and blocks on a repeat replay', async () => {
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[callA]]],
+          [VAULT_ID, [[]]],
+        ]),
+      ),
+    )
+    indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
+
+    await loadTree(CAMPAIGN, VAULT_ID, VAULT)
+    await loadTree(CAMPAIGN, VAULT_ID, VAULT)
+    // The campaign history and its block come from the memo; only the uncached vault fallback is fetched again.
+    expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(3)
+    expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(1)
   })
 
   it('rejects a spend for a position that was never pledged', async () => {

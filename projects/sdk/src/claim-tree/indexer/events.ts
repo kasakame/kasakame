@@ -1,12 +1,14 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { getSdkConfig } from '../../runtime/config.js'
+import { sdkLogger } from '../../runtime/log.js'
 import { readWithClassification } from '../../transactions/read.js'
 import { base32ToBytes } from '../proof.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../selectors.js'
 import type { PledgeRecord } from '../tree.js'
 import { u64beDecode } from '../tree.js'
-import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, cached } from './cache.js'
+import type { ReplayStats } from './cache.js'
+import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, cached, emptyReplayStats } from './cache.js'
 
 const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
@@ -42,13 +44,35 @@ function selectorOf(args: Uint8Array[] | undefined): string | undefined {
 }
 
 /**
+ * Decode a spend call's uint64 arg, logging `replay.invalid` and throwing when it is missing or malformed.
+ *
+ * @param campaignId Campaign application id.
+ * @param selector Spend method selector.
+ * @param raw Encoded arg.
+ * @returns The decoded value.
+ */
+function replayUint64(campaignId: bigint, selector: string, raw: Uint8Array | undefined): bigint {
+  if (raw === undefined) {
+    sdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    throw new Error('spend call has short args')
+  }
+  try {
+    return u64beDecode(raw)
+  } catch (error) {
+    sdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    throw error
+  }
+}
+
+/**
  * All confirmed app calls to one app, paginated.
  *
  * @param appId Application id.
+ * @param stats Replay counters.
  * @param minRound Optional first round; the bounded query is not memoized because the cache key is the app id.
  * @returns Every matching transaction.
  */
-async function searchAppCalls(appId: bigint, minRound?: bigint): Promise<algosdk.indexerModels.Transaction[]> {
+async function searchAppCalls(appId: bigint, stats: ReplayStats, minRound?: bigint): Promise<algosdk.indexerModels.Transaction[]> {
   const load = async (): Promise<algosdk.indexerModels.Transaction[]> => {
     const { indexer } = getSdkConfig().algorand.client
     const calls: algosdk.indexerModels.Transaction[] = []
@@ -58,13 +82,14 @@ async function searchAppCalls(appId: bigint, minRound?: bigint): Promise<algosdk
       if (minRound !== undefined) query = query.minRound(minRound)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const { transactions, nextToken: token } = await query.do()
+      stats.pages += 1
       calls.push(...transactions)
       nextToken = token
     } while (nextToken !== undefined)
     return calls
   }
   if (minRound !== undefined) return load()
-  return cached(appCallCache, appId, load)
+  return cached(appCallCache, appId, load, 'calls', stats)
 }
 
 /**
@@ -75,11 +100,8 @@ async function searchAppCalls(appId: bigint, minRound?: bigint): Promise<algosdk
  * @returns The nulled position, or undefined.
  */
 function vaultRefundPosition(args: Uint8Array[] | undefined, campaignId: bigint): number | undefined {
-  const rawApp = args?.[1]
-  const rawK = args?.[2]
-  if (rawApp === undefined || rawK === undefined) return undefined
-  if (u64beDecode(rawApp) !== campaignId) return undefined
-  return Number(u64beDecode(rawK))
+  if (replayUint64(campaignId, SELECTOR_VAULT_REFUND, args?.[1]) !== campaignId) return undefined
+  return Number(replayUint64(campaignId, SELECTOR_VAULT_REFUND, args?.[2]))
 }
 
 /**
@@ -132,9 +154,10 @@ function callsByRound(calls: algosdk.indexerModels.Transaction[]): RoundCalls[] 
  *
  * @param rounds Round/call pairs.
  * @param indexer Indexer client.
+ * @param stats Replay counters.
  * @returns Rounds with their blocks.
  */
-async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer): Promise<RoundBlock[]> {
+async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: ReplayStats): Promise<RoundBlock[]> {
   const withBlocks: RoundBlock[] = []
   for (let index = 0; index < rounds.length; index += BLOCK_LOOKUP_CHUNK) {
     const chunk = rounds.slice(index, index + BLOCK_LOOKUP_CHUNK)
@@ -143,7 +166,16 @@ async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer): Promis
         chunk.map(async ([round, roundCalls]) => ({
           round,
           roundCalls,
-          block: await cached(blockCache, round, () => indexer.lookupBlock(round).do()),
+          block: await cached(
+            blockCache,
+            round,
+            () => {
+              stats.blocks += 1
+              return indexer.lookupBlock(round).do()
+            },
+            'block',
+            stats,
+          ),
         })),
       )),
     )
@@ -219,7 +251,12 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  * @returns Pledge events in append (position) order.
  */
 export function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
-  return readWithClassification({ operation: 'fetchPledges', appId: campaignId }, () => loadPledges(campaignId, vaultAddress))
+  return readWithClassification({ operation: 'fetchPledges', appId: campaignId }, async () => {
+    const stats = emptyReplayStats()
+    const pledges = await loadPledges(campaignId, vaultAddress, stats)
+    sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    return pledges
+  })
 }
 
 /**
@@ -227,12 +264,19 @@ export function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<
  *
  * @param campaignId Campaign application id.
  * @param vaultAddress Vault app address (the payment receiver).
+ * @param stats Replay counters.
  * @returns Pledge events in append (position) order.
  */
-export async function loadPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
+export async function loadPledges(
+  campaignId: bigint,
+  vaultAddress: string,
+  stats: ReplayStats = emptyReplayStats(),
+): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
-  const calls = (await searchAppCalls(campaignId)).filter((t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE)
-  const rounds = await blocksFor(callsByRound(calls), indexer)
+  const calls = (await searchAppCalls(campaignId, stats)).filter(
+    (t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,
+  )
+  const rounds = await blocksFor(callsByRound(calls), indexer, stats)
   return rounds.flatMap((roundBlock) => roundPledges(roundBlock, vaultAddress))
 }
 
@@ -249,9 +293,7 @@ function campaignSpendPositions(calls: algosdk.indexerModels.Transaction[], camp
     const args = call.applicationTransaction?.applicationArgs
     const selector = selectorOf(args)
     if (selector === SELECTOR_CANCEL || selector === SELECTOR_REFUND) {
-      const rawK = args?.[1]
-      if (rawK === undefined) continue
-      const position = Number(u64beDecode(rawK))
+      const position = Number(replayUint64(campaignId, selector, args?.[1]))
       positions.set(position, { position })
     } else if (selector === SELECTOR_VAULT_REFUND) {
       const position = vaultRefundPosition(args, campaignId)
@@ -286,7 +328,12 @@ function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId:
  * @returns Spent positions.
  */
 export function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
-  return readWithClassification({ operation: 'fetchSpends', appId: campaignId }, () => loadSpends(campaignId, vaultId, options))
+  return readWithClassification({ operation: 'fetchSpends', appId: campaignId }, async () => {
+    const stats = emptyReplayStats()
+    const spends = await loadSpends(campaignId, vaultId, options, stats)
+    sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    return spends
+  })
 }
 
 /**
@@ -295,14 +342,20 @@ export function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendO
  * @param campaignId Campaign application id.
  * @param vaultId Vault application id.
  * @param options Vault fallback control.
+ * @param stats Replay counters.
  * @returns Spent positions.
  */
-export async function loadSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
-  const campaignCalls = await searchAppCalls(campaignId)
+export async function loadSpends(
+  campaignId: bigint,
+  vaultId: bigint,
+  options: SpendOptions = {},
+  stats: ReplayStats = emptyReplayStats(),
+): Promise<SpendEvent[]> {
+  const campaignCalls = await searchAppCalls(campaignId, stats)
   const positions = campaignSpendPositions(campaignCalls, campaignId)
   if (options.vaultFallback !== false) {
     const minRound = earliestRound(campaignCalls)
-    if (minRound !== undefined) addVaultRefunds(await searchAppCalls(vaultId, minRound), campaignId, positions)
+    if (minRound !== undefined) addVaultRefunds(await searchAppCalls(vaultId, stats, minRound), campaignId, positions)
   }
   return [...positions.values()]
 }

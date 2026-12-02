@@ -1,5 +1,7 @@
 import { hexToBytes } from 'algosdk'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SdkLogger } from '../../runtime/log.js'
+import { setSdkLogger } from '../../runtime/log.js'
 import { fetchPledges, fetchSpends } from '../index.js'
 import {
   BACKER_A,
@@ -21,6 +23,10 @@ import {
 } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
+
+afterEach(() => {
+  setSdkLogger(undefined)
+})
 
 describe('fetchPledges', () => {
   it('pairs each pledge with its group payment across rounds, in chain order', async () => {
@@ -128,6 +134,23 @@ describe('fetchPledges', () => {
     expect(await fetchPledges(CAMPAIGN, VAULT)).toStrictEqual([])
   })
 
+  it('logs the replay page and block counts', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))
+    indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
+
+    await fetchPledges(CAMPAIGN, VAULT)
+    expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 1, blocks: 1 })
+  })
+
   it('throws when a pledge has no pairable payment', async () => {
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))
@@ -227,21 +250,97 @@ describe('fetchSpends', () => {
   it('collects campaign and vault spends for this campaign only', async () => {
     const cancel = spendCall('PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP', BACKER_A, 100n, SELECTOR.cancel, 2n)
     const refund = spendCall('QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ', BACKER_B, 101n, SELECTOR.refund, 0n)
-    const shortCancel = appCall('IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII', BACKER_A, 100n, [hexToBytes(SELECTOR.cancel)])
     const vaultOurs = vaultRefundCall('RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR', BACKER_A, 102n, CAMPAIGN, 1n)
     const vaultTheirs = vaultRefundCall('SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS', BACKER_A, 102n, 999n, 5n)
-    const vaultShort = appCall('JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ', BACKER_A, 102n, [hexToBytes(SELECTOR.vaultRefund)])
     const credit = appCall('TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', BACKER_A, 100n, [hexToBytes(SELECTOR.credit)])
     indexerMock.searchForTransactions.mockImplementation(
       searchMock(
         new Map([
-          [CAMPAIGN, [[cancel, refund, shortCancel]]],
-          [VAULT_ID, [[vaultOurs, vaultTheirs, vaultShort, credit]]],
+          [CAMPAIGN, [[cancel, refund]]],
+          [VAULT_ID, [[vaultOurs, vaultTheirs, credit]]],
         ]),
       ),
     )
 
     expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+  })
+
+  it('throws and logs when a matched spend has no position', async () => {
+    const warn = vi.fn<SdkLogger['warn']>()
+    setSdkLogger({
+      debug: vi.fn<SdkLogger['debug']>(),
+      info: vi.fn<SdkLogger['info']>(),
+      warn,
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    const shortCancel = appCall('IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII', BACKER_A, 100n, [hexToBytes(SELECTOR.cancel)])
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[shortCancel]]]])))
+
+    await expect(fetchSpends(CAMPAIGN, VAULT_ID)).rejects.toThrow(/short args/u)
+    expect(warn).toHaveBeenCalledWith('replay.invalid', { campaignId: '42', selector: SELECTOR.cancel, reason: 'short-args' })
+  })
+
+  it('throws and logs when a matched position is not eight bytes', async () => {
+    const warn = vi.fn<SdkLogger['warn']>()
+    setSdkLogger({
+      debug: vi.fn<SdkLogger['debug']>(),
+      info: vi.fn<SdkLogger['info']>(),
+      warn,
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    const shortRefund = appCall('IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII', BACKER_A, 100n, [
+      hexToBytes(SELECTOR.refund),
+      new Uint8Array([1, 2, 3, 4]),
+    ])
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[shortRefund]]]])))
+
+    await expect(fetchSpends(CAMPAIGN, VAULT_ID)).rejects.toThrow(/bad uint64 length/u)
+    expect(warn).toHaveBeenCalledWith('replay.invalid', { campaignId: '42', selector: SELECTOR.refund, reason: 'short-args' })
+  })
+
+  it('throws and logs when a matched vault refund has no position', async () => {
+    const warn = vi.fn<SdkLogger['warn']>()
+    setSdkLogger({
+      debug: vi.fn<SdkLogger['debug']>(),
+      info: vi.fn<SdkLogger['info']>(),
+      warn,
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    const shortVault = appCall('JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ', BACKER_A, 102n, [
+      hexToBytes(SELECTOR.vaultRefund),
+      new Uint8Array([0, 0, 0, 0, 0, 0, 0, 42]),
+    ])
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[shortVault]]]])))
+
+    await expect(fetchSpends(CAMPAIGN, VAULT_ID)).rejects.toThrow(/short args/u)
+    expect(warn).toHaveBeenCalledWith('replay.invalid', {
+      campaignId: '42',
+      selector: SELECTOR.vaultRefund,
+      reason: 'short-args',
+    })
+  })
+
+  it('logs the replay page counts including the vault fallback', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    const cancel = spendCall('PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP', BACKER_A, 100n, SELECTOR.cancel, 2n)
+    const fromVault = vaultRefundCall('RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR', BACKER_A, 105n, CAMPAIGN, 1n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[cancel]]],
+          [VAULT_ID, [[fromVault]]],
+        ]),
+      ),
+    )
+
+    await fetchSpends(CAMPAIGN, VAULT_ID)
+    expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 2, blocks: 0 })
   })
 
   it('finds a vault refund from the campaign query without the vault fallback', async () => {

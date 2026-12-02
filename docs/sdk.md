@@ -290,6 +290,8 @@ function clearTreeCache(): void
 
 New vault refunds declare the campaign as a foreign app, so the campaign-scoped query returns them without a vault scan. `vaultFallback` defaults to true and, for refunds created before that reference existed, scans the vault from the campaign's first confirmed round. Open and claimed campaigns pass false because only a failed vault box can refund. The campaign history is cached; the bounded vault fallback is not. The SDK's write helpers clear the replay cache internally; `clearTreeCache` is an escape hatch for an external mutation. The memo is capped at 32 entries per map, evicting the least recently used entry and promoting hits so recently read campaigns stay cached.
 
+`loadTree` logs `tree.load` with the pledge and spend counts, tree length, raised total, cache hits, and duration. Every top-level replay logs `indexer.replay` with the indexer pages fetched and block reads performed; memoized campaign calls and blocks add no pages or reads on a repeat replay, while the bounded vault fallback still fetches its page. `fetchMyLeaves` logs `leaves.read` with the live leaf count. Cache reuse and eviction log `tree.cache.hit` and `tree.cache.evict`; the eviction reason is `evicted`, `load-failed`, or `cleared`. A matched spend selector whose position argument is missing or not eight bytes logs `replay.invalid` at `warn` and throws, so a malformed spend cannot leave a spent leaf live.
+
 ### Campaign reads (`campaigns/`)
 
 ```ts
