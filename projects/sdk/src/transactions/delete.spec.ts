@@ -56,7 +56,7 @@ describe('deleteCampaign', () => {
 
   it('skips unregister when the vault has no Registry', async () => {
     fixtures.registryAppIdMock.mockReturnValue(0n)
-    fixtures.vaultRegistryMock.mockResolvedValue(undefined)
+    fixtures.vaultRegistryMock.mockResolvedValue(0n)
     await transactions.deleteCampaign(9n, fixtures.session)
 
     expect(fixtures.composerAddMock).toHaveBeenCalledTimes(1)

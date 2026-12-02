@@ -10,6 +10,7 @@ import {
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
 import { getSdkConfig } from '../runtime/config.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import { ClaimsVaultClient } from './clients.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
@@ -93,13 +94,18 @@ export async function fetchVaultConfig(): Promise<{ registryAppId: bigint; windo
   const { algorand, vaultAppId } = getSdkConfig()
   const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
   // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
-  const registryAppId = (await vaultClient.state.global.registry()) ?? 0n
+  const registryAppId = await vaultClient.state.global.registry()
+  if (registryAppId === undefined) {
+    throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing registry`, { appId: vaultAppId })
+  }
   const window = await vaultClient.state.global.refundWindow()
-  /* v8 ignore next - the vault sets refundWindow at create */
-  if (window === undefined) throw new Error('vault refundWindow is missing')
+  if (window === undefined) {
+    throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing refundWindow`, { appId: vaultAppId })
+  }
   const sweepTarget = await vaultClient.state.global.sweepTarget()
-  /* v8 ignore next - the vault sets sweepTarget at create */
-  if (sweepTarget === undefined) throw new Error('vault sweepTarget is missing')
+  if (sweepTarget === undefined) {
+    throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing sweepTarget`, { appId: vaultAppId })
+  }
   return { registryAppId, window, sweepTarget }
 }
 

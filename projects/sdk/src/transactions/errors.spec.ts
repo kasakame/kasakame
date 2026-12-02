@@ -88,6 +88,63 @@ describe('classifyChainError', () => {
     expect(error).toMatchObject({ pc: 2, trace: ['op 1'] })
   })
 
+  it('fills missing context on an existing SdkError', () => {
+    const raw = new Error('boom')
+    const original = new SdkError('chain-state', 'boom', {
+      code: 'some-code',
+      pc: 3,
+      trace: ['op 1'],
+      cause: raw,
+      details: raw,
+    })
+    const merged = classifyChainError(original, { operation: 'claim', appId: 9n, txId: 'TX' })
+
+    expect(merged).not.toBe(original)
+    expect(merged).toMatchObject({
+      type: 'chain-state',
+      message: 'boom',
+      code: 'some-code',
+      operation: 'claim',
+      appId: 9n,
+      txId: 'TX',
+      pc: 3,
+      trace: ['op 1'],
+    })
+    expect(merged.cause).toBe(original)
+    expect(merged.details).toBe(raw)
+    expect(original.operation).toBeUndefined()
+  })
+
+  it('merges one missing context field at a time', () => {
+    const base = new SdkError('routing', 'bad')
+
+    const withOperation = classifyChainError(base, { operation: 'claim' })
+    expect(withOperation).toMatchObject({ operation: 'claim' })
+    expect(withOperation.appId).toBeUndefined()
+    expect(withOperation.txId).toBeUndefined()
+
+    const withApp = classifyChainError(base, { appId: 9n })
+    expect(withApp).toMatchObject({ appId: 9n })
+    expect(withApp.operation).toBeUndefined()
+    expect(withApp.txId).toBeUndefined()
+
+    const withTx = classifyChainError(base, { txId: 'TX' })
+    expect(withTx).toMatchObject({ txId: 'TX' })
+    expect(withTx.operation).toBeUndefined()
+    expect(withTx.appId).toBeUndefined()
+  })
+
+  it('keeps existing fields and skips the merge when nothing is missing', () => {
+    const complete = new SdkError('routing', 'bad', { operation: 'refund', appId: 1n, txId: 'TX' })
+    expect(classifyChainError(complete, { operation: 'claim', appId: 9n, txId: 'OTHER' })).toBe(complete)
+
+    const partial = new SdkError('routing', 'bad', { operation: 'refund', appId: 1n })
+    const merged = classifyChainError(partial, { operation: 'claim', appId: 9n, txId: 'TX' })
+
+    expect(merged).toMatchObject({ operation: 'refund', appId: 1n, txId: 'TX' })
+    expect(merged.cause).toBe(partial)
+  })
+
   it('classifies a LogicError from its led details and preserves the message and diagnostics', () => {
     const error = logicError('proof does not match root', 'TX9', {
       pc: 42,

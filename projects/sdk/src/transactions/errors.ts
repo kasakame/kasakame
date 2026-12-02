@@ -1,83 +1,12 @@
 import { clearTreeCache } from '../claim-tree/index.js'
 import { sdkLogger } from '../runtime/log.js'
+import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation } from '../runtime/sdk-error.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import { CONTRACT_ERROR_MESSAGES } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 
-/** Stable category of an SDK failure, driving retries and user-facing recovery. */
-export type SdkErrorType =
-  'validation' | 'registry-mismatch' | 'stale-proof' | 'routing' | 'chain-state' | 'not-found' | 'network' | 'unknown'
-
-/** SDK write operation that produced a failure. */
-export type SdkOperation =
-  | 'createCampaign'
-  | 'registerCampaign'
-  | 'verifyDeployment'
-  | 'pledge'
-  | 'cancelPledge'
-  | 'refund'
-  | 'claim'
-  | 'deleteCampaign'
-  | 'settleOpen'
-  | 'releaseClaimed'
-  | 'finalize'
-
-/** Optional context attached to a classified failure. */
-export interface SdkErrorContext {
-  /** The operation that failed. */
-  operation?: SdkOperation
-  /** The campaign or other application the operation targeted. */
-  appId?: bigint
-  /** The transaction id the node reported, when known. */
-  txId?: string
-}
-
-/** Constructor options for {@link SdkError}. */
-export interface SdkErrorOptions extends SdkErrorContext {
-  /** Stable assert code, derived from the contract message. */
-  code?: string
-  /** Program counter reported by the contract logic error. */
-  pc?: number
-  /** TEAL lines around the failing program counter, capped for logging. */
-  trace?: readonly string[]
-  /** The original failure. */
-  cause?: unknown
-  /** Raw classifier input, kept for diagnostics and logging. */
-  details?: unknown
-}
-
-/** Typed failure returned by SDK write helpers; the message is always the original failure text. */
-export class SdkError extends Error {
-  readonly type: SdkErrorType
-  readonly code?: string
-  readonly operation?: SdkOperation
-  readonly appId?: bigint
-  readonly txId?: string
-  readonly pc?: number
-  readonly trace?: readonly string[]
-  readonly cause?: unknown
-  readonly details?: unknown
-
-  /**
-   * Build a typed SDK failure.
-   *
-   * @param type The failure category.
-   * @param message The original failure message.
-   * @param options Optional code, operation context, cause, and raw details.
-   */
-  constructor(type: SdkErrorType, message: string, options: SdkErrorOptions = {}) {
-    super(message)
-    this.name = 'SdkError'
-    this.type = type
-    if (options.code !== undefined) this.code = options.code
-    if (options.operation !== undefined) this.operation = options.operation
-    if (options.appId !== undefined) this.appId = options.appId
-    if (options.txId !== undefined) this.txId = options.txId
-    if (options.pc !== undefined) this.pc = options.pc
-    if (options.trace !== undefined) this.trace = options.trace
-    if (options.cause !== undefined) this.cause = options.cause
-    if (options.details !== undefined) this.details = options.details
-  }
-}
+export { SdkError } from '../runtime/sdk-error.js'
+export type { SdkErrorType, SdkOperation } from '../runtime/sdk-error.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
 const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set(['validation', 'routing', 'not-found', 'chain-state', 'stale-proof'])
@@ -378,6 +307,43 @@ function classifyOptions(
 }
 
 /**
+ * Whether the context supplies a field the classified failure is missing.
+ *
+ * @param error The classified failure.
+ * @param context The outer context.
+ * @returns True when a merge would add context.
+ */
+function needsContext(error: SdkError, context: SdkErrorContext): boolean {
+  return (
+    (context.operation !== undefined && error.operation === undefined) ||
+    (context.appId !== undefined && error.appId === undefined) ||
+    (context.txId !== undefined && error.txId === undefined)
+  )
+}
+
+/**
+ * Merge outer context into an existing classified failure.
+ *
+ * @param error The classified failure.
+ * @param context The outer context.
+ * @returns Constructor options that keep the existing fields and fill the missing ones.
+ */
+function mergeOptions(error: SdkError, context: SdkErrorContext): SdkErrorOptions {
+  const operation = error.operation ?? context.operation
+  const appId = error.appId ?? context.appId
+  const txId = error.txId ?? context.txId
+  const options: SdkErrorOptions = { cause: error }
+  if (operation !== undefined) options.operation = operation
+  if (appId !== undefined) options.appId = appId
+  if (txId !== undefined) options.txId = txId
+  if (error.code !== undefined) options.code = error.code
+  if (error.pc !== undefined) options.pc = error.pc
+  if (error.trace !== undefined) options.trace = error.trace
+  if (error.details !== undefined) options.details = error.details
+  return options
+}
+
+/**
  * Classify a chain failure, preserving the original message.
  *
  * @param error The caught failure: a LogicError, a simulate error, or anything else.
@@ -385,7 +351,9 @@ function classifyOptions(
  * @returns The typed failure.
  */
 export function classifyChainError(error: unknown, context: SdkErrorContext = {}): SdkError {
-  if (error instanceof SdkError) return error
+  if (error instanceof SdkError) {
+    return needsContext(error, context) ? new SdkError(error.type, error.message, mergeOptions(error, context)) : error
+  }
   const message = error instanceof Error ? error.message : String(error)
   const led = logicDetails(error)
   const text = led?.message ?? message

@@ -1,5 +1,6 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SdkError } from '../runtime/sdk-error.js'
 import {
   VAULT_APP_ADDRESS,
   campaignBoxValueMock,
@@ -46,9 +47,28 @@ describe('vault helpers', () => {
     await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
   })
 
-  it('fetchVaultConfig defaults a missing Registry to zero', async () => {
+  it('fetchVaultConfig throws a typed error when the Registry is missing', async () => {
     vaultRegistryMock.mockResolvedValue(undefined)
-    await expect(fetchVaultConfig()).resolves.toMatchObject({ registryAppId: 0n })
+    const failure = await fetchVaultConfig().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing registry' })
+  })
+
+  it('fetchVaultConfig throws a typed error when the refund window is missing', async () => {
+    refundWindowMock.mockResolvedValue(undefined)
+    const failure = await fetchVaultConfig().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing refundWindow' })
+  })
+
+  it('fetchVaultConfig throws a typed error when the sweep target is missing', async () => {
+    sweepTargetMock.mockResolvedValue(undefined)
+    const failure = await fetchVaultConfig().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing sweepTarget' })
   })
 
   it('refundWindowEndsAt is settlement plus the configured window', () => {

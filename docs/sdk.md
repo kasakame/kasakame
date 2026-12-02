@@ -73,10 +73,10 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger).
+- `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap and OpUp iterations), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `selectors.ts` (replayed ARC-4 selectors), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
-- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (typed failures, contract assert codes, stale-proof and routing retries), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
+- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (failure classification, contract assert codes, stale-proof and routing retries), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
 
 ### Specs version
 
@@ -443,7 +443,13 @@ class SdkError extends Error {
 }
 ```
 
-`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `operation.diagnostic` at debug and keeps them out of the warn and error summary. `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `operation.diagnostic` at debug and keeps them out of the warn and error summary.
+
+`classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
+
+`getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
+
+`classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
 | Kind | Meaning |
 | --- | --- |
