@@ -446,7 +446,7 @@ this campaign, and backers can still refund from the vault until the window clos
 
 ### Errors
 
-`src/lib/errors.ts` keeps wallet rejection and dead-session detection on the vendor messages, and maps chain failures through the SDK's `SdkError` type/code. Common codes get short copy: closed campaign, goal reached, deadline or refund-window state, creator-only actions, full tree, registry mismatch, unregistered campaign, stale proof, not found, and network failure. Unknown failures fall back to an action-specific message. The raw chain message goes only to the development logger through `logError`, never to the visible status line.
+`src/lib/errors.ts` keeps wallet rejection and dead-session detection on the vendor messages, and maps chain failures through the SDK's `SdkError` type/code. Common codes get short copy: closed campaign, goal reached, deadline or refund-window state, creator-only actions, full tree, registry mismatch, unregistered campaign, stale proof, not found, and network failure. Unknown failures fall back to an action-specific message. The SDK's `CONTRACT_ERROR_CODES` list gates the map: a code without copy must appear in the spec's deliberate fallback list, and the test names a new code that has neither. The raw chain message goes only to the development logger through `logError`, never to the visible status line.
 
 ### Profile and settings loads
 
