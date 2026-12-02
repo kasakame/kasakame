@@ -155,7 +155,7 @@ const TYPE_BY_CODE: Readonly<Record<string, SdkErrorType>> = {
 }
 
 const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/iu
-const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/iu
+const NOT_FOUND_PATTERN = /not found|does not exist/iu
 
 /**
  * Derive a stable code from a contract assert message.
@@ -211,6 +211,19 @@ function logicDetails(error: unknown): { message: string; txId?: string } | unde
 }
 
 /**
+ * Whether the failure text reports a missing application.
+ *
+ * @param text The failure text.
+ * @returns True when the text names a missing application.
+ */
+function isNotFound(text: string): boolean {
+  const start = text.indexOf('application ')
+  if (start === -1) return false
+  const tail = text.slice(start)
+  return NOT_FOUND_PATTERN.test(tail)
+}
+
+/**
  * Infer the failure type from its text and code.
  *
  * @param text The failure text.
@@ -218,7 +231,7 @@ function logicDetails(error: unknown): { message: string; txId?: string } | unde
  * @returns The failure category.
  */
 function typeFor(text: string, code: string | undefined): SdkErrorType {
-  if (NOT_FOUND_PATTERN.test(text)) return 'not-found'
+  if (isNotFound(text)) return 'not-found'
   if (NETWORK_PATTERN.test(text)) return 'network'
   if (code === undefined) return 'unknown'
   return TYPE_BY_CODE[code] ?? 'chain-state'

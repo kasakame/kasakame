@@ -26,7 +26,7 @@ const CONTROL_CHARS = /[\0-\x1F\x7F]/gu
 export function safeFilename(raw: unknown): string {
   if (typeof raw !== 'string') return 'upload'
   const trimmed = raw
-    .replace(/.*[\\/]/u, '')
+    .slice(Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\')) + 1)
     .replaceAll(CONTROL_CHARS, '')
     .trim()
     .slice(0, MAX_FILENAME_LENGTH)

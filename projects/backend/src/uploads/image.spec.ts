@@ -64,8 +64,9 @@ describe('POST /uploads', () => {
     await app.inject({ method: 'POST', url: '/uploads?filename=..%2F..%2Fevil.png', headers, payload: PNG_BYTES })
     await app.inject({ method: 'POST', url: '/uploads?filename=%2F%2F%2F', headers, payload: PNG_BYTES })
     await app.inject({ method: 'POST', url: '/uploads?filename=Rayquaza%27s%20cover%0A.png', headers, payload: PNG_BYTES })
+    await app.inject({ method: 'POST', url: `/uploads?filename=${'a'.repeat(10_000)}`, headers, payload: PNG_BYTES })
 
-    expect(names).toStrictEqual(['Kyogre.png', 'evil.png', 'upload', "Rayquaza's cover.png"])
+    expect(names).toStrictEqual(['Kyogre.png', 'evil.png', 'upload', "Rayquaza's cover.png", 'a'.repeat(100)])
   })
 
   it('rejects unauthenticated uploads', async () => {

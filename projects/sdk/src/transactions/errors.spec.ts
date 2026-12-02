@@ -134,6 +134,12 @@ describe('classifyChainError', () => {
     expect(classifyChainError(new Error('socket hang up')).type).toBe('network')
   })
 
+  it('classifies a long not-found candidate without backtracking', () => {
+    const text = 'application '.repeat(10_000)
+    expect(classifyChainError(new Error(text)).type).toBe('unknown')
+    expect(classifyChainError(new Error(`application ${'a'.repeat(10_000)} not found`)).type).toBe('not-found')
+  })
+
   it('leaves a non-chain failure unknown and preserves a non-Error message', () => {
     expect(classifyChainError('boom')).toMatchObject({ type: 'unknown', message: 'boom', cause: 'boom', details: 'boom' })
     const unknown = classifyChainError(new Error('boom'))
