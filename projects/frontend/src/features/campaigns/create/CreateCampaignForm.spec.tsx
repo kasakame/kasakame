@@ -121,6 +121,66 @@ describe('CreateCampaignForm', () => {
     expect(signDataMock).toHaveBeenCalledTimes(1)
   })
 
+  it('pins description and category when no cover image is chosen', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'meta-nonce' }) })
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    createCampaignMock.mockResolvedValue({ appId: 77n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+
+    await user.type(screen.getByLabelText(/Title/u), 'No cover')
+    await user.type(screen.getByLabelText(/Description/u), 'A description')
+    await user.selectOptions(screen.getByLabelText(/Category/u), 'Art')
+    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    const { calls } = fetchMock.mock
+    expect(calls).toHaveLength(3)
+    const metaInit = calls[2]?.[1]
+    expect(metaInit?.body).toContain('"name":"No cover"')
+    expect(metaInit?.body).toContain('"description":"A description"')
+    expect(metaInit?.body).toContain('"category":"Art"')
+    expect(metaInit?.body).toContain('"image":""')
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'No cover',
+      'ipfs://QmMeta',
+      expect.anything(),
+      VALID_DEADLINE,
+    )
+    expect(onCreated).toHaveBeenCalledWith(77n)
+  })
+
+  it('creates without metadata when no cover, description, or category is set', async () => {
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    createCampaignMock.mockResolvedValue({ appId: 78n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+
+    await user.type(screen.getByLabelText(/Title/u), 'Bare minimum')
+    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'Bare minimum',
+      '',
+      expect.anything(),
+      VALID_DEADLINE,
+    )
+    expect(onCreated).toHaveBeenCalledWith(78n)
+  })
+
   it('shows the app id and retries registration when registration fails', async () => {
     createCampaignMock.mockResolvedValue({
       appId: 99n,
