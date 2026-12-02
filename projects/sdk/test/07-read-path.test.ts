@@ -88,6 +88,7 @@ describe('SDK read path (localnet)', () => {
     expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(failedId)
     expect(listed.campaigns.map((campaign) => campaign.id)).not.toContain(claimedId)
     expect(listed.campaigns.find((campaign) => campaign.id === liveId)?.myPledgeMicroAlgos).toStrictEqual(remainingAmount)
+    expect(listed.failures).toStrictEqual([])
     expect(getCachedCampaigns()?.campaigns.map((campaign) => campaign.id)).toStrictEqual(listed.campaigns.map((campaign) => campaign.id))
     clearCachedCampaigns()
     expect(getCachedCampaigns()).toBeUndefined()

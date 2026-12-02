@@ -201,11 +201,12 @@ The catalog below is the contract for the SDK logger, and the observability tick
 Enumerated context values:
 
 - `route`: `campaign` or `vault`.
-- `status`: `open`, `successful`, or `failed`.
+- `status`: `open`, `successful`, or `failed`; `campaign.recovered` reports the raw header status, so it can also be `claimed`.
 - `boxStatus`: `1` (open), `2` (failed), or `3` (claimed).
 - `source`: `vault-box`, `claim-history`, or `fallback`.
 - `kind`: `calls` or `block`.
 - `reason`: `not-found`, `not-indexed`, `not-a-campaign`, `missing-box`, `no-registry`, `already-registered`, `load-failed`, `cleared`, `evicted`, or `short-args`.
+- `rawStatus`: a decimal string, or `missing` when the status key is absent.
 
 Never log mnemonics, secret keys, signing material, signed or unsigned transaction bytes, wallet session tokens, API tokens, or raw HTTP request configuration and headers. Addresses, app ids, tx ids, amounts, rounds, operation names, error messages, types, codes, and truncated TEAL `pc` and trace lines are safe.
 
@@ -320,6 +321,18 @@ interface CampaignHeader {
   deleted: boolean
 }
 
+interface CampaignReadFailure {
+  appId: bigint
+  type: SdkErrorType
+  code?: string
+}
+
+interface CampaignListResult {
+  campaigns: CampaignViewModel[]
+  nowSeconds: bigint
+  failures: CampaignReadFailure[]
+}
+
 function getCampaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed'
 function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): CampaignViewModel
 function decodeGlobalState(app: algosdk.indexerModels.Application): {
@@ -344,12 +357,12 @@ function enumerateCampaigns(): Promise<Set<bigint>>
 function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSeconds: bigint } | undefined
 function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void
 function clearCachedCampaigns(): void
-function listCampaigns(viewerAddress?: string): Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }>
+function listCampaigns(viewerAddress?: string): Promise<CampaignListResult>
 function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined>
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined>
 ```
 
-`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logging `read.failed` at `warn` with the app id; a failed Registry or timestamp read still rejects the call.
+`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a failed Registry or timestamp read still rejects the call. `getCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`) or the app is not a campaign (`not-a-campaign`).
 
 ### Writes (`transactions/`)
 

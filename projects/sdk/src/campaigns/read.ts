@@ -3,7 +3,10 @@ import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { logReadSkipped, readWithClassification } from '../transactions/read.js'
+import { sdkLogger } from '../runtime/log.js'
+import type { SdkErrorType } from '../runtime/sdk-error.js'
+import { SdkError } from '../runtime/sdk-error.js'
+import { readWithClassification } from '../transactions/read.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../transactions/vault.js'
 import { setCachedCampaigns } from './cache.js'
 import { isCampaignApp } from './decode.js'
@@ -13,6 +16,72 @@ import type { CampaignViewModel } from './view.js'
 import { campaignFromHeader, toCampaignViewModel } from './view.js'
 
 const APPLICATION_PAGE_LIMIT = 100
+
+/** A registered campaign whose read failed while listing. */
+export interface CampaignReadFailure {
+  /** Campaign application id. */
+  appId: bigint
+  /** Classified failure type. */
+  type: SdkErrorType
+  /** Contract assert code, when the failure came from the chain. */
+  code?: string
+}
+
+/** Campaign list with the chain timestamp and any per-campaign failures. */
+export interface CampaignListResult {
+  /** Campaigns that read successfully and are not deleted. */
+  campaigns: CampaignViewModel[]
+  /** Chain timestamp used to derive the campaigns. */
+  nowSeconds: bigint
+  /** Registered campaigns whose read failed. */
+  failures: CampaignReadFailure[]
+}
+
+/**
+ * Classify a per-campaign failure for the list result; the read already logged its own `read.failed`.
+ *
+ * @param appId Campaign application id.
+ * @param error The caught failure.
+ * @returns The structured failure summary.
+ */
+function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
+  /* v8 ignore next - public reads always throw SdkError; the fallback keeps one foreign throw from failing the list */
+  if (!(error instanceof SdkError)) return { appId, type: 'unknown' }
+  return { appId, type: error.type, ...(error.code === undefined ? {} : { code: error.code }) }
+}
+
+/**
+ * Log a completed single campaign read.
+ *
+ * @param campaign The campaign view model.
+ * @param started Start time in epoch milliseconds.
+ */
+function logCampaignRead(campaign: CampaignViewModel, started: number): void {
+  sdkLogger().debug('campaign.read', {
+    appId: campaign.id.toString(),
+    deleted: campaign.deleted === true,
+    status: campaign.status,
+    durationMs: Date.now() - started,
+  })
+}
+
+/**
+ * Log a completed list with its counts.
+ *
+ * @param registryAppId Registry application id, or 0 without one.
+ * @param registeredCount Registered ids the list considered.
+ * @param result The list result.
+ * @param started Start time in epoch milliseconds.
+ */
+function logCampaignList(registryAppId: bigint, registeredCount: number, result: CampaignListResult, started: number): void {
+  sdkLogger().debug('campaigns.list', {
+    registryAppId: registryAppId.toString(),
+    registeredCount,
+    returnedCount: result.campaigns.length,
+    failedCount: result.failures.length,
+    durationMs: Date.now() - started,
+  })
+}
 
 /**
  * Fetch the connected wallet's live pledge total for a campaign: the sum of their unspent leaves, rebuilt from history (see `claim-tree/`).
@@ -46,47 +115,90 @@ async function withMyPledge(campaign: CampaignViewModel, viewerAddress?: string)
 }
 
 /**
+ * List campaigns by scanning indexed applications, for a session without a Registry (small chains only).
+ *
+ * @param viewerAddress Connected wallet address, if any.
+ * @returns The campaigns and the chain timestamp used to derive them.
+ */
+async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }> {
+  // No registry: fall back to scanning indexed applications for our global-state keys (no app-name filter exists); only viable on small chains (docs/frontend.md).
+  const { indexer } = getSdkConfig().algorand.client
+  const now = await fetchChainTimestamp()
+  const applications: algosdk.indexerModels.Application[] = []
+  let nextToken: string | undefined
+  do {
+    let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
+    if (nextToken !== undefined) query = query.nextToken(nextToken)
+    const { applications: page, nextToken: token } = await query.do()
+    applications.push(...page)
+    nextToken = token
+  } while (nextToken !== undefined)
+
+  const campaigns: CampaignViewModel[] = []
+  for (const app of applications) {
+    if (!isCampaignApp(app)) continue
+    campaigns.push(await withMyPledge(toCampaignViewModel(app, now), viewerAddress))
+  }
+  return { campaigns, nowSeconds: now }
+}
+
+/** A registered campaign read paired with its id, or the failure that replaced it. */
+type CampaignRead = { id: bigint; campaign: CampaignViewModel | undefined } | { id: bigint; failure: CampaignReadFailure }
+
+/**
+ * List campaigns by direct lookup of every registered id.
+ *
+ * @param registryId Registry application id.
+ * @param viewerAddress Connected wallet address, if any.
+ * @returns The list result and the registered id count.
+ */
+async function listRegistered(
+  registryId: bigint,
+  viewerAddress?: string,
+): Promise<{ result: CampaignListResult; registeredCount: number }> {
+  // Timestamp and registry are independent: fetch together so first paint waits on one round-trip, not two.
+  const [now, registered] = await Promise.all([fetchChainTimestamp(), fetchRegisteredCampaignIds(registryId)])
+  // One bad id must not blank the list: the per-id read logs its own failure and the readable campaigns stay.
+  const reads: CampaignRead[] = await Promise.all(
+    [...registered].map(async (id) => {
+      try {
+        return { id, campaign: await getCampaign(id, now, viewerAddress) }
+      } catch (error) {
+        return { id, failure: readFailure(id, error) }
+      }
+    }),
+  )
+  const campaigns: CampaignViewModel[] = []
+  const failures: CampaignReadFailure[] = []
+  for (const read of reads) {
+    if ('failure' in read) {
+      failures.push(read.failure)
+    } else if (read.campaign !== undefined && read.campaign.deleted !== true) {
+      campaigns.push(read.campaign)
+    }
+  }
+  return { result: { campaigns, nowSeconds: now, failures }, registeredCount: registered.size }
+}
+
+/**
  * List all campaigns. With a Registry, look each registered id up directly and keep readable campaigns when one lookup fails; without one, scan applications (small chains only).
  *
  * @param viewerAddress Connected wallet address, if any.
- * @returns The campaigns with the chain timestamp used to derive them.
+ * @returns The campaigns, the chain timestamp used to derive them, and any per-campaign failures.
  */
-export function listCampaigns(viewerAddress?: string): Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }> {
+export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult> {
+  const started = Date.now()
   return readWithClassification({ operation: 'listCampaigns' }, async () => {
     const registryId = getSdkConfig().registryAppId
     if (registryId <= 0n) {
-      // No registry: fall back to scanning indexed applications for our global-state keys (no app-name filter exists); only viable on small chains (docs/frontend.md).
-      const { indexer } = getSdkConfig().algorand.client
-      const now = await fetchChainTimestamp()
-      const applications: algosdk.indexerModels.Application[] = []
-      let nextToken: string | undefined
-      do {
-        let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
-        if (nextToken !== undefined) query = query.nextToken(nextToken)
-        const { applications: page, nextToken: token } = await query.do()
-        applications.push(...page)
-        nextToken = token
-      } while (nextToken !== undefined)
-
-      const campaigns: CampaignViewModel[] = []
-      for (const app of applications) {
-        if (!isCampaignApp(app)) continue
-        campaigns.push(await withMyPledge(toCampaignViewModel(app, now), viewerAddress))
-      }
-      const result = { campaigns, nowSeconds: now }
+      const { campaigns, nowSeconds } = await listWithoutRegistry(viewerAddress)
+      const result = { campaigns, nowSeconds, failures: [] }
+      logCampaignList(registryId, 0, result, started)
       setCachedCampaigns(result)
       return result
     }
-
-    // Timestamp and registry are independent: fetch together so first paint waits on one round-trip, not two.
-    const [now, registered] = await Promise.all([fetchChainTimestamp(), fetchRegisteredCampaignIds(registryId)])
-    // One bad id must not blank the list: the per-id read logs its own failure and the readable campaigns stay.
-    const settled = await Promise.allSettled([...registered].map(async (id) => getCampaign(id, now, viewerAddress)))
-    const campaigns = settled
-      .filter((result): result is PromiseFulfilledResult<CampaignViewModel | undefined> => result.status === 'fulfilled')
-      .map((result) => result.value)
-      .filter((campaign): campaign is CampaignViewModel => campaign !== undefined && campaign.deleted !== true)
-    const result = { campaigns, nowSeconds: now }
+    const { result, registeredCount } = await listRegistered(registryId, viewerAddress)
+    logCampaignList(registryId, registeredCount, result, started)
     setCachedCampaigns(result)
     return result
   })
@@ -101,23 +213,28 @@ export function listCampaigns(viewerAddress?: string): Promise<{ campaigns: Camp
  * @returns The campaign, or undefined if not found or not a campaign app.
  */
 export function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined> {
+  const started = Date.now()
   return readWithClassification({ operation: 'getCampaign', appId, skip: 'not-found' }, async () => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
-      logReadSkipped('getCampaign', 'not-found', appId)
+      sdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-indexed' })
       return
     }
     if (app.deleted === true) {
       // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
-      return campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      logCampaignRead(campaign, started)
+      return campaign
     }
     if (!isCampaignApp(app)) {
-      logReadSkipped('getCampaign', 'not-a-campaign', appId)
+      sdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
       return
     }
 
-    return withMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
+    const campaign = await withMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
+    logCampaignRead(campaign, started)
+    return campaign
   })
 }

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
+import type { CampaignHeader, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
 import {
   clearCachedCampaigns,
   enumerateCampaigns,
@@ -15,7 +15,7 @@ import { mockWallet } from '../../../test/wallet'
 import CampaignList from './CampaignList'
 
 // Capture the resolver so the promise settles on demand, letting a test unmount before the async result arrives (covers the `cancelled` guard).
-let resolveList: ((value: { campaigns: CampaignViewModel[]; nowSeconds: bigint }) => void) | undefined
+let resolveList: ((value: CampaignListResult) => void) | undefined
 let rejectList: ((reason: unknown) => void) | undefined
 
 vi.mock('@txnlab/use-wallet-react', () => ({
@@ -87,7 +87,7 @@ const campaigns: CampaignViewModel[] = [
 
 describe('CampaignList', () => {
   it('renders campaign cards when campaigns are loaded', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
@@ -95,7 +95,7 @@ describe('CampaignList', () => {
   })
 
   it('renders an empty state when there are no campaigns', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns: [], nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns: [], nowSeconds: 1_000_000_000n, failures: [] })
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
@@ -110,9 +110,9 @@ describe('CampaignList', () => {
 
   it('paints cached campaigns instantly without loading', () => {
     setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
-    let resolveRefresh: ((value: { campaigns: CampaignViewModel[]; nowSeconds: bigint }) => void) | undefined
+    let resolveRefresh: ((value: CampaignListResult) => void) | undefined
     listCampaignsMock.mockReturnValue(
-      new Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }>((resolve) => {
+      new Promise<CampaignListResult>((resolve) => {
         resolveRefresh = resolve
       }),
     )
@@ -120,12 +120,12 @@ describe('CampaignList', () => {
     expect(screen.getByText('#1')).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaigns/u)).not.toBeInTheDocument()
 
-    required(resolveRefresh, 'refresh was not requested')({ campaigns, nowSeconds: 2_000_000_000n })
+    required(resolveRefresh, 'refresh was not requested')({ campaigns, nowSeconds: 2_000_000_000n, failures: [] })
   })
 
   it('renders cards fast, then streams pledge totals in', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     let resolvePledge: ((value: bigint | undefined) => void) | undefined
     fetchMyPledgeMock.mockReturnValue(
       new Promise<bigint | undefined>((resolve) => {
@@ -145,7 +145,7 @@ describe('CampaignList', () => {
 
   it('skips pledge totals that fail to load', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     fetchMyPledgeMock.mockRejectedValue(new Error('offline'))
     render(<CampaignList onSelectCampaign={() => {}} />)
 
@@ -158,7 +158,7 @@ describe('CampaignList', () => {
 
   it('does not merge pledges when unmounted mid-fill', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     let resolvePledge: ((value: bigint | undefined) => void) | undefined
     fetchMyPledgeMock.mockReturnValue(
       new Promise<bigint | undefined>((resolve) => {
@@ -176,7 +176,7 @@ describe('CampaignList', () => {
   })
 
   it('calls onSelectCampaign when a card is clicked', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
@@ -187,7 +187,7 @@ describe('CampaignList', () => {
 
   it('does not update state when unmounted before the load resolves', async () => {
     listCampaignsMock.mockReturnValue(
-      new Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }>((resolve) => {
+      new Promise<CampaignListResult>((resolve) => {
         resolveList = resolve
       }),
     )
@@ -201,13 +201,13 @@ describe('CampaignList', () => {
     await new Promise((r) => {
       setTimeout(r, 0)
     })
-    resolveList?.({ campaigns, nowSeconds: 1_000_000_000n })
+    resolveList?.({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     expect(screen.queryByText('#1')).not.toBeInTheDocument()
   })
 
   it('does not update state when unmounted before the load rejects', async () => {
     listCampaignsMock.mockReturnValue(
-      new Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }>((_, reject) => {
+      new Promise<CampaignListResult>((_, reject) => {
         rejectList = reject
       }),
     )
@@ -226,7 +226,7 @@ describe('CampaignList', () => {
   })
 
   it('shows deleted campaigns with pending refunds and opens them', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
     const onSelectCampaign = vi.fn<(id: bigint) => void>()
@@ -243,7 +243,7 @@ describe('CampaignList', () => {
   })
 
   it('skips claimed headers with a recovered total', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
     fetchCampaignHeaderMock.mockResolvedValue({ ...deletedHeader(9n), status: 'claimed' })
     render(<CampaignList onSelectCampaign={() => {}} />)
@@ -256,7 +256,7 @@ describe('CampaignList', () => {
   })
 
   it('skips live ids, healthy headers, zero-raised and failed header lookups', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n]))
     fetchCampaignHeaderMock.mockImplementation((id: bigint) => {
       if (id === 3n) return Promise.resolve({ ...deletedHeader(3n), raisedMicroAlgos: 0n })
@@ -275,7 +275,7 @@ describe('CampaignList', () => {
   })
 
   it('still renders the list when the deleted enumeration fails', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     enumerateCampaignsMock.mockRejectedValue(new Error('offline'))
     render(<CampaignList onSelectCampaign={() => {}} />)
 
@@ -287,7 +287,7 @@ describe('CampaignList', () => {
   })
 
   it('shows deleted campaigns even when there are no live campaigns', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns: [], nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns: [], nowSeconds: 1_000_000_000n, failures: [] })
     enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
     render(<CampaignList onSelectCampaign={() => {}} />)
@@ -297,7 +297,7 @@ describe('CampaignList', () => {
   })
 
   it('does not update the deleted section when unmounted mid-load', async () => {
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
     let resolveEnumerate: ((value: Set<bigint>) => void) | undefined
     enumerateCampaignsMock.mockReturnValue(
       new Promise<Set<bigint>>((resolve) => {

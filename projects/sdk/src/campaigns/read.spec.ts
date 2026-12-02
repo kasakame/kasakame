@@ -215,6 +215,9 @@ describe('listCampaigns', () => {
     const { campaigns } = await listCampaigns()
     expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([CAMPAIGN_ID])
     expect(debug).toHaveBeenCalledWith('read.skipped', { operation: 'getCampaign', appId: '43', reason: 'not-found' })
+    const list = debug.mock.calls.find(([event]) => event === 'campaigns.list')?.[1]
+    expect(list).toMatchObject({ registryAppId: '1001', registeredCount: 2, returnedCount: 1, failedCount: 0 })
+    expect(list?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('logs a non-Error lookup failure and skips a missing application', async () => {
@@ -230,8 +233,9 @@ describe('listCampaigns', () => {
     )
     indexerMock.lookupApplications.mockImplementation((id) => (id === 45n ? rejectingBuilder('offline') : lookupBuilder({})))
 
-    const { campaigns } = await listCampaigns()
+    const { campaigns, failures } = await listCampaigns()
     expect(campaigns).toStrictEqual([])
+    expect(failures).toStrictEqual([{ appId: 45n, type: 'unknown' }])
     expect(error).toHaveBeenCalledWith(
       'read.failed',
       expect.objectContaining({
@@ -242,6 +246,16 @@ describe('listCampaigns', () => {
         name: 'SdkError',
       }),
     )
+  })
+
+  it('keeps the classified code of a failed registered read', async () => {
+    indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(46n) }]))
+    indexerMock.lookupApplications.mockImplementation(() =>
+      rejectingBuilder(new Error('transaction rejected: amount must be greater than zero')),
+    )
+
+    const { failures } = await listCampaigns()
+    expect(failures).toStrictEqual([{ appId: 46n, type: 'chain-state', code: 'amount-must-be-greater-than-zero' }])
   })
 
   it('falls back to the full scan without a registry', async () => {
@@ -278,9 +292,18 @@ describe('listCampaigns', () => {
     expect(campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID, 43n])
   })
 
-  it('returns undefined for a missing application', async () => {
+  it('returns undefined for a missing application and logs the skip', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({}))
+
     expect(await getCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toBeUndefined()
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-indexed' })
   })
 
   it('includes viewer pledges in the full scan without a registry', async () => {
@@ -316,6 +339,22 @@ describe('getCampaign', () => {
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
+  it('logs campaign.read with the derived status', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+
+    await getCampaign(CAMPAIGN_ID, 3_000n)
+    const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
+    expect(read).toMatchObject({ appId: '42', deleted: false, status: 'open' })
+    expect(read?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
   it('skips the vault fallback for a failed campaign without a settled box', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
@@ -343,6 +382,13 @@ describe('getCampaign', () => {
   })
 
   it('recovers a deleted campaign from its creation transaction and vault box', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     const deleted = new algosdk.indexerModels.Application({
       id: OTHER_CAMPAIGN_ID,
       deleted: true,
@@ -398,9 +444,19 @@ describe('getCampaign', () => {
     })
     expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
     expect(fetchVaultBoxMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
+    expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
+    expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('returns undefined for a non-campaign app', async () => {
+  it('returns undefined for a non-campaign app and logs the skip', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     const unrelated = new algosdk.indexerModels.Application({
       id: OTHER_CAMPAIGN_ID,
       params: new algosdk.indexerModels.ApplicationParams({
@@ -410,6 +466,8 @@ describe('getCampaign', () => {
       }),
     })
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: unrelated }))
+
     expect(await getCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toBeUndefined()
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-a-campaign' })
   })
 })
