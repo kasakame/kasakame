@@ -2,8 +2,8 @@ import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_ST
 import algosdk from 'algosdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
-import type { SdkLogger } from '../runtime/log.js'
 import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -99,6 +99,8 @@ const CREATION_ARGS = [
 function deletionBlock(innerTxns: unknown[]): unknown {
   return { transactions: [{ applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' }, innerTxns }] }
 }
+
+beforeEach(resetLoggerMock)
 
 describe('fetchCampaignHeader', () => {
   let lookupApplicationsDoMock: ReturnType<typeof vi.fn>
@@ -225,13 +227,8 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('decodes a deleted campaign from its creation transaction and vault box', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const vaultBox = { paidIn: 7_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_CLAIMED, settledAt: 1_500n }
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
@@ -403,13 +400,8 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('deleted campaign whose creation tx has no args falls back to failed with zero raised', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: CAMPAIGN_ID,
@@ -453,13 +445,8 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('recovers a claimed campaign from its delete and claim transactions when the vault box is gone', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     mockDeletedCampaign({
       createdAtRound: 100n,
       deletedAtRound: 200n,

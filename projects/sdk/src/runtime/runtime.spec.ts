@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from './clock.js'
 import { configureSdk, getSdkConfig } from './config.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
-import type { SdkLogger } from './log.js'
 import { sdkLogger, setSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
+import { loggerMock, resetLoggerMock } from './test-fixtures.js'
 
 const algodStatus = vi.fn<(...args: unknown[]) => unknown>()
 const algodBlock = vi.fn<(...args: unknown[]) => unknown>()
 const healthCheck = vi.fn<(...args: unknown[]) => unknown>()
+
+beforeEach(resetLoggerMock)
 
 function fakeAlgorand(): AlgorandClient {
   // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake for the runtime clock; only algod status and block are used.
@@ -42,20 +44,11 @@ describe('configureSdk', () => {
 
   it('stores the session and logs the configuration', () => {
     const algorand = fakeAlgorand()
-    const info = vi.fn<SdkLogger['info']>()
-    configureSdk(
-      { algorand, registryAppId: 1001n, vaultAppId: 2002n },
-      {
-        debug: vi.fn<SdkLogger['debug']>(),
-        info,
-        warn: vi.fn<SdkLogger['warn']>(),
-        error: vi.fn<SdkLogger['error']>(),
-      },
-    )
+    configureSdk({ algorand, registryAppId: 1001n, vaultAppId: 2002n }, loggerMock)
     expect(getSdkConfig().algorand).toBe(algorand)
     expect(getSdkConfig().registryAppId).toStrictEqual(1001n)
     expect(getSdkConfig().vaultAppId).toStrictEqual(2002n)
-    expect(info).toHaveBeenCalledWith('sdk.configured', {
+    expect(loggerMock.info).toHaveBeenCalledWith('sdk.configured', {
       registryAppId: '1001',
       vaultAppId: '2002',
       specsVersion: SPECS_VERSION,
@@ -63,19 +56,13 @@ describe('configureSdk', () => {
   })
 
   it('installs the structured logger and resets it when omitted', () => {
-    const logger = {
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    }
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n }, logger)
+    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n }, loggerMock)
     sdkLogger().info('configured', { a: 1 })
-    expect(logger.info).toHaveBeenCalledWith('configured', { a: 1 })
+    expect(loggerMock.info).toHaveBeenCalledWith('configured', { a: 1 })
 
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
     sdkLogger().info('reset', { a: 2 })
-    expect(logger.info).not.toHaveBeenCalledWith('reset', { a: 2 })
+    expect(loggerMock.info).not.toHaveBeenCalledWith('reset', { a: 2 })
   })
 })
 
@@ -94,13 +81,8 @@ describe('chain plumbing', () => {
   })
 
   it('reads the latest block header timestamp and logs it', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     algodStatus.mockResolvedValue({ lastRound: 42n })
     algodBlock.mockResolvedValue({ block: { header: { timestamp: 123n } } })
 
@@ -118,13 +100,8 @@ describe('chain plumbing', () => {
   })
 
   it('swallows a post-write catch-up failure', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     algodStatus.mockRejectedValueOnce(new Error('algod unreachable'))
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
@@ -133,13 +110,8 @@ describe('chain plumbing', () => {
   })
 
   it('stringifies a non-Error post-write catch-up failure', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     algodStatus.mockRejectedValueOnce('offline')
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
@@ -161,13 +133,8 @@ describe('waitForIndexerRound', () => {
   })
 
   it('resolves immediately when the indexer is already past the round', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     healthCheck.mockResolvedValue({ round: 10n })
 
     await expect(waitForIndexerRound(5n)).resolves.toBeUndefined()
@@ -178,13 +145,8 @@ describe('waitForIndexerRound', () => {
   })
 
   it('polls until the indexer catches up to the round without per-poll debug', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const rounds = [3n, 6n, 9n]
     healthCheck.mockImplementation(() => Promise.resolve({ round: rounds.shift() ?? 9n }))
 
@@ -204,14 +166,9 @@ describe('waitForIndexerRound', () => {
   })
 
   it('gives up after the timeout with the last indexed round', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     healthCheck.mockResolvedValue({ round: 1n })
 
     let resolved = false
@@ -233,14 +190,9 @@ describe('waitForIndexerRound', () => {
   })
 
   it('times out with the last health error', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     healthCheck.mockRejectedValue(new Error('unreachable'))
 
     let resolved = false
@@ -262,13 +214,8 @@ describe('waitForIndexerRound', () => {
   })
 
   it('stringifies a non-Error health-check failure', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     healthCheck.mockRejectedValueOnce('offline').mockResolvedValueOnce({ round: 10n })
 
     const promise = waitForIndexerRound(8n, 10_000, 250)
@@ -280,13 +227,8 @@ describe('waitForIndexerRound', () => {
   })
 
   it('keeps polling when the health check is temporarily unreachable', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     healthCheck.mockRejectedValueOnce(new Error('unreachable')).mockResolvedValueOnce({ round: 10n })
 
     let resolved = false

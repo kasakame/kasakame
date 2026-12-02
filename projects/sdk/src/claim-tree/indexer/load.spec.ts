@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../../runtime/log.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
 import { SdkError } from '../../runtime/sdk-error.js'
+import { loggerMock, resetLoggerMock } from '../../runtime/test-fixtures.js'
 import { fetchMyLeaves, loadTree } from '../index.js'
 import {
   BACKER_A,
@@ -21,6 +21,7 @@ import {
 } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
+beforeEach(resetLoggerMock)
 
 afterEach(() => {
   setSdkLogger(undefined)
@@ -28,13 +29,8 @@ afterEach(() => {
 
 describe('fetchMyLeaves', () => {
   it('returns only the viewer’s live leaves and logs the count', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
@@ -79,13 +75,8 @@ describe('fetchMyLeaves', () => {
 
 describe('loadTree', () => {
   it('replays pledges in order then nulls spends and logs the summary', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)

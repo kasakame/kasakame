@@ -1,34 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { submitWithClassification } from '../transactions/errors.js'
 import { readWithClassification } from '../transactions/read.js'
-import type { SdkLogger } from './log.js'
 import { createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
 import { SdkError } from './sdk-error.js'
+import { loggerMock, resetLoggerMock, throwingLoggerMock } from './test-fixtures.js'
+
+beforeEach(resetLoggerMock)
 
 afterEach(() => {
   setSdkLogger(undefined)
 })
-
-/**
- * Build a logger whose every method throws.
- *
- * @returns The logger and its method spies.
- */
-function throwingLogger() {
-  const debug = vi.fn<SdkLogger['debug']>(() => {
-    throw new Error('sink failed')
-  })
-  const info = vi.fn<SdkLogger['info']>(() => {
-    throw new Error('sink failed')
-  })
-  const warn = vi.fn<SdkLogger['warn']>(() => {
-    throw new Error('sink failed')
-  })
-  const error = vi.fn<SdkLogger['error']>(() => {
-    throw new Error('sink failed')
-  })
-  return { logger: { debug, info, warn, error }, debug, info, warn, error }
-}
 
 describe('sdkLogger', () => {
   it('defaults to a no-op logger', () => {
@@ -43,23 +24,17 @@ describe('sdkLogger', () => {
   })
 
   it('forwards to the configured logger', () => {
-    const logger = {
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
-      warn: vi.fn<(...args: unknown[]) => unknown>(),
-      error: vi.fn<(...args: unknown[]) => unknown>(),
-    }
-    setSdkLogger(logger)
+    setSdkLogger(loggerMock)
 
     sdkLogger().info('event', { a: 1 })
 
-    expect(logger.info).toHaveBeenCalledWith('event', { a: 1 })
+    expect(loggerMock.info).toHaveBeenCalledWith('event', { a: 1 })
   })
 })
 
 describe('setSdkLogger', () => {
   it('guards every level so a throwing sink cannot propagate', () => {
-    const { logger, debug, info, warn, error } = throwingLogger()
+    const { logger, debug, info, warn, error } = throwingLoggerMock()
     setSdkLogger(logger)
 
     const active = sdkLogger()
@@ -77,7 +52,7 @@ describe('setSdkLogger', () => {
   })
 
   it('keeps a classified read failure when the sink throws', async () => {
-    const { logger, warn } = throwingLogger()
+    const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
     const failure = await readWithClassification({ operation: 'listCampaigns' }, () =>
@@ -90,7 +65,7 @@ describe('setSdkLogger', () => {
   })
 
   it('keeps a classified write failure when the sink throws', async () => {
-    const { logger, warn } = throwingLogger()
+    const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
     const failure = await submitWithClassification('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch(
@@ -105,58 +80,40 @@ describe('setSdkLogger', () => {
 
 describe('createLevelLogger', () => {
   it('drops events below the minimum level', () => {
-    const sink = {
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
-      warn: vi.fn<(...args: unknown[]) => unknown>(),
-      error: vi.fn<(...args: unknown[]) => unknown>(),
-    }
-    const logger = createLevelLogger('warn', sink)
+    const logger = createLevelLogger('warn', loggerMock)
 
     logger.debug('event', { a: 1 })
     logger.info('event', { a: 1 })
     logger.warn('event', { a: 1 })
     logger.error('event', { a: 1 })
 
-    expect(sink.debug).not.toHaveBeenCalled()
-    expect(sink.info).not.toHaveBeenCalled()
-    expect(sink.warn).toHaveBeenCalledWith('event', { a: 1 })
-    expect(sink.error).toHaveBeenCalledWith('event', { a: 1 })
+    expect(loggerMock.debug).not.toHaveBeenCalled()
+    expect(loggerMock.info).not.toHaveBeenCalled()
+    expect(loggerMock.warn).toHaveBeenCalledWith('event', { a: 1 })
+    expect(loggerMock.error).toHaveBeenCalledWith('event', { a: 1 })
   })
 
   it('passes every level at debug', () => {
-    const sink = {
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
-      warn: vi.fn<(...args: unknown[]) => unknown>(),
-      error: vi.fn<(...args: unknown[]) => unknown>(),
-    }
-    const logger = createLevelLogger('debug', sink)
+    const logger = createLevelLogger('debug', loggerMock)
 
     logger.debug('event')
     logger.info('event')
     logger.warn('event')
     logger.error('event')
 
-    expect(sink.debug).toHaveBeenCalledOnce()
-    expect(sink.info).toHaveBeenCalledOnce()
-    expect(sink.warn).toHaveBeenCalledOnce()
-    expect(sink.error).toHaveBeenCalledOnce()
+    expect(loggerMock.debug).toHaveBeenCalledOnce()
+    expect(loggerMock.info).toHaveBeenCalledOnce()
+    expect(loggerMock.warn).toHaveBeenCalledOnce()
+    expect(loggerMock.error).toHaveBeenCalledOnce()
   })
 
   it('prints only errors at the error level', () => {
-    const sink = {
-      debug: vi.fn<(...args: unknown[]) => unknown>(),
-      info: vi.fn<(...args: unknown[]) => unknown>(),
-      warn: vi.fn<(...args: unknown[]) => unknown>(),
-      error: vi.fn<(...args: unknown[]) => unknown>(),
-    }
-    const logger = createLevelLogger('error', sink)
+    const logger = createLevelLogger('error', loggerMock)
 
     logger.warn('event')
     logger.error('event')
 
-    expect(sink.warn).not.toHaveBeenCalled()
-    expect(sink.error).toHaveBeenCalledOnce()
+    expect(loggerMock.warn).not.toHaveBeenCalled()
+    expect(loggerMock.error).toHaveBeenCalledOnce()
   })
 })

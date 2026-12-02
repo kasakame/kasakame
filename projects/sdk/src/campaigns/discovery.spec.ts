@@ -1,7 +1,7 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../runtime/log.js'
 import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
 import { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
@@ -115,6 +115,8 @@ afterEach(() => {
   setSdkLogger(undefined)
 })
 
+beforeEach(resetLoggerMock)
+
 describe('enumerateCampaigns', () => {
   it('lists registry-registered campaign ids', async () => {
     registryBoxesValue = {
@@ -132,13 +134,8 @@ describe('enumerateCampaigns', () => {
   })
 
   it('logs a scan summary for each source', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
 
@@ -171,13 +168,8 @@ describe('enumerateCampaigns', () => {
   })
 
   it('skips malformed box names from either source and logs them', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registryBoxesValue = {
       boxes: [
         { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
@@ -256,13 +248,8 @@ describe('fetchRegisteredCampaignIds', () => {
 
 describe('isRegistered', () => {
   it('reads the Registry registration box and logs the result', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registeredValueMock.mockResolvedValue('ADDRESS')
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(true)
     expect(registeredValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
@@ -270,13 +257,8 @@ describe('isRegistered', () => {
   })
 
   it('returns false when the registration box is missing', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })
   })
@@ -292,13 +274,8 @@ describe('isRegistered', () => {
   })
 
   it('returns false without a configured Registry', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registryAppIdMock.mockReturnValue(0n)
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()

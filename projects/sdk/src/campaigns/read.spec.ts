@@ -3,8 +3,8 @@ import { REGISTRY_BOX_PREFIX, VAULT_BOX_STATUS_CLAIMED_HEX } from '@kasakame/con
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureSdk } from '../runtime/config.js'
-import type { SdkLogger } from '../runtime/log.js'
 import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock } from '../runtime/test-fixtures.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
 const indexerMock = vi.hoisted(() => ({
@@ -198,13 +198,8 @@ describe('listCampaigns', () => {
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }, { name: registrationBoxName(43n) }]),
     )
@@ -221,13 +216,8 @@ describe('listCampaigns', () => {
   })
 
   it('logs a non-Error lookup failure and skips a missing application', async () => {
-    const error = vi.fn<SdkLogger['error']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error,
-    })
+    const { error } = loggerMock
+    setSdkLogger(loggerMock)
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(OTHER_CAMPAIGN_ID) }, { name: registrationBoxName(45n) }]),
     )
@@ -290,13 +280,8 @@ describe('listCampaigns', () => {
   })
 
   it('returns undefined for a missing application and logs the skip', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({}))
 
     expect(await getCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toBeUndefined()
@@ -337,13 +322,8 @@ describe('getCampaign', () => {
   })
 
   it('logs campaign.read with the derived status', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
 
     await getCampaign(CAMPAIGN_ID, 3_000n)
@@ -379,13 +359,8 @@ describe('getCampaign', () => {
   })
 
   it('recovers a deleted campaign from its creation transaction and vault box', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const deleted = new algosdk.indexerModels.Application({
       id: OTHER_CAMPAIGN_ID,
       deleted: true,
@@ -447,13 +422,8 @@ describe('getCampaign', () => {
   })
 
   it('returns undefined for a non-campaign app and logs the skip', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const unrelated = new algosdk.indexerModels.Application({
       id: OTHER_CAMPAIGN_ID,
       params: new algosdk.indexerModels.ApplicationParams({
