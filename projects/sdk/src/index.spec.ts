@@ -23,7 +23,6 @@ const PUBLIC_EXPORTS = [
   'concatHashes',
   'configureSdk',
   'createCampaign',
-  'createCaptureLogger',
   'createLevelLogger',
   'decodeGlobalState',
   'deleteCampaign',

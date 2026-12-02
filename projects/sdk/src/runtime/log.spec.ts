@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createCaptureLogger, createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
+import { createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
 
 afterEach(() => {
   setSdkLogger(undefined)
@@ -85,23 +85,5 @@ describe('createLevelLogger', () => {
 
     expect(sink.warn).not.toHaveBeenCalled()
     expect(sink.error).toHaveBeenCalledOnce()
-  })
-})
-
-describe('createCaptureLogger', () => {
-  it('records every level with its context', () => {
-    const { logger, events } = createCaptureLogger()
-
-    logger.debug('debug.event', { a: 1 })
-    logger.info('info.event')
-    logger.warn('warn.event', { b: 2 })
-    logger.error('error.event', { c: 3 })
-
-    expect(events).toStrictEqual([
-      { level: 'debug', event: 'debug.event', context: { a: 1 } },
-      { level: 'info', event: 'info.event' },
-      { level: 'warn', event: 'warn.event', context: { b: 2 } },
-      { level: 'error', event: 'error.event', context: { c: 3 } },
-    ])
   })
 })
