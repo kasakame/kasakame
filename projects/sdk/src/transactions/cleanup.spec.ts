@@ -34,6 +34,13 @@ describe('permissionless cleanup', () => {
     expect(call).toMatchObject({ args: { app: 9n }, sender: fixtures.session.address, appReferences: [9n] })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'settleOpen',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '0',
+    })
   })
 
   it('releaseClaimed releases a claimed box permissionlessly', async () => {
@@ -44,6 +51,13 @@ describe('permissionless cleanup', () => {
     expect(call).toMatchObject({ args: { app: 9n } })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'releaseClaimed',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '0',
+    })
   })
 
   it('finalize funds the residual inner payment', async () => {
@@ -55,6 +69,16 @@ describe('permissionless cleanup', () => {
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'finalize',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '1000',
+    })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({ operation: 'finalize', appId: '9', sender: 'ADDRESS', amount: '300' })
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('finalize skips the inner fee when the box is fully paid out', async () => {

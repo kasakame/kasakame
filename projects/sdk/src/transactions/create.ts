@@ -19,10 +19,13 @@ import {
   classifySubmission,
   isAlreadyRegisteredError,
   logSdkFailure,
+  logWriteAttempt,
   logWriteConfirmed,
+  logWriteSkipped,
   submitWithClassification,
   validationError,
 } from './errors.js'
+import { minimumFee } from './fees.js'
 import { sendRegister } from './register.js'
 import { verifyDeployment } from './verify.js'
 
@@ -74,13 +77,20 @@ interface RegistrationResult {
   registered: boolean
   registerError?: string
   registerTxIds?: string[]
+  skipped?: true
 }
 
 async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<RegistrationResult> {
-  if (registryAppId === 0n) return { registered: true }
+  if (registryAppId === 0n) {
+    logWriteSkipped('registerCampaign', appId, 'no-registry')
+    return { registered: true, skipped: true }
+  }
+  const started = Date.now()
   try {
     const registerResult = await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId)
-    return { registered: true, registerTxIds: registerResult.txIds }
+    const confirmation = writeConfirmation(registerResult)
+    logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+    return { registered: true, registerTxIds: confirmation.txIds }
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     if (isAlreadyRegisteredError(classified)) {
@@ -89,7 +99,8 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),
       })
-      return { registered: true }
+      logWriteSkipped('registerCampaign', appId, 'already-registered')
+      return { registered: true, skipped: true }
     }
     logSdkFailure(classified)
     return { registered: false, registerError: classified.message }
@@ -124,6 +135,9 @@ export async function createCampaign(
     defaultSigner: session.signer,
   })
 
+  const started = Date.now()
+  const minFee = await minimumFee(algorand)
+  logWriteAttempt('createCampaign', { appId: 0n, sender: session.address, minFee, extraFee: 0n })
   const sendResult = await submitWithClassification('createCampaign', () =>
     campaignFactory.send.create.create({
       args: {
@@ -136,6 +150,7 @@ export async function createCampaign(
       appReferences: [vaultAppId],
     }),
   )
+  const createDurationMs = Date.now() - started
 
   const { appId } = sendResult.result
   const appAddress = sendResult.result.appAddress.toString()
@@ -144,7 +159,7 @@ export async function createCampaign(
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.
   await waitForIndexerCatchUpBestEffort()
-  logWriteConfirmed('createCampaign', appId, confirmation)
+  logWriteConfirmed('createCampaign', appId, confirmation, { sender: session.address, durationMs: createDurationMs })
 
   return {
     ...confirmation,

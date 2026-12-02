@@ -10,7 +10,15 @@ import type { TransactionComposer, WalletSession } from './clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { SdkError, classifyChainError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
+import {
+  SdkError,
+  classifyChainError,
+  logWriteAttempt,
+  logWriteConfirmed,
+  logWritePrepared,
+  submitWithFreshProof,
+  throwSdkError,
+} from './errors.js'
 import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { registrationBox } from './register.js'
 import { vaultAddress, vaultBoxRef } from './vault.js'
@@ -27,7 +35,7 @@ async function buildPledgeGroup(
   appId: bigint,
   session: WalletSession,
   amountMicroAlgos: bigint,
-): Promise<{ composer: TransactionComposer; position: number }> {
+): Promise<{ composer: TransactionComposer; position: number; minFee: bigint; extraFee: bigint }> {
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   if (amountMicroAlgos < MIN_PLEDGE_MICRO_ALGOS || amountMicroAlgos > MAX_PLEDGE_MICRO_ALGOS) {
     throw new SdkError(
@@ -52,6 +60,8 @@ async function buildPledgeGroup(
   const campaignClient = campaignClientFor(appId, session)
   const vaultClient = vaultClientFor(session)
   const composer = algorand.send.newGroup()
+  const opUpFee = BigInt(pledgeOpUpIterations(n)) * minFee
+  const creditFee = CREDIT_EXTRA_INNERS * minFee
   composer.addAppCallMethodCall(
     await campaignClient.params.pledge({
       args: {
@@ -63,7 +73,7 @@ async function buildPledgeGroup(
         frontier: frontierForPledge(tree),
       },
       sender: session.address,
-      extraFee: microAlgos(BigInt(pledgeOpUpIterations(n)) * minFee),
+      extraFee: microAlgos(opUpFee),
     }),
   )
   composer.addAppCallMethodCall(
@@ -73,10 +83,10 @@ async function buildPledgeGroup(
       // The first-touch registration check runs inside the vault; the campaign app is the pledge txn before this call.
       appReferences: [registryAppId],
       boxReferences: [...vaultBoxRef(appId), ...registrationBox(appId)],
-      extraFee: microAlgos(CREDIT_EXTRA_INNERS * minFee),
+      extraFee: microAlgos(creditFee),
     }),
   )
-  return { composer, position: tree.leaves.length }
+  return { composer, position: tree.leaves.length, minFee, extraFee: opUpFee + creditFee }
 }
 
 /**
@@ -89,7 +99,9 @@ async function buildPledgeGroup(
  */
 export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]> {
   const { composer } = await buildPledgeGroup(appId, session, amountMicroAlgos)
-  return withoutGroupId((await composer.build()).transactions)
+  const { transactions } = await composer.build()
+  logWritePrepared('pledgeGroup', appId, transactions.length)
+  return withoutGroupId(transactions)
 }
 
 /**
@@ -101,8 +113,10 @@ export async function pledgeGroup(appId: bigint, session: WalletSession, amountM
  * @returns The confirmed transaction ids, round, leaf position, and amount.
  */
 export async function pledge(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<WriteConfirmation> {
+  const started = Date.now()
   const attempt = async (): Promise<WriteConfirmation> => {
-    const { composer, position } = await buildPledgeGroup(appId, session, amountMicroAlgos)
+    const { composer, position, minFee, extraFee } = await buildPledgeGroup(appId, session, amountMicroAlgos)
+    logWriteAttempt('pledge', { appId, sender: session.address, position, amount: amountMicroAlgos, minFee, extraFee })
     const result = await composer.send()
     return writeConfirmation(result, { position, amount: amountMicroAlgos })
   }
@@ -116,7 +130,7 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
   await waitForIndexerCatchUpBestEffort()
-  logWriteConfirmed('pledge', appId, confirmation)
+  logWriteConfirmed('pledge', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }
 
@@ -130,6 +144,7 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
  */
 export async function cancelPledge(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation> {
   const { algorand, vaultAppId } = getSdkConfig()
+  const started = Date.now()
   // The AppClient drops defaultSigner when sender is passed explicitly (string vs Address identity check), so register globally like pledge/delete.
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await minimumFee(algorand)
@@ -137,6 +152,15 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
     await waitForIndexerCatchUp()
     const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
     const client = campaignClientFor(appId, session)
+    const extraFee = spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)
+    logWriteAttempt('cancelPledge', {
+      appId,
+      sender: session.address,
+      position: leaf.position,
+      amount: leaf.amount,
+      minFee,
+      extraFee,
+    })
     const result = await client.send.cancelPledge({
       args: {
         k: leaf.position,
@@ -147,7 +171,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
       sender: session.address,
       appReferences: [vaultAppId],
       boxReferences: vaultBoxRef(appId),
-      extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
+      extraFee: microAlgos(extraFee),
     })
     return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
   }
@@ -163,6 +187,6 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed('cancelPledge', appId, confirmation)
+  logWriteConfirmed('cancelPledge', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

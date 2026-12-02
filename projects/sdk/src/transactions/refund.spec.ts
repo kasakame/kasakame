@@ -36,6 +36,19 @@ describe('refund', () => {
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
     expect(fixtures.loadTreeMock.mock.calls[0]?.[3]).toStrictEqual({ vaultFallback: false })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'campaign' })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'refund',
+      appId: '9',
+      sender: 'ADDRESS',
+      position: 0,
+      amount: '1000000',
+      route: 'campaign',
+      minFee: '1000',
+      extraFee: '4000',
+    })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({ operation: 'refund', appId: '9', sender: 'ADDRESS', txIds: ['GROUP'], position: 0 })
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('scales the refund fee with the tree size', async () => {
@@ -60,6 +73,16 @@ describe('refund', () => {
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'vault' })
     const call = fixtures.paramsVaultRefundMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ appReferences: [9n], extraFee: { amountInMicroAlgo: 3_000n } })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'refund',
+      appId: '9',
+      sender: 'ADDRESS',
+      position: 0,
+      amount: '1000000',
+      route: 'vault',
+      minFee: '1000',
+      extraFee: '3000',
+    })
   })
 
   it('refund routes through the campaign when no box exists yet', async () => {
@@ -89,6 +112,11 @@ describe('refund', () => {
     expect(built[0]?.txn.group).toBeUndefined()
     expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.prepared', {
+      operation: 'refundGroup',
+      appId: '9',
+      txCount: 1,
+    })
   })
 
   it('refund retries through the vault when the campaign settles mid-send', async () => {
@@ -97,7 +125,7 @@ describe('refund', () => {
       .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
     fixtures.composerSendMock
       .mockRejectedValueOnce(new Error('campaign is not open'))
-      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }] })
+      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }], txIds: ['GROUP'] })
 
     await transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
 
@@ -121,7 +149,9 @@ describe('refund', () => {
     fixtures.campaignBoxValueMock
       .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1))
       .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
-    fixtures.composerSendMock.mockRejectedValueOnce(failure).mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }] })
+    fixtures.composerSendMock
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }], txIds: ['GROUP'] })
 
     await transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
 
@@ -142,7 +172,7 @@ describe('refund', () => {
       .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
     fixtures.composerSendMock
       .mockRejectedValueOnce(new Error('application 123 not found'))
-      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }] })
+      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }], txIds: ['GROUP'] })
 
     await transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
 

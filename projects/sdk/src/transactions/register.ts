@@ -7,7 +7,16 @@ import type { WalletSession } from './clients.js'
 import { registryClientFor } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { classifyChainError, classifySubmission, isAlreadyRegisteredError, logWriteConfirmed, throwSdkError } from './errors.js'
+import {
+  classifyChainError,
+  classifySubmission,
+  isAlreadyRegisteredError,
+  logWriteAttempt,
+  logWriteConfirmed,
+  logWriteSkipped,
+  throwSdkError,
+} from './errors.js'
+import { minimumFee } from './fees.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -42,6 +51,8 @@ export async function sendRegister(
 ): Promise<{ txIds: string[]; confirmation?: { confirmedRound?: bigint } }> {
   const { algorand } = getSdkConfig()
   const registryClient = registryClientFor(session)
+  const minFee = await minimumFee(algorand)
+  logWriteAttempt('registerCampaign', { appId, sender: session.address, minFee, extraFee: 0n })
   return registryClient.send.register({
     args: {
       app: appId,
@@ -63,10 +74,16 @@ export async function sendRegister(
  * @returns The confirmed registration, or empty txIds when it was already registered or no Registry is configured.
  */
 export async function registerCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  if (getSdkConfig().registryAppId === 0n) return { txIds: [] }
+  if (getSdkConfig().registryAppId === 0n) {
+    logWriteSkipped('registerCampaign', appId, 'no-registry')
+    return { txIds: [], appId, skipped: true }
+  }
+  const started = Date.now()
   let confirmation: WriteConfirmation
   try {
-    confirmation = writeConfirmation(await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId))
+    confirmation = writeConfirmation(await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId), {
+      appId,
+    })
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     // A retry can race a registration that landed but whose confirmation was lost.
@@ -76,9 +93,10 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
-    confirmation = { txIds: [] }
+    logWriteSkipped('registerCampaign', appId, 'already-registered')
+    confirmation = { txIds: [], appId, skipped: true }
   }
   await waitForIndexerCatchUpBestEffort()
-  logWriteConfirmed('registerCampaign', appId, confirmation)
+  logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

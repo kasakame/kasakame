@@ -3,6 +3,7 @@ import type { TransactionSigner } from 'algosdk'
 import algosdk from 'algosdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
+import type { SdkLogger } from '../runtime/log.js'
 
 function mock(): Mock<(...args: unknown[]) => unknown> {
   return vi.fn<(...args: unknown[]) => unknown>()
@@ -54,7 +55,12 @@ export const appSpecMock: { name: string; byteCode?: { approval: string; clear: 
   byteCode: { approval: 'AA==', clear: 'AQ==' },
 }
 
-export const loggerMock = { debug: mock(), info: mock(), warn: mock(), error: mock() }
+export const loggerMock = {
+  debug: vi.fn<SdkLogger['debug']>(),
+  info: vi.fn<SdkLogger['info']>(),
+  warn: vi.fn<SdkLogger['warn']>(),
+  error: vi.fn<SdkLogger['error']>(),
+}
 
 export const campaignClientModule = {
   APP_SPEC: appSpecMock,

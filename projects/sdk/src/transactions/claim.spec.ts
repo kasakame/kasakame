@@ -33,5 +33,31 @@ describe('claim', () => {
     const call = fixtures.sendClaimMock.mock.calls[0]?.[0]
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'claim',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '2000',
+    })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({
+      operation: 'claim',
+      appId: '9',
+      sender: 'ADDRESS',
+      txIds: ['CLIENT'],
+      confirmedRound: '99',
+    })
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('warns when a non-skipped confirmation has no tx ids', async () => {
+    fixtures.sendClaimMock.mockResolvedValueOnce({ txIds: [] })
+
+    await transactions.claim(9n, fixtures.session)
+
+    const warned = fixtures.loggerMock.warn.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(warned).toMatchObject({ operation: 'claim', appId: '9', sender: 'ADDRESS', txIds: [] })
+    expect(warned?.durationMs).toStrictEqual(expect.any(Number))
   })
 })

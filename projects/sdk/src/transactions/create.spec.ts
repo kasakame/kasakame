@@ -46,12 +46,38 @@ describe('createCampaign', () => {
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.info).toHaveBeenCalledWith('write.confirmed', {
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'createCampaign',
+      appId: '0',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '0',
+    })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'registerCampaign',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '0',
+    })
+    const createConfirmed = fixtures.loggerMock.info.mock.calls.find(([, context]) => context?.operation === 'createCampaign')?.[1]
+    expect(createConfirmed).toMatchObject({
       operation: 'createCampaign',
       appId: '9',
+      sender: 'ADDRESS',
       txIds: ['CREATE'],
       confirmedRound: '99',
     })
+    expect(createConfirmed?.durationMs).toStrictEqual(expect.any(Number))
+    const registerConfirmed = fixtures.loggerMock.info.mock.calls.find(([, context]) => context?.operation === 'registerCampaign')?.[1]
+    expect(registerConfirmed).toMatchObject({
+      operation: 'registerCampaign',
+      appId: '9',
+      sender: 'ADDRESS',
+      txIds: ['CLIENT'],
+      confirmedRound: '99',
+    })
+    expect(registerConfirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('createCampaign returns the app id when the post-send indexer wait fails', async () => {
@@ -123,6 +149,11 @@ describe('createCampaign', () => {
       appId: '9',
       message: 'campaign already registered',
     })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
+      operation: 'registerCampaign',
+      appId: '9',
+      reason: 'already-registered',
+    })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()
   })
 
@@ -178,6 +209,11 @@ describe('createCampaign', () => {
     expect(result.registered).toBe(true)
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
+      operation: 'registerCampaign',
+      appId: '9',
+      reason: 'no-registry',
+    })
   })
 
   it('createCampaign rejects a mismatched bundle before building create', async () => {

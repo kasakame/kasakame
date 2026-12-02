@@ -63,6 +63,11 @@ describe('deleteCampaign', () => {
     expect(fixtures.composerAddMock).toHaveBeenCalledTimes(1)
     expect(fixtures.paramsUnregisterMock).not.toHaveBeenCalled()
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
+      operation: 'deleteCampaign',
+      appId: '9',
+      reason: 'no-registry',
+    })
   })
 
   it('fails without sending when the vault Registry is missing', async () => {
@@ -103,5 +108,15 @@ describe('deleteCampaign', () => {
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
     expect(fixtures.sendDeleteMock).not.toHaveBeenCalled()
     expect(fixtures.sendUnregisterMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'deleteCampaign',
+      appId: '9',
+      sender: 'ADDRESS',
+      minFee: '1000',
+      extraFee: '3000',
+    })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({ operation: 'deleteCampaign', appId: '9', sender: 'ADDRESS', txIds: ['GROUP'] })
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 })

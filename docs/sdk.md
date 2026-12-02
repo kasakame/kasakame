@@ -180,7 +180,7 @@ The catalog below is the contract for the SDK logger, and the observability tick
 | --- | --- | --- |
 | `write.attempt` | `debug` | `operation`, `appId`, `sender`, `position?`, `amount?`, `route?`, `minFee`, `extraFee` |
 | `write.prepared` | `debug` | `operation`, `appId`, `txCount` |
-| `write.confirmed` | `info` | `operation`, `appId`, `sender`, `txIds`, `confirmedRound?`, `position?`, `amount?`, `durationMs` |
+| `write.confirmed` | `info` or `warn` | `operation`, `appId`, `sender`, `txIds`, `confirmedRound?`, `position?`, `amount?`, `durationMs` |
 | `write.skipped` | `debug` | `operation`, `appId`, `reason` |
 | `refund.route` | `debug` | `appId`, `route` |
 | `refund.reroute` | `debug` | `appId`, `type`, `code?`, `message`, `txId?` |
@@ -387,6 +387,7 @@ interface WriteConfirmation {
   appId?: bigint
   position?: number
   amount?: bigint
+  skipped?: true
 }
 
 function isStaleProofError(error: unknown): boolean
@@ -439,6 +440,8 @@ Creation sends `create`, then registers with the Registry in a second group beca
 The wait after a confirmed write is best-effort: if the indexer or algod read is briefly unavailable, the SDK returns the confirmed result instead of reporting the write as failed, and the next read retries. Waits before a write still fail loudly, because a fresh tree cannot be built without the indexer.
 
 Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the `confirmedRound` when the node returned it, and the operation-specific fields (`appId`, `position`, `amount`). `createCampaign` also returns `registerTxIds`. The frontend uses the round and first tx id for the success message and Lora link; the CLI prints both.
+
+Each send logs `write.attempt` with the operation, app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `write.prepared` with the transaction count. `write.confirmed` carries the sender, every tx id, and the elapsed milliseconds; a non-skipped confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `skipped: true` and logs `write.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `write.confirmed` with the registration tx ids, and `deleteCampaign` logs the same skip for its unregister step while still sending the delete.
 
 ### Errors
 
