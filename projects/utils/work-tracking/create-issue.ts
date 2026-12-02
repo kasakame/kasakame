@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
+import { findBodyLinkProblems } from './body-links.ts'
 import type { IssueFieldConfig } from './config.ts'
 import { loadWorkTracking } from './config.ts'
 
@@ -76,6 +78,14 @@ Optional: --milestone <name>`
 function fail(message: string): never {
   console.error(`error: ${message}`)
   process.exit(1)
+}
+
+const readBodyFile = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    fail(`could not read --body-file ${path}: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 const errorStderr = (error: unknown): string => {
@@ -156,6 +166,9 @@ if (!title) fail('--title is required')
 const { body } = options
 const bodyFile = options['body-file']
 if (!body && !bodyFile) fail('--body or --body-file is required')
+const bodyText = body ?? (bodyFile ? readBodyFile(bodyFile) : '')
+const linkProblems = findBodyLinkProblems(bodyText)
+if (linkProblems.length > 0) fail(linkProblems.join('; '))
 const parentNumber = options.parent
 const priorityValue = options.priority
 const effortValue = options.effort
