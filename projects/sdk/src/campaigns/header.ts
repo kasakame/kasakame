@@ -3,6 +3,7 @@ import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { sdkLogger } from '../runtime/log.js'
 import { logReadSkipped, readWithClassification } from '../transactions/read.js'
 import { fetchVaultBox } from '../transactions/vault.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
@@ -101,7 +102,7 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
     goalMicroAlgos: state.goal ?? 0n,
     deadlineSeconds: state.deadline ?? 0n,
     raisedMicroAlgos: state.raised ?? 0n,
-    status: campaignStatusFromRaw(state.status),
+    status: campaignStatusFromRaw(state.status, application.id),
   }
   if (state.n !== undefined) fields.n = state.n
   return fields
@@ -142,14 +143,34 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   const box = await fetchVaultBox(application.id)
   if (box !== undefined) {
     const status = vaultStatus(box.status)
-    return { ...fields, raisedMicroAlgos: box.paidIn - box.paidOut, status }
+    const raisedMicroAlgos = box.paidIn - box.paidOut
+    sdkLogger().debug('campaign.recovered', {
+      appId: application.id.toString(),
+      source: 'vault-box',
+      status,
+      raisedMicroAlgos: raisedMicroAlgos.toString(),
+    })
+    return { ...fields, raisedMicroAlgos, status }
   }
   const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
   if (claimedPayout !== undefined) {
+    sdkLogger().debug('campaign.recovered', {
+      appId: application.id.toString(),
+      source: 'claim-history',
+      status: 'claimed',
+      raisedMicroAlgos: claimedPayout.toString(),
+    })
     return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
   }
   // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
-  return { ...fields, raisedMicroAlgos: 0n, status: goalMicroAlgos === 0n ? 'failed' : 'open' }
+  const status = goalMicroAlgos === 0n ? 'failed' : 'open'
+  sdkLogger().debug('campaign.recovered', {
+    appId: application.id.toString(),
+    source: 'fallback',
+    status,
+    raisedMicroAlgos: '0',
+  })
+  return { ...fields, raisedMicroAlgos: 0n, status }
 }
 
 /**

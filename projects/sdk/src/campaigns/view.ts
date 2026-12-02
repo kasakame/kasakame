@@ -109,7 +109,7 @@ export function toCampaignViewModel(
   const goal = state.goal ?? 0n
   const raised = state.raised ?? 0n
   const deadline = state.deadline ?? 0n
-  const chainStatus = campaignStatusFromRaw(state.status)
+  const chainStatus = campaignStatusFromRaw(state.status, app.id)
 
   const viewModel: CampaignViewModel = {
     id: app.id,

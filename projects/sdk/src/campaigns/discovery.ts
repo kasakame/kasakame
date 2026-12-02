@@ -1,5 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { getSdkConfig } from '../runtime/config.js'
+import { sdkLogger } from '../runtime/log.js'
 import { RegistryClient } from '../transactions/clients.js'
 import { logReadSkipped, readWithClassification } from '../transactions/read.js'
 import { decodeBoxAppId } from './decode.js'
@@ -21,19 +22,35 @@ export function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigi
 
 async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
   const { indexer } = getSdkConfig().algorand.client
+  const started = Date.now()
   const registered = new Set<bigint>()
+  let pages = 0
+  let boxesRead = 0
+  let decoded = 0
   let nextToken: string | undefined
   do {
     let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
     const { boxes, nextToken: token } = await query.do()
+    pages += 1
+    boxesRead += boxes.length
     for (const box of boxes) {
       // Box name: 'r' (1 byte) + the campaign app id (8 bytes, big-endian).
       const id = decodeBoxAppId(box.name, REGISTRATION_BOX_PREFIX_BYTE)
-      if (id !== undefined) registered.add(id)
+      if (id !== undefined) {
+        registered.add(id)
+        decoded += 1
+      }
     }
     nextToken = token
   } while (nextToken !== undefined)
+  sdkLogger().debug('registry.scan', {
+    registryAppId: registryId.toString(),
+    pages,
+    boxes: boxesRead,
+    decoded,
+    durationMs: Date.now() - started,
+  })
   return registered
 }
 
@@ -46,7 +63,10 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
  */
 export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
-  if (registryAppId <= 0n) return false
+  if (registryAppId <= 0n) {
+    sdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: false })
+    return false
+  }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
   const result = await readWithClassification({ operation: 'isRegistered', appId, skip: 'missing-box' }, async () => {
@@ -57,7 +77,9 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
     }
     return true
   })
-  return result ?? false
+  const registered = result ?? false
+  sdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
+  return registered
 }
 
 /**
@@ -68,19 +90,35 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
  */
 async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
   const { indexer } = getSdkConfig().algorand.client
+  const started = Date.now()
   const vaulted = new Set<bigint>()
+  let pages = 0
+  let boxesRead = 0
+  let decoded = 0
   let nextToken: string | undefined
   do {
     let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
     if (nextToken !== undefined) query = query.nextToken(nextToken)
     const { boxes, nextToken: token } = await query.do()
+    pages += 1
+    boxesRead += boxes.length
     for (const box of boxes) {
       // Box name: 'c' (1 byte) + the campaign app id (8 bytes, big-endian).
       const id = decodeBoxAppId(box.name, VAULT_BOX_PREFIX_BYTE)
-      if (id !== undefined) vaulted.add(id)
+      if (id !== undefined) {
+        vaulted.add(id)
+        decoded += 1
+      }
     }
     nextToken = token
   } while (nextToken !== undefined)
+  sdkLogger().debug('vault.scan', {
+    vaultAppId: vaultId.toString(),
+    pages,
+    boxes: boxesRead,
+    decoded,
+    durationMs: Date.now() - started,
+  })
   return vaulted
 }
 

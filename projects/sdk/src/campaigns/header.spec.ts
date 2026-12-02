@@ -1,7 +1,9 @@
 import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import algosdk from 'algosdk'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
+import type { SdkLogger } from '../runtime/log.js'
+import { setSdkLogger } from '../runtime/log.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -101,6 +103,10 @@ function deletionBlock(innerTxns: unknown[]): unknown {
 describe('fetchCampaignHeader', () => {
   let lookupApplicationsDoMock: ReturnType<typeof vi.fn>
   let lookupBlockDoMock: ReturnType<typeof vi.fn>
+
+  afterEach(() => {
+    setSdkLogger(undefined)
+  })
 
   function mockDeletedCampaign(options: { createdAtRound?: bigint; deletedAtRound?: bigint; deletion: unknown }): void {
     lookupApplicationsDoMock.mockResolvedValue({ application: deletedApplication(options) })
@@ -219,6 +225,13 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('decodes a deleted campaign from its creation transaction and vault box', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     const vaultBox = { paidIn: 7_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_CLAIMED, settledAt: 1_500n }
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
@@ -270,6 +283,12 @@ describe('fetchCampaignHeader', () => {
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
     expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(debug).toHaveBeenCalledWith('campaign.recovered', {
+      appId: '42',
+      source: 'vault-box',
+      status: 'claimed',
+      raisedMicroAlgos: '6000000',
+    })
   })
 
   it('returns a deleted campaign with no vault box as open with zero raised', async () => {
@@ -384,6 +403,13 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('deleted campaign whose creation tx has no args falls back to failed with zero raised', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: CAMPAIGN_ID,
@@ -418,9 +444,22 @@ describe('fetchCampaignHeader', () => {
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
     expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(debug).toHaveBeenCalledWith('campaign.recovered', {
+      appId: '42',
+      source: 'fallback',
+      status: 'failed',
+      raisedMicroAlgos: '0',
+    })
   })
 
   it('recovers a claimed campaign from its delete and claim transactions when the vault box is gone', async () => {
+    const debug = vi.fn<SdkLogger['debug']>()
+    setSdkLogger({
+      debug,
+      info: vi.fn<SdkLogger['info']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error: vi.fn<SdkLogger['error']>(),
+    })
     mockDeletedCampaign({
       createdAtRound: 100n,
       deletedAtRound: 200n,
@@ -464,6 +503,12 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(searchForTransactionsMock).toHaveBeenCalledOnce()
+    expect(debug).toHaveBeenCalledWith('campaign.recovered', {
+      appId: '42',
+      source: 'claim-history',
+      status: 'claimed',
+      raisedMicroAlgos: '7000000',
+    })
   })
 
   it('keeps the open fallback when the delete transaction is not a claimed delete', async () => {
