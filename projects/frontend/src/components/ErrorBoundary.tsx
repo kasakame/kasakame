@@ -10,6 +10,9 @@ interface ErrorBoundaryState {
   error: Error | null
 }
 
+const CONFIG_HINT =
+  'Please make sure to set up your environment variables correctly. Copy .env.localnet.template or .env.testnet.template to .env.localnet or .env.testnet and fill in the required values. This controls the network and credentials for connections with Algod and Indexer.'
+
 class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props)
@@ -28,11 +31,9 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         <div className="flex min-h-screen items-center justify-center bg-teal">
           <div className="mx-auto max-w-md rounded-lg bg-white p-6 text-center">
             <div className="max-w-md">
-              <h1 className="text-4xl">Error occured</h1>
+              <h1 className="text-4xl">Error occurred</h1>
               <p className="py-6">
-                {this.state.error?.message.includes('Attempt to get default algod configuration')
-                  ? 'Please make sure to set up your environment variables correctly. Create a .env file based on .env.template and fill in the required values. This controls the network and credentials for connections with Algod and Indexer.'
-                  : this.state.error?.message}
+                {this.state.error?.message.includes('Attempt to get default algod configuration') ? CONFIG_HINT : this.state.error?.message}
               </p>
             </div>
           </div>
