@@ -13,6 +13,7 @@ import { record, required } from '../../../test/required'
 import type { WalletSignData } from '../../../test/wallet'
 import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
+import { parseDeadline } from './useCreateCampaign'
 
 const CHAIN_NOW = 1_000_000_020n
 const DAY_SECONDS = BigInt(SECONDS_PER_DAY)
@@ -487,5 +488,22 @@ describe('CreateCampaignForm', () => {
     Object.defineProperty(picker, 'files', { value: [], configurable: true })
     fireEvent.change(picker)
     expect(screen.getByText('No file chosen')).toBeInTheDocument()
+  })
+
+  it('keeps the form usable when the deadline input is invalid', async () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const input = screen.getByLabelText(/End date and time/u)
+    await waitFor(() => {
+      expect(input).not.toHaveValue('')
+    })
+    fireEvent.change(input, { target: { value: 'not-a-date' } })
+    expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument()
+  })
+
+  it('parses a deadline and rejects invalid values', () => {
+    expect(parseDeadline('')).toBeUndefined()
+    expect(parseDeadline('not-a-date')).toBeUndefined()
+    const milliseconds = new Date('2026-12-01T10:00').getTime()
+    expect(parseDeadline('2026-12-01T10:00')).toBe(BigInt(Math.floor(milliseconds / 1000)))
   })
 })

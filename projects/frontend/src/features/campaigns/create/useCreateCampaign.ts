@@ -31,9 +31,11 @@ const MILLIS_PER_SECOND = 1000
  * @param value The input value.
  * @returns UNIX seconds, or undefined when the value is empty or invalid.
  */
-function parseDeadline(value: string): bigint | undefined {
+export function parseDeadline(value: string): bigint | undefined {
   if (value === '') return undefined
-  return BigInt(Math.floor(new Date(value).getTime() / MILLIS_PER_SECOND))
+  const milliseconds = new Date(value).getTime()
+  if (!Number.isFinite(milliseconds)) return undefined
+  return BigInt(Math.floor(milliseconds / MILLIS_PER_SECOND))
 }
 
 interface ValidationError {
