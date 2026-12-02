@@ -30,7 +30,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
         />
       </label>
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-1 flex items-center gap-2">
         <label
           htmlFor="cover-file"
           className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
@@ -41,7 +41,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           id="cover-file"
           type="file"
           required
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={(e) => {
             // Change events carry a FileList, but the DOM type is nullable.
             form.setImageFile(e.target.files?.[0] ?? null)
@@ -50,6 +50,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         />
         <span className="min-w-0 flex-1 truncate text-sm text-muted">{form.imageFile?.name ?? 'No file chosen'}</span>
       </div>
+      <p className="m-0 mb-3 text-xs text-muted">PNG, JPEG, WebP, or GIF up to 5 MiB.</p>
       <label className="mb-3 block text-sm text-muted">
         Description
         <textarea
