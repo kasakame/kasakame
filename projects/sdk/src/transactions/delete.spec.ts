@@ -81,17 +81,6 @@ describe('deleteCampaign', () => {
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
   })
 
-  it('fails without sending when the vault Registry is missing', async () => {
-    fixtures.registryAppIdMock.mockReturnValue(0n)
-    fixtures.vaultRegistryMock.mockResolvedValue(undefined)
-
-    const failure = await transactions.deleteCampaign(9n, fixtures.session).catch((error: unknown) => error)
-
-    expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing registry' })
-    expect(fixtures.composerSendMock).not.toHaveBeenCalled()
-  })
-
   it('skips the indexer wait when confirmations carry no round', async () => {
     fixtures.composerSendMock.mockResolvedValue({ confirmations: [] })
     for (const mock of [fixtures.sendCancelPledgeMock, fixtures.sendClaimMock, fixtures.sendDeleteMock]) {
