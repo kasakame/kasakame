@@ -1,3 +1,4 @@
+import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import * as constants from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
@@ -99,6 +100,8 @@ describe('createCampaign', () => {
       appId: '9',
       type: 'chain-state',
       code: 'not-an-official-kasakame-campaign',
+      message: 'not an official kasakame campaign',
+      name: 'SdkError',
     })
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
   })
@@ -116,8 +119,35 @@ describe('createCampaign', () => {
 
     expect(result).toMatchObject({ registered: true })
     expect(result.registerError).toBeUndefined()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', { appId: '9' })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
+      appId: '9',
+      message: 'campaign already registered',
+    })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()
+  })
+
+  it('includes the tx id when create-time registration races another registration', async () => {
+    const failure = new LogicError(
+      { txId: 'TX1', pc: 1, msg: 'campaign already registered', desc: 'desc', traces: [] },
+      ['#pragma'],
+      () => 0,
+    )
+    fixtures.sendRegisterMock.mockRejectedValueOnce(failure)
+
+    const result = await transactions.createCampaign(
+      fixtures.session,
+      'Title',
+      'ipfs://meta',
+      1_000_000n,
+      BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
+    )
+
+    expect(result).toMatchObject({ registered: true })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
+      appId: '9',
+      message: failure.message,
+      txId: 'TX1',
+    })
   })
 
   it('stringifies a non-Error registration failure', async () => {

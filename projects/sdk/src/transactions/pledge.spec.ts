@@ -88,6 +88,8 @@ describe('pledge and cancel', () => {
       operation: 'pledge',
       appId: '9',
       type: 'validation',
+      message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
+      name: 'SdkError',
     })
     expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(2)
   })
@@ -132,7 +134,12 @@ describe('pledge and cancel', () => {
     fixtures.composerSendMock.mockRejectedValueOnce(new Error('stale or forged frontier')).mockResolvedValueOnce({})
     await transactions.pledge(9n, fixtures.session, 1_000_000n)
     expect(fixtures.loadTreeMock).toHaveBeenCalledTimes(2)
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('stale-proof.retry', { operation: 'pledge', appId: '9' })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('stale-proof.retry', {
+      operation: 'pledge',
+      appId: '9',
+      amount: '1000000',
+      message: 'stale or forged frontier',
+    })
 
     fixtures.composerSendMock
       .mockRejectedValueOnce(new Error('stale or forged frontier'))
@@ -143,6 +150,8 @@ describe('pledge and cancel', () => {
       appId: '9',
       type: 'stale-proof',
       code: 'stale-proof',
+      message: 'stale or forged frontier',
+      name: 'SdkError',
     })
 
     fixtures.composerSendMock.mockRejectedValueOnce(new Error('boom'))
@@ -183,6 +192,8 @@ describe('pledge and cancel', () => {
       appId: '9',
       type: 'chain-state',
       code: 'pledging-closed',
+      message: 'pledging is closed',
+      name: 'SdkError',
     })
   })
 })

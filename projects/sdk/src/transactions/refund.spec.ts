@@ -1,3 +1,4 @@
+import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import * as transactions from './index.js'
@@ -108,8 +109,31 @@ describe('refund', () => {
       appId: '9',
       type: 'routing',
       code: 'campaign-not-open',
+      message: 'campaign is not open',
+      position: 0,
+      amount: '1000000',
     })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()
+  })
+
+  it('includes the tx id in the refund reroute event', async () => {
+    const failure = new LogicError({ txId: 'TX1', pc: 1, msg: 'campaign is not open', desc: 'desc', traces: [] }, ['#pragma'], () => 0)
+    fixtures.campaignBoxValueMock
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1))
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
+    fixtures.composerSendMock.mockRejectedValueOnce(failure).mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }] })
+
+    await transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
+
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.reroute', {
+      appId: '9',
+      type: 'routing',
+      code: 'campaign-not-open',
+      message: failure.message,
+      txId: 'TX1',
+      position: 0,
+      amount: '1000000',
+    })
   })
 
   it('refund retries through the vault when the campaign app disappears mid-send', async () => {
@@ -139,6 +163,8 @@ describe('refund', () => {
       appId: '9',
       type: 'routing',
       code: 'campaign-not-open',
+      message: 'campaign is not open',
+      name: 'SdkError',
     })
   })
 

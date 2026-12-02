@@ -34,13 +34,18 @@ describe('verifyDeployment', () => {
   it('verifyDeployment rejects a Registry with another Campaign hash', async () => {
     fixtures.campaignProgramHashMock.mockReturnValue(new Uint8Array(32).fill(7))
 
-    await expect(transactions.verifyDeployment()).rejects.toThrow(
+    const failure = await transactions.verifyDeployment().catch((caught: unknown) => caught)
+    expect(failure).toBeInstanceOf(transactions.SdkError)
+    assert(failure instanceof Error)
+    expect(failure.message).toContain(
       `the Registry expects Campaign program hash ${'07'.repeat(32)}, but this SDK ships contracts ${SPECS_VERSION}`,
     )
     expect(fixtures.loggerMock.error).toHaveBeenCalledWith('operation.failed', {
       operation: 'verifyDeployment',
       appId: '1001',
       type: 'registry-mismatch',
+      message: failure.message,
+      name: 'SdkError',
     })
   })
 

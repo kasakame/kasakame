@@ -91,7 +91,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'refund', appId)
+    confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
     if (!isCampaignRoutingError(error)) {
       throwSdkError(classifyChainError(error, { operation: 'refund', appId }))
@@ -101,10 +101,14 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
       appId: appId.toString(),
       type: classified.type,
       ...(classified.code === undefined ? {} : { code: classified.code }),
+      message: classified.message,
+      ...(classified.txId === undefined ? {} : { txId: classified.txId }),
+      position: leaf.position,
+      amount: leaf.amount.toString(),
     })
     // The box settled or the campaign vanished between our read and the send: re-read the box and route once more.
     try {
-      confirmation = await submitWithFreshProof(attempt, 'refund', appId)
+      confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
     } catch (retryError) {
       throwSdkError(classifyChainError(retryError, { operation: 'refund', appId }))
     }
