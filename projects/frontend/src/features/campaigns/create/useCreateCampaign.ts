@@ -10,11 +10,11 @@ import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
-import { classifyError, errorMessage } from '../../../lib/errors'
+import { classifyError, codeMessage, errorMessage } from '../../../lib/errors'
 import { formatDeadline, parseAlgoToMicroAlgos, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
-import { createCampaign, registerCampaign } from '../../../lib/transaction'
+import { classifyChainError, createCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 
@@ -27,6 +27,33 @@ const DEADLINE_BUFFER_SECONDS = 300
 const MILLIS_PER_SECOND = 1000
 // Matches the backend upload body cap.
 export const MAX_COVER_BYTES = 5_242_880
+
+/**
+ * The create-time registration failure copy, with the SDK code's message when one is mapped.
+ *
+ * @param error The registration failure from `createCampaign`.
+ * @returns The user-facing retry copy.
+ */
+function registrationFailureMessage(error: unknown): string {
+  const reason = error === undefined ? undefined : codeMessage(classifyChainError(error).code)
+  return reason === undefined
+    ? 'Campaign created, but registration failed. Resume registration to finish.'
+    : `Campaign created, but registration failed: ${reason} Resume registration to finish.`
+}
+
+/**
+ * The retry-registration failure copy, with the SDK code's message when one is mapped.
+ *
+ * @param appId Campaign application id.
+ * @param error The failure from `registerCampaign`.
+ * @returns The user-facing copy.
+ */
+function retryRegistrationMessage(appId: bigint, error: unknown): string {
+  const reason = codeMessage(classifyChainError(error).code)
+  return reason === undefined
+    ? `Registration for app #${appId.toString()} still failed. Please try again.`
+    : `Registration for app #${appId.toString()} still failed: ${reason} Please try again.`
+}
 
 /**
  * Parse a `datetime-local` value as a local date and time.
@@ -237,7 +264,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         logError('create-register', result.registerError ?? 'registration failed')
         savePendingRegistration({ appId: result.appId, creator: activeAddress })
         setUnregistered({ appId: result.appId })
-        setMessage('Campaign created, but registration failed. Resume registration to finish.')
+        setMessage(registrationFailureMessage(result.registerError))
         return
       }
       clearPendingRegistration()
@@ -261,7 +288,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       setUnregistered(null)
       onCreated(unregistered.appId)
     } catch (error) {
-      handleCreateError(error, `Registration for app #${unregistered.appId.toString()} still failed. Please try again.`)
+      handleCreateError(error, retryRegistrationMessage(unregistered.appId, error))
     } finally {
       setBusy(false)
     }

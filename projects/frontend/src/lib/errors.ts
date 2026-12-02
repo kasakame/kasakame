@@ -34,6 +34,16 @@ const CODE_MESSAGES: Readonly<Record<string, string>> = {
 }
 
 /**
+ * User-facing message for a classified SDK code, when one is mapped.
+ *
+ * @param code The SDK code.
+ * @returns The mapped copy, or undefined when the code has no dedicated message.
+ */
+export function codeMessage(code: string | undefined): string | undefined {
+  return code === undefined ? undefined : CODE_MESSAGES[code]
+}
+
+/**
  * Classify a failure from a wallet signing call or chain submission.
  *
  * @param error The caught failure.
@@ -76,12 +86,10 @@ export function isDismissalError(error: unknown): boolean {
 export function errorMessage(error: unknown, action: FailedAction): string {
   if (classifyError(error) === 'rejected') return 'Transaction rejected in your wallet.'
   const classified = classifyChainError(error)
-  if (classified.code !== undefined) {
-    const codeMessage = CODE_MESSAGES[classified.code]
-    if (codeMessage !== undefined) return codeMessage
-    if (classified.code.startsWith('only-the-creator') || classified.code.startsWith('only-the-campaign-creator')) {
-      return 'Only the campaign creator can do that.'
-    }
+  const codeCopy = codeMessage(classified.code)
+  if (codeCopy !== undefined) return codeCopy
+  if (classified.code?.startsWith('only-the-creator') === true || classified.code?.startsWith('only-the-campaign-creator') === true) {
+    return 'Only the campaign creator can do that.'
   }
   switch (classified.type) {
     case 'stale-proof':

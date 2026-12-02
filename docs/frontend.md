@@ -245,11 +245,14 @@ Creation takes two wallet prompts: registration references the new app id, which
 only after the creation round confirms, so the steps cannot share an atomic group.
 
 `createCampaign` returns `{ appId, appAddress, registered }`. When `registered` is
-`false`, the form keeps the app id and offers **Retry registration**, which calls
-`registerCampaign(appId, session)`; the campaign is not recreated. A stale Campaign
-hash cannot be repaired by retrying: delete the pristine campaign with the same
-`[unregister, delete]` group and recreate it with the matching SDK, or register it
-against a Registry with the matching hash.
+`false`, `registerError` carries the classified `SdkError` (type, code, tx id, and
+message), and the form keeps the app id and offers **Retry registration**, which
+calls `registerCampaign(appId, session)`; the campaign is not recreated. The form
+maps the error code to the retry copy and falls back to a generic message when the
+code has no dedicated copy. A stale Campaign hash cannot be repaired by retrying:
+delete the pristine campaign with the same `[unregister, delete]` group and
+recreate it with the matching SDK, or register it against a Registry with the
+matching hash.
 
 No funding step exists - the escrow never holds funds.
 

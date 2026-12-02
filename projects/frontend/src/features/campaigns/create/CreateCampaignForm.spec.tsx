@@ -1,4 +1,5 @@
 import { SECONDS_PER_DAY } from '@kasakame/constants'
+import { SdkError } from '@kasakame/sdk'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
@@ -34,10 +35,14 @@ vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
 
-vi.mock('../../../lib/transaction', () => ({
-  createCampaign: vi.fn<typeof createCampaign>(),
-  registerCampaign: vi.fn<typeof registerCampaign>(),
-}))
+vi.mock('../../../lib/transaction', async () => {
+  const actual = await vi.importActual('../../../lib/transaction')
+  return {
+    ...actual,
+    createCampaign: vi.fn<typeof createCampaign>(),
+    registerCampaign: vi.fn<typeof registerCampaign>(),
+  }
+})
 
 vi.mock('../../../lib/algorand', () => ({
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
@@ -161,12 +166,15 @@ describe('CreateCampaignForm', () => {
 
   it('shows the app id and retries registration when registration fails', async () => {
     stubPinning()
+    const registerError = new SdkError('chain-state', 'not an official kasakame campaign', {
+      code: 'not-an-official-kasakame-campaign',
+    })
     createCampaignMock.mockResolvedValue({
       appId: 99n,
       appAddress: 'ESCROW',
       registered: false,
       txIds: ['TX'],
-      registerError: 'not an official kasakame campaign',
+      registerError,
     })
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
@@ -178,13 +186,36 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Campaign created, but registration failed: This campaign is not registered with the official registry\./u),
+    ).toBeInTheDocument()
     expect(screen.getByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
+    expect(logErrorMock).toHaveBeenCalledWith('create-register', registerError)
 
     await user.click(screen.getByRole('button', { name: 'Resume registration' }))
 
     expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
     expect(onCreated).toHaveBeenCalledWith(99n)
+  })
+
+  it('uses the generic retry copy when the registration failure has no code', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      registered: false,
+      txIds: ['TX'],
+      registerError: new SdkError('unknown', 'offline'),
+    })
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Campaign created, but registration failed\. Resume registration to finish\./u)).toBeInTheDocument()
   })
 
   it('keeps the retry action when registration retry fails', async () => {
@@ -203,6 +234,25 @@ describe('CreateCampaignForm', () => {
     expect(await screen.findByText(/Registration for app #99 still failed/u)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume registration' })).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
+  })
+
+  it('maps the retry failure code to the retry copy', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    registerCampaignMock.mockRejectedValue(
+      new SdkError('chain-state', 'not an official kasakame campaign', { code: 'not-an-official-kasakame-campaign' }),
+    )
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await user.click(await screen.findByRole('button', { name: 'Resume registration' }))
+
+    expect(
+      await screen.findByText(/Registration for app #99 still failed: This campaign is not registered with the official registry\./u),
+    ).toBeInTheDocument()
   })
 
   it('resumes a failed registration after a reload', async () => {
