@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { isRecord, token } from '../test-fixtures.ts'
+import { isRecord, keypair, token } from '../test-fixtures.ts'
+import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
+    await pool().query('DELETE FROM upload_quotas')
   })
 
   it('pins metadata and returns the CID', async () => {
@@ -196,6 +198,26 @@ describe('POST /uploads/metadata', () => {
 
     expect(missing.statusCode).toBe(400)
     expect(nullBody.statusCode).toBe(400)
+  })
+
+  it('returns 429 when the address daily budget is spent', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { authorization: `Bearer ${auth}` },
+      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('returns 502 when Pinata rejects the pin', async () => {

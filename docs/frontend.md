@@ -148,7 +148,9 @@ The JSON follows an ARC-3-style shape (`{name, description, image, category}`,
 all optional; `features/campaigns/shared/metadata.ts`). The pinning backend caps
 `name` at 123 characters, `description` at 2,000, `image` at 512, and `category`
 at 64, and accepts a blob with no image when a description or category is
-present. `ipfs://` URIs resolve through the public
+present. Both upload routes share a per-address budget of 50 MiB per day and a
+limit of 10 requests per minute; over-limit requests return `429`. `ipfs://`
+URIs resolve through the public
 `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` gateway (demo Pinata gateway:
 the public gateway does not serve all pins since the Shipyard-maintained
 `ipfs.io` gateway wound down; a dedicated gateway belongs
