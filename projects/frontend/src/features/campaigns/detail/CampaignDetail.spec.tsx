@@ -185,6 +185,38 @@ describe('CampaignDetail', () => {
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
     expect(screen.getByText('PLEDGE_FORM')).toBeInTheDocument()
+    expect(screen.getByText('Could not load your pledges.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('retries a failed leaves read', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: 1_000_000n }))
+    fetchMyLeavesMock
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Could not load your pledges.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Refund my pledge')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load your pledges.')).not.toBeInTheDocument()
+  })
+
+  it('keeps the refund buttons when a later leaves read fails', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { myPledgeMicroAlgos: 1_000_000n }))
+    fetchMyLeavesMock
+      .mockResolvedValueOnce([{ position: 0, amount: 1_000_000n, txidHex: 'aa' }])
+      .mockRejectedValueOnce(new Error('offline'))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Refund my pledge')).toBeInTheDocument()
+    await user.click(screen.getByText('Refund my pledge'))
+
+    expect(await screen.findByText('Could not load your pledges.')).toBeInTheDocument()
+    expect(screen.getByText('Refund my pledge')).toBeInTheDocument()
   })
 
   it('shows the refund window banner for settled failed campaigns', async () => {
@@ -250,6 +282,41 @@ describe('CampaignDetail', () => {
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
+  it('ignores a vault box that is not failed', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
+    fetchVaultBoxMock.mockResolvedValue({ status: 1, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await screen.findByText('Campaign #42')
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
+  it('ignores a failed box with no settle time', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await screen.findByText('Campaign #42')
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
+  it('keeps the refund window banner when a later window read fails', async () => {
+    setCachedCampaigns({ campaigns: [viewModel('failed')], nowSeconds: 1_000_000_000n })
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
+    fetchVaultBoxMock.mockRejectedValue(new Error('offline'))
+    useWalletMock.mockReturnValue({ activeAddress: 'OTHER', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
+    rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await waitFor(() => {
+      expect(getCampaignMock).toHaveBeenCalledTimes(2)
+    })
+    expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
   })
 
   it('hides the pledge form when the viewer is the creator', async () => {
