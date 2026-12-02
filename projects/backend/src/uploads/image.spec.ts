@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { token } from '../test-fixtures.ts'
+import { keypair, token } from '../test-fixtures.ts'
+import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -15,6 +16,7 @@ describe('POST /uploads', () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
+    await pool().query('DELETE FROM upload_quotas')
   })
 
   it('pins an image and returns the CID', async () => {
@@ -138,6 +140,49 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(502)
+  })
+
+  it('returns 429 when the address daily budget is spent', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('marks the address for the alert above the daily threshold', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    pinOk('QmTestCid')
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, ALERT_UPLOAD_BYTES - 1)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(200)
+    const { rows } = await pool().query<{ alerted: boolean }>(
+      'SELECT alerted FROM upload_quotas WHERE address = $1 AND day = CURRENT_DATE',
+      [address],
+    )
+    expect(rows[0]?.alerted).toBe(true)
   })
 
   it('answers CORS preflights', async () => {

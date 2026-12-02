@@ -12,4 +12,13 @@ function routeRateLimit(): RouteRateLimit {
   return { max: 30, timeWindow: 60_000 }
 }
 
-export { routeRateLimit }
+/**
+ * Build the per-address limit applied to both upload routes.
+ *
+ * @returns The upload rate-limit options.
+ */
+function uploadRateLimit(): RouteRateLimit {
+  return { max: 10, timeWindow: 60_000 }
+}
+
+export { routeRateLimit, uploadRateLimit }

@@ -1,7 +1,16 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
-import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, isRecord } from '../http.ts'
-import { PinningError, pinImage, pinJson, safeFilename } from './pinata.ts'
+import {
+  authenticatedAddress,
+  HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
+  HTTP_INTERNAL_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+  isRecord,
+} from '../http.ts'
+import { uploadRateLimit } from '../rate-limit.ts'
+import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
+import { reserveUpload } from './quota.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
 
@@ -43,11 +52,42 @@ function parseMetadataBody(body: Record<string, unknown>): Record<string, string
 }
 
 /**
+ * Reserve the upload against the caller's daily budget, replying 429 when it does not fit.
+ *
+ * @param request Incoming request.
+ * @param reply Outgoing reply.
+ * @param bytes Upload size in bytes.
+ * @returns True when the caller may proceed.
+ */
+async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, bytes: number): Promise<boolean> {
+  const address = authenticatedAddress(request)
+  const reservation = await reserveUpload(address, bytes)
+  if (!reservation.allowed) {
+    await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    return false
+  }
+  if (reservation.alert) {
+    request.log.warn({ event: 'upload_quota_alert', address, bytes }, 'upload daily volume crossed the alert threshold')
+  }
+  return true
+}
+
+/**
  * Register the image and metadata pinning endpoints.
  *
  * @param app Fastify instance.
  */
 function registerUploadRoutes(app: FastifyInstance): void {
+  // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
+  const limitUploads = app.rateLimit({
+    ...uploadRateLimit(),
+    keyGenerator: (request) => authenticatedAddress(request),
+    errorResponseBuilder: (_request, context) => ({
+      statusCode: context.statusCode,
+      error: 'Too Many Requests',
+      message: 'Too many uploads. Wait a minute and try again.',
+    }),
+  })
   // Raw image bytes (no multipart parser needed); anything else 400s below.
   app.addContentTypeParser(/^image\//u, { parseAs: 'buffer' }, (_request, body, done) => {
     done(null, body)
@@ -56,12 +96,13 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated (Pinata quota); the image/* parser above only runs for that content type, so the Headers generic holds.
   app.post<{ Body: Uint8Array<ArrayBuffer>; Headers: { 'content-type': string }; Querystring: { filename?: unknown } }>(
     '/uploads',
-    { preHandler: authenticate, bodyLimit: MAX_UPLOAD_BYTES },
+    { preHandler: [authenticate, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
         return
       }
+      if (!(await reserveOrReject(request, reply, request.body.length))) return
       try {
         await reply.send({ cid: await pinImage(request.body, request.headers['content-type'], safeFilename(request.query.filename)) })
       } catch (error) {
@@ -78,7 +119,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated: pinning spends the platform's Pinata quota.
   app.post<{ Body: { name: unknown; description: unknown; image: unknown; category: unknown } }>(
     '/uploads/metadata',
-    { preHandler: authenticate },
+    { preHandler: [authenticate, limitUploads] },
     async (request, reply) => {
       const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
       const metadata = parseMetadataBody(body)
@@ -86,6 +127,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'metadata fields are missing, invalid, or too long' })
         return
       }
+      if (!(await reserveOrReject(request, reply, Buffer.byteLength(JSON.stringify(metadata))))) return
       try {
         await reply.send({ cid: await pinJson(metadata) })
       } catch (error) {

@@ -55,13 +55,22 @@ src/
 │   ├── routes.ts       # /profiles and /settings
 │   └── store.ts        # SQL reads and writes
 ├── uploads/
-│   ├── routes.ts       # /uploads endpoints and image parser
+│   ├── routes.ts       # /uploads endpoints, image parser, quota gate
+│   ├── quota.ts        # per-address daily upload budget
 │   └── pinata.ts       # Pinata pinning
 └── test-fixtures.ts    # shared auth test helpers
 ```
 
 `npm run build` cleans `dist` first and emits only runtime modules. Coverage
 gates every source module except the listen entry and the shared test fixtures.
+
+## Upload limits
+
+Both upload routes share a per-wallet budget of 50 MiB per day and a limit of 10
+requests per minute; over-limit requests return `429`. The daily counter lives in
+`upload_quotas`. When a wallet crosses 25 MiB in a day, the service logs one
+structured `upload_quota_alert` warning per wallet per day, so point host
+alerting at that event.
 
 ## Checks
 
