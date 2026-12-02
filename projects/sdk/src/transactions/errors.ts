@@ -35,6 +35,10 @@ export interface SdkErrorContext {
 export interface SdkErrorOptions extends SdkErrorContext {
   /** Stable assert code, derived from the contract message. */
   code?: string
+  /** Program counter reported by the contract logic error. */
+  pc?: number
+  /** TEAL lines around the failing program counter, capped for logging. */
+  trace?: readonly string[]
   /** The original failure. */
   cause?: unknown
   /** Raw classifier input, kept for diagnostics and logging. */
@@ -48,6 +52,8 @@ export class SdkError extends Error {
   readonly operation?: SdkOperation
   readonly appId?: bigint
   readonly txId?: string
+  readonly pc?: number
+  readonly trace?: readonly string[]
   readonly cause?: unknown
   readonly details?: unknown
 
@@ -66,6 +72,8 @@ export class SdkError extends Error {
     if (options.operation !== undefined) this.operation = options.operation
     if (options.appId !== undefined) this.appId = options.appId
     if (options.txId !== undefined) this.txId = options.txId
+    if (options.pc !== undefined) this.pc = options.pc
+    if (options.trace !== undefined) this.trace = options.trace
     if (options.cause !== undefined) this.cause = options.cause
     if (options.details !== undefined) this.details = options.details
   }
@@ -73,6 +81,41 @@ export class SdkError extends Error {
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
 const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set(['validation', 'routing', 'not-found', 'chain-state', 'stale-proof'])
+// Bounds for the TEAL context printed at debug; the full program stays out of the log.
+const MAX_TRACE_LINES = 20
+const TRACE_CONTEXT_LINES = 10
+
+/**
+ * Build the warn or error context for a failure.
+ *
+ * @param error The classified failure.
+ * @returns The JSON-safe failure context.
+ */
+function failureContext(error: SdkError): Record<string, unknown> {
+  const context: Record<string, unknown> = { type: error.type, message: error.message, name: error.name }
+  if (error.operation !== undefined) context.operation = error.operation
+  if (error.appId !== undefined) context.appId = error.appId.toString()
+  if (error.code !== undefined) context.code = error.code
+  if (error.txId !== undefined) context.txId = error.txId
+  return context
+}
+
+/**
+ * Build the debug-only contract diagnostic context.
+ *
+ * @param error The classified failure.
+ * @param trace The truncated TEAL trace.
+ * @returns The JSON-safe diagnostic context.
+ */
+function diagnosticContext(error: SdkError, trace: string[] | undefined): Record<string, unknown> {
+  const context: Record<string, unknown> = {}
+  if (error.operation !== undefined) context.operation = error.operation
+  if (error.appId !== undefined) context.appId = error.appId.toString()
+  if (error.txId !== undefined) context.txId = error.txId
+  if (error.pc !== undefined) context.pc = error.pc
+  if (trace !== undefined && trace.length > 0) context.trace = trace
+  return context
+}
 
 /**
  * Log a final failure at warn for expected rejections, error for unexpected ones.
@@ -80,14 +123,12 @@ const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set(['validation',
  * @param error The classified failure.
  */
 export function logSdkFailure(error: SdkError): void {
+  const trace = error.trace?.slice(0, MAX_TRACE_LINES)
+  if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
+    sdkLogger().debug('operation.diagnostic', diagnosticContext(error, trace))
+  }
   const level = EXPECTED_FAILURE_TYPES.has(error.type) ? 'warn' : 'error'
-  sdkLogger()[level]('operation.failed', {
-    ...(error.operation === undefined ? {} : { operation: error.operation }),
-    ...(error.appId === undefined ? {} : { appId: error.appId.toString() }),
-    type: error.type,
-    ...(error.code === undefined ? {} : { code: error.code }),
-    ...(error.txId === undefined ? {} : { txId: error.txId }),
-  })
+  sdkLogger()[level]('operation.failed', failureContext(error))
 }
 
 /**
@@ -194,20 +235,92 @@ function errorCodeFor(text: string): string | undefined {
   return MESSAGE_CODES[contractMessage] ?? slug(contractMessage)
 }
 
+/** The assert message and optional contract diagnostics from a logic error. */
+interface LogicDetails {
+  message: string
+  txId?: string
+  pc?: number
+  trace?: string[]
+}
+
 /**
- * Extract the assert message and transaction id from an algokit-utils LogicError, if present.
+ * Narrow a value to a string-keyed record.
+ *
+ * @param value Value to check.
+ * @returns True for non-null objects.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+/**
+ * Narrow a value to an unknown array without widening the elements to `any`.
+ *
+ * @param value Value to check.
+ * @returns True for arrays.
+ */
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value)
+}
+
+/**
+ * The TEAL source window around a LogicError's program counter, if available.
+ *
+ * @param error The caught failure.
+ * @returns Up to 20 TEAL lines with the failing line marked, or undefined.
+ */
+function traceFromProgram(error: Record<string, unknown>): string[] | undefined {
+  const { program, teal_line: tealLine } = error
+  if (!isUnknownArray(program) || typeof tealLine !== 'number' || tealLine <= 0) return undefined
+  const lines = program.filter((line): line is string => typeof line === 'string')
+  if (lines.length === 0) return undefined
+  const start = Math.max(0, tealLine - TRACE_CONTEXT_LINES)
+  const window = lines.slice(start, Math.min(lines.length, tealLine + TRACE_CONTEXT_LINES + 1))
+  if (window.length === 0) return undefined
+  const line = window[tealLine - start]
+  if (line !== undefined) window[tealLine - start] = `${line} <--- Error`
+  return window.slice(0, MAX_TRACE_LINES)
+}
+
+/**
+ * Stringify the trace entries a node or simulator attached to a logic error.
+ *
+ * @param traces The raw trace array.
+ * @returns Up to 20 trace lines, or undefined when none are usable.
+ */
+function traceFromLed(traces: unknown): string[] | undefined {
+  if (!isUnknownArray(traces)) return undefined
+  const lines = traces.flatMap((trace): string[] => {
+    if (typeof trace === 'string') return [trace]
+    if (!isRecord(trace)) return []
+    const { source, line, pc } = trace
+    if (typeof source === 'string') {
+      return [typeof line === 'number' ? `${String(line)}: ${source}` : source]
+    }
+    return typeof pc === 'number' ? [`pc ${String(pc)}`] : []
+  })
+  return lines.length === 0 ? undefined : lines.slice(0, MAX_TRACE_LINES)
+}
+
+/**
+ * Extract the assert message, transaction id, and contract diagnostics from an algokit-utils LogicError.
  *
  * @param error The caught failure.
  * @returns The logic-error details, or undefined for another error shape.
  */
-function logicDetails(error: unknown): { message: string; txId?: string } | undefined {
-  if (typeof error !== 'object' || error === null) return undefined
-  const { led } = error as { led?: unknown }
-  if (typeof led !== 'object' || led === null) return undefined
-  const message = (led as { msg?: unknown }).msg
+function logicDetails(error: unknown): LogicDetails | undefined {
+  if (!isRecord(error)) return undefined
+  const { led } = error
+  if (!isRecord(led)) return undefined
+  const { msg: message, txId, pc, traces } = led
   if (typeof message !== 'string') return undefined
-  const { txId } = led as { txId?: unknown }
-  return { message, ...(typeof txId === 'string' ? { txId } : {}) }
+  const trace = traceFromProgram(error) ?? traceFromLed(traces)
+  return {
+    message,
+    ...(typeof txId === 'string' ? { txId } : {}),
+    ...(typeof pc === 'number' ? { pc } : {}),
+    ...(trace === undefined ? {} : { trace }),
+  }
 }
 
 /**
@@ -238,6 +351,33 @@ function typeFor(text: string, code: string | undefined): SdkErrorType {
 }
 
 /**
+ * Build the constructor options for a classified failure.
+ *
+ * @param context Optional operation and application context.
+ * @param txId The transaction id, when known.
+ * @param code The stable assert code, when known.
+ * @param led The extracted logic-error details, when any.
+ * @param error The original failure.
+ * @returns The SdkError options.
+ */
+function classifyOptions(
+  context: SdkErrorContext,
+  txId: string | undefined,
+  code: string | undefined,
+  led: LogicDetails | undefined,
+  error: unknown,
+): SdkErrorOptions {
+  const options: SdkErrorOptions = { cause: error, details: error }
+  if (context.operation !== undefined) options.operation = context.operation
+  if (context.appId !== undefined) options.appId = context.appId
+  if (txId !== undefined) options.txId = txId
+  if (code !== undefined) options.code = code
+  if (led?.pc !== undefined) options.pc = led.pc
+  if (led?.trace !== undefined) options.trace = led.trace
+  return options
+}
+
+/**
  * Classify a chain failure, preserving the original message.
  *
  * @param error The caught failure: a LogicError, a simulate error, or anything else.
@@ -251,14 +391,7 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
   const text = led?.message ?? message
   const code = errorCodeFor(text)
   const txId = context.txId ?? led?.txId
-  return new SdkError(typeFor(text, code), message, {
-    ...(context.operation === undefined ? {} : { operation: context.operation }),
-    ...(context.appId === undefined ? {} : { appId: context.appId }),
-    ...(txId === undefined ? {} : { txId }),
-    ...(code === undefined ? {} : { code }),
-    cause: error,
-    details: error,
-  })
+  return new SdkError(typeFor(text, code), message, classifyOptions(context, txId, code, led, error))
 }
 
 /**
@@ -324,15 +457,29 @@ export function isAlreadyRegisteredError(error: unknown): boolean {
   return classifyChainError(error).code === 'campaign-already-registered'
 }
 
+/** Operation facts attached to a retry or routing event. */
+export interface SdkWriteContext {
+  /** Leaf position for a pledge, cancel, or refund. */
+  position?: number
+  /** Amount in microAlgos for a pledge, cancel, or refund. */
+  amount?: bigint
+}
+
 /**
  * Run a proof-carrying submission, rebuilding proofs once when the tree moved under us (concurrent pledge/refund changed the root between read and submit); anything else throws immediately.
  *
  * @param run Builds fresh proofs from a fresh tree, then submits. Called up to twice.
  * @param operation The write operation, attached to a classified failure.
  * @param appId The campaign application id.
+ * @param context Optional leaf position and amount for the retry event.
  * @returns The result of the successful run.
  */
-export async function submitWithFreshProof<T>(run: () => Promise<T>, operation: SdkOperation, appId: bigint): Promise<T> {
+export async function submitWithFreshProof<T>(
+  run: () => Promise<T>,
+  operation: SdkOperation,
+  appId: bigint,
+  context: SdkWriteContext = {},
+): Promise<T> {
   const submit = async (): Promise<T> => {
     clearTreeCache()
     return await run()
@@ -342,7 +489,14 @@ export async function submitWithFreshProof<T>(run: () => Promise<T>, operation: 
   } catch (error) {
     const classified = classifyChainError(error, { operation, appId })
     if (classified.type !== 'stale-proof') throw classified
-    sdkLogger().debug('stale-proof.retry', { operation, appId: appId.toString() })
+    sdkLogger().debug('stale-proof.retry', {
+      operation,
+      appId: appId.toString(),
+      ...(context.position === undefined ? {} : { position: context.position }),
+      ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),
+      message: classified.message,
+      ...(classified.txId === undefined ? {} : { txId: classified.txId }),
+    })
     try {
       return await submit()
     } catch (retryError) {

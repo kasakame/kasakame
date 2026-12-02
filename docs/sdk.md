@@ -436,12 +436,14 @@ class SdkError extends Error {
   operation?: SdkOperation
   appId?: bigint
   txId?: string
+  pc?: number
+  trace?: readonly string[]
   cause?: unknown
   details?: unknown
 }
 ```
 
-`classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `operation.diagnostic` at debug and keeps them out of the warn and error summary. `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
 | Kind | Meaning |
 | --- | --- |

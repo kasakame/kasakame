@@ -109,7 +109,7 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'pledge', appId)
+    confirmation = await submitWithFreshProof(attempt, 'pledge', appId, { amount: amountMicroAlgos })
   } catch (error) {
     throwSdkError(classifyChainError(error, { operation: 'pledge', appId }))
   }
@@ -154,7 +154,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'cancelPledge', appId)
+    confirmation = await submitWithFreshProof(attempt, 'cancelPledge', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
     throwSdkError(classifyChainError(error, { operation: 'cancelPledge', appId }))
   }

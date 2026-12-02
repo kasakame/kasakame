@@ -71,7 +71,11 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     // A retry can race a registration that landed but whose confirmation was lost.
     if (!isAlreadyRegisteredError(classified)) throwSdkError(classified)
-    sdkLogger().debug('register.already-registered', { appId: appId.toString() })
+    sdkLogger().debug('register.already-registered', {
+      appId: appId.toString(),
+      message: classified.message,
+      ...(classified.txId === undefined ? {} : { txId: classified.txId }),
+    })
     confirmation = { txIds: [] }
   }
   await waitForIndexerCatchUpBestEffort()

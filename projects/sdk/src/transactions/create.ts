@@ -84,7 +84,11 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     if (isAlreadyRegisteredError(classified)) {
-      sdkLogger().debug('register.already-registered', { appId: appId.toString() })
+      sdkLogger().debug('register.already-registered', {
+        appId: appId.toString(),
+        message: classified.message,
+        ...(classified.txId === undefined ? {} : { txId: classified.txId }),
+      })
       return { registered: true }
     }
     logSdkFailure(classified)
