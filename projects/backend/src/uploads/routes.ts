@@ -9,6 +9,7 @@ import {
   isRecord,
 } from '../http.ts'
 import { uploadRateLimit } from '../rate-limit.ts'
+import { coverFilename, processCover } from './cover.ts'
 import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
 import { reserveUpload } from './quota.ts'
 
@@ -93,8 +94,8 @@ function registerUploadRoutes(app: FastifyInstance): void {
     done(null, body)
   })
 
-  // Authenticated (Pinata quota); the image/* parser above only runs for that content type, so the Headers generic holds.
-  app.post<{ Body: Uint8Array<ArrayBuffer>; Headers: { 'content-type': string }; Querystring: { filename?: unknown } }>(
+  // Authenticated (Pinata quota); the image/* parser above only runs for that content type.
+  app.post<{ Body: Uint8Array<ArrayBuffer>; Querystring: { filename?: unknown } }>(
     '/uploads',
     { preHandler: [authenticate, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
     async (request, reply) => {
@@ -102,9 +103,16 @@ function registerUploadRoutes(app: FastifyInstance): void {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
         return
       }
-      if (!(await reserveOrReject(request, reply, request.body.length))) return
+      const cover = await processCover(request.body)
+      if (!cover.ok) {
+        await reply.code(HTTP_BAD_REQUEST).send({ error: cover.message })
+        return
+      }
+      if (!(await reserveOrReject(request, reply, cover.image.bytes.length))) return
       try {
-        await reply.send({ cid: await pinImage(request.body, request.headers['content-type'], safeFilename(request.query.filename)) })
+        await reply.send({
+          cid: await pinImage(cover.image.bytes, cover.image.contentType, coverFilename(safeFilename(request.query.filename))),
+        })
       } catch (error) {
         request.log.error({ err: error }, 'upload failed')
         if (error instanceof PinningError) {

@@ -149,7 +149,11 @@ all optional; `features/campaigns/shared/metadata.ts`). The pinning backend caps
 `name` at 123 characters, `description` at 2,000, `image` at 512, and `category`
 at 64, and accepts a blob with no image when a description or category is
 present. Both upload routes share a per-address budget of 50 MiB per day and a
-limit of 10 requests per minute; over-limit requests return `429`. `ipfs://`
+limit of 10 requests per minute; over-limit requests return `429`. Covers must
+be PNG, JPEG, WebP, or GIF and at most 4096 pixels per side. The backend
+re-encodes each cover to WebP at 2048 pixels on the long edge, applies EXIF
+rotation, strips metadata, and keeps the first frame of animated images. SVG is
+rejected. `ipfs://`
 URIs resolve through the public
 `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` gateway (demo Pinata gateway:
 the public gateway does not serve all pins since the Shipyard-maintained

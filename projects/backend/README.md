@@ -56,6 +56,7 @@ src/
 │   └── store.ts        # SQL reads and writes
 ├── uploads/
 │   ├── routes.ts       # /uploads endpoints, image parser, quota gate
+│   ├── cover.ts        # magic-byte validation and WebP re-encode
 │   ├── quota.ts        # per-address daily upload budget
 │   └── pinata.ts       # Pinata pinning
 └── test-fixtures.ts    # shared auth test helpers
@@ -71,6 +72,11 @@ requests per minute; over-limit requests return `429`. The daily counter lives i
 `upload_quotas`. When a wallet crosses 25 MiB in a day, the service logs one
 structured `upload_quota_alert` warning per wallet per day, so point host
 alerting at that event.
+
+Covers must be PNG, JPEG, WebP, or GIF and at most 4096 pixels per side. The
+backend re-encodes each cover to WebP at 2048 pixels on the long edge, applies
+EXIF rotation, strips metadata, and keeps the first frame of animated images.
+SVG is rejected because it can carry scripts.
 
 ## Checks
 
