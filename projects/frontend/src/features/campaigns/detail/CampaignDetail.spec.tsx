@@ -433,6 +433,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
 
     await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
     expect(deleteCampaignMock).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
     expect(onBack).toHaveBeenCalled()
@@ -475,7 +476,68 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Delete campaign'))
+    expect(deleteCampaignMock).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Confirm delete'))
     expect(deleteCampaignMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} })
+  })
+
+  it('shows the locked return and refund window before deleting', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultConfigMock.mockResolvedValue({ window: 200n, sweepTarget: 'TARGET' })
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund from the vault until/u)).toBeInTheDocument()
+  })
+
+  it('keeps the campaign when the confirmation is dismissed', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Keep campaign'))
+    expect(screen.getByText('Delete campaign')).toBeInTheDocument()
+    expect(deleteCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('stays on the page when the wallet rejects the delete', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    deleteCampaignMock.mockRejectedValue(new Error('Transaction rejected by user'))
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('stays on the page when the delete fails after sending', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    deleteCampaignMock.mockRejectedValue(new Error('boom'))
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('does not mention refunds when deleting a claimed campaign', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS', claimed: true }))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.queryByText(/refund from the vault/u)).not.toBeInTheDocument()
   })
 
   it('keeps old data when the campaign vanishes before refresh', async () => {

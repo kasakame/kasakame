@@ -4,24 +4,64 @@ import { describe, expect, it, vi } from 'vitest'
 import DeleteSection from './DeleteSection'
 
 describe('DeleteSection', () => {
-  it('calls onDelete from the idle button', async () => {
+  it('opens the confirmation and deletes only after confirming', async () => {
     const onDelete = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<DeleteSection busy={false} busyAction={null} onDelete={onDelete} />)
+    render(<DeleteSection status="failed" windowInfo={null} busy={false} busyAction={null} onDelete={onDelete} />)
 
     await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund from the vault until the refund window closes/u)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
     expect(onDelete).toHaveBeenCalledOnce()
-    expect(screen.getByText(/Network fee/u)).toBeInTheDocument()
+  })
+
+  it('keeps the campaign when the confirmation is dismissed', async () => {
+    const onDelete = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<DeleteSection status="failed" windowInfo={null} busy={false} busyAction={null} onDelete={onDelete} />)
+
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Keep campaign' }))
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Delete campaign' })).toBeInTheDocument()
+  })
+
+  it('names the refund window when the campaign failed', async () => {
+    const user = userEvent.setup()
+    render(
+      <DeleteSection
+        status="failed"
+        windowInfo={{ endsAt: 1_700_000_000n, sweepTarget: 'TARGET' }}
+        busy={false}
+        busyAction={null}
+        onDelete={() => {}}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(screen.getByText(/refund from the vault until .*2023/u)).toBeInTheDocument()
+  })
+
+  it('omits the refund window for a claimed campaign', async () => {
+    const user = userEvent.setup()
+    render(<DeleteSection status="successful" windowInfo={null} busy={false} busyAction={null} onDelete={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.queryByText(/refund from the vault/u)).not.toBeInTheDocument()
   })
 
   it('shows the deleting label and disables the button while busy', () => {
-    render(<DeleteSection busy busyAction="delete" onDelete={() => {}} />)
+    render(<DeleteSection status="failed" windowInfo={null} busy busyAction="delete" onDelete={() => {}} />)
 
     expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled()
   })
 
   it('keeps the idle label when another action is busy', () => {
-    render(<DeleteSection busy busyAction="claim" onDelete={() => {}} />)
+    render(<DeleteSection status="failed" windowInfo={null} busy busyAction="claim" onDelete={() => {}} />)
 
     expect(screen.getByRole('button', { name: 'Delete campaign' })).toBeDisabled()
   })

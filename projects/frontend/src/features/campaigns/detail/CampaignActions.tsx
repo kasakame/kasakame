@@ -51,7 +51,15 @@ const CampaignActions = ({ appId, detail }: CampaignActionsProps) => (
       />
     )}
 
-    {detail.canDelete && <DeleteSection busy={detail.busy} busyAction={detail.busyAction} onDelete={detail.handleDelete} />}
+    {detail.canDelete && detail.campaign && (
+      <DeleteSection
+        status={detail.campaign.status}
+        windowInfo={detail.windowInfo}
+        busy={detail.busy}
+        busyAction={detail.busyAction}
+        onDelete={detail.handleDelete}
+      />
+    )}
 
     {detail.message && <p className="mt-3 mb-0 text-sm text-muted">{detail.message}</p>}
     <ConfirmationLine confirmation={detail.confirmation} />

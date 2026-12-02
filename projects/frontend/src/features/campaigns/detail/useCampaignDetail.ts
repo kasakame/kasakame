@@ -201,7 +201,12 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const isCreator = connected && campaign !== null && campaign.creator !== '' && activeAddress === campaign.creator
   const flags = campaignFlags(campaign, leafState, activeAddress ?? null, connected, isCreator)
 
-  const runAction = async (key: string, action: () => Promise<WriteConfirmation>, success: string, refresh: () => Promise<unknown>) => {
+  const runAction = async (
+    key: string,
+    action: () => Promise<WriteConfirmation>,
+    success: string,
+    refresh: () => Promise<unknown>,
+  ): Promise<boolean> => {
     setBusy(true)
     setBusyAction(key)
     setMessage(null)
@@ -213,6 +218,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       setMessage(success)
       setConfirmation(result)
       await refresh()
+      return true
     } catch (actionError) {
       logError('transaction', actionError)
       const kind = classifyError(actionError)
@@ -223,6 +229,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       } else {
         setMessage(errorMessage(actionError, 'transaction'))
       }
+      return false
     } finally {
       setBusy(false)
       setBusyAction(null)
@@ -241,8 +248,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   }
 
   const handleDelete = () => {
-    void runAction('delete', () => deleteCampaign(appId, sessionOf()), 'Campaign deleted!', noRefresh).then(() => {
-      onBack()
+    void runAction('delete', () => deleteCampaign(appId, sessionOf()), 'Campaign deleted!', noRefresh).then((ok) => {
+      if (ok) onBack()
     })
   }
 
