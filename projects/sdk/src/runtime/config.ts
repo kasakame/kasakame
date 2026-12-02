@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { SdkLogger } from './log.js'
 import { setSdkLogger } from './log.js'
+import { SdkError } from './sdk-error.js'
 
 /** The session the SDK operates on: one configured `AlgorandClient` plus the app ids. */
 export interface SdkConfig {
@@ -31,6 +32,6 @@ export function configureSdk(config: SdkConfig, logger?: SdkLogger): void {
  * @returns The session configuration.
  */
 export function getSdkConfig(): SdkConfig {
-  if (session === undefined) throw new Error('SDK not configured: call configureSdk() first')
+  if (session === undefined) throw new SdkError('validation', 'SDK not configured: call configureSdk() first')
   return session
 }

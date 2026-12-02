@@ -27,7 +27,16 @@ describe('configureSdk', () => {
   it('requires configuration before use', async () => {
     vi.resetModules()
     const fresh = await import('./config.js')
-    expect(() => fresh.getSdkConfig()).toThrow('SDK not configured')
+    const { SdkError: FreshSdkError } = await import('./sdk-error.js')
+    let failure: unknown
+    try {
+      fresh.getSdkConfig()
+    } catch (error: unknown) {
+      failure = error
+    }
+
+    expect(failure).toBeInstanceOf(FreshSdkError)
+    expect(failure).toMatchObject({ type: 'validation', message: 'SDK not configured: call configureSdk() first' })
   })
 
   it('stores the session for later calls', () => {
