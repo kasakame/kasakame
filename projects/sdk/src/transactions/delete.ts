@@ -13,6 +13,55 @@ import { fetchVaultConfig, vaultBoxRef } from './vault.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
+ * Build the Registry unregister call for the delete group.
+ *
+ * @param appId Campaign application id.
+ * @param session Wallet session holding the signer and address.
+ * @param registryAppId Registry application id; `0n` skips the step.
+ * @param extraFee Extra fee for the unregister inner transactions, in microAlgos.
+ * @returns The unregister call, or undefined when no Registry is bound.
+ */
+async function buildUnregister(appId: bigint, session: WalletSession, registryAppId: bigint, extraFee: bigint) {
+  if (registryAppId === 0n) {
+    sdkLogger().debug('campaign.unregister.skipped', { appId: appId.toString(), reason: 'no-registry' })
+    return
+  }
+  const registryClient = registryClientFor(session, registryAppId)
+  const call = await registryClient.params.unregister({
+    args: { app: appId },
+    sender: session.address,
+    appReferences: [appId],
+    extraFee: microAlgos(extraFee),
+  })
+  sdkLogger().debug('campaign.unregister.requested', {
+    appId: appId.toString(),
+    sender: session.address,
+    registryAppId: registryAppId.toString(),
+  })
+  return call
+}
+
+/**
+ * Build the campaign delete call for the delete group.
+ *
+ * @param appId Campaign application id.
+ * @param session Wallet session holding the signer and address.
+ * @param vaultAppId ClaimsVault application id.
+ * @param extraFee Extra fee for the delete inner transactions, in microAlgos.
+ * @returns The delete call.
+ */
+async function buildDelete(appId: bigint, session: WalletSession, vaultAppId: bigint, extraFee: bigint) {
+  const client = campaignClientFor(appId, session)
+  return client.params.delete.delete({
+    args: [],
+    sender: session.address,
+    appReferences: [vaultAppId],
+    boxReferences: vaultBoxRef(appId),
+    extraFee: microAlgos(extraFee),
+  })
+}
+
+/**
  * Delete a settled campaign (creator only): settle the vault, close the escrow, and unregister first; the vault supplies the Registry id when the session has none.
  *
  * @param appId Campaign application id.
@@ -23,39 +72,15 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const started = Date.now()
   const minFee = await minimumFee(algorand)
-  const client = campaignClientFor(appId, session)
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)
   const composer = algorand.send.newGroup()
   const effectiveRegistryId = registryAppId > 0n ? registryAppId : (await fetchVaultConfig()).registryAppId
   const hasUnregister = effectiveRegistryId > 0n
   const unregisterExtra = hasUnregister ? UNREGISTER_EXTRA_INNERS * minFee : 0n
-  if (hasUnregister) {
-    const registryClient = registryClientFor(session, effectiveRegistryId)
-    const unregisterCall = await registryClient.params.unregister({
-      args: { app: appId },
-      sender: session.address,
-      appReferences: [appId],
-      extraFee: microAlgos(unregisterExtra),
-    })
-    sdkLogger().debug('campaign.unregister.requested', {
-      appId: appId.toString(),
-      sender: session.address,
-      registryAppId: effectiveRegistryId.toString(),
-    })
-    composer.addAppCallMethodCall(unregisterCall)
-  } else {
-    sdkLogger().debug('campaign.unregister.skipped', { appId: appId.toString(), reason: 'no-registry' })
-  }
-  composer.addAppCallMethodCall(
-    await client.params.delete.delete({
-      args: [],
-      sender: session.address,
-      appReferences: [vaultAppId],
-      boxReferences: vaultBoxRef(appId),
-      extraFee: microAlgos(DELETE_EXTRA_INNERS * minFee),
-    }),
-  )
+  const unregister = await buildUnregister(appId, session, effectiveRegistryId, unregisterExtra)
+  if (unregister !== undefined) composer.addAppCallMethodCall(unregister)
+  composer.addAppCallMethodCall(await buildDelete(appId, session, vaultAppId, DELETE_EXTRA_INNERS * minFee))
   logWriteAttempt(
     'deleteCampaign',
     {
