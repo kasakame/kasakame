@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { Suspense, lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ErrorBoundary from './ErrorBoundary'
 
@@ -40,8 +41,25 @@ describe('ErrorBoundary', () => {
         <ConfigBomb />
       </ErrorBoundary>,
     )
-    expect(screen.getByText('Error occured')).toBeInTheDocument()
+    expect(screen.getByText('Error occurred')).toBeInTheDocument()
     expect(screen.getByText(/Please make sure to set up your environment variables/u)).toBeInTheDocument()
+    expect(screen.getByText(/\.env\.localnet/u)).toBeInTheDocument()
+    expect(screen.getByText(/\.env\.testnet/u)).toBeInTheDocument()
+    spy.mockRestore()
+  })
+
+  it('renders the fallback when a lazy app module fails during import', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const BrokenApp = lazy(() => Promise.reject<{ default: () => ReactElement }>(new Error('Attempt to get default algod configuration')))
+    render(
+      <ErrorBoundary>
+        <Suspense fallback={null}>
+          <BrokenApp />
+        </Suspense>
+      </ErrorBoundary>,
+    )
+    expect(await screen.findByText('Error occurred')).toBeInTheDocument()
+    expect(screen.getByText(/\.env\.localnet/u)).toBeInTheDocument()
     spy.mockRestore()
   })
 

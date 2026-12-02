@@ -1,6 +1,9 @@
 import { WalletProvider } from '@txnlab/use-wallet-react'
-import Home from './Home'
+import { Suspense, lazy } from 'react'
 import { getWalletManager } from './lib/wallets'
+
+// The lazy import keeps module-evaluation errors in Home's dependency graph inside the ErrorBoundary.
+const Home = lazy(() => import('./Home'))
 
 /**
  * Root component: wraps the app in the wallet provider.
@@ -10,7 +13,9 @@ import { getWalletManager } from './lib/wallets'
 export default function App() {
   return (
     <WalletProvider manager={getWalletManager()}>
-      <Home />
+      <Suspense fallback={null}>
+        <Home />
+      </Suspense>
     </WalletProvider>
   )
 }
