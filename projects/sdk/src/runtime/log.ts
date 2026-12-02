@@ -35,7 +35,7 @@ let activeLogger: SdkLogger | undefined
  * @param logger The configured sink.
  * @returns A logger that swallows sink failures.
  */
-function guardLogger(logger: SdkLogger): SdkLogger {
+function createGuardedLogger(logger: SdkLogger): SdkLogger {
   const call = (level: SdkLogLevel) => (event: string, context?: Readonly<Record<string, unknown>>) => {
     try {
       logger[level](event, context)
@@ -58,7 +58,7 @@ function guardLogger(logger: SdkLogger): SdkLogger {
  * @param logger The logger from `configureSdk`, if any.
  */
 export function setSdkLogger(logger?: SdkLogger): void {
-  activeLogger = logger === undefined ? undefined : guardLogger(logger)
+  activeLogger = logger === undefined ? undefined : createGuardedLogger(logger)
 }
 
 /**
