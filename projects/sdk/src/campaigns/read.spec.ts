@@ -214,7 +214,7 @@ describe('listCampaigns', () => {
 
     const { campaigns } = await listCampaigns()
     expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([CAMPAIGN_ID])
-    expect(debug).toHaveBeenCalledWith('read.skipped', { operation: 'getCampaign', appId: '43', reason: 'not-found' })
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '43', reason: 'not-found' })
     const list = debug.mock.calls.find(([event]) => event === 'campaigns.list')?.[1]
     expect(list).toMatchObject({ registryAppId: '1001', registeredCount: 2, returnedCount: 1, failedCount: 0 })
     expect(list?.durationMs).toStrictEqual(expect.any(Number))
@@ -237,13 +237,10 @@ describe('listCampaigns', () => {
     expect(campaigns).toStrictEqual([])
     expect(failures).toStrictEqual([{ appId: 45n, type: 'unknown' }])
     expect(error).toHaveBeenCalledWith(
-      'read.failed',
+      'campaign.read.failed',
       expect.objectContaining({
-        operation: 'getCampaign',
         appId: '45',
-        type: 'unknown',
-        message: 'offline',
-        name: 'SdkError',
+        error: { type: 'unknown', message: 'offline', name: 'SdkError' },
       }),
     )
   })

@@ -32,10 +32,8 @@ describe('readWithClassification', () => {
     )
 
     expect(result).toBeUndefined()
-    expect(loggerMock.debug).toHaveBeenCalledWith('read.skipped', {
-      operation: 'fetchVaultBox',
+    expect(loggerMock.debug).toHaveBeenCalledWith('vault.box.missing', {
       appId: '9',
-      reason: 'missing-box',
     })
   })
 
@@ -45,7 +43,7 @@ describe('readWithClassification', () => {
     )
 
     expect(result).toBeUndefined()
-    expect(loggerMock.debug).toHaveBeenCalledWith('read.skipped', { operation: 'getCampaign', reason: 'not-found' })
+    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-found' })
   })
 
   it('logs an unexpected failure at error with the tx id', async () => {
@@ -58,13 +56,9 @@ describe('readWithClassification', () => {
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.error).toHaveBeenCalledWith(
-      'read.failed',
+      'campaigns.list.failed',
       expect.objectContaining({
-        operation: 'listCampaigns',
-        type: 'network',
-        txId: 'TX',
-        message: 'down',
-        name: 'SdkError',
+        error: { type: 'network', txId: 'TX', message: 'down', name: 'SdkError' },
       }),
     )
   })
@@ -79,14 +73,21 @@ describe('readWithClassification', () => {
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      'read.failed',
+      'campaign.read.failed',
       expect.objectContaining({
-        operation: 'getCampaign',
         appId: '9',
-        type: 'routing',
-        message: 'campaign is not open',
+        error: { type: 'routing', message: 'campaign is not open', name: 'SdkError' },
       }),
     )
+  })
+
+  it('returns undefined without logging when the operation has no skip event', async () => {
+    const result = await readWithClassification({ operation: 'fetchChainTimestamp', skip: 'not-found' }, () =>
+      rejectRead(new SdkError('not-found', 'application 9 not found')),
+    )
+
+    expect(result).toBeUndefined()
+    expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
   it('does not skip a different failure when a skip is configured', async () => {
@@ -101,6 +102,6 @@ describe('readWithClassification', () => {
 
   it('logs a skipped read without an app id', () => {
     logReadSkipped('getCampaign', 'not-a-campaign')
-    expect(loggerMock.debug).toHaveBeenCalledWith('read.skipped', { operation: 'getCampaign', reason: 'not-a-campaign' })
+    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
   })
 })

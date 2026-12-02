@@ -10,17 +10,10 @@ import type { TransactionComposer, WalletSession } from './clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import {
-  classifyChainError,
-  isCampaignRoutingError,
-  logWriteAttempt,
-  logWriteConfirmed,
-  logWritePrepared,
-  submitWithFreshProof,
-  throwSdkError,
-} from './errors.js'
+import { classifyChainError, isCampaignRoutingError, submitWithFreshProof, throwSdkError } from './errors.js'
 import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from './vault.js'
+import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
  * Build the refund group without sending it, routing by the fresh vault box: `Open`/missing goes through the campaign, `Failed` goes straight to `vault.refund` (covers post-settle and post-delete).
@@ -46,7 +39,6 @@ async function buildRefundGroup(
   const path = pathBlobForRefund(tree, leaf.position)
   const txid = hexToBytes(leaf.txidHex)
   const composer = algorand.send.newGroup()
-  sdkLogger().debug('refund.route', { appId: appId.toString(), route: vaultRoute ? 'vault' : 'campaign' })
   let extraFee: bigint
   if (vaultRoute) {
     extraFee = spendExtraFee(tree, leaf.position, 1, minFee)
@@ -85,9 +77,9 @@ async function buildRefundGroup(
  * @returns The unsigned group.
  */
 export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]> {
-  const { composer } = await buildRefundGroup(appId, session, leaf)
+  const { composer, route } = await buildRefundGroup(appId, session, leaf)
   const { transactions } = await composer.build()
-  logWritePrepared('refundGroup', appId, transactions.length)
+  logWritePrepared('refundGroup', appId, transactions.length, { route })
   return withoutGroupId(transactions)
 }
 
@@ -121,7 +113,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
     confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
     if (!isCampaignRoutingError(error)) {
-      throwSdkError(classifyChainError(error, { operation: 'refund', appId }))
+      throwSdkError('refund', classifyChainError(error, { operation: 'refund', appId }))
     }
     const classified = classifyChainError(error)
     sdkLogger().debug('refund.reroute', {
@@ -137,7 +129,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
     try {
       confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
     } catch (retryError) {
-      throwSdkError(classifyChainError(retryError, { operation: 'refund', appId }))
+      throwSdkError('refund', classifyChainError(retryError, { operation: 'refund', appId }))
     }
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.

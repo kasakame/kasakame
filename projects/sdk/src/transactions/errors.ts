@@ -1,9 +1,10 @@
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import { sdkLogger } from '../runtime/log.js'
-import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation } from '../runtime/sdk-error.js'
+import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { CONTRACT_ERROR_MESSAGES } from './clients.js'
-import type { WriteConfirmation } from './confirmation.js'
+import type { ProofRetryOperation } from './events.js'
+import { PROOF_RETRY_EVENTS, failureEventFor } from './events.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
 export type { SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
@@ -15,18 +16,34 @@ const MAX_TRACE_LINES = 20
 const TRACE_CONTEXT_LINES = 10
 
 /**
+ * Build the nested failure object.
+ *
+ * @param error The classified failure.
+ * @returns The JSON-safe error context.
+ */
+export function failureObject(error: SdkError): Record<string, unknown> {
+  return {
+    type: error.type,
+    ...(error.code === undefined ? {} : { code: error.code }),
+    ...(error.txId === undefined ? {} : { txId: error.txId }),
+    message: error.message,
+    name: error.name,
+  }
+}
+
+/**
  * Build the warn or error context for a failure.
  *
  * @param error The classified failure.
+ * @param extra Operation-specific fields to merge into the event.
  * @returns The JSON-safe failure context.
  */
-function failureContext(error: SdkError): Record<string, unknown> {
-  const context: Record<string, unknown> = { type: error.type, message: error.message, name: error.name }
-  if (error.operation !== undefined) context.operation = error.operation
-  if (error.appId !== undefined) context.appId = error.appId.toString()
-  if (error.code !== undefined) context.code = error.code
-  if (error.txId !== undefined) context.txId = error.txId
-  return context
+function failureContext(error: SdkError, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    ...(error.appId === undefined ? {} : { appId: error.appId.toString() }),
+    ...extra,
+    error: failureObject(error),
+  }
 }
 
 /**
@@ -59,24 +76,28 @@ export function failureLevel(type: SdkErrorType): 'warn' | 'error' {
 /**
  * Log a final failure at warn for expected rejections, error for unexpected ones.
  *
+ * @param operation The read or write operation that failed.
  * @param error The classified failure.
+ * @param extra Operation-specific fields to merge into the event.
  */
-export function logSdkFailure(error: SdkError): void {
+export function logSdkFailure(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
   const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
-    sdkLogger().debug('operation.diagnostic', diagnosticContext(error, trace))
+    sdkLogger().debug('contract.diagnostic', diagnosticContext(error, trace))
   }
-  sdkLogger()[failureLevel(error.type)]('operation.failed', failureContext(error))
+  sdkLogger()[failureLevel(error.type)](failureEventFor(operation), failureContext(error, extra))
 }
 
 /**
  * Log a final failure, then throw it.
  *
+ * @param operation The read or write operation that failed.
  * @param error The classified failure.
+ * @param extra Operation-specific fields to merge into the event.
  * @throws {SdkError} Always.
  */
-export function throwSdkError(error: SdkError): never {
-  logSdkFailure(error)
+export function throwSdkError(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
+  logSdkFailure(operation, error, extra)
   throw error
 }
 
@@ -85,111 +106,11 @@ export function throwSdkError(error: SdkError): never {
  *
  * @param message The original failure message.
  * @param operation The operation that failed.
+ * @param extra Operation-specific fields to merge into the failure event.
  * @throws {SdkError} Always.
  */
-export function validationError(message: string, operation: SdkOperation): never {
-  throwSdkError(new SdkError('validation', message, { operation }))
-}
-
-/**
- * Sender and elapsed time for a completed write.
- */
-export interface WriteOutcome {
-  /** Address that signed the write. */
-  sender: string
-  /** Elapsed milliseconds from the helper entry to the confirmed send. */
-  durationMs: number
-}
-
-/**
- * Context for a write that is about to be sent.
- */
-export interface WriteAttempt {
-  /** Application the write targets; `0n` before a create assigns one. */
-  appId: bigint
-  /** Address that signs the write. */
-  sender: string
-  /** Current minimum transaction fee in microAlgos. */
-  minFee: bigint
-  /** Extra fee added for inner transactions and OpUp budget, in microAlgos. */
-  extraFee: bigint
-  /** Leaf position for a spend. */
-  position?: number
-  /** Amount in microAlgos for a pledge, spend, or sweep. */
-  amount?: bigint
-  /** Refund path, when the helper routes by vault state. */
-  route?: 'campaign' | 'vault'
-}
-
-/** Why a write sent nothing. */
-export type WriteSkipReason = 'no-registry' | 'already-registered'
-
-/**
- * Log a write that is about to be sent.
- *
- * @param operation The write operation.
- * @param attempt The attempt context.
- */
-export function logWriteAttempt(operation: SdkOperation, attempt: WriteAttempt): void {
-  sdkLogger().debug('write.attempt', {
-    operation,
-    appId: attempt.appId.toString(),
-    sender: attempt.sender,
-    ...(attempt.position === undefined ? {} : { position: attempt.position }),
-    ...(attempt.amount === undefined ? {} : { amount: attempt.amount.toString() }),
-    ...(attempt.route === undefined ? {} : { route: attempt.route }),
-    minFee: attempt.minFee.toString(),
-    extraFee: attempt.extraFee.toString(),
-  })
-}
-
-/**
- * Log a built group that has not been sent.
- *
- * @param operation The group builder.
- * @param appId Campaign application id.
- * @param txCount Transaction count in the built group.
- */
-export function logWritePrepared(operation: 'pledgeGroup' | 'refundGroup', appId: bigint, txCount: number): void {
-  sdkLogger().debug('write.prepared', { operation, appId: appId.toString(), txCount })
-}
-
-/**
- * Log a write that intentionally sent nothing.
- *
- * @param operation The write operation.
- * @param appId Application the write targeted.
- * @param reason Why nothing was sent.
- */
-export function logWriteSkipped(operation: SdkOperation, appId: bigint, reason: WriteSkipReason): void {
-  sdkLogger().debug('write.skipped', { operation, appId: appId.toString(), reason })
-}
-
-/**
- * Log a confirmed write at info; a skipped confirmation is left to `logWriteSkipped`, and a non-skipped one with no tx ids warns.
- *
- * @param operation The write operation.
- * @param appId The application the write touched.
- * @param confirmation The confirmed write.
- * @param outcome The signing address and elapsed time.
- */
-export function logWriteConfirmed(operation: SdkOperation, appId: bigint, confirmation: WriteConfirmation, outcome: WriteOutcome): void {
-  if (confirmation.skipped === true) return
-  const context = {
-    operation,
-    appId: appId.toString(),
-    sender: outcome.sender,
-    txIds: confirmation.txIds,
-    ...(confirmation.confirmedRound === undefined ? {} : { confirmedRound: confirmation.confirmedRound.toString() }),
-    ...(confirmation.position === undefined ? {} : { position: confirmation.position }),
-    ...(confirmation.amount === undefined ? {} : { amount: confirmation.amount.toString() }),
-    durationMs: outcome.durationMs,
-  }
-  if (confirmation.txIds.length === 0) {
-    sdkLogger().warn('write.confirmed', context)
-    return
-  }
-  sdkLogger().info('write.confirmed', context)
+export function validationError(message: string, operation: SdkOperation, extra: Record<string, unknown> = {}): never {
+  throwSdkError(operation, new SdkError('validation', message, { operation }), extra)
 }
 
 // Codes the SDK acts on, plus messages whose text differs from the contract assert but means the same failure.
@@ -472,13 +393,19 @@ export async function classifySubmission<T>(operation: SdkOperation, run: () => 
  * @param operation The write operation.
  * @param run The send call.
  * @param appId The application the write targets, when known.
+ * @param extra Operation-specific fields to merge into the failure event.
  * @returns The send result.
  */
-export async function submitWithClassification<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<T> {
+export async function submitWithClassification<T>(
+  operation: SdkOperation,
+  run: () => Promise<T>,
+  appId?: bigint,
+  extra: Record<string, unknown> = {},
+): Promise<T> {
   try {
     return await classifySubmission(operation, run, appId)
   } catch (error) {
-    throwSdkError(classifyChainError(error))
+    throwSdkError(operation, classifyChainError(error), extra)
   }
 }
 
@@ -532,7 +459,7 @@ export interface SdkWriteContext {
  */
 export async function submitWithFreshProof<T>(
   run: () => Promise<T>,
-  operation: SdkOperation,
+  operation: ProofRetryOperation,
   appId: bigint,
   context: SdkWriteContext = {},
 ): Promise<T> {
@@ -545,8 +472,7 @@ export async function submitWithFreshProof<T>(
   } catch (error) {
     const classified = classifyChainError(error, { operation, appId })
     if (classified.type !== 'stale-proof') throw classified
-    sdkLogger().debug('stale-proof.retry', {
-      operation,
+    sdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
       ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),

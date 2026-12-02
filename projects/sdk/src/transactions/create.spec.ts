@@ -47,38 +47,52 @@ describe('createCampaign', () => {
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'createCampaign',
-      appId: '0',
-      sender: 'ADDRESS',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.create.requested', {
+      creator: 'ADDRESS',
+      title: 'Title',
+      goalMicroAlgos: '1000000',
+      deadlineSeconds: String(constants.MIN_CAMPAIGN_DURATION_SECONDS),
+      metadataUri: 'ipfs://meta',
       minFee: '1000',
       extraFee: '0',
     })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.requested', {
       appId: '9',
       sender: 'ADDRESS',
       minFee: '1000',
       extraFee: '0',
     })
-    const createConfirmed = fixtures.loggerMock.info.mock.calls.find(([, context]) => context?.operation === 'createCampaign')?.[1]
+    const createConfirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.create.created')?.[1]
     expect(createConfirmed).toMatchObject({
-      operation: 'createCampaign',
       appId: '9',
       sender: 'ADDRESS',
       txIds: ['CREATE'],
       confirmedRound: '99',
+      appAddress: 'ESCROW',
     })
     expect(createConfirmed?.durationMs).toStrictEqual(expect.any(Number))
-    const registerConfirmed = fixtures.loggerMock.info.mock.calls.find(([, context]) => context?.operation === 'registerCampaign')?.[1]
+    const registerConfirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.register.registered')?.[1]
     expect(registerConfirmed).toMatchObject({
-      operation: 'registerCampaign',
       appId: '9',
       sender: 'ADDRESS',
       txIds: ['CLIENT'],
       confirmedRound: '99',
     })
     expect(registerConfirmed?.durationMs).toStrictEqual(expect.any(Number))
+    const completed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.create.completed')?.[1]
+    expect(completed).toMatchObject({
+      appId: '9',
+      appAddress: 'ESCROW',
+      creator: 'ADDRESS',
+      title: 'Title',
+      goalMicroAlgos: '1000000',
+      deadlineSeconds: String(constants.MIN_CAMPAIGN_DURATION_SECONDS),
+      metadataUri: 'ipfs://meta',
+      registered: true,
+      createTxIds: ['CREATE'],
+      registerTxIds: ['CLIENT'],
+    })
+    expect(completed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('createCampaign returns the app id when the post-send indexer wait fails', async () => {
@@ -127,13 +141,14 @@ describe('createCampaign', () => {
       code: 'not-an-official-kasakame-campaign',
       message: 'not an official kasakame campaign',
     })
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('campaign.register.failed', {
       appId: '9',
-      type: 'chain-state',
-      code: 'not-an-official-kasakame-campaign',
-      message: 'not an official kasakame campaign',
-      name: 'SdkError',
+      error: {
+        type: 'chain-state',
+        code: 'not-an-official-kasakame-campaign',
+        message: 'not an official kasakame campaign',
+        name: 'SdkError',
+      },
     })
     expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
@@ -176,14 +191,10 @@ describe('createCampaign', () => {
 
     expect(result).toMatchObject({ registered: true })
     expect(result.registerError).toBeUndefined()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
-      appId: '9',
-      message: 'campaign already registered',
-    })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'already-registered',
+      message: 'campaign already registered',
     })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()
   })
@@ -205,8 +216,9 @@ describe('createCampaign', () => {
     )
 
     expect(result).toMatchObject({ registered: true })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
+      reason: 'already-registered',
       message: failure.message,
       txId: 'TX1',
     })
@@ -244,8 +256,7 @@ describe('createCampaign', () => {
     expect(result.registered).toBe(true)
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'no-registry',
     })

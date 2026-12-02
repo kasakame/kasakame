@@ -76,7 +76,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class), `specs-version.ts` (the generated contract version).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap and OpUp iterations), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `selectors.ts` (replayed ARC-4 selectors), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
-- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (failure classification, contract assert codes, stale-proof and routing retries), `read.ts` (classified public reads and `read.skipped`), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
+- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (failure classification, contract assert codes, stale-proof and routing retries), `events.ts` (the frozen event names), `write-log.ts` (write event logging), `read.ts` (classified public reads and their skip and failure events), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
 
 ### Specs version
 
@@ -122,9 +122,33 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 ### Logging
 
-The catalog below is the contract for the SDK logger, and the observability tickets in #52 implement it. Event names follow `<domain>.<event>`. Read snapshots name the resource (`chain.timestamp`, `vault.box`); operation events use a past-tense verb (`write.confirmed`, `read.failed`). Context keys are camelCase. A `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings; durations are milliseconds; byte arrays are lowercase hex strings; errors become a message and name. Omit absent keys instead of sending `undefined`.
+The catalog below is the frozen contract for the SDK logger (#691). Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
 
-`debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. `operation.failed` and `read.failed` choose `warn` or `error` from the classified `SdkErrorType`. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
+`debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
+
+Timestamps and exit codes belong to the host (CLI, frontend, tests), not to the SDK event.
+
+#### Common context
+
+```jsonc
+// requested
+{ "appId?": "123", "sender": "KAS...", "position?": 4, "amount?": "1000000",
+  "route?": "vault", "minFee": "1000", "extraFee": "2000" }
+
+// created / registered / confirmed
+{ "appId": "123", "sender": "KAS...", "txIds": ["..."], "confirmedRound?": "123457",
+  "position?": 4, "amount?": "1000000", "durationMs": 1200 }
+
+// skipped
+{ "appId": "123", "reason": "no-registry" }
+
+// failed
+{ "appId?": "123", "sender?": "KAS...", "durationMs?": 120,
+  "error": { "type": "chain-state", "code?": "...", "txId?": "...",
+             "message": "...", "name": "SdkError" } }
+```
+
+Create sends `creator` instead of `sender` on `campaign.create.requested`, `.completed`, and `.failed`. The unregister step is not a send: `campaign.unregister.requested` carries `registryAppId` and omits the fee fields; the group fee is on `campaign.delete.requested`.
 
 #### Runtime and deployment
 
@@ -137,9 +161,10 @@ The catalog below is the contract for the SDK logger, and the observability tick
 | `indexer.health-failed` | `debug` | `attempt`, `message` |
 | `indexer.timeout` | `warn` | `round`, `lastIndexedRound?`, `timeoutMs`, `attempts`, `message?` |
 | `indexer.wait-failed` | `warn` | `message` |
+| `fees.minimum` | `debug` | `minFee` |
 | `deployment.verified` | `debug` | `registryAppId`, `specsVersion`, `programHash` |
 | `deployment.skipped` | `debug` | `reason` |
-| `fees.minimum` | `debug` | `minFee` |
+| `deployment.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
 
 #### Campaign and registry reads
 
@@ -147,7 +172,7 @@ The catalog below is the contract for the SDK logger, and the observability tick
 | --- | --- | --- |
 | `campaigns.list` | `debug` | `registryAppId`, `registeredCount`, `returnedCount`, `failedCount`, `durationMs` |
 | `campaign.read` | `debug` | `appId`, `deleted`, `status`, `durationMs` |
-| `campaign.read.skipped` | `debug` | `appId`, `reason` |
+| `campaign.read.skipped` | `debug` | `appId?`, `reason` |
 | `campaign.recovered` | `debug` | `appId`, `source`, `status`, `raisedMicroAlgos` |
 | `campaign.decode.invalid-status` | `warn` | `appId`, `rawStatus` |
 | `campaign.decode.invalid-box` | `debug` | `nameHex`, `prefix` |
@@ -174,29 +199,73 @@ The catalog below is the contract for the SDK logger, and the observability tick
 | `indexer.replay` | `debug` | `campaignId`, `pages`, `blocks` |
 | `replay.invalid` | `warn` | `campaignId`, `selector`, `reason` |
 
+#### Read failures and skips
+
+| Event | Level | Context |
+| --- | --- | --- |
+| `chain.timestamp.failed` | `warn` or `error` | `durationMs`, `error` |
+| `campaign.header.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `campaign.read.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `campaigns.list.failed` | `warn` or `error` | `durationMs`, `error` |
+| `campaigns.enumerate.failed` | `warn` or `error` | `durationMs`, `error` |
+| `registry.scan.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `registry.is-registered.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `vault.box.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `vault.config.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `tree.load.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `leaves.read.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `pledge.read.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `pledges.read.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `spends.read.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
+| `campaign.header.skipped` | `debug` | `appId`, `reason` |
+| `registry.is-registered.skipped` | `debug` | `appId`, `reason` |
+
+A `429` or a malformed box is a failure; an expected absence is a skip. The per-domain tables list `campaign.read.skipped`, `vault.box.missing`, and `deployment.skipped`; `campaign.read.skipped` also covers a `not-found` indexer response.
+
 #### Writes
 
+| SDK call | requested (debug) | success (info) | failed (warn or error) | skipped (debug) |
+| --- | --- | --- | --- | --- |
+| `createCampaign` | `campaign.create.requested` | `campaign.create.created`, `campaign.create.completed` | `campaign.create.failed` | — |
+| `registerCampaign` | `campaign.register.requested` | `campaign.register.registered` | `campaign.register.failed` | `campaign.register.skipped` |
+| `pledge` | `pledge.requested` | `pledge.confirmed` | `pledge.failed` | — |
+| `pledgeGroup` | `pledge.prepared` | — | — | — |
+| `cancelPledge` | `pledge.cancel.requested` | `pledge.cancel.confirmed` | `pledge.cancel.failed` | — |
+| `refund` | `refund.requested` | `refund.confirmed` | `refund.failed` | — |
+| `refundGroup` | `refund.prepared` | — | — | — |
+| `claim` | `claim.requested` | `claim.confirmed` | `claim.failed` | — |
+| `deleteCampaign` | `campaign.delete.requested` | `campaign.delete.confirmed` | `campaign.delete.failed` | — |
+| unregister step | `campaign.unregister.requested` | `campaign.unregister.confirmed` | — | `campaign.unregister.skipped` |
+| `settleOpen` | `vault.settle-open.requested` | `vault.settle-open.confirmed` | `vault.settle-open.failed` | — |
+| `releaseClaimed` | `vault.release-claimed.requested` | `vault.release-claimed.confirmed` | `vault.release-claimed.failed` | — |
+| `finalize` | `vault.finalize.requested` | `vault.finalize.confirmed` | `vault.finalize.failed` | — |
+| `verifyDeployment` | — | `deployment.verified` | `deployment.failed` | `deployment.skipped` |
+
+Operation fields:
+
+- **create**: `creator`, `title`, `goalMicroAlgos`, `deadlineSeconds`, and `metadataUri` on `.requested`, `.failed`, and `.completed`; `appAddress` on `.created` and `.completed`; `registered`, `createTxIds`, and `registerTxIds?` on `.completed`.
+- **register**: `message` and `txId?` on `.skipped` when the reason is `already-registered`.
+- **pledge, cancel, refund, claim**: `position` and `amount`.
+- **refund**: `route` on `.requested` and `.prepared`; `refund.reroute` stays as the decision event.
+- **delete**: `unregister` on `.requested`, `.confirmed`, and `.failed`; `minFee` and the group total `extraFee` on `.requested`; the full group `txIds` on `.confirmed`.
+- **unregister**: `registryAppId` on `.requested` and `.confirmed`; its own `txIds` on `.confirmed`.
+- **group builders**: `txCount` on `.prepared`.
+
+`campaign.create.created` fires immediately after the create send, before registration. `campaign.create.completed` fires after registration with `registered` and the tx ids, and stays at `info` when `registered` is false because the campaign exists. A create send failure emits `campaign.create.failed` and no `.created` or `.completed`.
+
+Delete keeps one atomic group `[unregister, delete]` and one send. It logs `campaign.unregister.requested` or `.skipped` first, then `campaign.delete.requested`; after the send it logs `campaign.unregister.confirmed` (when the step is included) and `campaign.delete.confirmed`. A group failure emits one `campaign.delete.failed`; the nested `error.txId` names the transaction that rejected.
+
+#### Detail events
+
 | Event | Level | Context |
 | --- | --- | --- |
-| `write.attempt` | `debug` | `operation`, `appId`, `sender`, `position?`, `amount?`, `route?`, `minFee`, `extraFee` |
-| `write.prepared` | `debug` | `operation`, `appId`, `txCount` |
-| `write.confirmed` | `info` or `warn` | `operation`, `appId`, `sender`, `txIds`, `confirmedRound?`, `position?`, `amount?`, `durationMs` |
-| `write.skipped` | `debug` | `operation`, `appId`, `reason` |
-| `refund.route` | `debug` | `appId`, `route` |
-| `refund.reroute` | `debug` | `appId`, `type`, `code?`, `message`, `txId?` |
-| `stale-proof.retry` | `debug` | `operation`, `appId`, `position?`, `amount?`, `message`, `txId?` |
-| `register.already-registered` | `debug` | `appId`, `message`, `txId?` |
+| `refund.reroute` | `debug` | `appId`, `type`, `code?`, `message`, `txId?`, `position`, `amount` |
+| `pledge.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
+| `pledge.cancel.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
+| `refund.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
+| `contract.diagnostic` | `debug` | `operation?`, `appId?`, `txId?`, `pc`, `trace` |
 
-#### Failures
-
-| Event | Level | Context |
-| --- | --- | --- |
-| `operation.failed` | `warn` or `error` | `operation?`, `appId?`, `type`, `code?`, `txId?`, `message`, `name` |
-| `operation.diagnostic` | `debug` | `operation?`, `appId?`, `txId?`, `pc`, `trace` |
-| `read.failed` | `warn` or `error` | `operation`, `appId?`, `type`, `code?`, `txId?`, `message`, `name`, `durationMs` |
-| `read.skipped` | `debug` | `operation`, `appId?`, `reason` |
-
-`validation`, `routing`, `not-found`, `chain-state`, and `stale-proof` log at `warn`; `registry-mismatch`, `network`, and `unknown` log at `error`. `operation.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; `operation.failed` keeps the message and ids.
+`validation`, `routing`, `not-found`, `chain-state`, and `stale-proof` log at `warn`; `registry-mismatch`, `network`, and `unknown` log at `error`. `contract.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; the failure event keeps the message and ids.
 
 Enumerated context values:
 
@@ -364,7 +433,7 @@ function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string):
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined>
 ```
 
-`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a failed Registry or timestamp read still rejects the call. `getCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`) or the app is not a campaign (`not-a-campaign`).
+`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a failed Registry or timestamp read still rejects the call. `getCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`not-found`).
 
 ### Writes (`transactions/`)
 
@@ -431,7 +500,7 @@ function finalize(appId: bigint, session: WalletSession): Promise<WriteConfirmat
 
 The Registry fixes the Campaign program hash at `create`, so an SDK built from another contracts bundle would create a campaign that `register` rejects. `verifyDeployment` compares the hash embedded in the generated Campaign spec (`sha256(itob(approval.length) ‖ approval ‖ clear)`) with the Registry's `campaignProgramHash`; `createCampaign` runs it before building `create`, and callers can also run it at startup. A mismatch throws before any transaction, naming the Registry hash and the contracts version (`SPECS_VERSION`); a Registry read failure throws too, and no Registry configured is a no-op.
 
-Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registered: false` and the classified `SdkError` in `registerError` (type, code, tx id, and message); the SDK logs one `operation.failed` for that step, and the result omits `registerError` when registration lands. `registerCampaign` retries without recreating the campaign, and treats an already-registered campaign as success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
+Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registered: false` and the classified `SdkError` in `registerError` (type, code, tx id, and message); the SDK logs one `campaign.register.failed` for that step, and the result omits `registerError` when registration lands. `registerCampaign` retries without recreating the campaign, and treats an already-registered campaign as success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
 
 `fetchVaultBox` returns `undefined` only when the box is missing, logging `vault.box.missing`; a present box logs `vault.box` with the decoded state and read duration. A box with the wrong byte length throws `SdkError('chain-state')` naming the app id and actual length, so `finalize` cannot underfund the sweep or route a refund on corrupted data. Network, auth, and server errors propagate.
 
@@ -441,7 +510,7 @@ The wait after a confirmed write is best-effort: if the indexer or algod read is
 
 Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the `confirmedRound` when the node returned it, and the operation-specific fields (`appId`, `position`, `amount`). `createCampaign` also returns `registerTxIds`. The frontend uses the round and first tx id for the success message and Lora link; the CLI prints both.
 
-Each send logs `write.attempt` with the operation, app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `write.prepared` with the transaction count. `write.confirmed` carries the sender, every tx id, and the elapsed milliseconds; a non-skipped confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `skipped: true` and logs `write.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `write.confirmed` with the registration tx ids, and `deleteCampaign` logs the same skip for its unregister step while still sending the delete.
+Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a non-skipped confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `skipped: true` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
 
 ### Errors
 
@@ -461,13 +530,13 @@ class SdkError extends Error {
 }
 ```
 
-`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `operation.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use `SdkReadOperation` names such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use `SdkReadOperation` names such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
 
 `classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
 `getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
-Public reads run through `readWithClassification`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs `read.failed` at `warn` for an expected failure or `error` for a network or unknown failure. A missing app or box that the caller treats as an empty result logs `read.skipped` at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
+Public reads run through `readWithClassification`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
 
 `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
