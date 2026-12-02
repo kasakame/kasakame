@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
 import { keypair, token } from '../test-fixtures.ts'
@@ -134,6 +134,35 @@ describe('settings', () => {
 
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({ address, notify_funded: true, notify_failed: true, theme: 'system' })
+  })
+
+  it('rate-limits each authenticated profile and settings route', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const app = buildApp()
+      const { address, sk } = keypair()
+      const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+
+      for (const request of [
+        { method: 'GET' as const, url: '/profiles/me' },
+        { method: 'PUT' as const, url: '/profiles', payload: {} },
+        { method: 'GET' as const, url: '/settings' },
+        { method: 'PUT' as const, url: '/settings', payload: {} },
+      ]) {
+        for (let index = 0; index < 30; index++) {
+          expect((await app.inject({ ...request, headers })).statusCode).toBeLessThan(429)
+        }
+        expect((await app.inject({ ...request, headers })).statusCode).toBe(429)
+      }
+
+      const publicRead = await app.inject({ method: 'GET', url: '/profiles?address=SOMEADDRESS' })
+      expect(publicRead.statusCode).toBe(404)
+
+      vi.setSystemTime(Date.now() + 61_000)
+      expect((await app.inject({ method: 'GET', url: '/settings', headers })).statusCode).toBe(200)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('saves and reads settings', async () => {

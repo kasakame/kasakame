@@ -1,3 +1,4 @@
+import rateLimit from '@fastify/rate-limit'
 import type { FastifyInstance } from 'fastify'
 import Fastify from 'fastify'
 import { registerAuthRoutes } from './auth/routes.ts'
@@ -12,6 +13,14 @@ import { registerUploadRoutes } from './uploads/routes.ts'
  */
 export function buildApp(): FastifyInstance {
   const app = Fastify({ logger: true })
+
+  // Per-route limits need the plugin loaded before the routes register.
+  app.register(async (scope) => {
+    await scope.register(rateLimit, { global: false })
+    registerAuthRoutes(scope)
+    registerProfileRoutes(scope)
+    registerUploadRoutes(scope)
+  })
 
   // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
   app.addHook('onSend', async (_request, reply, payload) => {
@@ -28,10 +37,6 @@ export function buildApp(): FastifyInstance {
   app.get('/health', () => {
     return { status: 'ok' }
   })
-
-  registerAuthRoutes(app)
-  registerProfileRoutes(app)
-  registerUploadRoutes(app)
 
   return app
 }
