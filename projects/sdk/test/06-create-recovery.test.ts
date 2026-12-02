@@ -20,7 +20,8 @@ describe('SDK create recovery (localnet)', () => {
       uri: 'ipfs://sdk-create-recovery',
     })
     expect(registered).toBe(false)
-    expect(registerError).toMatch(/official vault not configured/u)
+    expect(registerError?.type).toBe('chain-state')
+    expect(registerError?.message).toMatch(/official vault not configured/u)
     expect(await isRegistered(appId)).toBe(false)
     expect(await fetchVaultBox(appId)).toBeUndefined()
     expect((await headerOf(appId)).title).toStrictEqual('SDK create recovery')

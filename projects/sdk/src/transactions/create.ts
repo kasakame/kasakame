@@ -10,6 +10,7 @@ import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { waitForIndexerCatchUpBestEffort } from '../runtime/indexer.js'
 import { sdkLogger } from '../runtime/log.js'
+import type { SdkError } from '../runtime/sdk-error.js'
 import type { WalletSession } from './clients.js'
 import { CampaignFactory } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -35,8 +36,8 @@ export interface CreateCampaignResult extends WriteConfirmation {
   appAddress: string
   /** True when registration landed, or when no Registry is configured. */
   registered: boolean
-  /** The Registry failure message when `registered` is false. */
-  registerError?: string
+  /** The classified Registry failure when `registered` is false. */
+  registerError?: SdkError
   /** Base32 transaction ids for the registration group, when it landed. */
   registerTxIds?: string[]
 }
@@ -75,7 +76,7 @@ function validateCreateDeadline(deadlineSeconds: bigint, now: bigint): void {
 
 interface RegistrationResult {
   registered: boolean
-  registerError?: string
+  registerError?: SdkError
   registerTxIds?: string[]
   skipped?: true
 }
@@ -103,7 +104,7 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
       return { registered: true, skipped: true }
     }
     logSdkFailure(classified)
-    return { registered: false, registerError: classified.message }
+    return { registered: false, registerError: classified }
   }
 }
 

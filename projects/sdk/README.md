@@ -64,7 +64,10 @@ recover vault boxes when the creator is gone.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before
-a wallet approval.
+a wallet approval. When the follow-up registration fails, the result carries the
+classified failure in `registerError` (type, code, tx id, and message); the SDK
+logs one `operation.failed` for that step, and the field is omitted when
+registration lands.
 
 ### Results, errors, and logs
 

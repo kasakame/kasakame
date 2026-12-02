@@ -1,6 +1,6 @@
 import { SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
-import { classifyError, errorMessage, isDismissalError, isSessionError } from './errors'
+import { classifyError, codeMessage, errorMessage, isDismissalError, isSessionError } from './errors'
 
 describe('classifyError', () => {
   it('detects dead wallet sessions', () => {
@@ -27,6 +27,14 @@ describe('classifyError', () => {
     expect(classifyError(new Error('boom'))).toBe('unknown')
     expect(classifyError('boom')).toBe('unknown')
     expect(classifyError(undefined)).toBe('unknown')
+  })
+})
+
+describe('codeMessage', () => {
+  it('returns mapped copy for known codes and nothing otherwise', () => {
+    expect(codeMessage('campaign-not-registered')).toBe('This campaign is not registered with the official registry.')
+    expect(codeMessage('some-other-code')).toBeUndefined()
+    expect(codeMessage(undefined)).toBeUndefined()
   })
 })
 

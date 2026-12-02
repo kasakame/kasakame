@@ -43,6 +43,7 @@ describe('createCampaign', () => {
       registered: true,
       registerTxIds: ['CLIENT'],
     })
+    expect(result).not.toHaveProperty('registerError')
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
@@ -113,13 +114,18 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toStrictEqual({
+    expect(result).toMatchObject({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
       appAddress: 'ESCROW',
       registered: false,
-      registerError: 'not an official kasakame campaign',
+    })
+    expect(result.registerError).toBeInstanceOf(transactions.SdkError)
+    expect(result.registerError).toMatchObject({
+      type: 'chain-state',
+      code: 'not-an-official-kasakame-campaign',
+      message: 'not an official kasakame campaign',
     })
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
       operation: 'registerCampaign',
@@ -129,7 +135,32 @@ describe('createCampaign', () => {
       message: 'not an official kasakame campaign',
       name: 'SdkError',
     })
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the registration tx id on the classified failure', async () => {
+    const failure = new LogicError(
+      { txId: 'TX1', pc: 1, msg: 'not an official kasakame campaign', desc: 'desc', traces: [] },
+      ['#pragma'],
+      () => 0,
+    )
+    fixtures.sendRegisterMock.mockRejectedValueOnce(failure)
+
+    const result = await transactions.createCampaign(
+      fixtures.session,
+      'Title',
+      'ipfs://meta',
+      1_000_000n,
+      BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
+    )
+
+    expect(result.registerError).toMatchObject({
+      type: 'chain-state',
+      code: 'not-an-official-kasakame-campaign',
+      txId: 'TX1',
+      message: failure.message,
+    })
   })
 
   it('treats an already-registered race during create as registered', async () => {
@@ -181,7 +212,7 @@ describe('createCampaign', () => {
     })
   })
 
-  it('stringifies a non-Error registration failure', async () => {
+  it('classifies a non-Error registration failure', async () => {
     fixtures.sendRegisterMock.mockRejectedValueOnce('not an official kasakame campaign')
 
     const result = await transactions.createCampaign(
@@ -193,7 +224,11 @@ describe('createCampaign', () => {
     )
 
     expect(result.registered).toBe(false)
-    expect(result.registerError).toBe('not an official kasakame campaign')
+    expect(result.registerError).toMatchObject({
+      type: 'chain-state',
+      code: 'not-an-official-kasakame-campaign',
+      message: 'not an official kasakame campaign',
+    })
   })
 
   it('creates without registering when no registry is configured', async () => {
