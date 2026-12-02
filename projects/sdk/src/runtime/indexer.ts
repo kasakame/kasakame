@@ -11,20 +11,42 @@ import { sdkLogger } from './log.js'
  */
 export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pollMs = 250): Promise<void> {
   const { indexer } = getSdkConfig().algorand.client
-  const deadline = Date.now() + timeoutMs
+  const started = Date.now()
+  const deadline = started + timeoutMs
+  let attempts = 0
+  let healthFailures = 0
+  let lastIndexedRound: bigint | undefined
+  let lastError: string | undefined
+  sdkLogger().debug('indexer.wait.start', { round: round.toString(), timeoutMs })
   while (Date.now() < deadline) {
+    attempts += 1
     try {
       const health = await indexer.makeHealthCheck().do()
-      if (health.round >= round) return
-      // eslint-disable-next-line no-restricted-syntax -- the health check is retried until the timeout.
-    } catch {
-      // Indexer temporarily unreachable - retry until the timeout elapses.
+      lastIndexedRound = health.round
+      if (health.round >= round) {
+        sdkLogger().debug('indexer.wait.caught-up', {
+          round: round.toString(),
+          indexedRound: health.round.toString(),
+          waitedMs: Date.now() - started,
+        })
+        return
+      }
+    } catch (error) {
+      healthFailures += 1
+      lastError = error instanceof Error ? error.message : String(error)
+      if (healthFailures === 1) sdkLogger().debug('indexer.health-failed', { attempt: attempts, message: lastError })
     }
     await new Promise((resolve) => {
       setTimeout(resolve, pollMs)
     })
   }
-  sdkLogger().warn('indexer.timeout', { round: round.toString(), timeoutMs })
+  sdkLogger().warn('indexer.timeout', {
+    round: round.toString(),
+    ...(lastIndexedRound === undefined ? {} : { lastIndexedRound: lastIndexedRound.toString() }),
+    timeoutMs,
+    attempts,
+    ...(lastError === undefined ? {} : { message: lastError }),
+  })
 }
 
 /**

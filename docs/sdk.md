@@ -73,7 +73,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class).
+- `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class), `specs-version.ts` (the generated contract version).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap and OpUp iterations), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `selectors.ts` (replayed ARC-4 selectors), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (failure classification, contract assert codes, stale-proof and routing retries), `read.ts` (classified public reads and `read.skipped`), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
@@ -124,7 +124,7 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 The catalog below is the contract for the SDK logger, and the observability tickets in #52 implement it. Event names follow `<domain>.<event>`. Read snapshots name the resource (`chain.timestamp`, `vault.box`); operation events use a past-tense verb (`write.confirmed`, `read.failed`). Context keys are camelCase. A `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings; durations are milliseconds; byte arrays are lowercase hex strings; errors become a message and name. Omit absent keys instead of sending `undefined`.
 
-`debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. `operation.failed` and `read.failed` choose `warn` or `error` from the classified `SdkErrorType`.
+`debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. `operation.failed` and `read.failed` choose `warn` or `error` from the classified `SdkErrorType`. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 
 #### Runtime and deployment
 
@@ -135,7 +135,7 @@ The catalog below is the contract for the SDK logger, and the observability tick
 | `indexer.wait.start` | `debug` | `round`, `timeoutMs` |
 | `indexer.wait.caught-up` | `debug` | `round`, `indexedRound`, `waitedMs` |
 | `indexer.health-failed` | `debug` | `attempt`, `message` |
-| `indexer.timeout` | `warn` | `round`, `lastIndexedRound`, `timeoutMs`, `attempts`, `message?` |
+| `indexer.timeout` | `warn` | `round`, `lastIndexedRound?`, `timeoutMs`, `attempts`, `message?` |
 | `indexer.wait-failed` | `warn` | `message` |
 | `deployment.verified` | `debug` | `registryAppId`, `specsVersion`, `programHash` |
 | `deployment.skipped` | `debug` | `reason` |

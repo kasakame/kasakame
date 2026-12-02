@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
 import { u64be } from '../claim-tree/tree.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { sdkLogger } from '../runtime/log.js'
 import { APP_SPEC, RegistryClient, SPECS_VERSION } from './clients.js'
 import { classifyChainError, SdkError } from './errors.js'
 import { readWithClassification } from './read.js'
@@ -36,7 +37,10 @@ function campaignProgramHash(): Uint8Array {
  */
 export function verifyDeployment(): Promise<void> {
   const { algorand, registryAppId } = getSdkConfig()
-  if (registryAppId === 0n) return Promise.resolve()
+  if (registryAppId === 0n) {
+    sdkLogger().debug('deployment.skipped', { reason: 'no-registry' })
+    return Promise.resolve()
+  }
   return readWithClassification({ operation: 'verifyDeployment', appId: registryAppId }, async () => {
     let registryHash: Uint8Array | undefined
     try {
@@ -62,5 +66,10 @@ export function verifyDeployment(): Promise<void> {
         { operation: 'verifyDeployment', appId: registryAppId },
       )
     }
+    sdkLogger().debug('deployment.verified', {
+      registryAppId: registryAppId.toString(),
+      specsVersion: SPECS_VERSION,
+      programHash: bytesToHex(expectedHash),
+    })
   })
 }

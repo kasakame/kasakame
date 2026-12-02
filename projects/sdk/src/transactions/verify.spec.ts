@@ -29,6 +29,10 @@ beforeEach(fixtures.resetMocks)
 describe('verifyDeployment', () => {
   it('verifyDeployment accepts a Registry with the matching Campaign hash', async () => {
     await expect(transactions.verifyDeployment()).resolves.toBeUndefined()
+    const verified = fixtures.loggerMock.debug.mock.calls.find(([event]) => event === 'deployment.verified')?.[1]
+    expect(verified).toMatchObject({ registryAppId: '1001', specsVersion: SPECS_VERSION })
+    assert(typeof verified === 'object' && verified !== null && 'programHash' in verified)
+    expect(verified.programHash).toMatch(/^[0-9a-f]{64}$/u)
   })
 
   it('verifyDeployment rejects a Registry with another Campaign hash', async () => {
@@ -90,5 +94,6 @@ describe('verifyDeployment', () => {
 
     await expect(transactions.verifyDeployment()).resolves.toBeUndefined()
     expect(fixtures.campaignProgramHashMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('deployment.skipped', { reason: 'no-registry' })
   })
 })
