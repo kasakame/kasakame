@@ -167,9 +167,7 @@ An invalid value fails before the tests start. Accepted values are `silent`,
 `info`, `warn`, `error`, and `debug`; unset means `silent`. The switch controls
 AlgoKit's logger and the SDK's structured logger; the SDK LocalNet fixture passes
 a level-filtered logger to `configureSdk`. The event names and context keys are in
-the [SDK event catalog](sdk.md#logging). `createCaptureLogger()` in
-`@kasakame/utils/testing` returns `{ logger, events }` for assertions; `events`
-records `{ level, event, context? }` in emission order. Explicit `console.log` calls need their
+the [SDK event catalog](sdk.md#logging). Explicit `console.log` calls need their
 own removal. The cap-scale progress lines in `fast-pledge.ts` remain, because
 that workflow runs for hours and needs a heartbeat. Assertion failures print
 expected and received values
