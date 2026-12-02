@@ -139,6 +139,8 @@ results.
 | `KASAKAME_TEST_LOG` | Output |
 | --- | --- |
 | unset or `silent` | None |
+| `error` | Errors only |
+| `warn` | Errors and warnings |
 | `info` | Errors, warnings, and info; no transaction debug |
 | `debug` | Everything, including transaction groups |
 
@@ -161,9 +163,10 @@ For any other test command, set the variable directly:
 KASAKAME_TEST_LOG=debug npm test
 ```
 
-An invalid value fails before the tests start. The switch controls AlgoKit's
-logger and the SDK's structured logger; the SDK LocalNet fixture passes a
-level-filtered logger to `configureSdk`. The event names and context keys are in
+An invalid value fails before the tests start. Accepted values are `silent`,
+`info`, `warn`, `error`, and `debug`; unset means `silent`. The switch controls
+AlgoKit's logger and the SDK's structured logger; the SDK LocalNet fixture passes
+a level-filtered logger to `configureSdk`. The event names and context keys are in
 the [SDK event catalog](sdk.md#logging). Explicit `console.log` calls need their
 own removal. The cap-scale progress lines in `fast-pledge.ts` remain, because
 that workflow runs for hours and needs a heartbeat. Assertion failures print

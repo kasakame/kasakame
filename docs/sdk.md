@@ -279,6 +279,8 @@ Enumerated context values:
 
 Never log mnemonics, secret keys, signing material, signed or unsigned transaction bytes, wallet session tokens, API tokens, or raw HTTP request configuration and headers. Addresses, app ids, tx ids, amounts, rounds, operation names, error messages, types, codes, and truncated TEAL `pc` and trace lines are safe.
 
+The SDK exports `createCaptureLogger()` for unit tests. It returns `{ logger, events }`; `events` records `{ level, event, context? }` in emission order, so a test can assert the exact SDK event without a mock.
+
 The CLI uses `--log-level` (or `--verbose` for `debug`), the frontend reads `VITE_LOG_LEVEL` in development, and the SDK LocalNet fixture reads `KASAKAME_TEST_LOG`. See [frontend logging](frontend.md#logging), [CLI verbose diagnostics](cli.md#verbose-diagnostics), and [test logging](testing.md#test-logging).
 
 ### Claim-tree math and replay (`claim-tree/`)
