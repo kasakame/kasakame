@@ -74,7 +74,7 @@ npm run dev             # API on http://127.0.0.1:3001
 | [`docs/testing.md`](docs/testing.md) | Contract, CLI, and frontend test strategy |
 | [`docs/work-tracking.md`](docs/work-tracking.md) | Issue creation, PR linking, work-tracking automation, and verification |
 | [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows and checks |
-| [`docs/conventions.md`](docs/conventions.md) | Lint, format, and TypeScript rules |
+| [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
 | [`docs/design.md`](docs/design.md) | Product decisions and open questions |
 
 Open work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
@@ -83,7 +83,7 @@ Agent guidance (commands, gotchas, definition of done) is in [`AGENTS.md`](AGENT
 
 ## Status
 
-Live on TestNet. Registry [`776939068`](https://lora.algokit.io/testnet/application/776939068/), ClaimsVault [`776939077`](https://lora.algokit.io/testnet/application/776939077/). This is the v0.2.0 deployment; campaigns created on the old deployment ([`774437557`](https://lora.algokit.io/testnet/application/774437557/) / [`774437570`](https://lora.algokit.io/testnet/application/774437570/)) stay there. Current work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
+Live on TestNet. Registry [`778736539`](https://lora.algokit.io/testnet/application/778736539/), ClaimsVault [`778736545`](https://lora.algokit.io/testnet/application/778736545/). This is the v0.3.0 deployment. Current work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
 
 ## License
 

@@ -6,12 +6,12 @@ import {
   MIN_CAMPAIGN_DURATION_SECONDS,
   MIN_GOAL_MICRO_ALGOS,
 } from '@kasakame/constants'
-import { CampaignFactory } from '../generated/CampaignClient.js'
 import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { waitForIndexerCatchUpBestEffort } from '../runtime/indexer.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { WalletSession } from './clients.js'
+import { CampaignFactory } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import {
@@ -38,6 +38,60 @@ export interface CreateCampaignResult extends WriteConfirmation {
   registerTxIds?: string[]
 }
 
+interface CreateFields {
+  titleBytes: Uint8Array
+  metadataUriBytes: Uint8Array
+}
+
+function validateCreateFields(title: string, metadataUri: string, goalMicroAlgos: bigint): CreateFields {
+  const titleBytes = new TextEncoder().encode(title)
+  if (titleBytes.length === 0) validationError('title is required', 'createCampaign')
+  if (titleBytes.length > MAX_TITLE_BYTES) {
+    validationError(`title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign')
+  }
+  const metadataUriBytes = new TextEncoder().encode(metadataUri)
+  if (metadataUriBytes.length > MAX_METADATA_URI_BYTES) {
+    validationError(`metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign')
+  }
+  if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS || goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) {
+    validationError(`goal must be between ${String(MIN_GOAL_MICRO_ALGOS)} and ${String(MAX_GOAL_MICRO_ALGOS)} microAlgos`, 'createCampaign')
+  }
+  return { titleBytes, metadataUriBytes }
+}
+
+function validateCreateDeadline(deadlineSeconds: bigint, now: bigint): void {
+  const earliestDeadline = now + BigInt(MIN_CAMPAIGN_DURATION_SECONDS)
+  const latestDeadline = now + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
+  if (deadlineSeconds < earliestDeadline || deadlineSeconds > latestDeadline) {
+    validationError(
+      `deadline must be between ${String(earliestDeadline)} and ${String(latestDeadline)} (chain time ${String(now)})`,
+      'createCampaign',
+    )
+  }
+}
+
+interface RegistrationResult {
+  registered: boolean
+  registerError?: string
+  registerTxIds?: string[]
+}
+
+async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<RegistrationResult> {
+  if (registryAppId === 0n) return { registered: true }
+  try {
+    const registerResult = await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId)
+    return { registered: true, registerTxIds: registerResult.txIds }
+  } catch (error) {
+    const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
+    if (isAlreadyRegisteredError(classified)) {
+      sdkLogger().debug('register.already-registered', { appId: appId.toString() })
+      return { registered: true }
+    }
+    logSdkFailure(classified)
+    return { registered: false, registerError: classified.message }
+  }
+}
+
 /**
  * Deploy a new campaign: create, then register with the Registry; nothing is funded. When registration fails the campaign still exists with `registered: false`, and `registerCampaign` retries it.
  *
@@ -56,27 +110,9 @@ export async function createCampaign(
   deadlineSeconds: bigint,
 ): Promise<CreateCampaignResult> {
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
-  const titleBytes = new TextEncoder().encode(title)
-  if (titleBytes.length === 0) validationError('title is required', 'createCampaign')
-  if (titleBytes.length > MAX_TITLE_BYTES) {
-    validationError(`title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign')
-  }
-  const metadataUriBytes = new TextEncoder().encode(metadataUri)
-  if (metadataUriBytes.length > MAX_METADATA_URI_BYTES) {
-    validationError(`metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign')
-  }
-  if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS || goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) {
-    validationError(`goal must be between ${String(MIN_GOAL_MICRO_ALGOS)} and ${String(MAX_GOAL_MICRO_ALGOS)} microAlgos`, 'createCampaign')
-  }
+  const { titleBytes, metadataUriBytes } = validateCreateFields(title, metadataUri, goalMicroAlgos)
   const now = await fetchChainTimestamp()
-  const earliestDeadline = now + BigInt(MIN_CAMPAIGN_DURATION_SECONDS)
-  const latestDeadline = now + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
-  if (deadlineSeconds < earliestDeadline || deadlineSeconds > latestDeadline) {
-    validationError(
-      `deadline must be between ${String(earliestDeadline)} and ${String(latestDeadline)} (chain time ${String(now)})`,
-      'createCampaign',
-    )
-  }
+  validateCreateDeadline(deadlineSeconds, now)
   await verifyDeployment()
   const campaignFactory = new CampaignFactory({
     algorand,
@@ -97,29 +133,10 @@ export async function createCampaign(
     }),
   )
 
-  const appId = sendResult.result.appId
+  const { appId } = sendResult.result
   const appAddress = sendResult.result.appAddress.toString()
   const confirmation = writeConfirmation(sendResult.result)
-
-  // Register with the Registry (when configured) so the browse page treats the campaign as official; first-touch credit verifies registration on-chain.
-  let registered = true
-  let registerError: string | undefined
-  let registerTxIds: string[] | undefined
-  if (registryAppId > 0n) {
-    try {
-      const registerResult = await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId)
-      registerTxIds = registerResult.txIds
-    } catch (error) {
-      const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
-      if (isAlreadyRegisteredError(classified)) {
-        sdkLogger().debug('register.already-registered', { appId: appId.toString() })
-      } else {
-        logSdkFailure(classified)
-        registered = false
-        registerError = classified.message
-      }
-    }
-  }
+  const { registered, registerError, registerTxIds } = await registerCreatedCampaign(appId, session, registryAppId)
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.
   await waitForIndexerCatchUpBestEffort()

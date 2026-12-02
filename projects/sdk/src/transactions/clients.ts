@@ -1,9 +1,13 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { TransactionSigner, TransactionWithSigner } from 'algosdk'
-import { CampaignClient } from '../generated/CampaignClient.js'
+import { APP_SPEC, CampaignClient, CampaignFactory } from '../generated/CampaignClient.js'
 import { ClaimsVaultClient } from '../generated/ClaimsVaultClient.js'
 import { RegistryClient } from '../generated/RegistryClient.js'
 import { getSdkConfig } from '../runtime/config.js'
+
+export { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
+export { SPECS_VERSION } from '../generated/specs-version.js'
+export { APP_SPEC, CampaignClient, CampaignFactory, ClaimsVaultClient, RegistryClient }
 
 export interface WalletSession {
   address: string

@@ -10,16 +10,19 @@ import { sdkLogger } from './log.js'
  * @returns A promise that resolves once the indexer has caught up, or after the timeout.
  */
 export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pollMs = 250): Promise<void> {
-  const indexer = getSdkConfig().algorand.client.indexer
+  const { indexer } = getSdkConfig().algorand.client
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
       const health = await indexer.makeHealthCheck().do()
       if (health.round >= round) return
+      // eslint-disable-next-line no-restricted-syntax -- the health check is retried until the timeout.
     } catch {
       // Indexer temporarily unreachable - retry until the timeout elapses.
     }
-    await new Promise((resolve) => setTimeout(resolve, pollMs))
+    await new Promise((resolve) => {
+      setTimeout(resolve, pollMs)
+    })
   }
   sdkLogger().warn('indexer.timeout', { round: round.toString(), timeoutMs })
 }

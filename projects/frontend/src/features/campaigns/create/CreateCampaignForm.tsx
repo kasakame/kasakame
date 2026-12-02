@@ -1,0 +1,143 @@
+import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
+import { useCreateCampaign } from './useCreateCampaign'
+
+interface CreateCampaignFormProps {
+  /** Called with the new app id after a successful create. */
+  onCreated: (appId: bigint) => void
+  onCancel: () => void
+}
+
+const CATEGORIES = ['Art', 'Music', 'Film', 'Games', 'Books', 'Tech']
+const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
+
+const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) => {
+  const form = useCreateCampaign(onCreated)
+
+  return (
+    <div className="mt-5 border-t border-line pt-5">
+      <h3 className="m-0 mb-3 text-lg">Create a campaign</h3>
+      <label className="mb-3 block text-sm text-muted">
+        Title
+        <input
+          type="text"
+          placeholder="e.g. My first novel"
+          value={form.title}
+          onChange={(e) => {
+            form.setTitle(e.target.value)
+          }}
+          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        />
+      </label>
+      <div className="mb-3 flex items-center gap-2">
+        <label
+          htmlFor="cover-file"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
+        >
+          Choose cover
+        </label>
+        <input
+          id="cover-file"
+          type="file"
+          accept="image/*"
+          onChange={(e) => {
+            // Change events carry a FileList, but the DOM type is nullable.
+            form.setImageFile(e.target.files?.[0] ?? null)
+          }}
+          className="hidden"
+        />
+        <span className="min-w-0 flex-1 truncate text-sm text-muted">{form.imageFile?.name ?? 'No file chosen'}</span>
+      </div>
+      <label className="mb-3 block text-sm text-muted">
+        Description (optional)
+        <textarea
+          placeholder="What is this campaign about?"
+          value={form.description}
+          onChange={(e) => {
+            form.setDescription(e.target.value)
+          }}
+          rows={3}
+          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        />
+      </label>
+      <label className="mb-3 block text-sm text-muted">
+        Category (optional)
+        <select
+          value={form.category}
+          onChange={(e) => {
+            form.setCategory(e.target.value)
+          }}
+          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        >
+          <option value="">Select a category</option>
+          {CATEGORIES.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="mb-3 block text-sm text-muted">
+        Goal (ALGO)
+        <input
+          type="number"
+          min="0"
+          max={MAX_GOAL_ALGO}
+          step="any"
+          placeholder="e.g. 100"
+          value={form.goal}
+          onChange={(e) => {
+            form.setGoal(e.target.value)
+          }}
+          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        />
+      </label>
+      <label className="mb-3 block text-sm text-muted">
+        End date and time
+        <input
+          type="datetime-local"
+          min={form.minDeadline}
+          max={form.maxDeadline}
+          value={form.deadline}
+          onChange={(e) => {
+            form.setDeadline(e.target.value)
+          }}
+          className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        />
+        <span className="block text-xs text-muted">
+          {form.deadlinePreview === undefined ? 'Choose when the campaign ends.' : `Ends ${form.deadlinePreview}.`} Between 1 and 180 days
+          from now.
+        </span>
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!form.canSubmit}
+          onClick={() => void form.handleSubmit()}
+        >
+          {form.busy ? 'Creating…' : 'Create'}
+        </button>
+      </div>
+      {form.unregistered && (
+        <button
+          type="button"
+          className="mt-3 cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={form.busy}
+          onClick={() => void form.handleRetryRegistration()}
+        >
+          {form.busy ? 'Retrying…' : 'Retry registration'}
+        </button>
+      )}
+      {form.message && <p className="mt-3 mb-0 text-sm text-muted">{form.message}</p>}
+    </div>
+  )
+}
+
+export default CreateCampaignForm

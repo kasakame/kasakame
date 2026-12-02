@@ -11,7 +11,7 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import { SdkError, classifyChainError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
-import { minimumFee, spendExtraFee } from './fees.js'
+import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { registrationBox } from './register.js'
 import { vaultAddress, vaultBoxRef } from './vault.js'
 
@@ -40,7 +40,7 @@ async function buildPledgeGroup(
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)
   await waitForIndexerCatchUp()
-  const tree = await loadTree(appId, vaultAppId, vaultAddress())
+  const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
     throw new SdkError('chain-state', 'campaign reached its maximum size; it can no longer accept pledges', {
@@ -135,7 +135,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
   const minFee = await minimumFee(algorand)
   const attempt = async (): Promise<WriteConfirmation> => {
     await waitForIndexerCatchUp()
-    const tree = await loadTree(appId, vaultAppId, vaultAddress())
+    const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
     const client = campaignClientFor(appId, session)
     const result = await client.send.cancelPledge({
       args: {
@@ -147,7 +147,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
       sender: session.address,
       appReferences: [vaultAppId],
       boxReferences: vaultBoxRef(appId),
-      extraFee: microAlgos(spendExtraFee(tree, leaf.position, 2, minFee)),
+      extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
     })
     return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
   }

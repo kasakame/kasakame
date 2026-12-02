@@ -1,4 +1,5 @@
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import {
@@ -12,7 +13,12 @@ import {
   throwSdkError,
 } from './errors.js'
 
-const loggerMock = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }))
+const loggerMock = vi.hoisted(() => ({
+  debug: vi.fn<(...args: unknown[]) => unknown>(),
+  info: vi.fn<(...args: unknown[]) => unknown>(),
+  warn: vi.fn<(...args: unknown[]) => unknown>(),
+  error: vi.fn<(...args: unknown[]) => unknown>(),
+}))
 
 vi.mock('../runtime/log.js', () => ({ sdkLogger: () => loggerMock }))
 
@@ -46,7 +52,7 @@ describe('SdkError', () => {
       txId: 'TX',
     })
     expect(error.cause).toBe(cause)
-    expect(error.details).toEqual({ raw: true })
+    expect(error.details).toStrictEqual({ raw: true })
   })
 
   it('leaves absent options undefined', () => {
@@ -128,6 +134,12 @@ describe('classifyChainError', () => {
     expect(classifyChainError(new Error('socket hang up')).type).toBe('network')
   })
 
+  it('classifies a long not-found candidate without backtracking', () => {
+    const text = 'application '.repeat(10_000)
+    expect(classifyChainError(new Error(text)).type).toBe('unknown')
+    expect(classifyChainError(new Error(`application ${'a'.repeat(10_000)} not found`)).type).toBe('not-found')
+  })
+
   it('leaves a non-chain failure unknown and preserves a non-Error message', () => {
     expect(classifyChainError('boom')).toMatchObject({ type: 'unknown', message: 'boom', cause: 'boom', details: 'boom' })
     const unknown = classifyChainError(new Error('boom'))
@@ -164,7 +176,7 @@ describe('classifyChainError', () => {
       (entry) => entry.classified.code === undefined || entry.classified.type === 'unknown',
     )
 
-    expect(unclassified).toEqual([])
+    expect(unclassified).toStrictEqual([])
   })
 })
 
@@ -230,7 +242,8 @@ describe('submission wrappers', () => {
     )
     expect(withoutApp).toBeInstanceOf(SdkError)
     expect(withoutApp).toMatchObject({ type: 'unknown', operation: 'createCampaign' })
-    expect((withoutApp as SdkError).appId).toBeUndefined()
+    assert(withoutApp instanceof SdkError)
+    expect(withoutApp.appId).toBeUndefined()
     expect(loggerMock.error).toHaveBeenCalledWith('operation.failed', { operation: 'createCampaign', type: 'unknown' })
   })
 

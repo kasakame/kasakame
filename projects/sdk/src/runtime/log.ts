@@ -1,13 +1,13 @@
 /** Structured SDK logger; every method takes a stable event name and JSON-friendly context. */
 export interface SdkLogger {
   /** Detailed diagnostics for routing and recovery decisions. */
-  debug(event: string, context?: Readonly<Record<string, unknown>>): void
+  debug: (event: string, context?: Readonly<Record<string, unknown>>) => void
   /** Notable successful steps. */
-  info(event: string, context?: Readonly<Record<string, unknown>>): void
+  info: (event: string, context?: Readonly<Record<string, unknown>>) => void
   /** Recoverable failures, such as an indexer wait timeout. */
-  warn(event: string, context?: Readonly<Record<string, unknown>>): void
+  warn: (event: string, context?: Readonly<Record<string, unknown>>) => void
   /** Failures the caller will also see. */
-  error(event: string, context?: Readonly<Record<string, unknown>>): void
+  error: (event: string, context?: Readonly<Record<string, unknown>>) => void
 }
 
 /** Minimum severity a logger prints; `debug` is the most verbose. */

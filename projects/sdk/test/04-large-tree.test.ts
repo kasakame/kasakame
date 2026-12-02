@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, pledge, refund } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSpendFee,
@@ -15,7 +16,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK large tree (localnet)', () => {
@@ -44,9 +44,9 @@ describe('SDK large tree (localnet)', () => {
       const backerBeforeCancel = await accountInfo(stack.algorand, backer.address)
       await cancelPledge(appId, backer, leaf9)
       const backerAfterCancel = await accountInfo(stack.algorand, backer.address)
-      expect(backerAfterCancel.balance - backerBeforeCancel.balance).toEqual(leaf9.amount - campaignSpendFee(stack.minFee, size, 9n))
-      expect(backerAfterCancel.minBalance).toEqual(backerBeforeCancel.minBalance)
-      expect((await headerOf(appId)).raisedMicroAlgos).toEqual(BigInt(LARGE_TREE_SIZE - 1) * MICRO_ALGOS_PER_ALGO)
+      expect(backerAfterCancel.balance - backerBeforeCancel.balance).toStrictEqual(leaf9.amount - campaignSpendFee(stack.minFee, size, 9n))
+      expect(backerAfterCancel.minBalance).toStrictEqual(backerBeforeCancel.minBalance)
+      expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(BigInt(LARGE_TREE_SIZE - 1) * MICRO_ALGOS_PER_ALGO)
 
       await advancePastDeadline(fixture)
 
@@ -54,14 +54,16 @@ describe('SDK large tree (localnet)', () => {
       const backerBeforeRefund = await accountInfo(stack.algorand, backer.address)
       await refund(appId, backer, leaf10)
       const backerAfterRefund = await accountInfo(stack.algorand, backer.address)
-      expect(backerAfterRefund.balance - backerBeforeRefund.balance).toEqual(leaf10.amount - campaignSpendFee(stack.minFee, size, 10n))
+      expect(backerAfterRefund.balance - backerBeforeRefund.balance).toStrictEqual(
+        leaf10.amount - campaignSpendFee(stack.minFee, size, 10n),
+      )
       await deleteCampaign(appId, creator)
 
       const leaf11 = leafAt(await fetchMyLeaves(appId, backer.address), 11)
       const backerBeforeVaultRefund = await accountInfo(stack.algorand, backer.address)
       await refund(appId, backer, leaf11)
       const backerAfterVaultRefund = await accountInfo(stack.algorand, backer.address)
-      expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toEqual(
+      expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toStrictEqual(
         leaf11.amount - vaultSpendFee(stack.minFee, size, 11n),
       )
       expectVaultBox(await fetchVaultBox(appId), {

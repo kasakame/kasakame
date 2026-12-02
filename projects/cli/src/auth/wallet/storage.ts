@@ -3,9 +3,40 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+const SESSION_PRIMITIVES: readonly (readonly [keyof IWalletConnectSession, 'boolean' | 'number' | 'string'])[] = [
+  ['connected', 'boolean'],
+  ['chainId', 'number'],
+  ['bridge', 'string'],
+  ['key', 'string'],
+  ['clientId', 'string'],
+  ['peerId', 'string'],
+  ['handshakeId', 'number'],
+  ['handshakeTopic', 'string'],
+]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+function isMetaOrNull(value: unknown): boolean {
+  return value === null || typeof value === 'object'
+}
+
+function isWalletSession(value: unknown): value is IWalletConnectSession {
+  if (!isRecord(value)) return false
+  const primitives = SESSION_PRIMITIVES.every(([field, type]) => typeof value[field] === type)
+  return primitives && isStringArray(value.accounts) && isMetaOrNull(value.clientMeta) && isMetaOrNull(value.peerMeta)
+}
+
 /** Store one WalletConnect session in a JSON file. */
 export class FileSessionStorage implements ISessionStorage {
   /**
+   * Create the storage and its private directory.
+   *
    * @param file Session file path.
    */
   constructor(private readonly file: string) {
@@ -14,7 +45,8 @@ export class FileSessionStorage implements ISessionStorage {
 
   getSession(): IWalletConnectSession | null {
     try {
-      return JSON.parse(readFileSync(this.file, 'utf8')) as IWalletConnectSession
+      const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'))
+      return isWalletSession(parsed) ? parsed : null
     } catch {
       return null
     }

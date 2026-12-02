@@ -1,6 +1,12 @@
 import type { TreeState } from './tree.js'
 import { buildNodes, foldPeaks, peaksWithLevels, treeFrontier } from './tree.js'
 
+const TREE_MAX_LEVELS = 64
+const TREE_BRANCHING_FACTOR = 2n
+const BASE32_BITS_PER_CHAR = 5
+const BITS_PER_BYTE = 8
+const BYTE_MASK = 255
+
 /** An authentication path: within-peak siblings (ascending), higher-peak fold (if any), lower peaks (ascending). */
 export interface AuthPath {
   siblings: Uint8Array[]
@@ -17,10 +23,10 @@ export interface AuthPath {
  */
 export function pathShape(n: bigint, k: bigint): { r: number; c: number; hasTop: boolean } {
   let r = 0
-  for (let level = 0; level < 64; level++) {
+  for (let level = 0; level < TREE_MAX_LEVELS; level++) {
     const i = k >> BigInt(level)
     const sib = (i & 1n) === 0n ? i + 1n : i - 1n
-    if ((sib + 1n) * 2n ** BigInt(level) <= n) {
+    if ((sib + 1n) * TREE_BRANCHING_FACTOR ** BigInt(level) <= n) {
       r += 1
     } else {
       break
@@ -49,12 +55,14 @@ export function treePathFor(state: TreeState, k: number): AuthPath {
   const nodes = buildNodes(state.leaves)
   const { r } = pathShape(BigInt(n), BigInt(k))
   const siblings: Uint8Array[] = []
-  nodes.forEach((row, l) => {
-    if (l >= r) return
+  for (const [l, row] of nodes.entries()) {
+    if (l >= r) continue
     // Index provably in range (r counts only levels whose sibling block exists).
-    const [sib] = row.slice(Number((BigInt(k) >> BigInt(l)) ^ 1n)) as [Uint8Array]
+    const sib = row[Number((BigInt(k) >> BigInt(l)) ^ 1n)]
+    /* v8 ignore next - the index is provably in range */
+    if (sib === undefined) throw new RangeError('missing sibling')
     siblings.push(sib)
-  })
+  }
   const peaks = peaksWithLevels(n, nodes)
   const higher = peaks.filter((peak) => peak.level > r).map((peak) => peak.value)
   const lower = peaks.filter((peak) => peak.level < r).map((peak) => peak.value)
@@ -115,11 +123,11 @@ export function base32ToBytes(input: string): Uint8Array {
   for (const char of input) {
     const digit = BASE32_ALPHABET.indexOf(char)
     if (digit < 0) throw new Error(`bad base32 character: ${char}`)
-    value = (value << 5) | digit
-    bits += 5
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 255)
-      bits -= 8
+    value = (value << BASE32_BITS_PER_CHAR) | digit
+    bits += BASE32_BITS_PER_CHAR
+    if (bits >= BITS_PER_BYTE) {
+      out.push((value >>> (bits - BITS_PER_BYTE)) & BYTE_MASK)
+      bits -= BITS_PER_BYTE
       value &= (1 << bits) - 1
     }
   }

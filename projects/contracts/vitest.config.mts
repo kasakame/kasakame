@@ -1,6 +1,7 @@
 import { puyaTsTransformer } from '@algorandfoundation/algorand-typescript-testing/vitest-transformer'
 import typescript from '@rollup/plugin-typescript'
-import { defineConfig, type Plugin } from 'vitest/config'
+import type { Plugin } from 'vitest/config'
+import { defineConfig } from 'vitest/config'
 import type { TestSpecification } from 'vitest/node'
 import { BaseSequencer } from 'vitest/node'
 
@@ -9,6 +10,8 @@ import { BaseSequencer } from 'vitest/node'
  */
 class PathOrderSequencer extends BaseSequencer {
   /**
+   * Sort by module id.
+   *
    * @param files The test files to order.
    * @returns The files sorted by module path.
    */
@@ -34,11 +37,21 @@ export default defineConfig({
       { name: 'always', description: 'Independent test; runs alone and after unrelated failures.' },
       { name: 'chain', description: 'Ordered test; shares state with earlier tests in its file.' },
     ],
-    // Coverage measures the contract source only: V8 tracks the puya-transformed code back to `.algo.ts`.
+    // Coverage measures the contract source and the offline deploy/script helpers: V8 tracks the puya-transformed code back to `.algo.ts`.
     coverage: {
       provider: 'v8',
-      include: ['smart_contracts/**/*.algo.ts'],
-      exclude: ['**/*.algo.spec.ts', '**/*.algo.test.ts', 'smart_contracts/artifacts/**'],
+      include: ['smart_contracts/**/*.algo.ts', 'deploy/**/*.ts', 'scripts/**/*.ts'],
+      exclude: [
+        '**/*.spec.ts', // Test files.
+        '**/*.test.ts', // Test files.
+        'test/**', // Contract LocalNet suites and fixtures; covered by the integration lane.
+        'smart_contracts/artifacts/**', // Generated build output.
+        'deploy/index.ts', // Deploy CLI entry; it runs the network deployers.
+        'scripts/advance-time.ts', // LocalNet clock helper; needs algod.
+        'scripts/fund-account.ts', // LocalNet dispenser helper; needs algod.
+        'scripts/demo/seed.ts', // Demo seeder; needs LocalNet or TestNet.
+        'scripts/demo/unseed.ts', // Demo cleanup; needs LocalNet or TestNet.
+      ],
       reporter: ['text', 'json-summary'],
       // Statements stays un-thresholded: the `@abimethod` decorator wraps each signature in a statement V8 never marks.
       thresholds: {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runLogout } from './logout.js'
 import { commandContext } from './test-fixtures.js'
 
-const logoutMock = vi.hoisted(() => vi.fn())
+const logoutMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('../auth/wallet/index.js', () => ({ logout: logoutMock }))
 

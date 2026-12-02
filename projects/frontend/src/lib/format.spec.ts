@@ -58,7 +58,7 @@ describe('formatDeadline', () => {
 describe('toDateTimeLocal', () => {
   it('formats a minute-aligned timestamp as a local datetime-local value', () => {
     const value = toDateTimeLocal(1_000_000_020n)
-    expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u)
     expect(new Date(value).getTime()).toBe(1_000_000_020_000)
   })
 })

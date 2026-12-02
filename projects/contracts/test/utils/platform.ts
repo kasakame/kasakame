@@ -15,13 +15,15 @@ import {
   VAULT_BOX_MBR_MICRO_ALGOS,
 } from '@kasakame/constants'
 import { specProgramHash } from '@kasakame/utils'
-import { accountInfo, deployPlatform, vaultBoxRef, type PlatformStack } from '@kasakame/utils/testing'
+import type { PlatformStack } from '@kasakame/utils/testing'
+import { accountInfo, deployPlatform, vaultBoxRef } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect } from 'vitest'
 import { CAMPAIGN_MBR, DEFAULT_GOAL, REGISTRY_MBR, VAULT_MBR } from './campaign'
+import { measureEnabled, recordMeasurement } from './measure'
 
 /** The three ARC-56 specs the integration suites deploy. */
 export interface ContractSpecs {
@@ -33,10 +35,15 @@ export interface ContractSpecs {
 function readSpec(relativePath: string): Arc56Contract {
   const file = path.resolve(__dirname, '../../smart_contracts/artifacts', relativePath)
   if (!fs.existsSync(file)) throw new Error(`${relativePath} not found; run \`npm run build\` first.`)
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the generated ARC-56 document is defined by the compiler.
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Arc56Contract
 }
 
-/** @returns The compiled ARC-56 specs (requires `npm run build`). */
+/**
+ * Load the compiled ARC-56 specs.
+ *
+ * @returns The compiled ARC-56 specs (requires `npm run build`).
+ */
 export function loadContractSpecs(): ContractSpecs {
   return {
     campaign: readSpec('campaign/Campaign.arc56.json'),
@@ -83,7 +90,7 @@ export interface DeployStackOptions {
  */
 export async function deployStack(fixture: AlgorandFixture, options: DeployStackOptions = {}): Promise<ContractStack> {
   await fixture.newScope()
-  const algorand = fixture.context.algorand
+  const { algorand } = fixture.context
   const specs = loadContractSpecs()
   const owner = await fixture.context.generateAccount({ initialFunds: (options.ownerAlgo ?? 50).algo(), suppressLog: true })
   const sweeper = await fixture.context.generateAccount({ initialFunds: (10).algo(), suppressLog: true })
@@ -109,15 +116,15 @@ export async function deployStack(fixture: AlgorandFixture, options: DeployStack
 
   const ownerAfter = await accountInfo(algorand, ownerAddress)
   const operations = 3 + (fundVault > 0n ? 1 : 0) + (bindVaultToRegistry ? 1 : 0)
-  expect(ownerAfter.minBalance - ownerBefore.minBalance).toEqual(REGISTRY_MBR + VAULT_MBR)
-  expect(ownerBefore.balance - ownerAfter.balance - PLATFORM_STORAGE_RESERVE_MICRO_ALGOS - fundVault).toEqual(
+  expect(ownerAfter.minBalance - ownerBefore.minBalance).toStrictEqual(REGISTRY_MBR + VAULT_MBR)
+  expect(ownerBefore.balance - ownerAfter.balance - PLATFORM_STORAGE_RESERVE_MICRO_ALGOS - fundVault).toStrictEqual(
     BigInt(operations) * FEE_MICRO_ALGOS,
   )
-  expect(await accountInfo(algorand, registry.address)).toEqual({
+  expect(await accountInfo(algorand, registry.address)).toStrictEqual({
     balance: PLATFORM_STORAGE_RESERVE_MICRO_ALGOS,
     minBalance: ACCOUNT_BASE_MICRO_ALGOS,
   })
-  expect(await accountInfo(algorand, vault.address)).toEqual({ balance: fundVault, minBalance: ACCOUNT_BASE_MICRO_ALGOS })
+  expect(await accountInfo(algorand, vault.address)).toStrictEqual({ balance: fundVault, minBalance: ACCOUNT_BASE_MICRO_ALGOS })
 
   return { algorand, specs, owner, sweeper, ownerAddress, sweeperAddress, registry, vault }
 }
@@ -153,10 +160,10 @@ export async function registerCampaign(stack: ContractStack, appId: bigint, crea
   })
   const creatorAfter = await accountInfo(stack.algorand, creatorAddr)
   const registryAfter = await accountInfo(stack.algorand, stack.registry.address)
-  expect(creatorBefore.balance - creatorAfter.balance - REGISTER_DEPOSIT_MICRO_ALGOS).toEqual(REGISTER_GROUP_FEE_MICRO_ALGOS)
-  expect(creatorAfter.minBalance).toEqual(creatorBefore.minBalance)
-  expect(registryAfter.minBalance - registryBefore.minBalance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
-  expect(registryAfter.balance - registryBefore.balance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
+  expect(creatorBefore.balance - creatorAfter.balance - REGISTER_DEPOSIT_MICRO_ALGOS).toStrictEqual(REGISTER_GROUP_FEE_MICRO_ALGOS)
+  expect(creatorAfter.minBalance).toStrictEqual(creatorBefore.minBalance)
+  expect(registryAfter.minBalance - registryBefore.minBalance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
+  expect(registryAfter.balance - registryBefore.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS)
 }
 
 /** Options for {@link deployCampaign}. */
@@ -207,11 +214,14 @@ export async function deployCampaign(
     appReferences: [vaultId],
     suppressLog: true,
   })
-  const appId = appClient.appId
+  const { appId } = appClient
   const creatorAfterCreate = await accountInfo(stack.algorand, creatorAddr)
-  expect(creatorBefore.balance - creatorAfterCreate.balance).toEqual(FEE_MICRO_ALGOS)
-  expect(creatorAfterCreate.minBalance - creatorBefore.minBalance).toEqual(CAMPAIGN_MBR)
-  expect(await accountInfo(stack.algorand, appClient.appAddress.toString())).toEqual({ balance: 0n, minBalance: ACCOUNT_BASE_MICRO_ALGOS })
+  expect(creatorBefore.balance - creatorAfterCreate.balance).toStrictEqual(FEE_MICRO_ALGOS)
+  expect(creatorAfterCreate.minBalance - creatorBefore.minBalance).toStrictEqual(CAMPAIGN_MBR)
+  expect(await accountInfo(stack.algorand, appClient.appAddress.toString())).toStrictEqual({
+    balance: 0n,
+    minBalance: ACCOUNT_BASE_MICRO_ALGOS,
+  })
   if (options.register ?? true) await registerCampaign(stack, appId, creatorAddr)
   return { appClient, appId }
 }
@@ -262,17 +272,21 @@ export async function deleteCampaign(
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
     extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
   })
+  if (measureEnabled()) {
+    const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
+    recordMeasurement('cleanup', simulation.simulateResponse, { takes: 0, appCalls: 0, feeMicroAlgos: CLEANUP_GROUP_FEE_MICRO_ALGOS })
+  }
   await composer.send({ suppressLog: true })
   const creatorAfter = await accountInfo(stack.algorand, creatorAddr)
   const registryAfter = await accountInfo(stack.algorand, stack.registry.address)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(creatorBefore.minBalance - creatorAfter.minBalance).toEqual(CAMPAIGN_MBR)
-  expect(creatorAfter.balance - creatorBefore.balance).toEqual(
+  expect(creatorBefore.minBalance - creatorAfter.minBalance).toStrictEqual(CAMPAIGN_MBR)
+  expect(creatorAfter.balance - creatorBefore.balance).toStrictEqual(
     (registered ? REGISTER_DEPOSIT_MICRO_ALGOS : 0n) - CLEANUP_GROUP_FEE_MICRO_ALGOS,
   )
-  expect(registryBefore.minBalance - registryAfter.minBalance).toEqual(registered ? REGISTER_DEPOSIT_MICRO_ALGOS : 0n)
-  expect(registryBefore.balance - registryAfter.balance).toEqual(registered ? REGISTER_DEPOSIT_MICRO_ALGOS : 0n)
-  expect(vaultBefore.minBalance - vaultAfter.minBalance).toEqual(vaultBoxRelease ? VAULT_BOX_MBR_MICRO_ALGOS : 0n)
+  expect(registryBefore.minBalance - registryAfter.minBalance).toStrictEqual(registered ? REGISTER_DEPOSIT_MICRO_ALGOS : 0n)
+  expect(registryBefore.balance - registryAfter.balance).toStrictEqual(registered ? REGISTER_DEPOSIT_MICRO_ALGOS : 0n)
+  expect(vaultBefore.minBalance - vaultAfter.minBalance).toStrictEqual(vaultBoxRelease ? VAULT_BOX_MBR_MICRO_ALGOS : 0n)
 }
 
 /**

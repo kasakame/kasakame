@@ -1,0 +1,141 @@
+import algosdk from 'algosdk'
+import type { FastifyInstance } from 'fastify'
+import { createHash } from 'node:crypto'
+import nacl from 'tweetnacl'
+
+/** A generated test account. */
+interface Keypair {
+  address: string
+  sk: Uint8Array
+}
+
+/**
+ * Narrow a decoded value to a plain object.
+ *
+ * @param value Decoded value.
+ * @returns True when the value is a plain record.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Generate a test keypair.
+ *
+ * @returns The address and signing key.
+ */
+function keypair(): Keypair {
+  const account = algosdk.generateAccount()
+  return { address: account.addr.toString(), sk: account.sk }
+}
+
+/**
+ * Base64-encode bytes for request bodies.
+ *
+ * @param bytes Raw bytes.
+ * @returns The base64 string.
+ */
+function bytesToBase64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+}
+
+/**
+ * Minimal SIWA request carrying the challenge nonce; plain stringify suffices because the backend hashes the received bytes.
+ *
+ * @param nonce Challenge nonce from `createChallenge`.
+ * @param address Signer address.
+ * @param domain Deployment domain.
+ * @returns SIWA JSON string.
+ */
+function siwaData(nonce: string, address: string, domain = 'localhost'): string {
+  return JSON.stringify({
+    domain,
+    chain_id: 'algorand:testnet',
+    account_address: address,
+    type: 'ed25519',
+    uri: 'http://localhost:5173',
+    version: '1',
+    statement: 'test sign-in',
+    nonce,
+    'issued-at': new Date().toISOString(),
+  })
+}
+
+/**
+ * ARC-60 test signature: ed25519 over sha256(data) || sha256(authenticatorData).
+ *
+ * @param data Exact SIWA JSON string that was signed.
+ * @param sk Signing secret key.
+ * @param domain Domain hashed into the authenticator data.
+ * @returns Base64 authenticator data and signature.
+ */
+function arc60Sign(data: string, sk: Uint8Array, domain = 'localhost'): { authenticatorData: string; signature: string } {
+  const authenticatorData = createHash('sha256').update(domain).digest()
+  const toSign = new Uint8Array([...createHash('sha256').update(data).digest(), ...createHash('sha256').update(authenticatorData).digest()])
+  return { authenticatorData: bytesToBase64(authenticatorData), signature: bytesToBase64(nacl.sign.detached(toSign, sk)) }
+}
+
+/**
+ * Sign in through the ARC-60 route and return the bearer token.
+ *
+ * @param app Fastify instance.
+ * @param address Signer address; generated when omitted.
+ * @param sk Signing key; generated with the address when omitted.
+ * @returns The session token.
+ */
+async function token(app: FastifyInstance, address?: string, sk?: Uint8Array): Promise<string> {
+  const account = address === undefined || sk === undefined ? keypair() : { address, sk }
+  const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address: account.address } })
+  const { nonce } = challenge.json<{ nonce: string }>()
+  const data = siwaData(nonce, account.address)
+  const { authenticatorData, signature } = arc60Sign(data, account.sk)
+  const verified = await app.inject({
+    method: 'POST',
+    url: '/auth/verify',
+    payload: { address: account.address, data, authenticatorData, signature },
+  })
+  return verified.json<{ token: string }>().token
+}
+
+/**
+ * Build a signed login payment for the transaction proof path; plain object assembly suffices because the backend checks the received bytes.
+ *
+ * @param nonce Challenge nonce from `createChallenge`.
+ * @param address Signer address (sender and receiver).
+ * @param sk Signing secret key.
+ * @param overrides Optional field replacements for negative tests.
+ * @param overrides.amount Payment amount (default zero).
+ * @param overrides.receiver Payment receiver (default the sender).
+ * @param overrides.closeTo Close-out target (absent by default).
+ * @param overrides.rekeyTo Rekey target (absent by default).
+ * @param overrides.note Note text (default the login note for the nonce).
+ * @returns Base64 signed transaction bytes.
+ */
+function loginPaymentBlob(
+  nonce: string,
+  address: string,
+  sk: Uint8Array,
+  overrides: { amount?: bigint; receiver?: string; closeTo?: string; rekeyTo?: string; note?: string } = {},
+): string {
+  const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+    sender: address,
+    receiver: overrides.receiver ?? address,
+    amount: overrides.amount ?? BigInt(0),
+    ...(overrides.closeTo === undefined ? {} : { closeRemainderTo: overrides.closeTo }),
+    ...(overrides.rekeyTo === undefined ? {} : { rekeyTo: overrides.rekeyTo }),
+    note: new TextEncoder().encode(overrides.note ?? `kasakame login localhost ${nonce}`),
+    suggestedParams: {
+      fee: BigInt(0),
+      minFee: BigInt(1000),
+      firstValid: BigInt(1),
+      lastValid: BigInt(1001),
+      genesisID: 'testnet-v1.0',
+      genesisHash: new Uint8Array(32),
+    },
+  })
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- fixtures use explicit fees, so the deprecation's flat-fee rationale does not apply.
+  return bytesToBase64(algosdk.signTransaction(txn, sk).blob)
+}
+
+export { arc60Sign, bytesToBase64, isRecord, keypair, loginPaymentBlob, siwaData, token }
+export type { Keypair }

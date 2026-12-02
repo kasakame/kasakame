@@ -1,26 +1,33 @@
 import { programHash } from '@kasakame/utils'
 import type { TransactionSigner } from 'algosdk'
 import algosdk from 'algosdk'
-import { type Mock, vi } from 'vitest'
+import type { Mock } from 'vitest'
+import { vi } from 'vitest'
 
-function mock(): Mock {
-  return vi.fn()
+function mock(): Mock<(...args: unknown[]) => unknown> {
+  return vi.fn<(...args: unknown[]) => unknown>()
+}
+
+type CallMock = Mock<(call: Record<string, unknown>) => unknown>
+
+function callMock(): CallMock {
+  return vi.fn<(call: Record<string, unknown>) => unknown>()
 }
 
 export const sendCreateMock = mock()
 export const sendRegisterMock = mock()
 export const sendUnregisterMock = mock()
-export const sendClaimMock = mock()
-export const sendCancelPledgeMock = mock()
+export const sendClaimMock = callMock()
+export const sendCancelPledgeMock = callMock()
 export const sendDeleteMock = mock()
-export const sendFinalizeMock = mock()
-export const sendReleaseClaimedMock = mock()
-export const sendSettleOpenMock = mock()
-export const paramsPledgeMock = mock()
+export const sendFinalizeMock = callMock()
+export const sendReleaseClaimedMock = callMock()
+export const sendSettleOpenMock = callMock()
+export const paramsPledgeMock = callMock()
 export const paramsCreditMock = mock()
-export const paramsCampaignRefundMock = mock()
-export const paramsVaultRefundMock = mock()
-export const paramsUnregisterMock = mock()
+export const paramsCampaignRefundMock = callMock()
+export const paramsVaultRefundMock = callMock()
+export const paramsUnregisterMock = callMock()
 export const paymentMock = mock()
 export const composerAddMock = mock()
 export const composerBuildMock = mock()
@@ -40,7 +47,7 @@ export const pathBlobMock = mock()
 export const registryAppIdMock = mock()
 export const registryClientIdMock = mock()
 export const getSuggestedParamsMock = mock()
-export const campaignProgramHashMock = mock()
+export const campaignProgramHashMock = vi.fn<() => Uint8Array | undefined>()
 
 export const appSpecMock: { name: string; byteCode?: { approval: string; clear: string } } = {
   name: 'Campaign',
@@ -54,11 +61,11 @@ export const campaignClientModule = {
   CampaignClient: class {
     appAddress = 'ESCROWADDRESS'
     params = {
-      pledge: (...args: unknown[]) => paramsPledgeMock(...args),
-      cancelPledge: (...args: unknown[]) => paramsPledgeMock(...args),
-      refund: (...args: unknown[]) => paramsCampaignRefundMock(...args),
-      claim: (...args: unknown[]) => paramsPledgeMock(...args),
-      delete: { delete: (...args: unknown[]) => paramsPledgeMock(...args) },
+      pledge: (call: Record<string, unknown>) => paramsPledgeMock(call),
+      cancelPledge: (call: Record<string, unknown>) => paramsPledgeMock(call),
+      refund: (call: Record<string, unknown>) => paramsCampaignRefundMock(call),
+      claim: (call: Record<string, unknown>) => paramsPledgeMock(call),
+      delete: { delete: (call: Record<string, unknown>) => paramsPledgeMock(call) },
     }
     send = {
       claim: sendClaimMock,
@@ -76,7 +83,7 @@ export const vaultClientModule = {
     appAddress = 'VAULTADDRESS'
     params = {
       credit: (...args: unknown[]) => paramsCreditMock(...args),
-      refund: (...args: unknown[]) => paramsVaultRefundMock(...args),
+      refund: (call: Record<string, unknown>) => paramsVaultRefundMock(call),
     }
     send = {
       settleOpen: sendSettleOpenMock,
@@ -101,7 +108,7 @@ export const registryClientModule = {
       registryClientIdMock(params?.appId)
     }
     params = {
-      unregister: (...args: unknown[]) => paramsUnregisterMock(...args),
+      unregister: (call: Record<string, unknown>) => paramsUnregisterMock(call),
     }
     send = {
       register: sendRegisterMock,
@@ -145,6 +152,7 @@ export const runtimeIndexerModule = {
   waitForIndexerCatchUpBestEffort: async (...args: unknown[]) => {
     try {
       await waitForIndexerCatchUpMock(...args)
+      // eslint-disable-next-line no-restricted-syntax -- the write is confirmed; the next read retries.
     } catch {
       // The write is confirmed; the next read retries.
     }
@@ -157,7 +165,7 @@ export const runtimeClockModule = {
 
 export const session = {
   address: 'ADDRESS',
-  // eslint-disable-next-line no-restricted-syntax -- partial TransactionSigner fake for transaction assembly.
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial TransactionSigner fake for transaction assembly.
   signer: (() => new Uint8Array()) as unknown as TransactionSigner,
 }
 
@@ -209,7 +217,7 @@ export function resetMocks(): void {
   sendCreateMock.mockResolvedValue({
     result: { appId: 9n, appAddress: { toString: () => 'ESCROW' }, txIds: ['CREATE'], confirmation: { confirmedRound: 99n } },
   })
-  for (const mock of [
+  for (const sendMock of [
     sendRegisterMock,
     sendUnregisterMock,
     sendClaimMock,
@@ -219,6 +227,6 @@ export function resetMocks(): void {
     sendFinalizeMock,
     sendReleaseClaimedMock,
   ]) {
-    mock.mockResolvedValue({ confirmation: { confirmedRound: 99n }, txIds: ['CLIENT'] })
+    sendMock.mockResolvedValue({ confirmation: { confirmedRound: 99n }, txIds: ['CLIENT'] })
   }
 }

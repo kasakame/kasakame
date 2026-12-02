@@ -1,13 +1,8 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useState } from 'react'
-import Footer from './features/app/Footer'
-import Nav from './features/app/Nav'
-import Profile from './features/app/Profile'
-import Settings from './features/app/Settings'
-import CampaignDetail from './features/campaigns/CampaignDetail'
-import CampaignList from './features/campaigns/CampaignList'
-import CreateCampaignForm from './features/campaigns/CreateCampaignForm'
-import MyPledges from './features/campaigns/MyPledges'
+import { Profile, Settings } from './features/account'
+import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
+import { Footer, Nav } from './features/layout'
 
 type View =
   | { kind: 'list' }
@@ -18,17 +13,34 @@ type View =
   | { kind: 'projects' }
   | { kind: 'settings' }
 
+function viewOf(state: unknown): View {
+  if (typeof state !== 'object' || state === null || !('kind' in state)) return { kind: 'list' }
+  switch (state.kind) {
+    case 'list':
+    case 'create':
+    case 'profile':
+    case 'pledges':
+    case 'projects':
+    case 'settings':
+      return { kind: state.kind }
+    case 'detail':
+      return 'appId' in state && typeof state.appId === 'bigint' ? { kind: 'detail', appId: state.appId } : { kind: 'list' }
+    default:
+      return { kind: 'list' }
+  }
+}
+
 const Home = () => {
   const [view, setView] = useState<View>({ kind: 'list' })
   const { activeAddress } = useWallet()
 
   const navigate = useCallback((next: View) => {
-    window.history.pushState(next, '')
+    globalThis.history.pushState(next, '')
     setView(next)
   }, [])
 
   const goBack = useCallback(() => {
-    window.history.back()
+    globalThis.history.back()
   }, [])
 
   const navigateHome = useCallback(() => {
@@ -49,12 +61,12 @@ const Home = () => {
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      setView((event.state as View | null) ?? { kind: 'list' })
+      setView(viewOf(event.state))
     }
 
-    window.addEventListener('popstate', handlePopState)
+    globalThis.addEventListener('popstate', handlePopState)
     return () => {
-      window.removeEventListener('popstate', handlePopState)
+      globalThis.removeEventListener('popstate', handlePopState)
     }
   }, [])
 
@@ -77,7 +89,7 @@ const Home = () => {
                 type="button"
                 className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!activeAddress}
-                title={!activeAddress ? 'Connect your wallet to create a campaign' : undefined}
+                title={activeAddress ? undefined : 'Connect your wallet to create a campaign'}
                 onClick={() => {
                   navigate({ kind: 'create' })
                 }}

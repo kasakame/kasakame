@@ -4,13 +4,13 @@ import { runCampaigns } from './campaigns.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  enumerateCampaigns: vi.fn(),
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
+  enumerateCampaigns: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader | undefined>>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(entry: { id: bigint }) => string | undefined>(),
 }))
-const whoamiMock = vi.hoisted(() => vi.fn())
-const mnemonicAddressMock = vi.hoisted(() => vi.fn())
+const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('@kasakame/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof Sdk>()
@@ -44,7 +44,7 @@ afterEach(() => {
 
 describe('runCampaigns', () => {
   it('lists the action available for each creator campaign', async () => {
-    const headers = new Map<bigint, Record<string, unknown>>([
+    const headers = new Map<bigint, Sdk.CampaignHeader>([
       [1n, header({ id: 1n, title: 'Claimed', creator: 'BACKER', status: 'claimed', raisedMicroAlgos: 10_000_000n })],
       [2n, header({ id: 2n, title: 'Funded', creator: 'BACKER', raisedMicroAlgos: 10_000_000n })],
       [3n, header({ id: 3n, title: 'Failed', creator: 'BACKER', goalMicroAlgos: 5_000_000n, raisedMicroAlgos: 2_000_000n })],
@@ -63,25 +63,25 @@ describe('runCampaigns', () => {
       [7n, 'open'],
     ])
     sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n, 6n, 7n]))
-    sdkMocks.fetchCampaignHeader.mockImplementation((id: bigint) => headers.get(id))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve(headers.get(id)))
     sdkMocks.getCampaignStatus.mockImplementation((entry: { id: bigint }) => statuses.get(entry.id))
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
 
     expect(console.error).toHaveBeenCalledWith('Searching testnet for campaigns created by BACKER…')
     expect(console.log).toHaveBeenCalledWith('Campaigns created by BACKER on testnet:')
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline\s+action$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline\s+action$/u))
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^1\s+Claimed\s+successful \(claimed\)\s+10 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/),
+      expect.stringMatching(/^1\s+Claimed\s+successful \(claimed\)\s+10 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u),
     )
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^2\s+Funded\s+successful\s+10 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+claim$/),
+      expect.stringMatching(/^2\s+Funded\s+successful\s+10 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+claim$/u),
     )
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^3\s+Failed\s+failed\s+2 \/ 5 ALGO\s+1970-01-01 00:16 UTC\s+delete$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^4\s+Empty\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^5\s+Live\s+open\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+-$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^3\s+Failed\s+failed\s+2 \/ 5 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^4\s+Empty\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^5\s+Live\s+open\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+-$/u))
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^6\s+Gone\s+failed, deleted\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+-$/),
+      expect.stringMatching(/^6\s+Gone\s+failed, deleted\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+-$/u),
     )
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Other'))
   })
@@ -100,23 +100,23 @@ describe('runCampaigns', () => {
     expect(await runCampaigns(commandContext({ command: 'campaigns', address: VALID_ADDRESS }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith("Read-only view; claim and delete need the creator's wallet.")
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline$/))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC$/))
-    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\sdelete$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC$/u))
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\sdelete$/u))
   })
 
   it('skips ids the indexer does not know', async () => {
     sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n, 2n, 3n]))
-    sdkMocks.fetchCampaignHeader.mockImplementation((id: bigint) => {
-      if (id === 1n) return header({ creator: 'BACKER', raisedMicroAlgos: 0n })
-      if (id === 2n) return undefined
-      throw new Error('no application found for application-id: 3')
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
+      if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
+      if (id === 2n) return Promise.resolve(undefined)
+      return Promise.reject(new Error('no application found for application-id: 3'))
     })
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith('Campaigns created by BACKER on testnet:')
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
   })
 
   it('wraps indexer failures', async () => {

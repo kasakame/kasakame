@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest'
+import { buildApp } from '../app.ts'
+import { keypair } from '../test-fixtures.ts'
+
+describe('auth routes', () => {
+  it('rate-limits challenge creation', async () => {
+    const app = buildApp()
+    const { address } = keypair()
+
+    for (let index = 0; index < 30; index++) {
+      const allowed = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+      expect(allowed.statusCode).toBe(200)
+    }
+
+    const blocked = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+    expect(blocked.statusCode).toBe(429)
+  })
+
+  it('resets the challenge limit after the window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const app = buildApp()
+      const { address } = keypair()
+      for (let index = 0; index < 30; index++) {
+        await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+      }
+      expect((await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })).statusCode).toBe(429)
+
+      vi.setSystemTime(Date.now() + 30_000)
+      const otherClient = await app.inject({
+        method: 'POST',
+        url: '/auth/challenge',
+        payload: { address },
+        remoteAddress: '203.0.113.2',
+      })
+      expect(otherClient.statusCode).toBe(200)
+
+      vi.setSystemTime(Date.now() + 31_000)
+
+      const allowed = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+      expect(allowed.statusCode).toBe(200)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rate-limits verification across both proof routes', async () => {
+    const app = buildApp()
+    const payload = {
+      address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+      data: '{}',
+      authenticatorData: 'e30=',
+      signature: 'e30=',
+    }
+
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'POST', url: '/auth/verify', payload })).statusCode).toBe(400)
+    }
+    expect((await app.inject({ method: 'POST', url: '/auth/verify', payload })).statusCode).toBe(429)
+
+    const transaction = { address: payload.address, signedTxn: 'e30=' }
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: transaction })).statusCode).toBe(400)
+    }
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: transaction })).statusCode).toBe(429)
+  })
+
+  it('answers the health probe', async () => {
+    const app = buildApp()
+    const health = await app.inject({ method: 'GET', url: '/health' })
+    expect(health.statusCode).toBe(200)
+    expect(health.json()).toStrictEqual({ status: 'ok' })
+  })
+
+  it('rejects malformed challenge requests', async () => {
+    const app = buildApp()
+
+    const noAddress = await app.inject({ method: 'POST', url: '/auth/challenge', payload: {} })
+    expect(noAddress.statusCode).toBe(400)
+    const badAddress = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address: 'not-an-address' } })
+    expect(badAddress.statusCode).toBe(400)
+    const noFields = await app.inject({ method: 'POST', url: '/auth/verify', payload: {} })
+    expect(noFields.statusCode).toBe(400)
+    const garbage = await app.inject({
+      method: 'POST',
+      url: '/auth/verify',
+      payload: {
+        address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+        data: 'garbage',
+        authenticatorData: 'e30=',
+        signature: 'e30=',
+      },
+    })
+    expect(garbage.statusCode).toBe(400)
+    const noNonce = await app.inject({
+      method: 'POST',
+      url: '/auth/verify',
+      payload: {
+        address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+        data: '{}',
+        authenticatorData: 'e30=',
+        signature: 'e30=',
+      },
+    })
+    expect(noNonce.statusCode).toBe(400)
+    const primitive = await app.inject({
+      method: 'POST',
+      url: '/auth/verify',
+      payload: {
+        address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+        data: '"oops"',
+        authenticatorData: 'e30=',
+        signature: 'e30=',
+      },
+    })
+    expect(primitive.statusCode).toBe(400)
+  })
+
+  it('rejects missing and null bodies on every auth route', async () => {
+    const app = buildApp()
+
+    for (const url of ['/auth/challenge', '/auth/verify', '/auth/verify-txn']) {
+      const missing = await app.inject({ method: 'POST', url })
+      const nullBody = await app.inject({
+        method: 'POST',
+        url,
+        headers: { 'content-type': 'application/json' },
+        payload: 'null',
+      })
+      expect(missing.statusCode).toBe(400)
+      expect(nullBody.statusCode).toBe(400)
+    }
+  })
+
+  it('rejects malformed verify-txn requests', async () => {
+    const app = buildApp()
+
+    const noFields = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: {} })
+    expect(noFields.statusCode).toBe(400)
+    const garbage = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-txn',
+      payload: {
+        address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+        signedTxn: '!!!not-base64!!!',
+      },
+    })
+    expect(garbage.statusCode).toBe(400)
+  })
+})

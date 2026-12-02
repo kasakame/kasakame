@@ -2,6 +2,9 @@ import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
+const CAMPAIGN_ID = 7n
+const OTHER_CAMPAIGN_ID = 42n
+
 vi.mock('../runtime/config.js', () => ({
   getSdkConfig: () => ({
     algorand: {
@@ -23,28 +26,34 @@ vi.mock('../generated/RegistryClient.js', () => ({
 }))
 
 const { registryAppIdMock, searchForApplicationBoxesMock, registeredValueMock } = vi.hoisted(() => ({
-  registryAppIdMock: vi.fn(() => 1001n),
-  searchForApplicationBoxesMock: vi.fn(),
-  registeredValueMock: vi.fn(),
+  registryAppIdMock: vi.fn<(...args: unknown[]) => unknown>(() => 1001n),
+  searchForApplicationBoxesMock: vi.fn<(...args: unknown[]) => unknown>(),
+  registeredValueMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 // Indexer `searchForApplicationBoxes` returns a limit/nextToken/do chain, mocked per app id: 1001n => registry boxes, 2002n => vault boxes.
 let registryBoxesValue: { boxes: { name: Uint8Array }[]; nextToken: string | undefined }
 let vaultBoxesValue: { boxes: { name: Uint8Array }[]; nextToken: string | undefined }
-const registryLimitMock = vi.fn(() => registryChain)
-const registryNextTokenMock = vi.fn(() => registryChain)
-const registryDoMock = vi.fn(() => Promise.resolve(registryBoxesValue))
-const registryChain = { limit: registryLimitMock, nextToken: registryNextTokenMock, do: registryDoMock }
-const vaultLimitMock = vi.fn(() => vaultChain)
-const vaultNextTokenMock = vi.fn(() => vaultChain)
-const vaultDoMock = vi.fn(() => Promise.resolve(vaultBoxesValue))
-const vaultChain = { limit: vaultLimitMock, nextToken: vaultNextTokenMock, do: vaultDoMock }
+interface MockChain {
+  limit: (...args: unknown[]) => unknown
+  nextToken: (...args: unknown[]) => unknown
+  do: (...args: unknown[]) => unknown
+}
+
+const registryLimitMock = vi.fn<(...args: unknown[]) => unknown>(() => registryChain)
+const registryNextTokenMock = vi.fn<(...args: unknown[]) => unknown>(() => registryChain)
+const registryDoMock = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve(registryBoxesValue))
+const registryChain: MockChain = { limit: registryLimitMock, nextToken: registryNextTokenMock, do: registryDoMock }
+const vaultLimitMock = vi.fn<(...args: unknown[]) => unknown>(() => vaultChain)
+const vaultNextTokenMock = vi.fn<(...args: unknown[]) => unknown>(() => vaultChain)
+const vaultDoMock = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve(vaultBoxesValue))
+const vaultChain: MockChain = { limit: vaultLimitMock, nextToken: vaultNextTokenMock, do: vaultDoMock }
 const emptyChain = {
   limit: () => emptyChain,
   nextToken: () => emptyChain,
   do: () => Promise.resolve({ boxes: [], nextToken: undefined }),
 }
-searchForApplicationBoxesMock.mockImplementation((appId: bigint) => {
+searchForApplicationBoxesMock.mockImplementation((appId) => {
   if (appId === 1001n) return registryChain
   if (appId === 2002n) return vaultChain
   return emptyChain
@@ -87,7 +96,7 @@ beforeEach(() => {
   registryAppIdMock.mockReturnValue(1001n)
   registryBoxesValue = { boxes: [], nextToken: undefined }
   vaultBoxesValue = { boxes: [], nextToken: undefined }
-  searchForApplicationBoxesMock.mockImplementation((appId: bigint) => {
+  searchForApplicationBoxesMock.mockImplementation((appId) => {
     if (appId === 1001n) return registryChain
     if (appId === 2002n) return vaultChain
     return emptyChain
@@ -103,39 +112,42 @@ beforeEach(() => {
 describe('enumerateCampaigns', () => {
   it('lists registry-registered campaign ids', async () => {
     registryBoxesValue = {
-      boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }, { name: boxName(42n, REGISTRATION_BOX_PREFIX_BYTE) }],
+      boxes: [
+        { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(OTHER_CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+      ],
       nextToken: undefined,
     }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 42n]))
+    expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, OTHER_CAMPAIGN_ID]))
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
     expect(registryLimitMock).toHaveBeenCalledWith(1000)
   })
 
   it('includes vault-boxed campaigns not registered with the registry', async () => {
-    registryBoxesValue = { boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 9n]))
+    expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
   })
 
   it('dedupes campaigns present in both the registry and the vault', async () => {
-    registryBoxesValue = { boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
-    vaultBoxesValue = { boxes: [{ name: boxName(7n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    vaultBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n]))
+    expect(ids).toStrictEqual(new Set([CAMPAIGN_ID]))
   })
 
   it('returns an empty set when neither source lists campaigns', async () => {
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set())
+    expect(ids).toStrictEqual(new Set())
   })
 
   it('skips malformed box names from either source', async () => {
     registryBoxesValue = {
       boxes: [
-        { name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
         { name: new Uint8Array([REGISTRATION_BOX_PREFIX_BYTE, 0, 0, 0, 0, 0, 0, 0]) }, // 8 bytes: wrong length
         { name: new Uint8Array([0x00, 0, 0, 0, 0, 0, 0, 0, 7]) }, // 9 bytes: wrong prefix
       ],
@@ -149,27 +161,27 @@ describe('enumerateCampaigns', () => {
       nextToken: undefined,
     }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 9n]))
+    expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
   })
 
   it('skips the registry when no registry is configured', async () => {
     registryAppIdMock.mockReturnValue(0n)
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([9n]))
+    expect(ids).toStrictEqual(new Set([9n]))
     expect(searchForApplicationBoxesMock).not.toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
   })
 
   it('paginates both box searches across multiple pages', async () => {
     registryDoMock
-      .mockResolvedValueOnce({ boxes: [{ name: boxName(7n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: 't' })
-      .mockResolvedValueOnce({ boxes: [{ name: boxName(42n, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined })
+      .mockResolvedValueOnce({ boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: 't' })
+      .mockResolvedValueOnce({ boxes: [{ name: boxName(OTHER_CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined })
     vaultDoMock
       .mockResolvedValueOnce({ boxes: [], nextToken: 'vt' })
       .mockResolvedValueOnce({ boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined })
     const ids = await enumerateCampaigns()
-    expect(ids).toEqual(new Set([7n, 42n, 9n]))
+    expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, OTHER_CAMPAIGN_ID, 9n]))
     expect(registryNextTokenMock).toHaveBeenCalledWith('t')
     expect(vaultNextTokenMock).toHaveBeenCalledWith('vt')
   })
@@ -179,18 +191,18 @@ describe('fetchRegisteredCampaignIds', () => {
   it('decodes registration box names into app ids', async () => {
     searchForApplicationBoxesMock.mockImplementation(() =>
       boxSearchBuilder(() => [
-        { name: registrationBoxName(7n) },
+        { name: registrationBoxName(CAMPAIGN_ID) },
         { name: registrationBoxName(1_234_567_890n) },
         { name: new Uint8Array([REGISTRATION_BOX_PREFIX_BYTE, 1, 2, 3]) }, // malformed: too short
         { name: new Uint8Array([0x71, 1, 2, 3, 4, 5, 6, 7, 8]) }, // wrong prefix
       ]),
     )
     const ids = await fetchRegisteredCampaignIds(1001n)
-    expect([...ids]).toEqual([7n, 1_234_567_890n])
+    expect([...ids]).toStrictEqual([CAMPAIGN_ID, 1_234_567_890n])
   })
 
   it('follows box search pages', async () => {
-    const pages = [{ boxes: [{ name: registrationBoxName(7n) }], nextToken: 't' }, { boxes: [{ name: registrationBoxName(8n) }] }]
+    const pages = [{ boxes: [{ name: registrationBoxName(CAMPAIGN_ID) }], nextToken: 't' }, { boxes: [{ name: registrationBoxName(8n) }] }]
     searchForApplicationBoxesMock.mockImplementation(() => ({
       limit: () => ({
         nextToken: () => ({
@@ -199,34 +211,34 @@ describe('fetchRegisteredCampaignIds', () => {
         do: () => Promise.resolve(pages.shift() ?? { boxes: [] }),
       }),
     }))
-    expect([...(await fetchRegisteredCampaignIds(1001n))]).toEqual([7n, 8n])
+    expect([...(await fetchRegisteredCampaignIds(1001n))]).toStrictEqual([CAMPAIGN_ID, 8n])
   })
 })
 
 describe('isRegistered', () => {
   it('reads the Registry registration box', async () => {
     registeredValueMock.mockResolvedValue('ADDRESS')
-    await expect(isRegistered(42n)).resolves.toBe(true)
-    expect(registeredValueMock).toHaveBeenCalledWith(42n)
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(true)
+    expect(registeredValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
   })
 
   it('returns false when the registration box is missing', async () => {
-    await expect(isRegistered(42n)).resolves.toBe(false)
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
   })
 
   it('returns false when algod reports the registration box missing', async () => {
     registeredValueMock.mockRejectedValue(new Error('Network request error. Received status 404 (Not Found): box not found'))
-    await expect(isRegistered(42n)).resolves.toBe(false)
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
   })
 
   it('rethrows other registration read errors', async () => {
     registeredValueMock.mockRejectedValue(new Error('algod unavailable'))
-    await expect(isRegistered(42n)).rejects.toThrow('algod unavailable')
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).rejects.toThrow('algod unavailable')
   })
 
   it('returns false without a configured Registry', async () => {
     registryAppIdMock.mockReturnValue(0n)
-    await expect(isRegistered(42n)).resolves.toBe(false)
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()
   })
 })

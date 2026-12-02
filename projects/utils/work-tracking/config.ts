@@ -58,25 +58,35 @@ const isStatusField = (value: unknown): value is StatusFieldConfig =>
 const isComponentMap = (value: unknown): value is Record<string, number> =>
   isRecord(value) && Object.values(value).every((entry) => isNumber(entry))
 
+const isProject = (value: unknown): value is WorkTrackingConfig['project'] =>
+  isRecord(value) &&
+  isString(value.owner) &&
+  isString(value.title) &&
+  isNumber(value.number) &&
+  isString(value.id) &&
+  isStatusField(value.statusField)
+
+const isIssueFields = (value: unknown): value is WorkTrackingConfig['issueFields'] =>
+  isRecord(value) && isIssueField(value.Component) && isIssueField(value.Priority) && isIssueField(value.Effort)
+
 const isConfig = (value: unknown): value is WorkTrackingConfig => {
   if (!isRecord(value)) return false
   if (value.schemaVersion !== 1) return false
   if (!isString(value.lastVerified) || !isString(value.org) || !isString(value.repo)) return false
-  if (!isRecord(value.project)) return false
-  if (
-    !isString(value.project.owner) ||
-    !isString(value.project.title) ||
-    !isNumber(value.project.number) ||
-    !isString(value.project.id) ||
-    !isStatusField(value.project.statusField)
-  ) {
-    return false
+  return isProject(value.project) && isIssueFields(value.issueFields) && isComponentMap(value.components)
+}
+
+export const parseWorkTracking = (raw: string): WorkTrackingConfig => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    throw new Error(`cannot parse ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
   }
-  if (!isRecord(value.issueFields)) return false
-  if (!isIssueField(value.issueFields.Component) || !isIssueField(value.issueFields.Priority) || !isIssueField(value.issueFields.Effort)) {
-    return false
-  }
-  return isComponentMap(value.components)
+  if (!isConfig(parsed)) throw new Error(`${CONFIG_URL.pathname} does not match the work-tracking schema`)
+  return parsed
 }
 
 export const loadWorkTracking = (): WorkTrackingConfig => {
@@ -84,14 +94,9 @@ export const loadWorkTracking = (): WorkTrackingConfig => {
   try {
     raw = readFileSync(CONFIG_URL, 'utf8')
   } catch (error) {
-    throw new Error(`cannot read ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`cannot read ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch (error) {
-    throw new Error(`cannot parse ${CONFIG_URL.pathname}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  if (!isConfig(parsed)) throw new Error(`${CONFIG_URL.pathname} does not match the work-tracking schema`)
-  return parsed
+  return parseWorkTracking(raw)
 }

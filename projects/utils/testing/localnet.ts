@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
+import { FEE_MICRO_ALGOS } from '@kasakame/constants'
 
 /** An account's spendable balance and its minimum balance. */
 export interface AccountAmounts {
@@ -21,6 +22,8 @@ export async function accountInfo(algorand: AlgorandClient, address: string): Pr
 }
 
 /**
+ * Read an account's spendable balance.
+ *
  * @param algorand The LocalNet client.
  * @param address The account address.
  * @returns Its spendable balance.
@@ -30,6 +33,8 @@ export async function balanceOf(algorand: AlgorandClient, address: string): Prom
 }
 
 /**
+ * Read an account's minimum balance.
+ *
  * @param algorand The LocalNet client.
  * @param address The account address.
  * @returns Its minimum balance.
@@ -77,14 +82,14 @@ export async function appSnapshot(algorand: AlgorandClient, appId: bigint): Prom
  * @param seconds Seconds to jump forward.
  */
 export async function advanceTime(fixture: AlgorandFixture, seconds: number): Promise<void> {
-  const algorand = fixture.context.algorand
-  const algod = algorand.client.algod
+  const { algorand } = fixture.context
+  const { algod } = algorand.client
   try {
     await algod.setBlockOffsetTimestamp(seconds).do()
     await algorand.send.payment({
       sender: fixture.context.testAccount.addr,
       receiver: fixture.context.testAccount.addr,
-      amount: microAlgos(1_000n),
+      amount: microAlgos(FEE_MICRO_ALGOS),
       suppressLog: true,
     })
   } finally {

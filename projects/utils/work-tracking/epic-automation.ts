@@ -33,7 +33,7 @@ interface EpicIssue {
   number: number
   state: string
   title: string
-  subIssues: { nodes: Array<{ number: number; state: string }> }
+  subIssues: { nodes: { number: number; state: string }[] }
   projectItems: { nodes: ProjectItem[] }
 }
 
@@ -145,7 +145,9 @@ if (hasOpenWork && epic.state === 'CLOSED') {
   }
 }
 
-if (statusValue !== targetStatus) {
+if (statusValue === targetStatus) {
+  console.log(`#${String(epic.number)}: Status already ${targetStatus}`)
+} else {
   try {
     graphql(
       `mutation {
@@ -162,6 +164,4 @@ if (statusValue !== targetStatus) {
   } catch (error) {
     fail(errorMessage(error))
   }
-} else {
-  console.log(`#${String(epic.number)}: Status already ${targetStatus}`)
 }

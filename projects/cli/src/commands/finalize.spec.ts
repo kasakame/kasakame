@@ -1,23 +1,16 @@
 import type * as Sdk from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommandContext } from '../app/context.js'
-import type { CliOptions } from '../app/options.js'
+import type { CliOptions } from '../options.js'
+import type { CommandContext } from './context.js'
 import { runFinalize } from './finalize.js'
-import {
-  VAULT_CLAIMED,
-  VAULT_FAILED,
-  WALLET,
-  commandContext,
-  commandContextWithoutAppId,
-  vaultBox,
-  type FakeContext,
-} from './test-fixtures.js'
+import type { FakeContext } from './test-fixtures.js'
+import { VAULT_CLAIMED, VAULT_FAILED, WALLET, commandContext, commandContextWithoutAppId, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchVaultBox: vi.fn(),
-  fetchVaultConfig: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  finalize: vi.fn(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  finalize: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

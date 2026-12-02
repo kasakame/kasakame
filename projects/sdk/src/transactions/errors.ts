@@ -1,6 +1,6 @@
 import { clearTreeCache } from '../claim-tree/index.js'
-import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import { sdkLogger } from '../runtime/log.js'
+import { CONTRACT_ERROR_MESSAGES } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 
 /** Stable category of an SDK failure, driving retries and user-facing recovery. */
@@ -52,6 +52,8 @@ export class SdkError extends Error {
   readonly details?: unknown
 
   /**
+   * Build a typed SDK failure.
+   *
    * @param type The failure category.
    * @param message The original failure message.
    * @param options Optional code, operation context, cause, and raw details.
@@ -152,8 +154,8 @@ const TYPE_BY_CODE: Readonly<Record<string, SdkErrorType>> = {
   'campaign-not-open': 'routing',
 }
 
-const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/i
-const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/i
+const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/iu
+const NOT_FOUND_PATTERN = /not found|does not exist/iu
 
 /**
  * Derive a stable code from a contract assert message.
@@ -164,8 +166,8 @@ const NOT_FOUND_PATTERN = /application .*(?:not found|does not exist)/i
 function slug(message: string): string {
   return message
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replaceAll(/[^a-z0-9]+/gu, '-')
+    .replaceAll(/^-+|-+$/gu, '')
 }
 
 /**
@@ -200,12 +202,25 @@ function errorCodeFor(text: string): string | undefined {
  */
 function logicDetails(error: unknown): { message: string; txId?: string } | undefined {
   if (typeof error !== 'object' || error === null) return undefined
-  const led: unknown = (error as { led?: unknown }).led
+  const { led } = error as { led?: unknown }
   if (typeof led !== 'object' || led === null) return undefined
   const message = (led as { msg?: unknown }).msg
   if (typeof message !== 'string') return undefined
-  const txId = (led as { txId?: unknown }).txId
+  const { txId } = led as { txId?: unknown }
   return { message, ...(typeof txId === 'string' ? { txId } : {}) }
+}
+
+/**
+ * Whether the failure text reports a missing application.
+ *
+ * @param text The failure text.
+ * @returns True when the text names a missing application.
+ */
+function isNotFound(text: string): boolean {
+  const start = text.indexOf('application ')
+  if (start === -1) return false
+  const tail = text.slice(start)
+  return NOT_FOUND_PATTERN.test(tail)
 }
 
 /**
@@ -216,7 +231,7 @@ function logicDetails(error: unknown): { message: string; txId?: string } | unde
  * @returns The failure category.
  */
 function typeFor(text: string, code: string | undefined): SdkErrorType {
-  if (NOT_FOUND_PATTERN.test(text)) return 'not-found'
+  if (isNotFound(text)) return 'not-found'
   if (NETWORK_PATTERN.test(text)) return 'network'
   if (code === undefined) return 'unknown'
   return TYPE_BY_CODE[code] ?? 'chain-state'
@@ -295,7 +310,7 @@ export function isStaleProofError(error: unknown): boolean {
  * @returns True when re-reading the vault box and rebuilding the refund once is correct.
  */
 export function isCampaignRoutingError(error: unknown): boolean {
-  const type = classifyChainError(error).type
+  const { type } = classifyChainError(error)
   return type === 'routing' || type === 'not-found'
 }
 

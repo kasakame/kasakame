@@ -8,8 +8,16 @@ export default defineConfig({
     fileParallelism: false,
     coverage: {
       provider: 'v8',
-      // App modules only: the listen entry and manually-run scripts/ are not counted.
-      include: ['src/app.ts', 'src/auth.ts', 'src/db.ts', 'src/uploads.ts'],
+      // App modules only; the entries below carry their reason.
+      include: ['src/**/*.ts'],
+      exclude: [
+        'src/index.ts', // Listen entry that starts Fastify on the configured port.
+        'scripts/**', // Manual mint-token and upload-image tools.
+        // Test files and shared fixtures assert behavior; they are not shipped source.
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/test-fixtures.ts',
+      ],
       thresholds: {
         lines: 100,
         branches: 100,

@@ -11,6 +11,7 @@ import {
   appCall,
   blockMock,
   indexerMock,
+  minRoundMock,
   payment,
   pledgeCall,
   searchMock,
@@ -79,14 +80,14 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.amount, p.txidHex, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.amount, p.txidHex, p.round])).toStrictEqual([
       [BACKER_A, 3_000_000n, expect.any(String), 100n],
       [BACKER_B, 1_000_000n, expect.any(String), 100n],
       [BACKER_A, 2_000_000n, expect.any(String), 101n],
       [BACKER_B, 4_000_000n, expect.any(String), 102n],
     ])
     // TxIDs come from the paired payments (base32 → hex), not from the app calls.
-    expect(pledges[0]?.txidHex).not.toEqual(pledges[2]?.txidHex)
+    expect(pledges[0]?.txidHex).not.toStrictEqual(pledges[2]?.txidHex)
   })
 
   it('bounds concurrent block lookups', async () => {
@@ -124,7 +125,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[claim]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [claim]]])))
 
-    expect(await fetchPledges(CAMPAIGN, VAULT)).toEqual([])
+    expect(await fetchPledges(CAMPAIGN, VAULT)).toStrictEqual([])
   })
 
   it('throws when a pledge has no pairable payment', async () => {
@@ -134,7 +135,7 @@ describe('fetchPledges', () => {
       blockMock(new Map([[100n, [{ sender: BACKER_B, paymentTransaction: { amount: 9n, receiver: VAULT } }, callA]]])),
     )
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/u)
   })
 
   it('throws for id-less calls missing from their round block', async () => {
@@ -146,7 +147,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[noId(BACKER_A), noId(BACKER_B)]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, []]])))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 
   it('sorts later rounds arriving first back into chain order', async () => {
@@ -165,7 +166,7 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.round])).toStrictEqual([
       [BACKER_A, 100n],
       [BACKER_B, 102n],
     ])
@@ -190,7 +191,7 @@ describe('fetchPledges', () => {
     )
 
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
-    expect(pledges.map((p) => [p.backer, p.round])).toEqual([
+    expect(pledges.map((p) => [p.backer, p.round])).toStrictEqual([
       [BACKER_A, 100n],
       [BACKER_B, 101n],
     ])
@@ -207,7 +208,7 @@ describe('fetchPledges', () => {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA, noIdCall]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 
   it('throws when a pledge call is missing from its round block', async () => {
@@ -218,7 +219,7 @@ describe('fetchPledges', () => {
       do: () => Promise.resolve({}),
     }))
 
-    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/)
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
   })
 })
 
@@ -240,6 +241,70 @@ describe('fetchSpends', () => {
       ),
     )
 
-    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+  })
+
+  it('finds a vault refund from the campaign query without the vault fallback', async () => {
+    const fromCampaign = vaultRefundCall('R'.repeat(52), BACKER_A, 102n, CAMPAIGN, 1n)
+    const fromOtherCampaign = vaultRefundCall('T'.repeat(52), BACKER_A, 102n, 999n, 5n)
+    const fromVault = vaultRefundCall('S'.repeat(52), BACKER_A, 103n, CAMPAIGN, 9n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[fromCampaign, fromOtherCampaign]]],
+          [VAULT_ID, [[fromVault]]],
+        ]),
+      ),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID, { vaultFallback: false })).toStrictEqual([{ position: 1 }])
+    expect(minRoundMock).not.toHaveBeenCalled()
+  })
+
+  it('bounds the vault fallback at the campaign’s first confirmed round', async () => {
+    const late = spendCall('P'.repeat(52), BACKER_A, 120n, SELECTOR.cancel, 2n)
+    const early = spendCall('Q'.repeat(52), BACKER_B, 104n, SELECTOR.refund, 0n)
+    const fromVault = vaultRefundCall('R'.repeat(52), BACKER_A, 105n, CAMPAIGN, 1n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[late, early]]],
+          [VAULT_ID, [[fromVault]]],
+        ]),
+      ),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+    expect(minRoundMock).toHaveBeenCalledWith(104n)
+  })
+
+  it('dedupes a vault refund seen in both queries', async () => {
+    const refund = vaultRefundCall('R'.repeat(52), BACKER_A, 102n, CAMPAIGN, 1n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[refund]]],
+          [VAULT_ID, [[refund]]],
+        ]),
+      ),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 1 }])
+  })
+
+  it('skips the vault fallback when the campaign has no confirmed calls', async () => {
+    const noRound = { sender: BACKER_A, applicationTransaction: { applicationArgs: [hexToBytes(SELECTOR.claim)] } }
+    const fromVault = vaultRefundCall('R'.repeat(52), BACKER_A, 102n, CAMPAIGN, 1n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[noRound]]],
+          [VAULT_ID, [[fromVault]]],
+        ]),
+      ),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([])
+    expect(minRoundMock).not.toHaveBeenCalled()
   })
 })

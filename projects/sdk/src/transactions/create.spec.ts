@@ -34,7 +34,7 @@ describe('createCampaign', () => {
       1_000_000n,
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
@@ -64,7 +64,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
@@ -86,7 +86,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       txIds: ['CREATE'],
       confirmedRound: 99n,
       appId: 9n,
@@ -155,7 +155,7 @@ describe('createCampaign', () => {
 
     await expect(
       transactions.createCampaign(fixtures.session, 'Title', 'ipfs://meta', 1_000_000n, BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS)),
-    ).rejects.toThrow(/expects Campaign program hash/)
+    ).rejects.toThrow(/expects Campaign program hash/u)
     expect(fixtures.sendCreateMock).not.toHaveBeenCalled()
     expect(fixtures.paymentMock).not.toHaveBeenCalled()
   })
@@ -165,19 +165,19 @@ describe('createCampaign', () => {
     const minDeadline = 1_000n + BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS)
     const maxDeadline = 1_000n + BigInt(constants.MAX_CAMPAIGN_DURATION_SECONDS)
     const cases: [string, string, bigint, bigint, RegExp][] = [
-      ['', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title is required/],
-      ['a'.repeat(constants.MAX_TITLE_BYTES + 1), 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title must be at most/],
+      ['', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title is required/u],
+      ['a'.repeat(constants.MAX_TITLE_BYTES + 1), 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title must be at most/u],
       [
         'Title',
         'a'.repeat(constants.MAX_METADATA_URI_BYTES + 1),
         constants.MIN_GOAL_MICRO_ALGOS,
         minDeadline,
-        /metadata URI must be at most/,
+        /metadata URI must be at most/u,
       ],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS - 1n, minDeadline, /goal must be between/],
-      ['Title', 'ipfs://meta', constants.MAX_GOAL_MICRO_ALGOS + 1n, minDeadline, /goal must be between/],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline - 1n, /deadline must be between/],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, maxDeadline + 1n, /deadline must be between/],
+      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS - 1n, minDeadline, /goal must be between/u],
+      ['Title', 'ipfs://meta', constants.MAX_GOAL_MICRO_ALGOS + 1n, minDeadline, /goal must be between/u],
+      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline - 1n, /deadline must be between/u],
+      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, maxDeadline + 1n, /deadline must be between/u],
     ]
     for (const [title, uri, goal, deadline, error] of cases) {
       await expect(transactions.createCampaign(fixtures.session, title, uri, goal, deadline)).rejects.toThrow(error)

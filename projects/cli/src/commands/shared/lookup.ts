@@ -1,15 +1,9 @@
-import {
-  enumerateCampaigns,
-  fetchCampaignHeader,
-  fetchChainTimestamp,
-  getCampaignStatus,
-  type CampaignHeader,
-  type CampaignStatus,
-} from '@kasakame/sdk'
+import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
+import { enumerateCampaigns, fetchCampaignHeader, fetchChainTimestamp, getCampaignStatus } from '@kasakame/sdk'
 import { isValidAddress } from 'algosdk'
-import type { CliOptions } from '../../app/options.js'
 import { mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
+import type { CliOptions } from '../../options.js'
 
 export interface CampaignEntry {
   header: CampaignHeader
@@ -27,7 +21,7 @@ function messageOf(error: unknown): string {
 }
 
 function isNotFound(error: unknown): boolean {
-  return /404|no application found/i.test(messageOf(error))
+  return /404|no application found/iu.test(messageOf(error))
 }
 
 /**
@@ -38,7 +32,7 @@ function isNotFound(error: unknown): boolean {
  * @returns The campaign app id.
  */
 export function requireAppId(options: CliOptions, command: string): bigint {
-  const appId = options.appId
+  const { appId } = options
   if (appId === undefined) {
     throw new Error(`${command} requires exactly one app id`)
   }

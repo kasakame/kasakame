@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, pledge, refund } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSpendFee,
@@ -14,7 +15,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK mid-size tree (localnet)', () => {
@@ -40,9 +40,9 @@ describe('SDK mid-size tree (localnet)', () => {
     const backerBeforeCancel = await accountInfo(stack.algorand, backer.address)
     await cancelPledge(appId, backer, leaf0)
     const backerAfterCancel = await accountInfo(stack.algorand, backer.address)
-    expect(backerAfterCancel.balance - backerBeforeCancel.balance).toEqual(leaf0.amount - campaignSpendFee(stack.minFee, size, 0n))
-    expect(backerAfterCancel.minBalance).toEqual(backerBeforeCancel.minBalance)
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(BigInt(MID_TREE_SIZE - 1) * MICRO_ALGOS_PER_ALGO)
+    expect(backerAfterCancel.balance - backerBeforeCancel.balance).toStrictEqual(leaf0.amount - campaignSpendFee(stack.minFee, size, 0n))
+    expect(backerAfterCancel.minBalance).toStrictEqual(backerBeforeCancel.minBalance)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(BigInt(MID_TREE_SIZE - 1) * MICRO_ALGOS_PER_ALGO)
 
     await advancePastDeadline(fixture)
 
@@ -50,9 +50,9 @@ describe('SDK mid-size tree (localnet)', () => {
     const backerBeforeRefund = await accountInfo(stack.algorand, backer.address)
     await refund(appId, backer, leaf1)
     const backerAfterRefund = await accountInfo(stack.algorand, backer.address)
-    expect(backerAfterRefund.balance - backerBeforeRefund.balance).toEqual(leaf1.amount - campaignSpendFee(stack.minFee, size, 1n))
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(BigInt(MID_TREE_SIZE - 2) * MICRO_ALGOS_PER_ALGO)
-    expect((await headerOf(appId)).status).toEqual('failed')
+    expect(backerAfterRefund.balance - backerBeforeRefund.balance).toStrictEqual(leaf1.amount - campaignSpendFee(stack.minFee, size, 1n))
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(BigInt(MID_TREE_SIZE - 2) * MICRO_ALGOS_PER_ALGO)
+    expect((await headerOf(appId)).status).toStrictEqual('failed')
 
     await deleteCampaign(appId, creator)
 
@@ -60,8 +60,10 @@ describe('SDK mid-size tree (localnet)', () => {
     const backerBeforeVaultRefund = await accountInfo(stack.algorand, backer.address)
     await refund(appId, backer, leaf2)
     const backerAfterVaultRefund = await accountInfo(stack.algorand, backer.address)
-    expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toEqual(leaf2.amount - vaultSpendFee(stack.minFee, size, 2n))
-    expect(backerAfterVaultRefund.minBalance).toEqual(backerBeforeVaultRefund.minBalance)
+    expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toStrictEqual(
+      leaf2.amount - vaultSpendFee(stack.minFee, size, 2n),
+    )
+    expect(backerAfterVaultRefund.minBalance).toStrictEqual(backerBeforeVaultRefund.minBalance)
     expectVaultBox(await fetchVaultBox(appId), {
       paidIn: BigInt(MID_TREE_SIZE) * MICRO_ALGOS_PER_ALGO,
       paidOut: 3n * MICRO_ALGOS_PER_ALGO,

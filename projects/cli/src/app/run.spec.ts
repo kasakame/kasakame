@@ -1,22 +1,22 @@
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommandContext } from './context.js'
+import type { CommandContext } from '../commands/context.js'
 import { run } from './run.js'
 
-const configureNetworkMock = vi.hoisted(() => vi.fn())
-const openCliSessionMock = vi.hoisted(() => vi.fn())
-const runRefundMock = vi.hoisted(() => vi.fn())
-const runWithdrawMock = vi.hoisted(() => vi.fn())
-const runClaimMock = vi.hoisted(() => vi.fn())
-const runDeleteMock = vi.hoisted(() => vi.fn())
-const runPledgesMock = vi.hoisted(() => vi.fn())
-const runCampaignsMock = vi.hoisted(() => vi.fn())
-const runSettleOpenMock = vi.hoisted(() => vi.fn())
-const runFinalizeMock = vi.hoisted(() => vi.fn())
-const runReleaseClaimedMock = vi.hoisted(() => vi.fn())
-const runLoginMock = vi.hoisted(() => vi.fn())
-const runWhoamiMock = vi.hoisted(() => vi.fn())
-const runLogoutMock = vi.hoisted(() => vi.fn())
+const configureNetworkMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const openCliSessionMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runRefundMock = vi.hoisted(() => vi.fn<(context: CommandContext) => Promise<number>>())
+const runWithdrawMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runClaimMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runDeleteMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runPledgesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runCampaignsMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runSettleOpenMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runFinalizeMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runReleaseClaimedMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runLoginMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runWhoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runLogoutMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('./network.js', () => ({ configureNetwork: configureNetworkMock }))
 vi.mock('../auth/open-session.js', () => ({ openCliSession: openCliSessionMock }))
@@ -80,7 +80,7 @@ describe('run', () => {
     runWhoamiMock.mockResolvedValue(0)
 
     expect(await run(['whoami'])).toBe(0)
-    expect(runWhoamiMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ command: 'whoami' }) }))
+    expect(runWhoamiMock.mock.calls[0]?.[0]).toMatchObject({ options: { command: 'whoami' } })
     expect(configureNetworkMock).not.toHaveBeenCalled()
   })
 
@@ -104,7 +104,7 @@ describe('run', () => {
         signer: 'wallet',
       }),
     )
-    expect(runRefundMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ appId: 123n }) }))
+    expect(runRefundMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 123n } })
   })
 
   it('propagates the refund exit code', async () => {
@@ -118,7 +118,7 @@ describe('run', () => {
 
     expect(await run(['withdraw', '123'])).toBe(0)
     expect(configureNetworkMock).toHaveBeenCalledWith(expect.objectContaining({ command: 'withdraw', appId: 123n }))
-    expect(runWithdrawMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ appId: 123n }) }))
+    expect(runWithdrawMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 123n } })
   })
 
   it('accepts localnet mnemonic dry-runs for claim', async () => {
@@ -135,7 +135,7 @@ describe('run', () => {
         dryRun: true,
       }),
     )
-    expect(runClaimMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ appId: 5n, dryRun: true }) }))
+    expect(runClaimMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 5n, dryRun: true } })
   })
 
   it('configures the chain and runs delete', async () => {
@@ -143,7 +143,7 @@ describe('run', () => {
 
     expect(await run(['delete', '123'])).toBe(0)
     expect(configureNetworkMock).toHaveBeenCalledWith(expect.objectContaining({ command: 'delete', appId: 123n }))
-    expect(runDeleteMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ appId: 123n }) }))
+    expect(runDeleteMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 123n } })
   })
 
   it.each([
@@ -155,7 +155,7 @@ describe('run', () => {
 
     expect(await run([command, '123'])).toBe(0)
     expect(configureNetworkMock).toHaveBeenCalledWith(expect.objectContaining({ command, appId: 123n }))
-    expect(runner).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ appId: 123n }) }))
+    expect(runner.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 123n } })
   })
 
   it('configures the chain and lists pledges', async () => {
@@ -171,7 +171,7 @@ describe('run', () => {
 
     expect(await run(['campaigns', '--address', 'ADDRESS'])).toBe(0)
     expect(configureNetworkMock).toHaveBeenCalledWith(expect.objectContaining({ command: 'campaigns' }))
-    expect(runCampaignsMock).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ address: 'ADDRESS' }) }))
+    expect(runCampaignsMock.mock.calls[0]?.[0]).toMatchObject({ options: { address: 'ADDRESS' } })
   })
 
   it('reports invalid arguments', async () => {
@@ -218,8 +218,8 @@ describe('run', () => {
   })
 
   it('closes the signer after a successful command', async () => {
-    const close = vi.fn(() => Promise.resolve())
-    openCliSessionMock.mockResolvedValue({ wallet: { address: 'ADDRESS', signer: vi.fn() }, close })
+    const close = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve())
+    openCliSessionMock.mockResolvedValue({ wallet: { address: 'ADDRESS', signer: vi.fn<(...args: unknown[]) => unknown>() }, close })
     runRefundMock.mockImplementation(async (context: CommandContext) => {
       await context.session()
       return 0
@@ -231,8 +231,8 @@ describe('run', () => {
   })
 
   it('closes the signer after a failed command', async () => {
-    const close = vi.fn(() => Promise.resolve())
-    openCliSessionMock.mockResolvedValue({ wallet: { address: 'ADDRESS', signer: vi.fn() }, close })
+    const close = vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve())
+    openCliSessionMock.mockResolvedValue({ wallet: { address: 'ADDRESS', signer: vi.fn<(...args: unknown[]) => unknown>() }, close })
     runRefundMock.mockImplementation(async (context: CommandContext) => {
       await context.session()
       throw new Error('rejected')

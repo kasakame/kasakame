@@ -1,13 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import {
-  accountInfo,
-  appSnapshot,
-  assertRejectedUnchanged,
-  type AccountAmounts,
-  type AppSnapshot,
-  type CampaignBox,
-} from '@kasakame/utils/testing'
+import type { AccountAmounts, AppSnapshot, CampaignBox } from '@kasakame/utils/testing'
+import { accountInfo, appSnapshot, assertRejectedUnchanged } from '@kasakame/utils/testing'
 import { campaignBox, campaignBoxExists } from './state'
 
 /** The stack surface a rejection snapshot needs. */
@@ -33,7 +27,7 @@ export interface RejectionState {
 
 // A deleted app is a valid baseline for a rejection; only a missing app is swallowed.
 function isMissingApp(error: unknown): boolean {
-  return error instanceof Error && /application (\d+ )?does not exist|404/i.test(error.message)
+  return error instanceof Error && /application (?:\d+ )?does not exist|404/iu.test(error.message)
 }
 
 async function existingAppSnapshot(algorand: AlgorandClient, appId: bigint): Promise<AppSnapshot | undefined> {

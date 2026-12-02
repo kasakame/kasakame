@@ -37,11 +37,19 @@ import {
   VAULT_BOX_STATUS_FAILED_HEX,
   VAULT_BOX_STATUS_OFFSET,
   VAULT_BOX_STATUS_OPEN_HEX,
+  ZERO_ROOT_HEX,
 } from '@kasakame/constants/source'
 
 /**
  * ClaimsVault - the permanent pooled refund escrow for kasakame campaigns; per-campaign balance guards keep funds isolated (see docs/claim-tree-protocol.md).
  */
+
+// Protocol sizes and fixed group shapes; named here so every literal has one meaning.
+const HASH_BYTES = 32
+const TREE_MAX_LEVELS = 64
+const TREE_NODE_LOG2 = 5
+const CAMPAIGN_PLEDGE_ARG_COUNT = 2
+const CREDIT_PAYMENT_LOOKBACK = 2
 
 // Vault box statuses (1 byte in the packed box): 1 = Open, 2 = Failed, 3 = Claimed.
 const BOX_OPEN = Bytes.fromHex(VAULT_BOX_STATUS_OPEN_HEX)
@@ -61,6 +69,9 @@ const REGISTRY_REGISTERED_TRUE = Bytes.fromHex('151f7c7580')
 
 // ARC-4 selector for Campaign.pledge(pay,byte[])void; the credit immediately follows it, so every vault inflow is tied to a backer leaf.
 const CAMPAIGN_PLEDGE_SELECTOR = Bytes.fromHex('a4030bd2')
+
+// `Z`, the consumed-leaf marker and the empty-tree root.
+const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
 
 export class ClaimsVault extends Contract {
   /**
@@ -121,7 +132,7 @@ export class ClaimsVault extends Contract {
     assert(pledgeCall.appId.id === app.id, 'credit pledge app mismatch')
     assert(pledgeCall.sender === Txn.sender, 'credit pledge sender mismatch')
     assert(pledgeCall.onCompletion === OnCompleteAction.NoOp, 'credit pledge must be a NoOp call')
-    assert(pledgeCall.numAppArgs === Uint64(2), 'credit pledge args mismatch')
+    assert(pledgeCall.numAppArgs === Uint64(CAMPAIGN_PLEDGE_ARG_COUNT), 'credit pledge args mismatch')
     assert(pledgeCall.appArgs(Uint64(0)) === CAMPAIGN_PLEDGE_SELECTOR, 'credit pledge selector mismatch')
 
     const existing = this.campaignBox(app.id).get({ default: Bytes() })
@@ -130,7 +141,7 @@ export class ClaimsVault extends Contract {
     }
 
     // Independent payment verification: the pledge requires the payment immediately before it, so the committed payment is exactly `groupIndex - 2`.
-    const paymentIndex: uint64 = Txn.groupIndex - Uint64(2)
+    const paymentIndex: uint64 = Txn.groupIndex - Uint64(CREDIT_PAYMENT_LOOKBACK)
     assert(gtxn.Transaction(paymentIndex).type === TransactionType.Payment, 'matching payment not found in group')
     const payment = gtxn.PaymentTxn(paymentIndex)
     assert(payment.sender === Txn.sender, 'matching payment not found in group')
@@ -162,7 +173,7 @@ export class ClaimsVault extends Contract {
    *
    * @param app The campaign application.
    */
-  /* v8 ignore next - the offline ledger cannot emulate the inner call's log; covered on LocalNet (test/04-bad-paths, CON-107). */
+  /* v8 ignore next - the offline ledger cannot emulate the inner call's log; covered on LocalNet (test/05-bad-paths, CON-107). */
   private checkRegistration(app: Application): void {
     const registrationCheck = itxn
       .applicationCall({
@@ -182,7 +193,7 @@ export class ClaimsVault extends Contract {
    */
   /* v8 ignore next - reachable only for registered campaigns (see checkRegistration); covered on LocalNet. */
   private createBox(appId: uint64, amount: uint64): void {
-    this.campaignBox(appId).value = this.packBox(amount, Uint64(0), this.zeroRoot(), Uint64(0), BOX_OPEN, Uint64(0))
+    this.campaignBox(appId).value = this.packBox(amount, Uint64(0), ZERO_ROOT, Uint64(0), BOX_OPEN, Uint64(0))
   }
 
   /**
@@ -215,7 +226,7 @@ export class ClaimsVault extends Contract {
     itxn
       .payment({
         receiver: backer,
-        amount: amount,
+        amount,
         fee: Uint64(0),
       })
       .submit()
@@ -268,7 +279,7 @@ export class ClaimsVault extends Contract {
       return
     }
     this.assertCampaignCaller(app)
-    assert(root.length === Uint64(32), 'bad root length')
+    assert(root.length === Uint64(HASH_BYTES), 'bad root length')
 
     const box = this.readBox(app.id)
     const status = box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET)
@@ -314,7 +325,7 @@ export class ClaimsVault extends Contract {
     )
     /* v8 ignore stop */
     assert(vaultState[0] === Global.currentApplicationId.id, 'campaign vault mismatch')
-    assert(rootState[0].length === Uint64(32), 'bad root length')
+    assert(rootState[0].length === Uint64(HASH_BYTES), 'bad root length')
     assert(statusState[0] <= Uint64(CAMPAIGN_STATUS_CLAIMED), 'invalid campaign status')
     assert(statusState[0] !== Uint64(CAMPAIGN_STATUS_CLAIMED), 'campaign already claimed')
     // 2^19 - 1: settle a cap-saturated campaign before its deadline.
@@ -345,7 +356,7 @@ export class ClaimsVault extends Contract {
   refund(app: Application, k: uint64, amount: uint64, txid: bytes, path: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(amount > Uint64(0), 'refund must be greater than zero')
-    assert(txid.length === Uint64(32), 'bad txid length')
+    assert(txid.length === Uint64(HASH_BYTES), 'bad txid length')
 
     const box = this.readBox(app.id)
     assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_FAILED, 'campaign is not refundable')
@@ -357,7 +368,10 @@ export class ClaimsVault extends Contract {
     assert(k < n, 'unknown position')
 
     // Reserve the whole refund from the blob length before pathLen/popcount can exhaust the 700-op base budget; the length is validated below.
-    ensureBudget(op.shr(path.length, Uint64(5)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST), OpUpFeeSource.GroupCredit)
+    ensureBudget(
+      op.shr(path.length, Uint64(TREE_NODE_LOG2)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
+      OpUpFeeSource.GroupCredit,
+    )
 
     // Derive the expected path shape from (n, k) and reject a mis-sized blob.
     const r = this.pathLen(n, k)
@@ -367,21 +381,18 @@ export class ClaimsVault extends Contract {
     if (hasTop) {
       h = h + Uint64(1)
     }
-    assert(path.length === h * Uint64(32), 'bad path length')
+    assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
-    assert(leaf !== this.zeroRoot(), 'leaf must not be zero')
-    assert(
-      this.combineBlob(leaf, k, path, r, c, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      'proof does not match root',
-    )
+    assert(leaf !== ZERO_ROOT, 'leaf must not be zero')
+    assert(this.combineBlob(leaf, k, path, r, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET), 'proof does not match root')
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + amount,
-      this.combineBlob(this.zeroRoot(), k, path, r, c, hasTop),
+      this.combineBlob(ZERO_ROOT, k, path, r, hasTop),
       n,
       BOX_FAILED,
       settledAt,
@@ -390,7 +401,7 @@ export class ClaimsVault extends Contract {
     itxn
       .payment({
         receiver: Txn.sender,
-        amount: amount,
+        amount,
         fee: Uint64(0),
       })
       .submit()
@@ -488,7 +499,7 @@ export class ClaimsVault extends Contract {
    */
   private readBox(appId: uint64): bytes {
     const box = this.campaignBox(appId).get({ default: Bytes() })
-    assert(box.length === Uint64(65), 'unknown campaign')
+    assert(box.length === Uint64(VAULT_BOX_BYTES), 'unknown campaign')
     return box
   }
 
@@ -503,17 +514,9 @@ export class ClaimsVault extends Contract {
    * @param settledAt Settlement timestamp (0 before settlement).
    * @returns The packed box value.
    */
+  // eslint-disable-next-line max-params -- a VaultBox struct adds 51 ops to credit and overruns the cap-scale pledge guard.
   private packBox(paidIn: uint64, paidOut: uint64, root: bytes, n: uint64, status: bytes, settledAt: uint64): bytes {
     return op.itob(paidIn).concat(op.itob(paidOut)).concat(root).concat(op.itob(n)).concat(status).concat(op.itob(settledAt))
-  }
-
-  /**
-   * The consumed-leaf marker: 32 zero bytes.
-   *
-   * @returns Z.
-   */
-  private zeroRoot(): bytes {
-    return Bytes.fromHex('0000000000000000000000000000000000000000000000000000000000000000')
   }
 
   /**
@@ -545,7 +548,7 @@ export class ClaimsVault extends Contract {
    */
   private popcount(n: uint64): uint64 {
     let count: uint64 = Uint64(0)
-    for (const i of urange(Uint64(64))) {
+    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
       const rest: uint64 = op.shr(n, i)
       if (rest === Uint64(0)) {
         return count
@@ -567,7 +570,7 @@ export class ClaimsVault extends Contract {
    */
   private pathLen(n: uint64, k: uint64): uint64 {
     let r: uint64 = Uint64(0)
-    for (const l of urange(Uint64(64))) {
+    for (const l of urange(Uint64(TREE_MAX_LEVELS))) {
       const i = op.shr(k, l)
       let sib: uint64 = i + Uint64(1)
       if (this.isOdd(i)) {
@@ -591,19 +594,19 @@ export class ClaimsVault extends Contract {
    * @param siblings Within-peak sibling hashes, ascending level.
    * @param top Fold of higher peaks (empty when none).
    * @param lower Lower peaks, ascending level.
-   * @param r Within-peak path length.
-   * @param c Lower-peak count.
-   * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
+  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes): bytes {
+    const r: uint64 = siblings.length / Uint64(HASH_BYTES)
+    const c: uint64 = lower.length / Uint64(HASH_BYTES)
+    const hasTop = top.length > Uint64(0)
     let acc: bytes = start
     for (const l of urange(r)) {
-      const sib = siblings.slice(l * Uint64(32), (l + Uint64(1)) * Uint64(32))
-      if (!this.isOdd(op.shr(k, l))) {
-        acc = this.hashPair(acc, sib)
-      } else {
+      const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
+      if (this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(sib, acc)
+      } else {
+        acc = this.hashPair(acc, sib)
       }
     }
     if (hasTop) {
@@ -611,7 +614,7 @@ export class ClaimsVault extends Contract {
     }
     for (const j of urange(c)) {
       const idx: uint64 = c - Uint64(1) - j
-      acc = this.hashPair(acc, lower.slice(idx * Uint64(32), (idx + Uint64(1)) * Uint64(32)))
+      acc = this.hashPair(acc, lower.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
     }
     return acc
   }
@@ -623,16 +626,12 @@ export class ClaimsVault extends Contract {
    * @param k Leaf position.
    * @param path The auth path blob.
    * @param r Within-peak path length.
-   * @param c Lower-peak count.
    * @param hasTop Whether a higher-peak fold is present.
    * @returns The recombined root.
    */
-  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, c: uint64, hasTop: boolean): bytes {
-    const cut1: uint64 = r * Uint64(32)
-    let topLen: uint64 = Uint64(0)
-    if (hasTop) {
-      topLen = Uint64(32)
-    }
-    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen), r, c, hasTop)
+  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
+    const cut1: uint64 = r * Uint64(HASH_BYTES)
+    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }

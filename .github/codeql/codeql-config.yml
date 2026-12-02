@@ -1,0 +1,12 @@
+name: CodeQL config
+
+queries:
+  - uses: security-and-quality
+
+paths-ignore:
+  - projects/constants/dist
+  - projects/contracts/smart_contracts/artifacts
+  - projects/sdk/src/generated
+  - '**/coverage'
+  - '**/dist'
+  - '**/node_modules'

@@ -16,11 +16,8 @@ import {
   ZERO_ROOT_HEX,
 } from '@kasakame/constants'
 import algosdk from 'algosdk'
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { ClaimTreeOracle } from '../../test/utils/oracle'
 import { ClaimsVault } from '../claimsvault/contract.algo'
 import { Campaign } from './contract.algo'
 
@@ -40,23 +37,16 @@ const VAULT_APP_ID = 777
 const REGISTRY_APP_ID = 7
 const VAULT_CREDIT_SELECTOR = Bytes.fromHex('8027a4bb')
 const REGISTRY_UNREGISTER_SELECTOR = Bytes.fromHex('5df32277')
-const ORACLE = path.resolve(__dirname, '../../test/utils/oracle.py')
 
 describe('Campaign', () => {
   const ctx = new TestExecutionContext()
-  let stateFile: string
+  let oracle: ClaimTreeOracle
 
   beforeEach(() => {
     ctx.reset()
     ctx.ledger.patchGlobalData({ latestTimestamp: CREATION_TIME })
-    stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'campaign-spec-')), 'state.json')
-    oracle('init')
+    oracle = new ClaimTreeOracle('campaign-spec-')
   })
-
-  function oracle(cmd: string, ...args: string[]): unknown {
-    const out = execFileSync('python3', [ORACLE, stateFile, cmd, ...args], { encoding: 'utf8' })
-    return JSON.parse(out) as unknown
-  }
 
   /**
    * Hex of an account's 32-byte address.
@@ -65,7 +55,7 @@ describe('Campaign', () => {
    * @returns Lowercase hex.
    */
   function accountHex(account: Account): string {
-    // eslint-disable-next-line no-restricted-syntax -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- Puya `bytes` is string-branded statically but Uint8Array at runtime.
     return Buffer.from(toExternalValue(account.bytes as unknown as bytes)).toString('hex')
   }
 
@@ -93,7 +83,7 @@ describe('Campaign', () => {
    */
   function createCampaignWithRegistry(registryAppId = REGISTRY_APP_ID) {
     const vault = ctx.contract.create(ClaimsVault)
-    // eslint-disable-next-line no-restricted-syntax -- the offline ledger stores an Application-typed global; the AVM stores uint64.
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(vault.registry as unknown as { value: unknown }).value = registryAppId
     const contract = ctx.contract.create(Campaign)
     contract.create(ctx.ledger.getApplicationForContract(vault), TITLE, METADATA_URI, GOAL, DEADLINE)
@@ -127,21 +117,6 @@ describe('Campaign', () => {
   }
 
   /**
-   * The oracle path blob for position k (siblings ‖ top ‖ lower).
-   *
-   * @param k Leaf position.
-   * @returns The concatenated blob.
-   */
-  function pathBlob(k: number): Buffer {
-    const path = oracle('path', k.toString()) as { siblings: string[]; top: string | null; lower: string[] }
-    return Buffer.concat([
-      ...path.siblings.map((s) => Buffer.from(s, 'hex')),
-      ...(path.top === null ? [] : [Buffer.from(path.top, 'hex')]),
-      ...path.lower.map((s) => Buffer.from(s, 'hex')),
-    ])
-  }
-
-  /**
    * Pledge `amount` as `backer`, asserting root/n/raised against the oracle at every step.
    *
    * @param contract The campaign to pledge to.
@@ -150,7 +125,7 @@ describe('Campaign', () => {
    * @returns The pledge payment's TxID (hex), for later spend proofs.
    */
   function pledgeAs(contract: Campaign, backer: Account, amount: number): string {
-    const front = oracle('frontier') as { peaks: string[] }
+    const front = oracle.frontier()
     const frontier = Buffer.concat(front.peaks.map((p) => Buffer.from(p, 'hex')))
     const campaignId = toExternalValue(ctx.ledger.getApplicationForContract(contract).id)
     let txid = ''
@@ -173,14 +148,10 @@ describe('Campaign', () => {
         txid = Buffer.from(toExternalValue(pay.txnId)).toString('hex')
         contract.pledge(pay, Bytes(frontier))
       })
-    const expected = oracle('append', accountHex(backer), amount.toString(), txid) as {
-      n: number
-      root: string
-      raised: number
-    }
-    expect(contract.n.value).toEqual(expected.n)
-    expect(rootHex(contract)).toEqual(expected.root)
-    expect(contract.raised.value).toEqual(expected.raised)
+    const expected = oracle.append(accountHex(backer), BigInt(amount), txid)
+    expect(contract.n.value).toStrictEqual(expected.n)
+    expect(rootHex(contract)).toStrictEqual(expected.root)
+    expect(contract.raised.value).toStrictEqual(expected.raised)
     return txid
   }
 
@@ -188,16 +159,16 @@ describe('Campaign', () => {
     test('sets global state with an empty tree', () => {
       const contract = createCampaign()
 
-      expect(contract.creator.value).toEqual(ctx.defaultSender)
-      expect(contract.vault.value.id).toEqual(VAULT_APP_ID)
-      expect(contract.title.value).toEqual(TITLE)
-      expect(contract.metadataUri.value).toEqual(METADATA_URI)
-      expect(contract.goal.value).toEqual(GOAL)
-      expect(contract.deadline.value).toEqual(DEADLINE)
-      expect(contract.raised.value).toEqual(0)
-      expect(contract.status.value).toEqual(STATUS_OPEN)
-      expect(rootHex(contract)).toEqual(ZERO_ROOT_HEX)
-      expect(contract.n.value).toEqual(0)
+      expect(contract.creator.value).toStrictEqual(ctx.defaultSender)
+      expect(contract.vault.value.id).toStrictEqual(VAULT_APP_ID)
+      expect(contract.title.value).toStrictEqual(TITLE)
+      expect(contract.metadataUri.value).toStrictEqual(METADATA_URI)
+      expect(contract.goal.value).toStrictEqual(GOAL)
+      expect(contract.deadline.value).toStrictEqual(DEADLINE)
+      expect(contract.raised.value).toStrictEqual(0)
+      expect(contract.status.value).toStrictEqual(STATUS_OPEN)
+      expect(rootHex(contract)).toStrictEqual(ZERO_ROOT_HEX)
+      expect(contract.n.value).toStrictEqual(0)
     })
 
     test('rejects a zero vault', () => {
@@ -217,7 +188,7 @@ describe('Campaign', () => {
     test('accepts a title at the 123-byte cap', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), Bytes(Buffer.alloc(123)), METADATA_URI, GOAL, DEADLINE)
-      expect(contract.title.value.length).toEqual(123)
+      expect(contract.title.value.length).toStrictEqual(123)
     })
 
     test('rejects a title over 123 bytes', () => {
@@ -230,7 +201,7 @@ describe('Campaign', () => {
     test('accepts a metadata uri at the 117-byte cap', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), TITLE, Bytes(Buffer.alloc(117)), GOAL, DEADLINE)
-      expect(contract.metadataUri.value.length).toEqual(117)
+      expect(contract.metadataUri.value.length).toStrictEqual(117)
     })
 
     test('rejects a metadata uri over 117 bytes', () => {
@@ -250,13 +221,13 @@ describe('Campaign', () => {
     test('accepts a goal exactly at the minimum pledge', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), TITLE, METADATA_URI, Number(MIN_GOAL_MICRO_ALGOS), DEADLINE)
-      expect(BigInt(contract.goal.value)).toEqual(MIN_GOAL_MICRO_ALGOS)
+      expect(BigInt(contract.goal.value)).toStrictEqual(MIN_GOAL_MICRO_ALGOS)
     })
 
     test('accepts a goal at the total ALGO supply', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), TITLE, METADATA_URI, Uint64(MAX_GOAL_MICRO_ALGOS), DEADLINE)
-      expect(BigInt(contract.goal.value)).toEqual(MAX_GOAL_MICRO_ALGOS)
+      expect(BigInt(contract.goal.value)).toStrictEqual(MAX_GOAL_MICRO_ALGOS)
     })
 
     test('rejects a goal above the total ALGO supply', () => {
@@ -283,13 +254,13 @@ describe('Campaign', () => {
     test('accepts a deadline exactly at the one-day minimum', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS)
-      expect(contract.deadline.value).toEqual(CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS)
+      expect(contract.deadline.value).toStrictEqual(CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS)
     })
 
     test('accepts a deadline exactly at the maximum duration', () => {
       const contract = ctx.contract.create(Campaign)
       contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS)
-      expect(contract.deadline.value).toEqual(CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS)
+      expect(contract.deadline.value).toStrictEqual(CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS)
     })
 
     test('rejects a deadline beyond the maximum duration', () => {
@@ -305,16 +276,16 @@ describe('Campaign', () => {
       const contract = createCampaign()
       const backers = [ctx.any.account(), ctx.any.account(), ctx.any.account()]
 
-      const backerA = backers[0] === undefined ? ctx.defaultSender : backers[0]
-      const backerB = backers[1] === undefined ? ctx.defaultSender : backers[1]
-      const backerC = backers[2] === undefined ? ctx.defaultSender : backers[2]
+      const backerA = backers[0] ?? ctx.defaultSender
+      const backerB = backers[1] ?? ctx.defaultSender
+      const backerC = backers[2] ?? ctx.defaultSender
       pledgeAs(contract, backerA, 3_000_000)
       pledgeAs(contract, backerB, 1_000_000)
       pledgeAs(contract, backerA, 2_000_000)
       pledgeAs(contract, backerC, 1_000_000)
 
-      expect(contract.n.value).toEqual(4)
-      expect(contract.raised.value).toEqual(7_000_000)
+      expect(contract.n.value).toStrictEqual(4)
+      expect(contract.raised.value).toStrictEqual(7_000_000)
     })
 
     test('rejects a pledge at the supported tree size cap', () => {
@@ -337,14 +308,14 @@ describe('Campaign', () => {
           contract.pledge(pay, Bytes(new Uint8Array()))
         }).toThrow('campaign reached maximum size')
       })
-      expect(contract.n.value).toEqual(MAX_TREE_SIZE)
+      expect(contract.n.value).toStrictEqual(MAX_TREE_SIZE)
     })
 
     test('accepts the last pledge at N=524,286', () => {
       const contract = createCampaign()
       const backer = ctx.any.account()
       const campaignId = toExternalValue(ctx.ledger.getApplicationForContract(contract).id)
-      const before = oracle('bulk', String(MAX_TREE_SIZE - 1n)) as { root: string; peaks: string[] }
+      const before = oracle.bulk(MAX_TREE_SIZE - 1n)
       ctx.ledger.setGlobalState(contract, Bytes('n'), 524_286)
       ctx.ledger.setGlobalState(contract, Bytes('root'), Bytes(Buffer.from(before.root, 'hex')))
       const frontier = Buffer.concat(before.peaks.map((p) => Buffer.from(p, 'hex')))
@@ -361,20 +332,16 @@ describe('Campaign', () => {
       ctx.txn.createScope(group, 1).execute(() => {
         const scopedPay = ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(), amount: Uint64(MIN_PLEDGE_MICRO_ALGOS) })
         const txid = Buffer.from(toExternalValue(scopedPay.txnId)).toString('hex')
-        const after = oracle(
-          'bulk',
-          String(MAX_TREE_SIZE),
-          String(MAX_TREE_SIZE - 1n),
-          accountHex(backer),
-          MIN_PLEDGE_MICRO_ALGOS.toString(),
+        const after = oracle.bulk(MAX_TREE_SIZE, {
+          k: Number(MAX_TREE_SIZE - 1n),
+          backer: accountHex(backer),
+          amount: MIN_PLEDGE_MICRO_ALGOS,
           txid,
-        ) as {
-          root: string
-        }
+        })
         contract.pledge(scopedPay, Bytes(frontier))
-        expect(contract.n.value).toEqual(MAX_TREE_SIZE)
-        expect(rootHex(contract)).toEqual(after.root)
-        expect(contract.raised.value).toEqual(MIN_PLEDGE_MICRO_ALGOS)
+        expect(contract.n.value).toStrictEqual(MAX_TREE_SIZE)
+        expect(rootHex(contract)).toStrictEqual(after.root)
+        expect(contract.raised.value).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)
       })
     })
 
@@ -403,8 +370,8 @@ describe('Campaign', () => {
         }).toThrow('payment must immediately precede pledge')
       })
 
-      expect(contract.n.value).toEqual(1)
-      expect(contract.raised.value).toEqual(MIN_PLEDGE_MICRO_ALGOS)
+      expect(contract.n.value).toStrictEqual(1)
+      expect(contract.raised.value).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)
     })
 
     test('rejects a pledge without a matching vault credit', () => {
@@ -423,7 +390,7 @@ describe('Campaign', () => {
           onCompletion: overrides.onCompletion ?? OnCompleteAction.NoOp,
         })
 
-      const cases: { group: unknown[]; expected: string }[] = [
+      const cases: { group: Parameters<typeof ctx.txn.createScope>[0]; expected: string }[] = [
         { group: [pay, pledgeCall], expected: 'credit must follow pledge' },
         {
           group: [
@@ -467,14 +434,14 @@ describe('Campaign', () => {
       ]
 
       for (const { group, expected } of cases) {
-        ctx.txn.createScope(group as never[], 1).execute(() => {
+        ctx.txn.createScope(group, 1).execute(() => {
           expect(() => {
             contract.pledge(pay, Bytes(new Uint8Array()))
           }).toThrow(expected)
         })
       }
-      expect(contract.n.value).toEqual(0)
-      expect(contract.raised.value).toEqual(0)
+      expect(contract.n.value).toStrictEqual(0)
+      expect(contract.raised.value).toStrictEqual(0)
     })
 
     test('rejects pledging after the deadline', () => {
@@ -618,8 +585,8 @@ describe('Campaign', () => {
       const contract = createCampaign()
       const backer = ctx.any.account()
       pledgeAs(contract, backer, Number(MIN_PLEDGE_MICRO_ALGOS))
-      expect(contract.n.value).toEqual(1)
-      expect(contract.raised.value).toEqual(MIN_PLEDGE_MICRO_ALGOS)
+      expect(contract.n.value).toStrictEqual(1)
+      expect(contract.raised.value).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)
     })
 
     test('accepts a pledge exactly at the total ALGO supply', () => {
@@ -640,7 +607,7 @@ describe('Campaign', () => {
       ctx.txn.createScope(group, 1).execute(() => {
         contract.pledge(ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(), amount }), Bytes(new Uint8Array()))
       })
-      expect(BigInt(contract.raised.value)).toEqual(MAX_PLEDGE_MICRO_ALGOS)
+      expect(BigInt(contract.raised.value)).toStrictEqual(MAX_PLEDGE_MICRO_ALGOS)
     })
 
     test('rejects a pledge above the total ALGO supply', () => {
@@ -685,7 +652,7 @@ describe('Campaign', () => {
           contract.pledge(pay, Bytes(new Uint8Array()))
         }).toThrow('raised overflow')
       })
-      expect(BigInt(contract.raised.value)).toEqual(MAX_UINT64 - MIN_PLEDGE_MICRO_ALGOS + 1n)
+      expect(BigInt(contract.raised.value)).toStrictEqual(MAX_UINT64 - MIN_PLEDGE_MICRO_ALGOS + 1n)
     })
 
     test('rejects a creator self-pledge', () => {
@@ -728,7 +695,7 @@ describe('Campaign', () => {
       const contract = createCampaign()
       const backer = ctx.any.account()
       pledgeAs(contract, backer, Number(MIN_PLEDGE_MICRO_ALGOS))
-      const front = oracle('frontier') as { peaks: string[] }
+      const front = oracle.frontier()
       const forged = Buffer.concat(front.peaks.map((p) => Buffer.from(p, 'hex')))
       forged[0] = forged[0] === 0 ? 1 : 0
       ctx.txn
@@ -745,9 +712,9 @@ describe('Campaign', () => {
           }).toThrow('stale or forged frontier')
         })
       // State untouched by the failed append.
-      const state = oracle('state') as { n: number; root: string; raised: number }
-      expect(contract.n.value).toEqual(state.n)
-      expect(rootHex(contract)).toEqual(state.root)
+      const state = oracle.state()
+      expect(contract.n.value).toStrictEqual(state.n)
+      expect(rootHex(contract)).toStrictEqual(state.root)
     })
 
     test('rejects a stale frontier after another pledge lands', () => {
@@ -755,7 +722,7 @@ describe('Campaign', () => {
       const backerA = ctx.any.account()
       const backerB = ctx.any.account()
       pledgeAs(contract, backerA, Number(MIN_PLEDGE_MICRO_ALGOS))
-      const front = oracle('frontier') as { peaks: string[] }
+      const front = oracle.frontier()
       const stale = Buffer.concat(front.peaks.map((p) => Buffer.from(p, 'hex')))
       pledgeAs(contract, backerB, Number(MIN_PLEDGE_MICRO_ALGOS))
       ctx.txn
@@ -799,17 +766,17 @@ describe('Campaign', () => {
       pledgeAs(contract, backerB, 2_000_000)
 
       spendAs(contract, backerA, 0, 1_000_000, txidA, 'cancelPledge')
-      expect(contract.raised.value).toEqual(2_000_000)
-      expect(firstInnerSelector()).toEqual('b0e0eedf')
+      expect(contract.raised.value).toStrictEqual(2_000_000)
+      expect(firstInnerSelector()).toStrictEqual('b0e0eedf')
 
       // The same proof no longer verifies: the leaf holds Z now.
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
           contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
         }).toThrow('proof does not match root')
       })
-      expect(contract.raised.value).toEqual(2_000_000)
+      expect(contract.raised.value).toStrictEqual(2_000_000)
     })
 
     test('rejects a final-day cancel that would drop a successful campaign below its goal', () => {
@@ -820,13 +787,13 @@ describe('Campaign', () => {
       pledgeAs(contract, backerB, 1_000_000)
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE - 1 })
 
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
           contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
-      expect(contract.raised.value).toEqual(2_000_000)
+      expect(contract.raised.value).toStrictEqual(2_000_000)
     })
 
     test('protects a one-day campaign from launch once its goal is reached', () => {
@@ -835,13 +802,13 @@ describe('Campaign', () => {
       const txid = pledgeAs(contract, backer, 1_000_000)
       ctx.ledger.patchGlobalData({ latestTimestamp: CREATION_TIME })
 
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
         expect(() => {
           contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
-      expect(contract.raised.value).toEqual(1_000_000)
+      expect(contract.raised.value).toStrictEqual(1_000_000)
     })
 
     test('allows a final-day cancel that keeps the campaign at or above its goal', () => {
@@ -853,7 +820,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE - 1 })
 
       spendAs(contract, backerA, 0, 1_000_000, txidA, 'cancelPledge')
-      expect(contract.raised.value).toEqual(1_000_000)
+      expect(contract.raised.value).toStrictEqual(1_000_000)
     })
 
     test('allows a final-day cancel when the campaign is already below its goal', () => {
@@ -863,7 +830,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE - 1 })
 
       spendAs(contract, backer, 0, 1_000_000, txid, 'cancelPledge')
-      expect(contract.raised.value).toEqual(0)
+      expect(contract.raised.value).toStrictEqual(0)
     })
 
     test('allows a goal-dropping cancel before the final day', () => {
@@ -875,7 +842,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS - 1 })
 
       spendAs(contract, backerA, 0, 1_000_000, txidA, 'cancelPledge')
-      expect(contract.raised.value).toEqual(1_000_000)
+      expect(contract.raised.value).toStrictEqual(1_000_000)
     })
 
     test('rejects a goal-dropping cancel at the exact final-day boundary', () => {
@@ -886,20 +853,20 @@ describe('Campaign', () => {
       pledgeAs(contract, backerB, 1_000_000)
       ctx.ledger.patchGlobalData({ latestTimestamp: CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS })
 
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
           contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
-      expect(contract.raised.value).toEqual(2_000_000)
+      expect(contract.raised.value).toStrictEqual(2_000_000)
     })
 
     test('rejects spends with malformed inputs', () => {
       const contract = createCampaign()
       const backer = ctx.any.account()
       const txid = pledgeAs(contract, backer, 1_000_000)
-      const blob = pathBlob(0)
+      const blob = oracle.pathBlob(0)
       const scope = () => ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })])
 
       scope().execute(() => {
@@ -962,11 +929,11 @@ describe('Campaign', () => {
 
       // k=2: r=0 with a higher peak (exercises hasTop); k=1,0: r=1, c=1. The oracle advances after every null.
       spendAs(contract, backerA, 2, 1_000_000, txidA2, 'refund')
-      expect(contract.status.value).toEqual(STATUS_FAILED)
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
       spendAs(contract, backerB, 1, 2_000_000, txidB, 'refund')
       spendAs(contract, backerA, 0, 1_000_000, txidA1, 'refund')
-      expect(contract.raised.value).toEqual(0)
-      expect(contract.n.value).toEqual(3)
+      expect(contract.raised.value).toStrictEqual(0)
+      expect(contract.n.value).toStrictEqual(3)
     })
   })
 
@@ -975,36 +942,34 @@ describe('Campaign', () => {
     const backer = ctx.any.account()
     const amount = Uint64(MIN_PLEDGE_MICRO_ALGOS)
     const txid = 'ab'.repeat(32)
-    const bulk = oracle('bulk', String(MAX_TREE_SIZE), '0', accountHex(backer), amount.toString(), txid) as {
-      root: string
-      path: { siblings: string[]; top: string | null; lower: string[] }
-    }
-    expect([bulk.path.siblings.length, bulk.path.lower.length]).toEqual([18, 18])
+    const bulk = oracle.bulk(MAX_TREE_SIZE, { k: 0, backer: accountHex(backer), amount: MIN_PLEDGE_MICRO_ALGOS, txid })
+    const bulkPath = bulk.path
+    expect([bulkPath.siblings.length, bulkPath.lower.length]).toStrictEqual([18, 18])
     ctx.ledger.setGlobalState(contract, Bytes('n'), MAX_TREE_SIZE)
     ctx.ledger.setGlobalState(contract, Bytes('root'), Bytes(Buffer.from(bulk.root, 'hex')))
     ctx.ledger.setGlobalState(contract, Bytes('raised'), amount)
     ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE + 1 })
     const blob = Buffer.concat([
-      ...bulk.path.siblings.map((s) => Buffer.from(s, 'hex')),
-      ...(bulk.path.top === null ? [] : [Buffer.from(bulk.path.top, 'hex')]),
-      ...bulk.path.lower.map((s) => Buffer.from(s, 'hex')),
+      ...bulkPath.siblings.map((s) => Buffer.from(s, 'hex')),
+      ...(bulkPath.top === '' ? [] : [Buffer.from(bulkPath.top, 'hex')]),
+      ...bulkPath.lower.map((s) => Buffer.from(s, 'hex')),
     ])
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
       contract.refund(0, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
     })
 
     // The offline emulator does not enforce the 700-op base budget; the SDK's zero-headroom bound funds 15 takes, so the contract requests 14 (plus payBack and payment = 16).
-    const required = 250 * (bulk.path.siblings.length + bulk.path.lower.length) + 700
+    const required = 250 * (bulkPath.siblings.length + bulkPath.lower.length) + 700
     // The Puya transformer makes `/` integer division in this spec; count the takes with a loop.
     let funded = 0
     while (funded * 670 < required + 12) funded += 1
     let takes = 0
     while (takes * 675 < required + 12 - 487) takes += 1
-    expect(funded).toEqual(15)
-    expect(takes).toEqual(14)
+    expect(funded).toStrictEqual(15)
+    expect(takes).toStrictEqual(14)
     expect(takes + 2).toBeLessThanOrEqual(16)
-    expect(contract.n.value).toEqual(MAX_TREE_SIZE)
-    expect(contract.raised.value).toEqual(0)
+    expect(contract.n.value).toStrictEqual(MAX_TREE_SIZE)
+    expect(contract.raised.value).toStrictEqual(0)
   })
 
   describe('claim', () => {
@@ -1051,8 +1016,8 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       contract.claim()
 
-      expect(contract.status.value).toEqual(STATUS_CLAIMED)
-      expect(firstInnerSelector()).toEqual('f8c4e0cb')
+      expect(contract.status.value).toStrictEqual(STATUS_CLAIMED)
+      expect(firstInnerSelector()).toStrictEqual('f8c4e0cb')
     })
   })
 
@@ -1085,7 +1050,7 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(firstInnerSelector()).toStrictEqual('09200848')
     })
 
     test('rejects a raw delete when the vault has a Registry binding', () => {
@@ -1172,8 +1137,8 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(contract.status.value).toEqual(STATUS_FAILED)
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+      expect(firstInnerSelector()).toStrictEqual('09200848')
     })
 
     test('deletes a cap-saturated campaign with a Registry binding before the deadline', () => {
@@ -1184,8 +1149,8 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(contract.status.value).toEqual(STATUS_FAILED)
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+      expect(firstInnerSelector()).toStrictEqual('09200848')
     })
 
     test('rejects deleting a cap-saturated campaign that reached its goal', () => {
@@ -1206,9 +1171,9 @@ describe('Campaign', () => {
       })
 
       // Settle runs unconditionally for non-claimed campaigns (a no-op here); then the escrow closes.
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(firstInnerSelector()).toStrictEqual('09200848')
       const inner = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
-      expect(inner.receiver).toEqual(ctx.defaultSender)
+      expect(inner.receiver).toStrictEqual(ctx.defaultSender)
     })
 
     test('notifies the vault on a claimed campaign', () => {
@@ -1220,7 +1185,7 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(firstInnerSelector()).toEqual('87060e1d')
+      expect(firstInnerSelector()).toStrictEqual('87060e1d')
     })
 
     test('settles the vault on a failed campaign', () => {
@@ -1232,8 +1197,8 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(contract.status.value).toEqual(STATUS_FAILED)
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+      expect(firstInnerSelector()).toStrictEqual('09200848')
     })
 
     test('settles the vault on an open campaign with everything cancelled', () => {
@@ -1245,7 +1210,7 @@ describe('Campaign', () => {
         contract.delete()
       })
 
-      expect(firstInnerSelector()).toEqual('09200848')
+      expect(firstInnerSelector()).toStrictEqual('09200848')
     })
   })
 
@@ -1325,7 +1290,7 @@ describe('Campaign', () => {
    * @param method Which spend entry point to exercise.
    */
   function spendAs(contract: Campaign, backer: Account, k: number, amount: number, txid: string, method: 'cancelPledge' | 'refund'): void {
-    const blob = pathBlob(k)
+    const blob = oracle.pathBlob(k)
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
       if (method === 'cancelPledge') {
         contract.cancelPledge(k, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
@@ -1333,9 +1298,9 @@ describe('Campaign', () => {
         contract.refund(k, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
       }
     })
-    const expected = oracle('null', k.toString(), amount.toString()) as { n: number; root: string; raised: number }
-    expect(contract.n.value).toEqual(expected.n)
-    expect(rootHex(contract)).toEqual(expected.root)
-    expect(contract.raised.value).toEqual(expected.raised)
+    const expected = oracle.spend(k, BigInt(amount))
+    expect(contract.n.value).toStrictEqual(expected.n)
+    expect(rootHex(contract)).toStrictEqual(expected.root)
+    expect(contract.raised.value).toStrictEqual(expected.raised)
   }
 })

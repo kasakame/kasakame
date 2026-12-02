@@ -1,26 +1,31 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { clearSession } from '../lib/backend'
+import { mockFetch } from '../test/fetch'
+import { required } from '../test/required'
+import type { WalletConnect, WalletLike, WalletSignData } from '../test/wallet'
+import { mockNetwork, mockWallet } from '../test/wallet'
 import ConnectWallet from './ConnectWallet'
 
-const wallets = [
+const wallets: WalletLike[] = [
   {
     id: 'pera',
     metadata: { name: 'Pera Wallet', icon: 'http://icon/pera.png' },
-    connect: vi.fn().mockResolvedValue([{ address: 'ADDRESS' }]),
+    connect: vi.fn<WalletConnect>().mockResolvedValue([{ address: 'ADDRESS' }]),
     isActive: false,
   },
   {
     id: 'defly',
     metadata: { name: 'Defly Wallet', icon: 'http://icon/defly.png' },
-    connect: vi.fn().mockResolvedValue([{ address: 'ADDRESS' }]),
+    connect: vi.fn<WalletConnect>().mockResolvedValue([{ address: 'ADDRESS' }]),
     isActive: false,
   },
-  { id: 'exodus', metadata: { name: 'Exodus', icon: 'http://icon/exodus.png' }, connect: vi.fn(), isActive: false },
+  { id: 'exodus', metadata: { name: 'Exodus', icon: 'http://icon/exodus.png' }, connect: vi.fn<WalletConnect>(), isActive: false },
 ]
 
-const useWalletMock = vi.fn()
-const useNetworkMock = vi.fn()
+const useWalletMock = mockWallet()
+const useNetworkMock = mockNetwork()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -31,13 +36,15 @@ vi.mock('./Account', () => ({
   default: () => <div>ACCOUNT_VIEW</div>,
 }))
 
-const clearSessionMock = vi.fn()
+const clearSessionMock = vi.fn<typeof clearSession>()
 
 vi.mock('../lib/backend', async () => {
   const actual = await vi.importActual('../lib/backend')
   return {
     ...actual,
-    clearSession: () => clearSessionMock(),
+    clearSession: () => {
+      clearSessionMock()
+    },
   }
 })
 
@@ -78,11 +85,11 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Pera Wallet'))
     expect(wallets[0]?.connect).toHaveBeenCalled()
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('skips pre-warming without an account address', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
     wallets[0]?.connect.mockResolvedValueOnce([{ address: '' }])
@@ -91,16 +98,21 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Pera Wallet'))
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('pre-warms the backend session on connect', async () => {
-    const signData = vi.fn().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
+    const signData = vi.fn<WalletSignData>().mockResolvedValue({
+      data: '',
+      signer: new Uint8Array(),
+      domain: '',
+      signature: new Uint8Array([1]),
+      authenticatorData: new Uint8Array([2]),
+    })
     useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
+      mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 't' }) }),
     )
@@ -111,11 +123,12 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(signData).toHaveBeenCalled()
     })
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('renders the account view and logout when connected', () => {
-    const activeWallet = { ...wallets[0], isActive: true, disconnect: vi.fn() }
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const activeWallet = { ...pera, isActive: true, disconnect: vi.fn<() => Promise<void>>() }
     useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS' })
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
@@ -124,8 +137,9 @@ describe('ConnectWallet', () => {
   })
 
   it('disconnects the active wallet on logout', async () => {
-    const disconnect = vi.fn()
-    const activeWallet = { ...wallets[0], isActive: true, disconnect }
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const disconnect = vi.fn<() => Promise<void>>()
+    const activeWallet = { ...pera, isActive: true, disconnect }
     useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS' })
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
@@ -139,11 +153,11 @@ describe('ConnectWallet', () => {
     const inactiveWallets = wallets.map((w) => ({ ...w, isActive: false }))
     useWalletMock.mockReturnValue({ wallets: inactiveWallets, activeAddress: 'ADDRESS' })
     const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem')
-    const reloadSpy = vi.fn()
-    Object.defineProperty(window, 'location', {
+    const reloadSpy = vi.fn<() => void>()
+    Object.defineProperty(globalThis, 'location', {
       configurable: true,
       // eslint-disable-next-line @typescript-eslint/no-misused-spread -- jsdom `Location` is replaced with a plain mock object
-      value: { ...window.location, reload: reloadSpy },
+      value: { ...globalThis.location, reload: reloadSpy },
     })
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
@@ -155,7 +169,12 @@ describe('ConnectWallet', () => {
   })
 
   it('renders the KMD wallet as "LocalNet Wallet" without an icon', () => {
-    const kmdWallet = { id: 'kmd', metadata: { name: 'LocalNet', icon: 'http://icon/kmd.png' }, connect: vi.fn(), isActive: false }
+    const kmdWallet = {
+      id: 'kmd',
+      metadata: { name: 'LocalNet', icon: 'http://icon/kmd.png' },
+      connect: vi.fn<WalletConnect>(),
+      isActive: false,
+    }
     useWalletMock.mockReturnValue({ wallets: [kmdWallet], activeAddress: null })
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
@@ -165,26 +184,24 @@ describe('ConnectWallet', () => {
 
   it('shows an error when connecting fails', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
-    const defly = wallets[1]
-    if (defly === undefined) throw new Error('defly wallet missing from mock')
+    const defly = required(wallets[1], 'defly wallet missing from mock')
     defly.connect.mockRejectedValueOnce(new Error('no extension'))
-    const onHide = vi.fn()
-    const onShow = vi.fn()
+    const onHide = vi.fn<() => void>()
+    const onShow = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={onHide} onShow={onShow} />)
 
     await user.click(screen.getByText('Defly Wallet'))
-    expect(await screen.findByText(/Couldn't connect to Defly Wallet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Couldn't connect to Defly Wallet/u)).toBeInTheDocument()
     expect(onHide).toHaveBeenCalled()
     expect(onShow).toHaveBeenCalled()
   })
 
   it('stays silent when the wallet popup is dismissed', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
-    const defly = wallets[1]
-    if (defly === undefined) throw new Error('defly wallet missing from mock')
+    const defly = required(wallets[1], 'defly wallet missing from mock')
     defly.connect.mockRejectedValueOnce(new Error('Connect modal is closed by user'))
-    const onShow = vi.fn()
+    const onShow = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={onShow} />)
 
@@ -192,25 +209,24 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(onShow).toHaveBeenCalled()
     })
-    expect(screen.queryByText(/Couldn't connect/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
   it('shows the install message when the Exodus extension is missing', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
-    const exodus = wallets[2]
-    if (exodus === undefined) throw new Error('exodus wallet missing from mock')
+    const exodus = required(wallets[2], 'exodus wallet missing from mock')
     exodus.connect.mockRejectedValueOnce(new Error('Exodus is not available'))
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
-    await user.click(screen.getByRole('button', { name: /Exodus/ }))
-    expect(await screen.findByText(/Install the Exodus browser extension, then try again/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Exodus/u }))
+    expect(await screen.findByText(/Install the Exodus browser extension, then try again/u)).toBeInTheDocument()
   })
 
   it('hides the menu when a provider flow starts', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
-    const onHide = vi.fn()
-    const onShow = vi.fn()
+    const onHide = vi.fn<() => void>()
+    const onShow = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={onHide} onShow={onShow} />)
 

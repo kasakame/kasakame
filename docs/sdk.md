@@ -34,8 +34,8 @@ const algorand = AlgorandClient.fromConfig({
 
 configureSdk({
   algorand,
-  registryAppId: 776939068n,
-  vaultAppId: 776939077n,
+  registryAppId: 778736539n,
+  vaultAppId: 778736545n,
 })
 ```
 
@@ -63,11 +63,11 @@ await pledge(appId, { address, signer }, amountMicroAlgos)
 
 ### Re-exports
 
-The frontend re-exports the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.ts`, and `src/lib/transaction.ts`, so existing importers keep working while the SDK owns the logic.
+The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.ts`, and `src/lib/transaction.ts`. These modules are the permanent frontend facade for the SDK, and the SDK owns the logic.
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; do not import them directly.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/transactions/clients.ts`, which re-exports the clients, specs, and contract errors for the rest of the SDK. The lint zone enforces it.
 
 ### Module map
 
@@ -76,7 +76,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap and OpUp iterations), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `selectors.ts` (replayed ARC-4 selectors), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
-- `src/transactions/` - `clients.ts` (session-bound generated clients), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (typed failures, contract assert codes, stale-proof and routing retries), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
+- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (typed failures, contract assert codes, stale-proof and routing retries), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
 
 ### Specs version
 
@@ -196,14 +196,20 @@ interface SpendEvent {
   position: number
 }
 
+interface SpendOptions {
+  vaultFallback?: boolean
+}
+
 function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]>
-function fetchSpends(campaignId: bigint, vaultId: bigint): Promise<SpendEvent[]>
-function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: string): Promise<TreeState>
-function fetchMyLeaves(campaignId: bigint, address: string): Promise<BackerLeaf[]>
+function fetchSpends(campaignId: bigint, vaultId: bigint, options?: SpendOptions): Promise<SpendEvent[]>
+function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: string, options?: SpendOptions): Promise<TreeState>
+function fetchMyLeaves(campaignId: bigint, address: string, options?: SpendOptions): Promise<BackerLeaf[]>
 function clearTreeCache(): void
 ```
 
-`loadTree` replays pledges in chain order, then nulls spent positions. `fetchMyLeaves` returns the viewer's unspent leaves, which drive refund and cancel buttons and the pledge total. The replay assumes every pledge and spend is a **top-level** block transaction; the contracts enforce that with `Global.callerApplicationId == 0`, so an app-created inner group is rejected rather than silently producing a tree the SDK cannot rebuild. The SDK's write helpers clear the replay cache internally; `clearTreeCache` is an escape hatch for an external mutation. The memo is capped at 32 entries per map, evicting the least recently used entry and promoting hits so the shared vault history stays cached.
+`loadTree` replays pledges in chain order, then nulls spent positions. `fetchMyLeaves` returns the viewer's unspent leaves, which drive refund and cancel buttons and the pledge total. The replay assumes every pledge and spend is a **top-level** block transaction; the contracts enforce that with `Global.callerApplicationId == 0`, so an app-created inner group is rejected rather than silently producing a tree the SDK cannot rebuild.
+
+New vault refunds declare the campaign as a foreign app, so the campaign-scoped query returns them without a vault scan. `vaultFallback` defaults to true and, for refunds created before that reference existed, scans the vault from the campaign's first confirmed round. Open and claimed campaigns pass false because only a failed vault box can refund. The campaign history is cached; the bounded vault fallback is not. The SDK's write helpers clear the replay cache internally; `clearTreeCache` is an escape hatch for an external mutation. The memo is capped at 32 entries per map, evicting the least recently used entry and promoting hits so recently read campaigns stay cached.
 
 ### Campaign reads (`campaigns/`)
 
@@ -265,7 +271,7 @@ function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string):
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined>
 ```
 
-`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when past the deadline and unfunded, `open` otherwise. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions; `getCampaign` recovers the same fields through it. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logging `campaigns.list.lookup-failed` at `warn`; a failed Registry or timestamp read still rejects the call.
+`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logging `campaigns.list.lookup-failed` at `warn`; a failed Registry or timestamp read still rejects the call.
 
 ### Writes (`transactions/`)
 
@@ -331,7 +337,7 @@ function finalize(appId: bigint, session: WalletSession): Promise<WriteConfirmat
 
 The Registry fixes the Campaign program hash at `create`, so an SDK built from another contracts bundle would create a campaign that `register` rejects. `verifyDeployment` compares the hash embedded in the generated Campaign spec (`sha256(itob(approval.length) ‖ approval ‖ clear)`) with the Registry's `campaignProgramHash`; `createCampaign` runs it before building `create`, and callers can also run it at startup. A mismatch throws before any transaction, naming the Registry hash and the contracts version (`SPECS_VERSION`); a Registry read failure throws too, and no Registry configured is a no-op.
 
-Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registered: false` and the Registry error in `registerError`; `registerCampaign` retries without recreating the campaign, and treats an already-registered campaign as success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund`. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
+Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registered: false` and the Registry error in `registerError`; `registerCampaign` retries without recreating the campaign, and treats an already-registered campaign as success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
 
 `fetchVaultBox` returns `undefined` only when the box is missing. Network, auth, and server errors propagate, so a failed read cannot misroute a refund or underfund `finalize`.
 
@@ -388,7 +394,7 @@ The SDK preflights the contract's title, metadata URI, goal, deadline, and pledg
 - **Generated clients are build output; the ARC-56 spec is the interface.** `*Client.ts` stays gitignored; specs are read from the package (or locally) and never committed. The SDK regenerates clients from specs and tags them `// @ts-nocheck` (they do not pass the strict compiler). Clients never travel between packages.
 - **The SDK returns protocol-shaped data; views stay in the frontend.** `CampaignViewModel`, messages, navigation, and disconnect handling stay in the frontend. The stale-proof retry policy moves to the SDK because the CLI needs it; the error-to-message mapping stays in the frontend.
 - **Upload auth stays out.** Backend sign-in flows are backend-coupled, not chain logic.
-- **A deleted campaign recovers its claimed status and total from history.** Once `notifyDelete`, `releaseClaimed`, or `finalize` releases the vault box, `headerFromApplication` reads the delete transaction's inner `notifyDelete` call to mark the campaign claimed, then reads the claim transaction's `payClaim` payment into `raisedMicroAlgos`. Failed and pristine campaigns keep the `open` / `0n` fallback, as does a missing deletion or claim record.
+- **A deleted campaign recovers its claimed status and total from history.** Once `notifyDelete`, `releaseClaimed`, or `finalize` releases the vault box, `headerFromApplication` reads the delete transaction's inner `notifyDelete` call to mark the campaign claimed, then reads the claim transaction's `payClaim` payment into `raisedMicroAlgos`. Failed and pristine campaigns keep the `open` / `0n` fallback, as does a missing deletion or claim record; without creation args the fallback is `failed`, because a zero goal would otherwise compare as reached.
 
 ## Conventions
 

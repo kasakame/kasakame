@@ -28,29 +28,63 @@ Contract behavior is defined in [`campaign.md`](campaign.md) and
 ```text
 projects/frontend/src/
 ├── features/
-│   ├── campaigns/            # create, browse, details
-│   │   ├── CampaignList.tsx        # browse live campaigns + deleted ones with unrefunded pledges
-│   │   ├── CampaignCard.tsx        # one card in the list
-│   │   ├── CampaignDetail.tsx      # single campaign + per-leaf pledge/cancel/refund, claim/delete, window banner
-│   │   ├── CampaignImage.tsx       # metadata image with failure fallback
-│   │   ├── CreateCampaignForm.tsx  # create → register action
-│   │   ├── PledgeForm.tsx          # pledge() amount input (+ fee note, 0.1 ALGO minimum)
-│   │   └── useCampaignMetadata.ts  # metadata blob fetch hook
-│   └── app/                  # shared app chrome
+│   ├── campaigns/
+│   │   ├── index.ts                # public surface: CampaignList, CampaignDetail, CreateCampaignForm, MyPledges
+│   │   ├── browse/
+│   │   │   └── CampaignList.tsx    # browse live campaigns + deleted ones with unrefunded pledges
+│   │   ├── create/
+│   │   │   ├── CreateCampaignForm.tsx  # create → register action
+│   │   │   └── useCreateCampaign.ts    # create, pin, and register state
+│   │   ├── detail/
+│   │   │   ├── CampaignDetail.tsx      # page shell and action gating
+│   │   │   ├── CampaignActions.tsx     # pledge, claim, cancel, refund, delete, and status actions
+│   │   │   ├── CampaignSummary.tsx     # title, image, progress, deadline, refund window
+│   │   │   ├── ConfirmationLine.tsx    # confirmed round and explorer link
+│   │   │   ├── DeleteSection.tsx       # creator delete action
+│   │   │   ├── DeletedCampaign.tsx     # deleted state with vault-direct refunds
+│   │   │   ├── PledgeForm.tsx          # pledge() amount input (+ fee note, 0.1 ALGO minimum)
+│   │   │   ├── PledgeSpendList.tsx     # one cancel/refund button per live leaf
+│   │   │   └── useCampaignDetail.ts    # campaign, leaves, window, and spend actions
+│   │   ├── pledges/
+│   │   │   └── MyPledges.tsx       # viewer's live leaves across campaigns
+│   │   └── shared/
+│   │       ├── CampaignCard.tsx    # one card in the list
+│   │       ├── CampaignImage.tsx   # metadata image with failure fallback
+│   │       ├── metadata.ts         # campaign metadata blob type and fetch
+│   │       └── useCampaignMetadata.ts  # metadata blob fetch hook
+│   ├── account/              # owner pages
+│   │   ├── index.ts
+│   │   ├── Profile.tsx
+│   │   ├── Settings.tsx
+│   │   ├── useProfile.ts
+│   │   └── useSettings.ts
+│   └── layout/               # persistent app chrome
+│       ├── index.ts
 │       ├── Nav.tsx                 # brand, wallet button, address badge
 │       └── Footer.tsx              # brand, disclaimer
 ├── lib/                      # shared services
+│   ├── backend/              # optional backend client
+│   │   ├── index.ts          # public surface
+│   │   ├── client.ts         # backend URL and HTTP helpers
+│   │   ├── auth.ts           # SIWA/ARC-60 sign-in and session cache
+│   │   ├── uploads.ts        # cover and metadata pinning
+│   │   └── profiles.ts       # profile and settings reads and writes
 │   ├── algorand.ts           # AlgorandClient + IndexerClient singletons; configures the SDK session
 │   ├── campaign.ts           # re-exports the SDK read model (deleted-campaign recovery included)
 │   ├── claimtree.ts          # re-exports the SDK proof builder (tree math + indexer replay)
-│   ├── metadata.ts           # campaign metadata blob type
 │   ├── log.ts                # development-only structured logger + logError
-│   ├── transaction.ts        # wallet disconnect helper + re-export of the SDK write path
+│   ├── transaction.ts        # re-exports the SDK write path
+│   ├── wallets.ts            # wallet manager and disconnectQuietly
 │   └── format.ts             # microAlgo / deadline formatting
 ├── components/               # generic UI (ConnectWallet, Account, ErrorBoundary)
 ├── Home.tsx                  # state-based navigation between list/detail/create
 └── utils/                    # ellipseAddress, network config
 ```
+
+The feature folders are the composition boundary: `Home.tsx` imports only
+`features/<domain>/index.ts`, and `lib`, `components`, and `utils` stay below
+`features` and never import them. The lint zones enforce both directions, and
+each feature page keeps its own components and hooks.
 
 `projects/frontend/scripts/` holds `reclaim.ts` (refunds/cancels known leaves, deletes, unregisters; reports unknown leaves); it reads the seed state from `projects/contracts/scripts/demo/.seed-state.testnet.json` or `SEED_STATE_PATH`. The claim-tree vectors and their generator live in `projects/sdk` (see [sdk.md](sdk.md)).
 
@@ -111,12 +145,15 @@ off-chain JSON (see [`campaign.md`](campaign.md)). The AVM caps a state entry at
 and 117 bytes for `metadataUri`; the create form checks those exact limits.
 
 The JSON follows an ARC-3-style shape (`{name, description, image, category}`,
-all optional; `lib/metadata.ts`). `ipfs://` URIs resolve through the public
+all optional; `features/campaigns/shared/metadata.ts`). The pinning backend caps
+`name` at 123 characters, `description` at 2,000, `image` at 512, and `category`
+at 64, and accepts a blob with no image when a description or category is
+present. `ipfs://` URIs resolve through the public
 `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` gateway (demo Pinata gateway:
 the public gateway does not serve all pins since the Shipyard-maintained
 `ipfs.io` gateway wound down; a dedicated gateway belongs
 here once the catalog backend exists).
-`https://` URLs pass through. `CampaignImage` (`features/campaigns/`) renders the blob's `image` (or the URI itself when it
+`https://` URLs pass through. `CampaignImage` (`features/campaigns/shared/`) renders the blob's `image` (or the URI itself when it
 points straight at an image file) in the card and detail views, falling back
 to a placeholder on any failure so cards keep a consistent height; the detail
 view also shows `description` and `category`. A blob
@@ -434,8 +471,11 @@ The frontend has its own Vitest config (jsdom environment) plus
 `@testing-library/react` and `@vitest/coverage-v8`. Run with `npm run test`;
 coverage via `npm run test:coverage`.
 
-Coverage gates `components`, `features`, `lib`, and `utils` (the app shell and generated
-clients fall outside the gate), with thresholds of 100% across lines/branches/functions/statements.
+Coverage gates all `src/**/*.{ts,tsx}`, including `Home`, with thresholds of
+100% across lines/branches/functions/statements. Explicit one-line excludes
+cover `App.tsx` (shell), `main.tsx` (entry), `vite-env.d.ts` (Vite types),
+`interfaces/network.ts` (types), `src/test/**` (fixtures), `scripts/**` (manual
+tools), and specs. Generated clients are outside `src`.
 Genuinely unreachable defensive branches carry `/* v8 ignore next */` with a
 reason instead of theater tests:
 
@@ -445,11 +485,12 @@ reason instead of theater tests:
   oracle vectors, and indexer replay); its replay tests live in the SDK.
 - `lib/algorand.ts` / `lib/transaction.ts` - client singletons and the SDK
   session config (the timestamp/indexer waiters are re-exported from
-  `@kasakame/sdk`) plus the wallet `disconnectQuietly` helper; the
-  create/register/pledge/claim/refund/cancel/delete helpers are re-exported
-  from the SDK (mocked at the client/composer boundary in its suite).
-- `features/campaigns/*` and `features/app/*`, `components/*`,
-  `utils/*`.
+  `@kasakame/sdk`); the create/register/pledge/claim/refund/cancel/delete
+  helpers are re-exported from the SDK (mocked at the client/composer boundary
+  in its suite).
+- `lib/wallets.ts` - the shared wallet manager plus `disconnectQuietly`.
+- `features/campaigns/**/*`, `features/account/*`, and `features/layout/*`,
+  `components/*`, `utils/*`.
 
 Component tests mock `@txnlab/use-wallet-react` (wallet context) and the
 indexer/client services via `vi.mock`.

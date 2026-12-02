@@ -1,5 +1,5 @@
-import type { CommandContext } from '../app/context.js'
 import { login } from '../auth/wallet/index.js'
+import type { CommandContext } from './context.js'
 
 /**
  * Pair a wallet over WalletConnect, or report the stored session.

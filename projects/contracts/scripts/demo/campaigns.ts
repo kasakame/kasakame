@@ -7,7 +7,7 @@ export interface SeedCampaign {
 }
 
 /** Campaigns to create on LocalNet: creator wallet, goal (ALGO), days until deadline, backer pledge (ALGO) or 0. */
-export const CAMPAIGNS_LOCALNET: ReadonlyArray<SeedCampaign> = [
+export const CAMPAIGNS_LOCALNET: readonly SeedCampaign[] = [
   { creator: 'alice', goalAlgo: 10, days: 1, pledgeAlgo: 4 },
   { creator: 'bob', goalAlgo: 25, days: 1, pledgeAlgo: 0 },
   { creator: 'carol', goalAlgo: 50, days: 1, pledgeAlgo: 18 },
@@ -15,7 +15,7 @@ export const CAMPAIGNS_LOCALNET: ReadonlyArray<SeedCampaign> = [
 ]
 
 // Faucet-friendly amounts for shared networks (one backer needs ~1.6 ALGO; a creator ~0.7 ALGO for MBR, deposit, and fees).
-export const CAMPAIGNS_TESTNET: ReadonlyArray<SeedCampaign> = [
+export const CAMPAIGNS_TESTNET: readonly SeedCampaign[] = [
   { creator: 'alice', goalAlgo: 2, days: 1, pledgeAlgo: 0.5 },
   { creator: 'carol', goalAlgo: 5, days: 1, pledgeAlgo: 1 },
 ]

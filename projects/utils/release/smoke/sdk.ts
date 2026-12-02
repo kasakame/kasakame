@@ -15,7 +15,7 @@ const sdk = (await import(sdkModule)) as {
 
 const specsVersion = sdk.SPECS_VERSION
 if (typeof specsVersion !== 'string') {
-  throw new Error('SPECS_VERSION is not a string')
+  throw new TypeError('SPECS_VERSION is not a string')
 }
 for (const name of ['configureSdk', 'getCampaign', 'pledgeGroup', 'refundGroup'] as const) {
   assert.equal(typeof sdk[name], 'function', `missing function export: ${name}`)

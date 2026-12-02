@@ -1,12 +1,18 @@
-import { fetchMyLeaves, type BackerLeaf, type WalletSession, type WriteConfirmation } from '@kasakame/sdk'
-import type { CommandContext } from '../../app/context.js'
-import { cliErrorMessage } from '../../app/error-messages.js'
-import type { CliOptions } from '../../app/options.js'
+import type { BackerLeaf, WalletSession, WriteConfirmation } from '@kasakame/sdk'
+import { fetchMyLeaves } from '@kasakame/sdk'
+import type { CliOptions } from '../../options.js'
+import type { CommandContext } from '../context.js'
+import { cliErrorMessage } from './error-messages.js'
 import { announceSubmit, formatAlgo, pledges, printConfirmation, progress } from './format.js'
 
 export interface SpendLabel {
   verb: string
   done: string
+}
+
+interface SpendRun {
+  wallet: WalletSession
+  spend: (wallet: WalletSession, leaf: BackerLeaf) => Promise<WriteConfirmation>
 }
 
 /**
@@ -49,11 +55,22 @@ export async function spendLeaves(
     )
   }
 
+  return spendSelected(context, appId, label, selected, { wallet, spend })
+}
+
+async function spendSelected(
+  context: CommandContext,
+  appId: bigint,
+  label: SpendLabel,
+  selected: BackerLeaf[],
+  run: SpendRun,
+): Promise<number> {
+  const { options } = context
   let failed = 0
   for (const leaf of selected) {
     try {
       announceSubmit(options, `${label.verb} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO)`)
-      const confirmation = await spend(wallet, leaf)
+      const confirmation = await run.spend(run.wallet, leaf)
       console.log(`${label.done} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO).`)
       printConfirmation(confirmation, options.network)
     } catch (error) {

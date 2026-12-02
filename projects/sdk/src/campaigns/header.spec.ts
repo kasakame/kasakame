@@ -7,6 +7,9 @@ import { fetchCampaignHeader } from './index.js'
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
+const CAMPAIGN_ID = 42n
+const REGISTRY_APP_ID = 1001n
+const VAULT_APP_ID = 2002n
 
 vi.mock('../runtime/config.js', () => ({
   getSdkConfig: () => ({
@@ -19,15 +22,15 @@ vi.mock('../runtime/config.js', () => ({
         },
       },
     },
-    registryAppId: 1001n,
-    vaultAppId: 2002n,
+    registryAppId: REGISTRY_APP_ID,
+    vaultAppId: VAULT_APP_ID,
   }),
 }))
 
 const { lookupApplicationsMock, lookupBlockMock, searchForTransactionsMock } = vi.hoisted(() => ({
-  lookupApplicationsMock: vi.fn(),
-  lookupBlockMock: vi.fn(),
-  searchForTransactionsMock: vi.fn(),
+  lookupApplicationsMock: vi.fn<(...args: unknown[]) => unknown>(),
+  lookupBlockMock: vi.fn<(...args: unknown[]) => unknown>(),
+  searchForTransactionsMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 vi.mock('../transactions/vault.js', () => ({
@@ -35,7 +38,7 @@ vi.mock('../transactions/vault.js', () => ({
 }))
 
 const { fetchVaultBoxMock } = vi.hoisted(() => ({
-  fetchVaultBoxMock: vi.fn(),
+  fetchVaultBoxMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 function tealUint(value: bigint): algosdk.indexerModels.TealValue {
@@ -74,7 +77,7 @@ function transactionSearch(getTransactions: () => unknown[]): unknown {
 
 function deletedApplication(overrides: { createdAtRound?: bigint; deletedAtRound?: bigint } = {}) {
   return {
-    id: 42n,
+    id: CAMPAIGN_ID,
     deleted: true,
     ...(overrides.createdAtRound === undefined ? {} : { createdAtRound: overrides.createdAtRound }),
     ...(overrides.deletedAtRound === undefined ? {} : { deletedAtRound: overrides.deletedAtRound }),
@@ -92,7 +95,7 @@ const CREATION_ARGS = [
 ]
 
 function deletionBlock(innerTxns: unknown[]): unknown {
-  return { transactions: [{ applicationTransaction: { applicationId: 42n, onCompletion: 'delete' }, innerTxns }] }
+  return { transactions: [{ applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' }, innerTxns }] }
 }
 
 describe('fetchCampaignHeader', () => {
@@ -103,7 +106,7 @@ describe('fetchCampaignHeader', () => {
     lookupApplicationsDoMock.mockResolvedValue({ application: deletedApplication(options) })
     if (options.createdAtRound !== undefined) {
       lookupBlockDoMock.mockResolvedValueOnce({
-        transactions: [{ createdApplicationIndex: 42n, applicationTransaction: { applicationArgs: CREATION_ARGS } }],
+        transactions: [{ createdApplicationIndex: CAMPAIGN_ID, applicationTransaction: { applicationArgs: CREATION_ARGS } }],
       })
     }
     lookupBlockDoMock.mockResolvedValueOnce(options.deletion)
@@ -111,10 +114,10 @@ describe('fetchCampaignHeader', () => {
   }
 
   beforeEach(() => {
-    lookupApplicationsDoMock = vi.fn()
+    lookupApplicationsDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: false,
         params: {
           creator: 'SENDER',
@@ -127,11 +130,12 @@ describe('fetchCampaignHeader', () => {
             kv('deadline', tealUint(2_000n)),
             kv('raised', tealUint(5_000_000n)),
             kv('status', tealUint(0n)),
+            kv('n', tealUint(3n)),
           ],
         },
       },
     })
-    lookupBlockDoMock = vi.fn()
+    lookupBlockDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
     fetchVaultBoxMock.mockResolvedValue(undefined)
     const lookupApplicationChain = { includeAll: () => lookupApplicationChain, do: lookupApplicationsDoMock }
@@ -142,9 +146,9 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('reads a live campaign from global state', async () => {
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: 'My first novel',
       metadataUri: 'ipfs://QmExample',
@@ -152,22 +156,23 @@ describe('fetchCampaignHeader', () => {
       deadlineSeconds: 2_000n,
       raisedMicroAlgos: 5_000_000n,
       status: 'open',
+      n: 3n,
       deleted: false,
     })
-    expect(lookupApplicationsMock).toHaveBeenCalledWith(42n)
+    expect(lookupApplicationsMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
   it('live campaign with missing global-state keys falls back to zero/empty', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: false,
         params: { creator: 'SENDER', approvalProgram: new Uint8Array(), clearStateProgram: new Uint8Array() },
       },
     })
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: '',
       metadataUri: '',
@@ -182,7 +187,7 @@ describe('fetchCampaignHeader', () => {
   it('live campaign with failed status maps to failed', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: false,
         params: {
           creator: 'SENDER',
@@ -192,14 +197,14 @@ describe('fetchCampaignHeader', () => {
         },
       },
     })
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'failed' }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'failed' }))
   })
 
   it('live campaign with claimed status maps to claimed', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: false,
         params: {
           creator: 'SENDER',
@@ -209,15 +214,15 @@ describe('fetchCampaignHeader', () => {
         },
       },
     })
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed' }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed' }))
   })
 
   it('decodes a deleted campaign from its creation transaction and vault box', async () => {
     const vaultBox = { paidIn: 7_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_CLAIMED, settledAt: 1_500n }
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: true,
         createdAtRound: 100n,
         params: {
@@ -233,7 +238,7 @@ describe('fetchCampaignHeader', () => {
         {
           id: 'tx-create',
           sender: 'SENDER',
-          createdApplicationIndex: 42n,
+          createdApplicationIndex: CAMPAIGN_ID,
           applicationTransaction: {
             applicationId: 0n,
             // Selector, then the ARC-56 tuple: vault uint64, title, metadataUri, goal, deadline.
@@ -251,9 +256,9 @@ describe('fetchCampaignHeader', () => {
     })
     fetchVaultBoxMock.mockResolvedValue(vaultBox)
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: 'Deleted campaign',
       metadataUri: 'ipfs://x',
@@ -264,13 +269,13 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(42n)
+    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
   it('returns a deleted campaign with no vault box as open with zero raised', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: true,
         createdAtRound: 100n,
         params: {
@@ -286,7 +291,7 @@ describe('fetchCampaignHeader', () => {
         {
           id: 'tx-create',
           sender: 'SENDER',
-          createdApplicationIndex: 42n,
+          createdApplicationIndex: CAMPAIGN_ID,
           applicationTransaction: {
             applicationId: 0n,
             // Selector, then the ARC-56 tuple: vault uint64, title, metadataUri, goal, deadline.
@@ -304,9 +309,9 @@ describe('fetchCampaignHeader', () => {
     })
     fetchVaultBoxMock.mockResolvedValue(undefined)
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: 'Deleted campaign',
       metadataUri: 'ipfs://x',
@@ -327,7 +332,7 @@ describe('fetchCampaignHeader', () => {
   it('deleted campaign without a creation round falls back to indexer creator and open status', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: true,
         params: { approvalProgram: new Uint8Array(), clearStateProgram: new Uint8Array() },
       },
@@ -335,9 +340,9 @@ describe('fetchCampaignHeader', () => {
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 3_000_000n, paidOut: 0n, status: VAULT_BOX_STATUS_OPEN, settledAt: 0n })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: '',
       title: '',
       metadataUri: '',
@@ -348,13 +353,13 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(lookupBlockMock).not.toHaveBeenCalled()
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(42n)
+    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
   it('deleted campaign whose creation tx is missing from the block stays open with zero raised', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: true,
         createdAtRound: 100n,
         params: { creator: 'SENDER', approvalProgram: new Uint8Array(), clearStateProgram: new Uint8Array() },
@@ -363,9 +368,9 @@ describe('fetchCampaignHeader', () => {
     lookupBlockDoMock.mockResolvedValue({})
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 5_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_FAILED, settledAt: 0n })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: '',
       metadataUri: '',
@@ -378,10 +383,10 @@ describe('fetchCampaignHeader', () => {
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
   })
 
-  it('deleted campaign whose creation tx has no args stays open with zero raised', async () => {
+  it('deleted campaign whose creation tx has no args falls back to failed with zero raised', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
-        id: 42n,
+        id: CAMPAIGN_ID,
         deleted: true,
         createdAtRound: 100n,
         params: { creator: 'SENDER', approvalProgram: new Uint8Array(), clearStateProgram: new Uint8Array() },
@@ -392,27 +397,27 @@ describe('fetchCampaignHeader', () => {
         {
           id: 'tx-create',
           sender: 'SENDER',
-          createdApplicationIndex: 42n,
+          createdApplicationIndex: CAMPAIGN_ID,
           applicationTransaction: { applicationId: 0n, applicationArgs: [] },
         },
       ],
     })
     fetchVaultBoxMock.mockResolvedValue(undefined)
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: '',
       metadataUri: '',
       goalMicroAlgos: 0n,
       deadlineSeconds: 0n,
       raisedMicroAlgos: 0n,
-      status: 'open',
+      status: 'failed',
       deleted: true,
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(42n)
+    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
   it('recovers a claimed campaign from its delete and claim transactions when the vault box is gone', async () => {
@@ -422,7 +427,7 @@ describe('fetchCampaignHeader', () => {
       deletion: {
         transactions: [
           {
-            applicationTransaction: { applicationId: 42n, onCompletion: 'delete' },
+            applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' },
             innerTxns: [
               { paymentTransaction: { amount: 0n } },
               { applicationTransaction: { applicationArgs: [new Uint8Array([1, 2])] } },
@@ -446,9 +451,9 @@ describe('fetchCampaignHeader', () => {
       ]),
     )
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual({
-      id: 42n,
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual({
+      id: CAMPAIGN_ID,
       creator: 'SENDER',
       title: 'Deleted campaign',
       metadataUri: 'ipfs://x',
@@ -468,16 +473,16 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg('09200848') }]),
     })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
   it('keeps the open fallback when the deletion block has no delete transaction', async () => {
     mockDeletedCampaign({ createdAtRound: 100n, deletedAtRound: 200n, deletion: {} })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
@@ -487,8 +492,8 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
     })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n, title: '', goalMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n, title: '', goalMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
@@ -499,8 +504,8 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
     })
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 
   it('keeps claimed status with a zero total when payClaim is missing', async () => {
@@ -513,8 +518,8 @@ describe('fetchCampaignHeader', () => {
       transactionSearch(() => [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM) }]),
     )
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 
   it('keeps claimed status with a zero total when the payout payment is missing', async () => {
@@ -532,7 +537,7 @@ describe('fetchCampaignHeader', () => {
       ]),
     )
 
-    const header = await fetchCampaignHeader(42n)
-    expect(header).toEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
   })
 })

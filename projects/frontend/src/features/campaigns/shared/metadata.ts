@@ -1,0 +1,137 @@
+/**
+ * Off-chain campaign metadata (ARC-3-style JSON) pointed to by the 128-byte on-chain `metadataUri`; every field is optional and `image` may itself be an `ipfs://` URI.
+ */
+
+// Public gateway for `ipfs://` URIs: the demo Pinata dedicated gateway, since public gateway.pinata.cloud misses our pins and ipfs.io shut down in September 2026.
+const IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
+
+export interface CampaignMetadata {
+  name?: string | undefined
+  description?: string | undefined
+  image?: string | undefined
+  category?: string | undefined
+}
+
+const IPFS_PREFIX = 'ipfs://'
+const HTTPS_PROTOCOL = 'https:'
+
+function isSafeIpfsPath(rest: string): boolean {
+  if (rest === '') return false
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return false
+  }
+  return !decoded.includes('..') && !decoded.includes('\\') && !decoded.includes('?') && !decoded.includes('#')
+}
+
+/**
+ * Map a safe `ipfs://` URI onto the gateway, pass `https://` URLs through, and reject every other scheme or unsafe path.
+ *
+ * @param uri The URI to resolve.
+ * @returns Gateway URL for `ipfs://` URIs, the trimmed `https://` URL, or null.
+ */
+export function resolveIpfsUri(uri: string): string | null {
+  const trimmed = uri.trim()
+  if (trimmed.startsWith(IPFS_PREFIX)) {
+    const rest = trimmed.slice(IPFS_PREFIX.length)
+    if (!isSafeIpfsPath(rest)) return null
+    return `${IPFS_GATEWAY}${rest}`
+  }
+  try {
+    return new URL(trimmed).protocol === HTTPS_PROTOCOL ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function asOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined
+}
+
+/**
+ * Pick the known string fields out of a parsed JSON blob; null when empty.
+ *
+ * @param json The parsed JSON value.
+ * @returns The metadata, or null for non-objects and empty blobs.
+ */
+export function parseCampaignMetadata(json: unknown): CampaignMetadata | null {
+  if (!isRecord(json)) return null
+  const metadata: CampaignMetadata = {
+    name: asOptionalString(json.name),
+    description: asOptionalString(json.description),
+    image: asOptionalString(json.image),
+    category: asOptionalString(json.category),
+  }
+  return (metadata.name ?? metadata.description ?? metadata.image ?? metadata.category) ? metadata : null
+}
+
+/**
+ * Fetch and parse the metadata blob; null on blank/unresolvable URIs and any failure, while raw image bytes become a synthetic `{ image }`.
+ *
+ * @param uri The `metadataUri` pointer.
+ * @returns The parsed metadata, a synthetic `{ image }` for raw image bytes, or null when unavailable.
+ */
+export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetadata | null> {
+  const resolved = resolveIpfsUri(uri)
+  if (resolved === null || !looksResolvable(uri)) return null
+  try {
+    const response = await fetch(resolved)
+    if (!response.ok) return null
+    if ((response.headers.get('content-type') ?? '').startsWith('image/')) return { image: uri }
+    return parseCampaignMetadata((await response.json()) as unknown)
+  } catch {
+    return null
+  }
+}
+
+const IMAGE_EXTENSIONS = ['.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp'] as const
+
+/**
+ * Whether the URI path ends in a supported image extension, ignoring the query and hash.
+ *
+ * @param uri The candidate URI.
+ * @returns True when the path ends in an image extension.
+ */
+function hasImageExtension(uri: string): boolean {
+  // split() always yields at least one segment; the fallback satisfies noUncheckedIndexedAccess.
+  /* v8 ignore next */
+  const path = uri.trim().split(/[?#]/u)[0]?.toLowerCase() ?? ''
+  return IMAGE_EXTENSIONS.some((extension) => path.endsWith(extension))
+}
+
+/**
+ * Best-effort image URL for a `metadataUri`: the blob's `image` field, or the URI itself when it points straight at an image file.
+ *
+ * @param metadataUri The `metadataUri` pointer.
+ * @param metadata The fetched blob, if any.
+ * @returns Resolved image URL, or null.
+ */
+export function resolveImageSrc(metadataUri: string, metadata: CampaignMetadata | null): string | null {
+  if (metadata?.image) return resolveIpfsUri(metadata.image)
+  if (hasImageExtension(metadataUri)) return resolveIpfsUri(metadataUri)
+  return null
+}
+
+const MIN_CID_LENGTH = 32
+
+/**
+ * Whether a URI is worth a network round-trip: safe `https://` URLs and `ipfs://` pointers with a plausible CID qualify, so seed placeholders are skipped silently.
+ *
+ * @param uri The `metadataUri` pointer.
+ * @returns True when a fetch might succeed.
+ */
+export function looksResolvable(uri: string): boolean {
+  const trimmed = uri.trim()
+  if (resolveIpfsUri(trimmed) === null) return false
+  if (!trimmed.startsWith(IPFS_PREFIX)) return true
+  // split() always yields at least one segment; the fallback satisfies noUncheckedIndexedAccess.
+  /* v8 ignore next */
+  const firstSegment = trimmed.slice(IPFS_PREFIX.length).split('/')[0] ?? ''
+  return firstSegment.length >= MIN_CID_LENGTH
+}

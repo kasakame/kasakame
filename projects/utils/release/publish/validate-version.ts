@@ -8,7 +8,7 @@ if (!packagePath || !inputVersion) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8')) as { version?: unknown }
-const version = packageJson.version
+const { version } = packageJson
 if (typeof version !== 'string' || version.length === 0) {
   console.error(`${packagePath} has no version`)
   process.exit(1)
@@ -17,7 +17,7 @@ if (inputVersion !== version) {
   console.error(`input version ${inputVersion} does not match ${packagePath} ${version}`)
   process.exit(1)
 }
-if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(version)) {
   console.error(`package version is not semver: ${version}`)
   process.exit(1)
 }

@@ -1,9 +1,26 @@
 import type { SdkLogLevel } from '@kasakame/sdk'
 import { parseArgs } from 'node:util'
-import type { CliOptions, CommandName, NetworkName, SignerName } from './options.js'
+import type { CliOptions, CommandName, NetworkName, SignerName } from '../options.js'
 
-const TESTNET_VAULT_APP_ID = 774437570n
-const TESTNET_REGISTRY_APP_ID = 774437557n
+const TESTNET_VAULT_APP_ID = 778736545n
+const TESTNET_REGISTRY_APP_ID = 778736539n
+
+// A transaction command takes the command plus one app id.
+const TRANSACTION_POSITIONALS = 2
+
+interface ParsedValues {
+  network?: string
+  vault?: string
+  registry?: string
+  signer?: string
+  'mnemonic-file'?: string
+  address?: string
+  pledge?: string
+  all?: boolean
+  'dry-run'?: boolean
+  'log-level'?: string
+  verbose?: boolean
+}
 
 /**
  * Parse and validate the CLI arguments.
@@ -31,21 +48,41 @@ export function parseCliOptions(argv: string[]): CliOptions {
     },
   })
 
-  const command = positionals[0]
-  if (!isCommand(command)) {
-    throw new Error(`Unknown command: ${command ?? ''}`)
-  }
-
+  const command = parseCommand(positionals)
   const network = parseNetwork(values.network)
   if ((command === 'login' || command === 'logout') && network !== 'testnet') {
     throw new Error(`${command} is only available on testnet`)
   }
 
   const signer = parseSigner(values.signer, command, network)
-  const transaction = isTransactionCommand(command)
-  const read = isReadCommand(command)
-  const needsChain = transaction || read
+  validateFlags(values, command, signer)
+  const { appId, vaultAppId, registryAppId } = resolveAppIds(values, positionals, command, network)
+
+  const options: CliOptions = { command, network, signer, dryRun: values['dry-run'] ?? false }
+  if (appId !== undefined) options.appId = appId
+  if (vaultAppId !== undefined) options.vaultAppId = vaultAppId
+  if (registryAppId !== undefined) options.registryAppId = registryAppId
+  const mnemonicFile = values['mnemonic-file']
+  if (mnemonicFile !== undefined) options.mnemonicFile = mnemonicFile
+  if (values.address !== undefined) options.address = values.address
+  if (values.pledge !== undefined) options.pledge = parsePledge(values.pledge)
+  if (values.all === true) options.all = true
+  const logLevel = parseLogLevel(values['log-level'], values.verbose === true)
+  if (logLevel !== undefined) options.logLevel = logLevel
+  return options
+}
+
+function parseCommand(positionals: string[]): CommandName {
+  const [command] = positionals
+  if (!isCommand(command)) {
+    throw new Error(`Unknown command: ${command ?? ''}`)
+  }
+  return command
+}
+
+function validateFlags(values: ParsedValues, command: CommandName, signer: SignerName): void {
   const selection = command === 'refund' || command === 'withdraw'
+  const read = isReadCommand(command)
 
   if (values.pledge !== undefined && !selection) {
     throw new Error('--pledge is only valid with refund or withdraw')
@@ -61,20 +98,41 @@ export function parseCliOptions(argv: string[]): CliOptions {
     throw new Error('--address is only valid with pledges or campaigns, or with --signer mnemonic')
   }
 
-  const mnemonicFile = values['mnemonic-file']
-  if (mnemonicFile !== undefined && signer !== 'mnemonic') {
+  if (values['mnemonic-file'] !== undefined && signer !== 'mnemonic') {
     throw new Error('--mnemonic-file requires --signer mnemonic')
   }
 
-  const dryRun = values['dry-run'] ?? false
-  if (dryRun && !transaction) {
+  if (values['dry-run'] === true && !isTransactionCommand(command)) {
     throw new Error('--dry-run is only valid with a write command')
   }
+}
+
+interface ResolvedAppIds {
+  appId?: bigint | undefined
+  vaultAppId?: bigint | undefined
+  registryAppId?: bigint | undefined
+}
+
+function resolveVaultAppId(values: ParsedValues, needsChain: boolean, network: NetworkName): bigint | undefined {
+  if (values.vault !== undefined) return parsePositiveAppId(values.vault, '--vault')
+  if (needsChain && network === 'testnet') return TESTNET_VAULT_APP_ID
+  return undefined
+}
+
+function resolveRegistryAppId(values: ParsedValues, needsChain: boolean, network: NetworkName): bigint | undefined {
+  if (values.registry !== undefined) return parseRegistryAppId(values.registry)
+  if (needsChain && network === 'testnet') return TESTNET_REGISTRY_APP_ID
+  return undefined
+}
+
+function resolveAppIds(values: ParsedValues, positionals: string[], command: CommandName, network: NetworkName): ResolvedAppIds {
+  const transaction = isTransactionCommand(command)
+  const needsChain = transaction || isReadCommand(command)
 
   let appId: bigint | undefined
   if (transaction) {
-    const rawAppId = positionals[1]
-    if (rawAppId === undefined || positionals.length !== 2) {
+    const [, rawAppId] = positionals
+    if (rawAppId === undefined || positionals.length !== TRANSACTION_POSITIONALS) {
       throw new Error(`${command} requires exactly one app id`)
     }
     appId = parsePositiveAppId(rawAppId, 'App id')
@@ -82,34 +140,14 @@ export function parseCliOptions(argv: string[]): CliOptions {
     throw new Error(`${command} does not take an app id`)
   }
 
-  const vaultAppId =
-    values.vault === undefined
-      ? needsChain && network === 'testnet'
-        ? TESTNET_VAULT_APP_ID
-        : undefined
-      : parsePositiveAppId(values.vault, '--vault')
+  const vaultAppId = resolveVaultAppId(values, needsChain, network)
   if (needsChain && vaultAppId === undefined) {
     throw new Error(`--vault is required on ${network}`)
   }
 
-  const registryAppId =
-    values.registry === undefined
-      ? needsChain && network === 'testnet'
-        ? TESTNET_REGISTRY_APP_ID
-        : undefined
-      : parseRegistryAppId(values.registry)
+  const registryAppId = resolveRegistryAppId(values, needsChain, network)
 
-  const options: CliOptions = { command, network, signer, dryRun }
-  if (appId !== undefined) options.appId = appId
-  if (vaultAppId !== undefined) options.vaultAppId = vaultAppId
-  if (registryAppId !== undefined) options.registryAppId = registryAppId
-  if (mnemonicFile !== undefined) options.mnemonicFile = mnemonicFile
-  if (values.address !== undefined) options.address = values.address
-  if (values.pledge !== undefined) options.pledge = parsePledge(values.pledge)
-  if (values.all === true) options.all = true
-  const logLevel = parseLogLevel(values['log-level'], values.verbose === true)
-  if (logLevel !== undefined) options.logLevel = logLevel
-  return options
+  return { appId, vaultAppId, registryAppId }
 }
 
 function isCommand(value: string | undefined): value is CommandName {
@@ -173,7 +211,7 @@ function parseSigner(value: string | undefined, command: CommandName, network: N
 }
 
 function parsePositiveAppId(value: string, name: string): bigint {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error(`${name} must be a positive integer`)
   }
   const appId = BigInt(value)
@@ -184,19 +222,19 @@ function parsePositiveAppId(value: string, name: string): bigint {
 }
 
 function parseRegistryAppId(value: string): bigint {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error('--registry must be a non-negative integer')
   }
   return BigInt(value)
 }
 
 function parsePledge(value: string): number {
-  if (!/^\d+$/.test(value)) {
+  if (!/^\d+$/u.test(value)) {
     throw new Error('--pledge must be a non-negative integer')
   }
   const pledge = Number(value)
   if (!Number.isSafeInteger(pledge)) {
-    throw new Error('--pledge must be a non-negative integer')
+    throw new TypeError('--pledge must be a non-negative integer')
   }
   return pledge
 }

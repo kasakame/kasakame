@@ -1,4 +1,4 @@
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { resolveAddress } from './shared/lookup.js'
 
 /**

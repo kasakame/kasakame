@@ -7,7 +7,8 @@ import { deployPlatform } from '@kasakame/utils/testing'
 import { CampaignFactory } from '../../src/generated/CampaignClient.js'
 import { ClaimsVaultFactory } from '../../src/generated/ClaimsVaultClient.js'
 import { RegistryFactory } from '../../src/generated/RegistryClient.js'
-import { configureSdk, type WalletSession } from '../../src/index.js'
+import type { WalletSession } from '../../src/index.js'
+import { configureSdk } from '../../src/index.js'
 import { testSdkLogger } from './logging.js'
 
 /** Deployment overrides for the platform behind the SDK session. */
@@ -43,7 +44,7 @@ export interface SdkStack {
  */
 export async function setupSdkStack(fixture: AlgorandFixture, options: SdkStackOptions = {}): Promise<SdkStack> {
   await fixture.newScope()
-  const algorand = fixture.context.algorand
+  const { algorand } = fixture.context
   const minFee = BigInt((await algorand.getSuggestedParams()).minFee)
   const owner = await fixture.context.generateAccount({
     initialFunds: microAlgos(50n * MICRO_ALGOS_PER_ALGO),

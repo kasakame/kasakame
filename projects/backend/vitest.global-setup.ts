@@ -1,5 +1,8 @@
-import 'dotenv/config'
+import { existsSync } from 'node:fs'
 import { Client } from 'pg'
+
+// Node 24 loads .env natively; CI provides DATABASE_URL directly.
+if (existsSync('.env')) process.loadEnvFile()
 
 /**
  * Swap the database path segment of a Postgres URL, preserving credentials, host, port, and query string.
@@ -35,6 +38,7 @@ export async function setup(): Promise<void> {
     await admin.end()
   }
   const testUrl = withDatabase(appUrl, 'kasakame_test')
+  // eslint-disable-next-line require-atomic-updates -- global setup runs once before any test worker.
   process.env.DATABASE_URL = testUrl
   process.env.SESSION_SECRET ??= 'test-secret-0123456789abcdef0123456789'
   const { runner } = await import('node-pg-migrate')
@@ -52,6 +56,6 @@ export async function setup(): Promise<void> {
  * Close the shared pool so the worker does not hang.
  */
 export async function teardown(): Promise<void> {
-  const { pool } = await import('./src/db.js')
+  const { pool } = await import('./src/db.ts')
   await pool().end()
 }

@@ -1,12 +1,13 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
 import { AppFactory } from '@algorandfoundation/algokit-utils/types/app-factory'
-import { REGISTER_DEPOSIT_MICRO_ALGOS, SECONDS_PER_DAY } from '@kasakame/constants/source'
+import { REGISTER_DEPOSIT_MICRO_ALGOS, SECONDS_PER_DAY } from '@kasakame/constants'
 import { ABIMethod } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CAMPAIGNS_LOCALNET, CAMPAIGNS_TESTNET } from './campaigns'
-import { STATE_PATH, appIdBytes, isLocalNet, writeSeedState, type SeedEntry } from './state'
+import type { SeedEntry } from './state'
+import { STATE_PATH, appIdBytes, isLocalNet, writeSeedState } from './state'
 
 /**
  * Seed demo `Campaign` apps; `SEED_METADATA_URIS` overrides the default `ipfs://seed/<creator>` metadata in table order.

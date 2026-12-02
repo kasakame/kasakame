@@ -1,6 +1,7 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import {
+  CLAIM_FEE_MICRO_ALGOS,
   FEE_MICRO_ALGOS,
   MICRO_ALGOS_PER_ALGO,
   OPUP_AVAILABLE_BUDGET,
@@ -18,7 +19,8 @@ import {
 import { accountInfo, addrHex, base32ToBytes, concatHex, registrationBoxRef, selectorOf, vaultBoxRef } from '@kasakame/utils/testing'
 import { ABIMethod } from 'algosdk'
 import { expect } from 'vitest'
-import { CONTRACT_SIZES } from './contract-sizes'
+import { CONTRACT_ARTIFACTS } from './contract-budgets'
+import { measureEnabled, recordMeasurement } from './measure'
 import type { ClaimTreeOracle, OraclePath } from './oracle'
 import type { ContractStack } from './platform'
 import { campaignBox, campaignBoxExists, campaignState } from './state'
@@ -26,11 +28,11 @@ import { campaignBox, campaignBoxExists, campaignState } from './state'
 /** Default campaign goal for lifecycle tests. */
 export const DEFAULT_GOAL = 10n * MICRO_ALGOS_PER_ALGO
 /** Campaign app MBR from the pinned size budget. */
-export const CAMPAIGN_MBR = BigInt(CONTRACT_SIZES.campaign.appMbr)
+export const CAMPAIGN_MBR = BigInt(CONTRACT_ARTIFACTS.campaign.appMbr)
 /** ClaimsVault app MBR from the pinned size budget. */
-export const VAULT_MBR = BigInt(CONTRACT_SIZES.claimsvault.appMbr)
+export const VAULT_MBR = BigInt(CONTRACT_ARTIFACTS.claimsvault.appMbr)
 /** Registry app MBR from the pinned size budget. */
-export const REGISTRY_MBR = BigInt(CONTRACT_SIZES.registry.appMbr)
+export const REGISTRY_MBR = BigInt(CONTRACT_ARTIFACTS.registry.appMbr)
 
 /** Selectors embedded in the contract bytecode and used by the integration tests. */
 export const SELECTORS = {
@@ -108,48 +110,60 @@ export async function pledge(
   const hadBox = await campaignBoxExists(stack.vault.client, appId)
   const front = oracle.frontier()
   const extraFee = pledgeExtraFee(front.peaks.length)
-  const pay = await stack.algorand.createTransaction.payment({
-    sender: backerAddr,
-    receiver: stack.vault.address,
-    amount: microAlgos(amount),
-  })
-  const composer = stack.algorand.send.newGroup()
-  // Passing `pay` as a method arg pulls it into the group; never also addTransaction it (the composer does not dedupe).
-  composer.addAppCallMethodCall({
-    appId,
-    method: ABIMethod.fromSignature('pledge(pay,byte[])void'),
-    args: [pay, concatHex(front.peaks)],
-    sender: backerAddr,
-    ...(extraFee > 0n ? { extraFee: microAlgos(extraFee) } : {}),
-  })
-  composer.addAppCallMethodCall({
-    appId: stack.vault.appId,
-    method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
-    args: [appId, amount],
-    sender: backerAddr,
-    appReferences: [stack.registry.appId],
-    boxReferences: [vaultBoxRef(stack.vault.appId, appId), registrationBoxRef(stack.registry.appId, appId)],
-    extraFee: microAlgos(FEE_MICRO_ALGOS),
-  })
+  const buildGroup = async () => {
+    const pay = await stack.algorand.createTransaction.payment({
+      sender: backerAddr,
+      receiver: stack.vault.address,
+      amount: microAlgos(amount),
+    })
+    const group = stack.algorand.send.newGroup()
+    // Passing `pay` as a method arg pulls it into the group; never also addTransaction it (the composer does not dedupe).
+    group.addAppCallMethodCall({
+      appId,
+      method: ABIMethod.fromSignature('pledge(pay,byte[])void'),
+      args: [pay, concatHex(front.peaks)],
+      sender: backerAddr,
+      ...(extraFee > 0n ? { extraFee: microAlgos(extraFee) } : {}),
+    })
+    group.addAppCallMethodCall({
+      appId: stack.vault.appId,
+      method: ABIMethod.fromSignature('credit(uint64,uint64)void'),
+      args: [appId, amount],
+      sender: backerAddr,
+      appReferences: [stack.registry.appId],
+      boxReferences: [vaultBoxRef(stack.vault.appId, appId), registrationBoxRef(stack.registry.appId, appId)],
+      extraFee: microAlgos(FEE_MICRO_ALGOS),
+    })
+    return group
+  }
+  if (measureEnabled()) {
+    const simulation = await (await buildGroup()).simulate({ allowUnnamedResources: true, skipSignatures: true })
+    recordMeasurement(hadBox ? 'pledge-later' : 'pledge-first', simulation.simulateResponse, {
+      takes: Number(extraFee / FEE_MICRO_ALGOS),
+      appCalls: hadBox ? 2 : 3,
+      feeMicroAlgos: PLEDGE_GROUP_FEE_MICRO_ALGOS + extraFee,
+    })
+  }
+  const composer = await buildGroup()
   const result = await composer.send({ suppressLog: true })
-  const payTxid = result.txIds[0]
+  const [payTxid] = result.txIds
   if (payTxid === undefined) throw new Error('pledge group returned no payment TxID')
   const txidHex = Buffer.from(base32ToBytes(payTxid)).toString('hex')
 
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerBefore.balance - backerAfter.balance - amount).toEqual(PLEDGE_GROUP_FEE_MICRO_ALGOS + extraFee)
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultAfter.balance - vaultBefore.balance).toEqual(amount)
-  expect(vaultAfter.minBalance - vaultBefore.minBalance).toEqual(hadBox ? 0n : VAULT_BOX_MBR_MICRO_ALGOS)
+  expect(backerBefore.balance - backerAfter.balance - amount).toStrictEqual(PLEDGE_GROUP_FEE_MICRO_ALGOS + extraFee)
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultAfter.balance - vaultBefore.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance - vaultBefore.minBalance).toStrictEqual(hadBox ? 0n : VAULT_BOX_MBR_MICRO_ALGOS)
 
   const exp = oracle.append(addrHex(backerAddr), amount, txidHex)
   const st = await campaignState(appClient)
-  expect(st.n).toEqual(BigInt(exp.n))
-  expect(st.root).toEqual(exp.root)
-  expect(st.raised).toEqual(BigInt(exp.raised))
+  expect(st.n).toStrictEqual(BigInt(exp.n))
+  expect(st.root).toStrictEqual(exp.root)
+  expect(st.raised).toStrictEqual(BigInt(exp.raised))
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidIn - box.paidOut).toEqual(BigInt(exp.raised))
+  expect(box.paidIn - box.paidOut).toStrictEqual(BigInt(exp.raised))
   return txidHex
 }
 
@@ -167,15 +181,25 @@ interface PendingInnerTxn {
 }
 
 /**
- * Counts OpUp takes from a simulated group as the last call's inners minus the payout; the simulator does not mutate state.
+ * Count OpUp takes from a simulated group and record the budgets for the cost report.
  *
  * @param composer The built spend group.
+ * @param label The report scenario label.
+ * @param meta The app-call count and group fee.
+ * @param meta.appCalls The app-call count.
+ * @param meta.feeMicroAlgos The group fee in microAlgos.
  * @returns The OpUp take count.
  */
-async function simulatedTakeCount(composer: ReturnType<ContractStack['algorand']['newGroup']>): Promise<number> {
+async function simulatedTakeCount(
+  composer: ReturnType<ContractStack['algorand']['newGroup']>,
+  label: string,
+  meta: { appCalls: number; feeMicroAlgos: bigint },
+): Promise<number> {
   const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
   const last = simulation.simulateResponse.txnGroups[0]?.txnResults.at(-1)?.txnResult as PendingInnerTxn | undefined
-  return Math.max(0, (last?.innerTxns?.length ?? 1) - 1)
+  const takes = Math.max(0, (last?.innerTxns?.length ?? 1) - 1)
+  recordMeasurement(label, simulation.simulateResponse, { takes, ...meta })
+  return takes
 }
 
 /**
@@ -219,23 +243,26 @@ export async function spendCampaign(
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
     extraFee: microAlgos(spendExtraFee(path, 2)),
   })
-  const takes = await simulatedTakeCount(composer)
+  const takes = await simulatedTakeCount(composer, method.startsWith('cancelPledge') ? 'campaign-cancel' : 'campaign-refund', {
+    appCalls: 2,
+    feeMicroAlgos: spendFee(path, 2),
+  })
   await composer.send({ suppressLog: true })
-  if (options.expectedTakes !== undefined) expect(takes).toEqual(options.expectedTakes)
+  if (options.expectedTakes !== undefined) expect(takes).toStrictEqual(options.expectedTakes)
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerAfter.balance - backerBefore.balance).toEqual(amount - spendFee(path, 2))
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultBefore.balance - vaultAfter.balance).toEqual(amount)
-  expect(vaultAfter.minBalance).toEqual(vaultBefore.minBalance)
+  expect(backerAfter.balance - backerBefore.balance).toStrictEqual(amount - spendFee(path, 2))
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultBefore.balance - vaultAfter.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance).toStrictEqual(vaultBefore.minBalance)
 
   const exp = oracle.spend(k, amount)
   const st = await campaignState(appClient)
-  expect(st.n).toEqual(BigInt(exp.n))
-  expect(st.root).toEqual(exp.root)
-  expect(st.raised).toEqual(BigInt(exp.raised))
+  expect(st.n).toStrictEqual(BigInt(exp.n))
+  expect(st.root).toStrictEqual(exp.root)
+  expect(st.raised).toStrictEqual(BigInt(exp.raised))
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidOut).toEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
   return takes
 }
 
@@ -275,20 +302,20 @@ export async function spendVault(
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
     extraFee: microAlgos(spendExtraFee(path, 1)),
   })
-  const takes = await simulatedTakeCount(composer)
+  const takes = await simulatedTakeCount(composer, 'vault-refund', { appCalls: 1, feeMicroAlgos: spendFee(path, 1) })
   await composer.send({ suppressLog: true })
-  if (options.expectedTakes !== undefined) expect(takes).toEqual(options.expectedTakes)
+  if (options.expectedTakes !== undefined) expect(takes).toStrictEqual(options.expectedTakes)
   const backerAfter = await accountInfo(stack.algorand, backerAddr)
   const vaultAfter = await accountInfo(stack.algorand, stack.vault.address)
-  expect(backerAfter.balance - backerBefore.balance).toEqual(amount - spendFee(path, 1))
-  expect(backerAfter.minBalance).toEqual(backerBefore.minBalance)
-  expect(vaultBefore.balance - vaultAfter.balance).toEqual(amount)
-  expect(vaultAfter.minBalance).toEqual(vaultBefore.minBalance)
+  expect(backerAfter.balance - backerBefore.balance).toStrictEqual(amount - spendFee(path, 1))
+  expect(backerAfter.minBalance).toStrictEqual(backerBefore.minBalance)
+  expect(vaultBefore.balance - vaultAfter.balance).toStrictEqual(amount)
+  expect(vaultAfter.minBalance).toStrictEqual(vaultBefore.minBalance)
 
   const exp = oracle.spend(k, amount)
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.root).toEqual(exp.root)
-  expect(box.paidOut).toEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.root).toStrictEqual(exp.root)
+  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
   return takes
 }
 
@@ -296,18 +323,23 @@ export async function spendVault(
  * Claim through the campaign (inner `payClaim` app call + payment).
  *
  * @param stack The deployed stack.
- * @param appClient The campaign client.
  * @param appId The campaign app id.
  * @param creatorAddr The campaign creator.
  */
-export async function claimCampaign(stack: ContractStack, appClient: AppClient, appId: bigint, creatorAddr: string): Promise<void> {
-  await appClient.send.call({
-    method: 'claim()void',
+export async function claimCampaign(stack: ContractStack, appId: bigint, creatorAddr: string): Promise<void> {
+  const composer = stack.algorand.send.newGroup()
+  composer.addAppCallMethodCall({
+    appId,
+    method: ABIMethod.fromSignature('claim()void'),
     args: [],
     sender: creatorAddr,
     appReferences: [stack.vault.appId],
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
     extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
-    suppressLog: true,
   })
+  if (measureEnabled()) {
+    const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
+    recordMeasurement('claim', simulation.simulateResponse, { takes: 0, appCalls: 2, feeMicroAlgos: CLAIM_FEE_MICRO_ALGOS })
+  }
+  await composer.send({ suppressLog: true })
 }

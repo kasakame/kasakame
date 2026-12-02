@@ -1,5 +1,5 @@
-import type { CommandContext } from '../app/context.js'
-import { cliErrorMessage } from '../app/error-messages.js'
+import type { CommandContext } from './context.js'
+import { cliErrorMessage } from './shared/error-messages.js'
 import { campaignAction, describeStatus, formatAlgo, formatDeadline, printTable, progress } from './shared/format.js'
 import { listCampaignEntries, readAddress } from './shared/lookup.js'
 
@@ -34,7 +34,7 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
         return row
       })
   } catch (error) {
-    throw new Error(`Could not read campaigns from the indexer: ${cliErrorMessage(error, 'campaigns')}`)
+    throw Object.assign(new Error(`Could not read campaigns from the indexer: ${cliErrorMessage(error, 'campaigns')}`), { cause: error })
   }
 
   printTable(

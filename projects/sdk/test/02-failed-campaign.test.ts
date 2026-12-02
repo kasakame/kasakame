@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { deleteCampaign, fetchMyLeaves, fetchVaultBox, finalize, isRegistered, pledge, refund } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSpendFee,
@@ -14,7 +15,6 @@ import {
   session,
   setupSdkStack,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK failed campaign (localnet)', () => {
@@ -44,41 +44,41 @@ describe('SDK failed campaign (localnet)', () => {
     await pledge(appId, backerB, amountB)
     const backerABeforeRefund = await accountInfo(stack.algorand, backerA.address)
     const vaultAfterPledges = await accountInfo(stack.algorand, stack.vaultAddress)
-    expect(vaultAfterPledges.minBalance - vaultBefore.minBalance).toEqual(VAULT_BOX_MBR_MICRO_ALGOS)
+    expect(vaultAfterPledges.minBalance - vaultBefore.minBalance).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
     await advancePastDeadline(fixture)
 
     // Campaign refund: campaign outer + 2 payout inners + the OpUp takes for this shape.
     const leafA = leafAt(await fetchMyLeaves(appId, backerA.address), 0)
     await refund(appId, backerA, leafA)
     const backerAAfterRefund = await accountInfo(stack.algorand, backerA.address)
-    expect(backerAAfterRefund.balance - backerABeforeRefund.balance).toEqual(amountA - campaignSpendFee(stack.minFee, 2n, 0n))
-    expect(backerAAfterRefund.minBalance).toEqual(backerABeforePledge.minBalance)
+    expect(backerAAfterRefund.balance - backerABeforeRefund.balance).toStrictEqual(amountA - campaignSpendFee(stack.minFee, 2n, 0n))
+    expect(backerAAfterRefund.minBalance).toStrictEqual(backerABeforePledge.minBalance)
     expectLeaves(await fetchMyLeaves(appId, backerA.address), [])
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(amountB)
-    expect((await headerOf(appId)).status).toEqual('failed')
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(amountB)
+    expect((await headerOf(appId)).status).toStrictEqual('failed')
 
     // Delete: unregister + inner deposit + delete + 2 inners = 5 min fees; the app and registration MBRs return.
     const creatorBeforeDelete = await accountInfo(stack.algorand, creator.address)
     await deleteCampaign(appId, creator)
     const creatorAfterDelete = await accountInfo(stack.algorand, creator.address)
-    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toEqual(campaignMbr)
-    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
+    expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toStrictEqual(campaignMbr)
+    expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
     const registryAfterDelete = await accountInfo(stack.algorand, stack.registryAddress)
-    expect(registryAfterDelete).toEqual(registryBefore)
+    expect(registryAfterDelete).toStrictEqual(registryBefore)
     expect(await isRegistered(appId)).toBe(false)
     const settled = await fetchVaultBox(appId)
     expectVaultBox(settled, { status: 2, paidIn: amountA + amountB, paidOut: amountA })
     const deletedHeader = await headerOf(appId)
     expect(deletedHeader.deleted).toBe(true)
-    expect(deletedHeader.raisedMicroAlgos).toEqual(amountB)
+    expect(deletedHeader.raisedMicroAlgos).toStrictEqual(amountB)
 
     // Vault refund after delete: vault outer + inner payment + the OpUp takes.
     const leafB = leafAt(await fetchMyLeaves(appId, backerB.address), 1)
     const backerBBefore = await accountInfo(stack.algorand, backerB.address)
     await refund(appId, backerB, leafB)
     const backerBAfter = await accountInfo(stack.algorand, backerB.address)
-    expect(backerBAfter.balance - backerBBefore.balance).toEqual(amountB - vaultSpendFee(stack.minFee, 2n, 1n))
-    expect(backerBAfter.minBalance).toEqual(backerBBefore.minBalance)
+    expect(backerBAfter.balance - backerBBefore.balance).toStrictEqual(amountB - vaultSpendFee(stack.minFee, 2n, 1n))
+    expect(backerBAfter.minBalance).toStrictEqual(backerBBefore.minBalance)
     expectLeaves(await fetchMyLeaves(appId, backerB.address), [])
     const box = await fetchVaultBox(appId)
     expectVaultBox(box, { paidIn: amountA + amountB, paidOut: amountA + amountB })
@@ -88,8 +88,8 @@ describe('SDK failed campaign (localnet)', () => {
     await finalize(appId, creator)
     const creatorAfterFinalize = await accountInfo(stack.algorand, creator.address)
     const vaultAfterFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
-    expect(creatorBeforeFinalize.balance - creatorAfterFinalize.balance).toEqual(stack.minFee)
-    expect(vaultAfterFinalize.minBalance).toEqual(vaultBefore.minBalance)
+    expect(creatorBeforeFinalize.balance - creatorAfterFinalize.balance).toStrictEqual(stack.minFee)
+    expect(vaultAfterFinalize.minBalance).toStrictEqual(vaultBefore.minBalance)
     expect(await fetchVaultBox(appId)).toBeUndefined()
   })
 })

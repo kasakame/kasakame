@@ -33,8 +33,8 @@ const algorand = AlgorandClient.fromConfig({
 
 configureSdk({
   algorand,
-  registryAppId: 776939068n,
-  vaultAppId: 776939077n,
+  registryAppId: 778736539n,
+  vaultAppId: 778736545n,
 })
 ```
 

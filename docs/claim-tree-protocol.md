@@ -609,12 +609,12 @@ recovers the app MBR and backers can refund from the vault immediately. This is
 the harm-reduction escape from #229; the attacker's cost, detection, and any
 cancel cooldown remain the #208 decision.
 
-Current program footprint (2026-11-20, `npm run build`; see [`limits.md`](limits.md) for the full table):
+Current program footprint (2026-11-30, `npm run build`; see [`limits.md`](limits.md) for the full table):
 
 | Contract | Approval + clear | Pages | App MBR |
 | --- | ---: | ---: | ---: |
-| Campaign | 2,250 B | 2 (1 extra) | 571,000 µA |
-| ClaimsVault | 2,870 B | 2 (1 extra) | 307,000 µA |
+| Campaign | 2,253 B | 2 (1 extra) | 571,000 µA |
+| ClaimsVault | 2,878 B | 2 (1 extra) | 307,000 µA |
 | Registry | 965 B | 1 | 307,000 µA |
 
 Resource ceilings (hard limits, not Big-O):

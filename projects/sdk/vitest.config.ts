@@ -7,6 +7,8 @@ import { BaseSequencer } from 'vitest/node'
  */
 class PathOrderSequencer extends BaseSequencer {
   /**
+   * Sort by module id.
+   *
    * @param files The test files to order.
    * @returns The files sorted by module path.
    */
@@ -38,7 +40,12 @@ export default defineConfig({
       provider: 'v8',
       // The SDK is utils: same 100% gate as the frontend; unreachable defensive branches carry `/* v8 ignore next */` with a reason instead of theater tests.
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/generated/**', 'src/**/test-fixtures.ts', 'test/**'],
+      exclude: [
+        'src/**/*.spec.ts', // Offline unit specs.
+        'src/generated/**', // Generated clients from the contracts package.
+        'src/**/test-fixtures.ts', // Shared test fixtures.
+        'test/**', // LocalNet integration suite.
+      ],
       reporter: ['text', 'json-summary'],
       thresholds: {
         lines: 100,

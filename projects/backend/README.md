@@ -35,6 +35,34 @@ it; the frontend calls the service only for those features.
    The API listens on `http://127.0.0.1:3001` by default. Set `PORT` to change
    it.
 
+## Layout
+
+`src/app.ts` composes Fastify and registers the concern routes:
+
+```text
+src/
+├── app.ts              # Fastify composition, CORS, OPTIONS, health
+├── index.ts            # listen entry
+├── db.ts               # Postgres pool
+├── http.ts             # status codes, authenticatedAddress, request typing
+├── auth/
+│   ├── config.ts       # APP_DOMAIN, APP_URI, session secret
+│   ├── challenge.ts    # nonces, login note, login payment decode
+│   ├── verify.ts       # ARC-60 and transaction-proof verification
+│   ├── token.ts        # JWT issue/verify and authenticate
+│   └── routes.ts       # /auth endpoints and /me
+├── profiles/
+│   ├── routes.ts       # /profiles and /settings
+│   └── store.ts        # SQL reads and writes
+├── uploads/
+│   ├── routes.ts       # /uploads endpoints and image parser
+│   └── pinata.ts       # Pinata pinning
+└── test-fixtures.ts    # shared auth test helpers
+```
+
+`npm run build` cleans `dist` first and emits only runtime modules. Coverage
+gates every source module except the listen entry and the shared test fixtures.
+
 ## Checks
 
 Run the checks from this directory:

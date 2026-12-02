@@ -33,12 +33,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/sdk/package-lock.json
 
       - name: Install SDK dependencies
@@ -107,10 +107,12 @@ jobs:
           node projects/utils/release/packaging/verify-tarball.ts sdk "$tarball"
 
       - name: Dry-run the publish
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          node projects/utils/release/publish/publish.ts projects/sdk --tag "${{ steps.version.outputs.tag }}" --tarball "$tarball" --ignore-scripts --dry-run
+          node projects/utils/release/publish/publish.ts projects/sdk --tag "$TAG" --tarball "$tarball" --ignore-scripts --dry-run
 
       - name: Upload the tested tarball
         uses: actions/upload-artifact@v7
@@ -144,12 +146,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/sdk/package-lock.json
 
       - name: Install SDK dependencies
@@ -172,23 +174,10 @@ jobs:
         run: node -e "import('./dist/index.js').then((sdk) => { if (typeof sdk.configureSdk !== 'function') process.exit(1) })"
         working-directory: projects/sdk
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
         with:
-          python-version: '3.12'
-
-      - name: Cache AlgoKit CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.local
-          key: algokit-2.10.2-py3.12-${{ runner.os }}
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
-
-      - name: Start LocalNet (algod + indexer)
-        run: algokit localnet start
+          start-localnet: 'true'
 
       - name: Run SDK LocalNet integration tests
         run: npm run test:integration
@@ -201,11 +190,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        uses: ./.github/actions/setup-node-project
 
       - name: Download the tested tarball
         uses: actions/download-artifact@v8
@@ -232,11 +221,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
           registry-url: https://registry.npmjs.org
 
       - name: Download the tested tarball
@@ -259,10 +249,11 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           TAG: ${{ needs.prep.outputs.tag }}
+          VERSION: ${{ needs.prep.outputs.version }}
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          echo "publishing @kasakame/sdk@${{ needs.prep.outputs.version }} from $tarball with dist-tag $TAG using OIDC"
+          echo "publishing @kasakame/sdk@$VERSION from $tarball with dist-tag $TAG using OIDC"
           node projects/utils/release/publish/publish.ts projects/sdk --tag "$TAG" --tarball "$tarball" --ignore-scripts
 
       - name: Skip publish (dry run)

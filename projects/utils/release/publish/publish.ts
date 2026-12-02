@@ -40,7 +40,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.js
   version?: unknown
 }
 if (typeof packageJson.name !== 'string' || typeof packageJson.version !== 'string') {
-  throw new Error(`${packageDir}/package.json is missing name or version`)
+  throw new TypeError(`${packageDir}/package.json is missing name or version`)
 }
 
 const command = ['publish']

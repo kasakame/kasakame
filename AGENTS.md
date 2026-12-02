@@ -12,9 +12,9 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
 - `projects/contracts/` - AlgoKit contract project (Algorand TypeScript → AVM)
   - `deploy/` - deploy runner, deployer-account resolution, Registry/Vault deploy configs, and refund-window/sweep-target parsing
   - `scripts/` - demo seed/unseed (`demo/`) and the LocalNet clock/funding helpers
-  - `test/` - LocalNet suites (`00-deploy`, `01-single-campaign`, ...), run in path order
+  - `test/` - LocalNet suites (`00-contract-deploy`, `01-deploy-command`, ...), run in path order
   - `test/utils/` - contract-only LocalNet fixtures, campaign flows, the reference-oracle wrapper and `oracle.py`, scale knobs, and the compiled-size snapshot
-  - `test/formulas.spec.ts`, `test/08-size-budget.spec.ts` - offline pins for the fee formulas, embedded selectors, compiled size, and app MBR
+  - `test/formulas.spec.ts`, `test/size-budget.spec.ts` - offline pins for the fee formulas, embedded selectors, compiled size, and app MBR
   - `smart_contracts/campaign/contract.algo.ts` - the `Campaign` app
     (`create`, `pledge`, `cancelPledge`, `refund`, `claim`, `delete`); its
     escrow is never funded and holds nothing
@@ -26,7 +26,11 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
     `create`; permissionless one-time `bindVault`; `register`/`unregister`, readonly
     `isRegistered`)
   - `smart_contracts/artifacts/` - **generated** (compiled TEAL, ARC-32/56 specs, clients)
-- `projects/frontend/` - React + Vite + TypeScript dApp
+- `projects/frontend/` - React + Vite + TypeScript dApp. `src/features/campaigns/`
+  groups pages under `browse/`, `create/`, `detail/`, and `pledges/`, with
+  `shared/` for cross-page pieces; `features/account/` and `features/layout/`
+  hold the owner pages and app chrome; `lib/backend/` holds the optional backend
+  client, `lib/` the other adapters and singletons, and `test/` shared test helpers.
 - `projects/utils/` - private `@kasakame/utils` repo helpers: the `.` entry holds
   production-neutral hash/selector/bytes helpers, `./testing` holds LocalNet
   deploy/ledger helpers. Never published; consumers link it with a `file:`
@@ -46,7 +50,11 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   signing). `src/app/` is the CLI shell, `src/auth/` holds the signer selector,
   mnemonic, and WalletConnect, `src/commands/` holds one module per command, and
   `test/` holds the built-binary LocalNet lane; see [`docs/cli.md`](docs/cli.md)
-- `projects/backend/` - optional Fastify + Postgres user service (wallet-signature auth, profiles/settings storage, pinning and catalog)
+- `projects/backend/` - optional Fastify + Postgres user service
+  (wallet-signature auth, profiles/settings storage, pinning and catalog).
+  `src/app.ts` composes the service; `auth/`, `profiles/`, and `uploads/` hold
+  one concern per folder, `http.ts` holds the shared HTTP helpers, and
+  `test-fixtures.ts` holds the shared auth test helpers.
 - [`docs/`](docs/) - technical docs: [`architecture.md`](docs/architecture.md)
   (overview), [`campaign.md`](docs/campaign.md) (contract reference),
   [`claim-tree-protocol.md`](docs/claim-tree-protocol.md) (tree math and
@@ -60,6 +68,19 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
 - `.github/ISSUE_TEMPLATE/` - issue forms for Task, Bug, Feature, Epic, and Component
 - [`README.md`](README.md) - project overview, quick start, and docs map
 
+## Code layout
+
+The canonical ownership table, folder maps, naming rules, import boundaries, and
+move/split playbook are in
+[`docs/conventions.md#code-layout`](docs/conventions.md#code-layout).
+
+- Put new code in the package that owns the concept; use the existing helper before adding another.
+- Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
+- Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
+- SDK generated clients are reached only through `transactions/clients.ts`.
+- CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
+- Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
+
 ## Commands
 
 Run from the repo root unless noted.
@@ -69,16 +90,23 @@ algokit project bootstrap all    # install deps for contracts + frontend + sdk +
 algokit localnet start           # start algod + indexer (Docker)
 
 npx --yes markdownlint-cli2@0.23.2        # markdownlint across all docs (add --fix to autofix)
+npm run lint:docs --prefix projects/utils  # lint TS/JS fenced blocks in docs and package READMEs
 git ls-files -z '*.sh' '*.bash' | xargs -0 -r shellcheck  # ShellCheck all tracked shell scripts
-node projects/utils/scripts/check-comments.ts  # one-line/200-char comment rule (--report for the baseline)
+node projects/utils/scripts/check-comments.ts  # one-line/200-char/narration rule (--report for the baseline)
 
 cd projects/contracts
 npm run build                    # compile contracts + generate typed clients
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint (also: npm run lint:fix)
 npm run format                   # Prettier check (also: npm run format:fix)
+npm test                         # offline simulator + deploy/scripts specs
+npm run test:coverage            # 100% offline coverage gate
 npm run test:integration         # LocalNet integration lane (PR gate)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
+npm run test:deploy:localnet     # deploy-script smoke only (the 08 LocalNet file)
+npm run test:size                # compiled size/page/schema/MBR/hash pins
+npm run test:measure             # opt-in cost/opcode report (LocalNet + build)
+npm run test:measure:update      # refresh test/utils/contract-opcodes.json
 npm run test:cap:failed          # cap-scale failed campaign (heavy-tests workflow, CI only)
 npm run test:cap:claimed         # cap-scale claimed campaign (heavy-tests workflow, CI only)
 npm run localnet:advance         # shift the LocalNet clock (SECONDS=...)
@@ -88,18 +116,23 @@ npx vitest run test -t "<ID>"   # one test by ID (chain tests need the whole fil
 
 cd ../utils
 npm run check-types              # tsc --noEmit
+npm test                         # Vitest
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint
 npm run format                   # Prettier check
 
 cd ../constants
 npm run build                    # tsc emit to dist
 npm run check-types              # tsc --noEmit
+npm test                         # Vitest
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint
 npm run format                   # Prettier check
 
 cd ../frontend
 npm run dev:localnet             # Vite with the LocalNet env (published SDK)
 npm run check-types              # tsc --noEmit
+npm run test:coverage            # 100% coverage gate
 npm run lint                     # ESLint (+ react/react-hooks plugins)
 npm run format                   # Prettier check
 
@@ -110,6 +143,7 @@ npm pack --dry-run               # inspect the published package contents
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
 npm run format                   # Prettier check
+npm run test:coverage            # 100% coverage gate
 npm run test:integration         # LocalNet (requires algokit localnet start + generated clients for the target contracts)
 npm run test:integration:logs    # same lane with AlgoKit logs (KASAKAME_TEST_LOG=debug)
 
@@ -127,6 +161,7 @@ npm run dev                      # Fastify in watch mode
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
 npm run format                   # Prettier check
+npm run test:coverage            # 100% coverage gate
 ```
 
 Or from the repo root: `algokit project run lint` / `algokit project run format` /
@@ -161,6 +196,9 @@ Or from the repo root: `algokit project run lint` / `algokit project run format`
   the docs. When the docs are ambiguous, test on LocalNet rather than guessing.
 - When you edit any Markdown file, lint it with the command in
   [Commands](#commands).
+- **Keep command output colored.** Disable colors per invocation with `NO_COLOR=1`,
+  never in package scripts, configs, or CI. Vitest already drops colors for agent
+  sessions and pipes; a baked-in flag also strips them for humans and CI.
 
 ## Contract size, storage, and fees
 
@@ -169,15 +207,25 @@ the product contract. The pinned values and the AVM limits are in
 [`docs/limits.md`](docs/limits.md); read it before touching
 `smart_contracts/**/contract.algo.ts`.
 
+A contract change is a measured decision, not an exception. Build, run
+`test:size` and `test:measure`, compare app/box MBR, group fees, and opcode
+headroom, then decide whether the gain justifies the change. Before MainNet, a
+new Registry + Vault bundle, new constants, and a new SDK build are the normal
+path; a program hash change is a deployment step, not a veto.
+
 - **Measure before and after.** Run `npm run build` in `projects/contracts`,
-  record the approval/clear bytecode sizes, page count, app MBR, box MBR, and the
-  affected group fees, and update `docs/limits.md` plus the affected docs in the
-  same change set. The report command is in
-  [`docs/limits.md`](docs/limits.md#measure-the-current-sizes).
+  record the approval/clear bytecode sizes, page count, app MBR, box MBR,
+  affected group fees, and opcode headroom, and update `docs/limits.md` plus the
+  affected docs in the same change set. `npm run test:size`, `test:measure`, and
+  the LocalNet lane are the gates; the cap-scale heavy lane confirms the
+  2¹⁹ − 1 boundary. The report commands are in
+  [`docs/limits.md`](docs/limits.md#check-a-contract-change).
 - **The size budget is pinned.** `npm run test:size` asserts the compiled bytes,
-  pages, global schema, and app MBR in
-  `test/utils/contract-sizes.ts`; it runs in the `compile-contracts` CI
+  pages, global schema, app MBR, and program hash in
+  `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
   job after `npm run build`. Update the snapshot and `docs/limits.md` together.
+  `npm run test:measure` reports the LocalNet group fees, takes, and
+  `appBudgetConsumed` deltas against `test/utils/contract-opcodes.json`.
 - **The product input bounds are pinned.** Goal, pledge, refund window, and
   registration deposit bounds live in [`docs/limits.md`](docs/limits.md) and the
   contracts. `raised` and `paidIn` have explicit uint64 overflow guards; there is
@@ -188,20 +236,23 @@ the product contract. The pinned values and the AVM limits are in
   opcodes, and the SDK's zero-headroom fee bound funds the takes so groups never
   underpay. The boundary ladder in the integration suite proves the prelude
   leaves enough ops for the cap; if a contract change breaks that guard,
-  re-measure and lower the cap. `MAX_TREE_SIZE` lives in
+  re-measure and either adjust the guard or lower the cap; document the
+  tradeoff. `MAX_TREE_SIZE` lives in
   `@kasakame/constants`; Campaign, ClaimsVault, Registry, and the SDK import it.
   The cap counts every appended position, including cancelled leaves. The
   heavy-tests workflow runs the cap-scale suites end to end; never run them
   locally in a normal change.
-- **Never silently change the creator cost.** The campaign create cost is a
-  product promise; the pinned MBR and fee values live in
+- **Call out creator-cost changes.** The campaign create cost is a product
+  promise; the pinned MBR and fee values live in
   [`docs/limits.md`](docs/limits.md). If a change crosses a page boundary, adds a
   global/local slot, adds a box, adds an inner txn to create/register, or changes
-  a group shape or fee, stop and call it out in the commit/PR; get explicit
-  approval before proceeding.
+  a group shape or fee, record the measured delta and the reason in the
+  commit/PR. Accept the cost only when the gain justifies it; the decision is
+  explicit, not automatic.
 - **Any campaign program change changes the Registry `campaignProgramHash`.**
-  Update the deploy script, tests, docs, contracts/SDK release, and deploy a new
-  Registry + Vault bundle. The hash is
+  Plan the new Registry + Vault bundle, update the deploy script, tests, docs,
+  specs/SDK release, and deploy it. This is the normal deployment path, not a
+  prohibition; old campaigns stay on the old bundle. The hash is
   `sha256(itob(approval.length) ‖ approval ‖ clear)`; the 8-byte length prefix
   binds the approval/clear split. The Campaign hash, Vault hash, sweep target,
   and refund window are fixed at Registry `create`; there is no in-place update
@@ -248,7 +299,9 @@ the product contract. The pinned values and the AVM limits are in
   `@param`/`@returns` tags may stack. Run
   `node projects/utils/scripts/check-comments.ts` (or `npm run check:comments` in
   `projects/utils`); `--report` prints the per-area baseline. Generated output
-  and commented-out config assignments (`# KEY=`) are skipped.
+  and commented-out config assignments (`# KEY=`) are skipped. Step narration
+  (`Here we`, `Now we`, `First,`, `Step N`, `Let's`) is flagged; JSDoc,
+  directives, and an exact allowlist for genuine labels are exempt.
 - **Generated files are gitignored.** `smart_contracts/artifacts/` (compiled TEAL, specs,
   `*Client.ts`) and the SDK's `src/generated/` clients are build outputs - never edit or
   commit them. Rebuild instead (`npm run build` in `projects/contracts`; `npm run codegen` in
@@ -380,7 +433,10 @@ the product contract. The pinned values and the AVM limits are in
 
 ## Testing
 
-- Contracts: simulator tests for full behavioral coverage (every method × every branch).
+- Contracts: simulator tests for full behavioral coverage (every method × every branch),
+  plus 100% coverage of `deploy/**` and the pure `scripts/**` helpers. `.algo.ts`
+  gates lines/branches/functions; statements stay unthresholded for the Puya
+  decorator.
 - Contract cap scale: the cap-scale suites fill the maximum tree and run only in
   the separate `heavy-tests` workflow (scheduled and manual); do not run them
   locally.
@@ -388,10 +444,25 @@ the product contract. The pinned values and the AVM limits are in
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#sdk-localnet-integration)).
 - CLI: offline Vitest with 100% coverage plus the built-binary LocalNet suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#cli-localnet-integration)).
-- Frontend: Vitest, with line coverage at 100% on components and utils.
+- Frontend: Vitest at 100% on all `src/**/*.{ts,tsx}`, including `Home`; the app
+  shell, entry, Vite types, type-only network shapes, fixtures, and manual
+  scripts are explicit exclusions.
+- Backend: Vitest at 100% on `src/**/*.ts`; the listen entry, manual scripts,
+  and fixtures are explicit exclusions.
+- Constants: Vitest at 100% on `src/index.ts`, asserting the full export set and
+  pinned values.
+- Utils: Vitest at 100% on `program-hash.ts`, `testing/**`,
+  `scripts/check-comments.ts`, and the pure work-tracking config/gh helpers;
+  release tooling and live-project CLIs are explicit exclusions.
+- Coverage policy: every package has `test` and `test:coverage`; each config
+  names its included source and every exclusion with a one-line reason.
 - Test naming: `*.spec.ts(x)` for offline/unit tests, `test/NN-*.test.ts` for
   LocalNet integration, `test/utils/` for fixtures. There is no 1:1 source/test
   rule; behavior and coverage decide.
+- Tests use `@kasakame/constants` for protocol bounds and shared values,
+  including the rejected `MAX + 1` / `MIN - 1` boundary cases. Name repeated
+  non-obvious fixture values (app IDs, amounts); `no-magic-numbers` stays off in
+  test globs because fixture tables are data.
 - Test suites configure AlgoKit logging through `@kasakame/utils/testing` and
   stay silent by default. Use `KASAKAME_TEST_LOG=info|debug` (or
   `npm run test:integration:logs`) when diagnosing a failure; don't leave

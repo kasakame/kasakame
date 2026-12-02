@@ -29,16 +29,9 @@ describe('permissionless cleanup', () => {
     await transactions.settleOpen(9n, fixtures.session)
 
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
-    const call = fixtures.sendSettleOpenMock.mock.calls[0]?.[0] as {
-      args: { app: bigint }
-      sender: string
-      appReferences: unknown[]
-      boxReferences: unknown[]
-    }
-    expect(call.args.app).toEqual(9n)
-    expect(call.sender).toEqual(fixtures.session.address)
-    expect(call.appReferences).toEqual([9n])
-    expect(call.boxReferences).toHaveLength(1)
+    const call = fixtures.sendSettleOpenMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ args: { app: 9n }, sender: fixtures.session.address, appReferences: [9n] })
+    expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
   })
 
@@ -46,9 +39,9 @@ describe('permissionless cleanup', () => {
     await transactions.releaseClaimed(9n, fixtures.session)
 
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
-    const call = fixtures.sendReleaseClaimedMock.mock.calls[0]?.[0] as { args: { app: bigint }; boxReferences: unknown[] }
-    expect(call.args.app).toEqual(9n)
-    expect(call.boxReferences).toHaveLength(1)
+    const call = fixtures.sendReleaseClaimedMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ args: { app: 9n } })
+    expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
   })
 
@@ -58,8 +51,8 @@ describe('permissionless cleanup', () => {
     await transactions.finalize(9n, fixtures.session)
 
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
-    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(call.extraFee.microAlgo).toEqual(1_000n)
+    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
   })
 
@@ -68,8 +61,8 @@ describe('permissionless cleanup', () => {
 
     await transactions.finalize(9n, fixtures.session)
 
-    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(call.extraFee.microAlgo).toEqual(0n)
+    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 0n } })
   })
 
   it('finalize skips the inner fee when the box is missing', async () => {
@@ -77,8 +70,8 @@ describe('permissionless cleanup', () => {
 
     await transactions.finalize(9n, fixtures.session)
 
-    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0] as { extraFee: { microAlgo: bigint } }
-    expect(call.extraFee.microAlgo).toEqual(0n)
+    const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
+    expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 0n } })
   })
 
   it('finalize propagates a non-404 box read error', async () => {

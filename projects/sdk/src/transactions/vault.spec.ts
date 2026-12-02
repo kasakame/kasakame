@@ -26,6 +26,9 @@ describe('vault helpers', () => {
     campaignBoxValueMock.mockResolvedValue(box)
     await expect(fetchVaultBox(9n)).resolves.toMatchObject({ status: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16) })
 
+    campaignBoxValueMock.mockResolvedValue(undefined)
+    await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
+
     campaignBoxValueMock.mockRejectedValue(new Error('box not found'))
     await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
 
@@ -40,7 +43,7 @@ describe('vault helpers', () => {
     refundWindowMock.mockResolvedValue(63_072_000n)
     sweepTargetMock.mockResolvedValue('SWEEP')
     vaultRegistryMock.mockResolvedValue(1_001n)
-    await expect(fetchVaultConfig()).resolves.toEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
+    await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
   })
 
   it('fetchVaultConfig defaults a missing Registry to zero', async () => {

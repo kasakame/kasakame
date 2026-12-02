@@ -1,5 +1,5 @@
-import type { CommandContext } from '../app/context.js'
 import { logout } from '../auth/wallet/index.js'
+import type { CommandContext } from './context.js'
 
 /**
  * Disconnect the stored wallet session.

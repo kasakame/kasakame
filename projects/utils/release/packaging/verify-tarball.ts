@@ -43,7 +43,7 @@ try {
   const files = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
     .split('\n')
     .filter((file) => file.length > 0 && !file.endsWith('/'))
-    .map((file) => file.replace(/^package\//, ''))
+    .map((file) => file.replace(/^package\//u, ''))
 
   for (const required of ['package.json', 'README.md', 'LICENSE']) {
     assert.ok(files.includes(required), `tarball is missing ${required}`)

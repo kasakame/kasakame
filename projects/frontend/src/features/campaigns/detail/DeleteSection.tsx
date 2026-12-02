@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import type { CampaignViewModel } from '../../../lib/campaign'
+import { formatDeadline } from '../../../lib/format'
+import type { WindowInfo } from './useCampaignDetail'
+
+const DELETE_FEE_ALGO = '≈0.005 ALGO'
+
+interface DeleteSectionProps {
+  status: CampaignViewModel['status']
+  windowInfo: WindowInfo | null
+  busy: boolean
+  busyAction: string | null
+  onDelete: () => void
+}
+
+function refundNote(status: CampaignViewModel['status'], windowInfo: WindowInfo | null): string {
+  if (status !== 'failed') return ''
+  return windowInfo
+    ? ` Backers can still refund from the vault until ${formatDeadline(windowInfo.endsAt)}.`
+    : ' Backers can still refund from the vault until the refund window closes.'
+}
+
+const DeleteSection = ({ status, windowInfo, busy, busyAction, onDelete }: DeleteSectionProps) => {
+  const [confirming, setConfirming] = useState(false)
+
+  return (
+    <div className="mt-5 border-t border-line pt-5">
+      {confirming ? (
+        <div className="rounded-md border border-danger p-3">
+          <p className="m-0 mb-3 text-sm">
+            Deleting returns the ~0.59 ALGO locked for this campaign.
+            {refundNote(status, windowInfo)}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border border-danger bg-danger px-4 py-2 text-sm text-white hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false)
+                onDelete()
+              }}
+            >
+              Confirm delete
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false)
+              }}
+            >
+              Keep campaign
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border border-danger bg-danger px-4 py-2 text-sm text-white hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true)
+            }}
+          >
+            {busy && busyAction === 'delete' ? 'Deleting…' : 'Delete campaign'}
+          </button>
+          <p className="text-sm text-muted">Returns the ~0.59 ALGO locked for this campaign. Network fee {DELETE_FEE_ALGO}.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+export default DeleteSection

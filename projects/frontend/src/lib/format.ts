@@ -1,5 +1,12 @@
 import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 
+// ALGO decimals, time units, and zero-padded field width.
+const ALGO_DECIMALS = 6
+const MILLIS_PER_SECOND = 1000
+const SECONDS_PER_HOUR = 3_600
+const MINUTES_PER_HOUR = 60
+const TWO_DIGITS = 2
+
 /**
  * Formatting helpers for amounts and deadlines: on-chain values are microAlgos (`bigint`), deadlines UNIX seconds (`bigint`).
  */
@@ -16,7 +23,7 @@ export function formatAlgo(microAlgos: bigint | number): string {
   const fraction = micro % MICRO_ALGOS_PER_ALGO
   const wholeStr = whole.toLocaleString()
   if (fraction === 0n) return wholeStr
-  return `${wholeStr}.${fraction.toString().padStart(6, '0').replace(/0+$/, '')}`
+  return `${wholeStr}.${fraction.toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/u, '')}`
 }
 
 /**
@@ -27,12 +34,12 @@ export function formatAlgo(microAlgos: bigint | number): string {
  */
 export function parseAlgoToMicroAlgos(value: string): bigint {
   const trimmed = value.trim()
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+  if (!/^\d+(?:\.\d+)?$/u.test(trimmed)) {
     throw new Error('Invalid ALGO amount')
   }
   const [whole = '', fraction = ''] = trimmed.split('.')
   const wholeMicro = BigInt(whole) * MICRO_ALGOS_PER_ALGO
-  const fractionMicro = BigInt((fraction + '000000').slice(0, 6))
+  const fractionMicro = BigInt(`${fraction}000000`.slice(0, ALGO_DECIMALS))
   return wholeMicro + fractionMicro
 }
 
@@ -43,7 +50,7 @@ export function parseAlgoToMicroAlgos(value: string): bigint {
  * @returns Local date/time string.
  */
 export function formatDeadline(deadlineSeconds: bigint): string {
-  return new Date(Number(deadlineSeconds) * 1000).toLocaleString(undefined, {
+  return new Date(Number(deadlineSeconds) * MILLIS_PER_SECOND).toLocaleString(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
   })
@@ -56,8 +63,8 @@ export function formatDeadline(deadlineSeconds: bigint): string {
  * @returns Local date and time with minute precision.
  */
 export function toDateTimeLocal(seconds: bigint): string {
-  const date = new Date(Number(seconds) * 1000)
-  const pad = (value: number) => String(value).padStart(2, '0')
+  const date = new Date(Number(seconds) * MILLIS_PER_SECOND)
+  const pad = (value: number) => String(value).padStart(TWO_DIGITS, '0')
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
@@ -73,8 +80,8 @@ export function formatCountdown(deadlineSeconds: bigint, nowSeconds: bigint): st
   if (diff <= 0) return 'closed'
 
   const days = Math.floor(diff / SECONDS_PER_DAY)
-  const hours = Math.floor((diff % SECONDS_PER_DAY) / 3_600)
-  const minutes = Math.floor((diff % 3_600) / 60)
+  const hours = Math.floor((diff % SECONDS_PER_DAY) / SECONDS_PER_HOUR)
+  const minutes = Math.floor((diff % SECONDS_PER_HOUR) / MINUTES_PER_HOUR)
 
   if (days > 0) return `${String(days)}d ${String(hours)}h`
   if (hours > 0) return `${String(hours)}h ${String(minutes)}m`

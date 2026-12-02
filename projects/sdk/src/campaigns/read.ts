@@ -1,8 +1,10 @@
 import type algosdk from 'algosdk'
+import type { SpendOptions } from '../claim-tree/index.js'
 import { fetchMyLeaves } from '../claim-tree/index.js'
 import { fetchChainTimestamp } from '../runtime/clock.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { sdkLogger } from '../runtime/log.js'
+import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../transactions/vault.js'
 import { setCachedCampaigns } from './cache.js'
 import { isCampaignApp } from './decode.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
@@ -10,17 +12,35 @@ import { headerFromApplication } from './header.js'
 import type { CampaignViewModel } from './view.js'
 import { campaignFromHeader, toCampaignViewModel } from './view.js'
 
+const APPLICATION_PAGE_LIMIT = 100
+
 /**
  * Fetch the connected wallet's live pledge total for a campaign: the sum of their unspent leaves, rebuilt from history (see `claim-tree/`).
  *
  * @param appId Campaign application id.
  * @param address Viewer's Algorand address.
+ * @param options Vault fallback control.
  * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
  */
-export async function fetchMyPledge(appId: bigint, address: string): Promise<bigint | undefined> {
-  const leaves = await fetchMyLeaves(appId, address)
+export async function fetchMyPledge(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
+  const leaves = await fetchMyLeaves(appId, address, options)
   if (leaves.length === 0) return undefined
   return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
+}
+
+/**
+ * Attach the viewer's live pledge to a campaign view, using the vault fallback only for failed campaigns.
+ *
+ * @param campaign Campaign view.
+ * @param viewerAddress Viewer's Algorand address, if any.
+ * @returns The campaign with its pledge, when any.
+ */
+async function withMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
+  if (viewerAddress === undefined) return campaign
+  const vaultFallback = campaign.status === 'failed' && (await fetchVaultBox(campaign.id))?.status === VAULT_BOX_STATUS_FAILED
+  const myPledge = await fetchMyPledge(campaign.id, viewerAddress, { vaultFallback })
+  if (myPledge === undefined) return campaign
+  return { ...campaign, myPledgeMicroAlgos: myPledge }
 }
 
 /**
@@ -33,26 +53,22 @@ export async function listCampaigns(viewerAddress?: string): Promise<{ campaigns
   const registryId = getSdkConfig().registryAppId
   if (registryId <= 0n) {
     // No registry: fall back to scanning indexed applications for our global-state keys (no app-name filter exists); only viable on small chains (docs/frontend.md).
-    const indexer = getSdkConfig().algorand.client.indexer
+    const { indexer } = getSdkConfig().algorand.client
     const now = await fetchChainTimestamp()
     const applications: algosdk.indexerModels.Application[] = []
     let nextToken: string | undefined
     do {
-      let query = indexer.searchForApplications().limit(100)
+      let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const response = await query.do()
-      applications.push(...response.applications)
-      nextToken = response.nextToken
+      const { applications: page, nextToken: token } = await query.do()
+      applications.push(...page)
+      nextToken = token
     } while (nextToken !== undefined)
 
     const campaigns: CampaignViewModel[] = []
     for (const app of applications) {
       if (!isCampaignApp(app)) continue
-      let myPledge: bigint | undefined
-      if (viewerAddress) {
-        myPledge = await fetchMyPledge(app.id, viewerAddress)
-      }
-      campaigns.push(toCampaignViewModel(app, now, myPledge))
+      campaigns.push(await withMyPledge(toCampaignViewModel(app, now), viewerAddress))
     }
     const result = { campaigns, nowSeconds: now }
     setCachedCampaigns(result)
@@ -103,9 +119,5 @@ export async function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddre
   }
   if (!isCampaignApp(app)) return undefined
 
-  let myPledge: bigint | undefined
-  if (viewerAddress) {
-    myPledge = await fetchMyPledge(app.id, viewerAddress)
-  }
-  return toCampaignViewModel(app, nowSeconds, myPledge)
+  return withMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
 }

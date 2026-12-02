@@ -3,7 +3,8 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS } from '@kasakame/co
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { configureSdk, deleteCampaign, isRegistered } from '../src/index.js'
-import { createTestCampaign, session, setupSdkStack, type SdkStack } from './utils/index.js'
+import type { SdkStack } from './utils/index.js'
+import { createTestCampaign, session, setupSdkStack } from './utils/index.js'
 
 describe('SDK delete without a configured Registry (localnet)', () => {
   const fixture = algorandFixture()
@@ -31,7 +32,7 @@ describe('SDK delete without a configured Registry (localnet)', () => {
       balance: REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee,
       minBalance: -campaignMbr,
     })
-    expect(await accountInfo(stack.algorand, stack.registryAddress)).toEqual(registryBefore)
+    expect(await accountInfo(stack.algorand, stack.registryAddress)).toStrictEqual(registryBefore)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
     configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
@@ -53,7 +54,7 @@ describe('SDK delete without a configured Registry (localnet)', () => {
 
     // The Registry has no box for this campaign, so unregister is a no-op and only the fees move.
     assertAccountDelta('creator', beforeDelete, afterDelete, { balance: -5n * stack.minFee, minBalance: -campaignMbr })
-    expect(await accountInfo(stack.algorand, stack.registryAddress)).toEqual(registryBefore)
+    expect(await accountInfo(stack.algorand, stack.registryAddress)).toStrictEqual(registryBefore)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
     configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })

@@ -26,7 +26,7 @@ interface Issue {
   issueType: IssueType | null
   parent: ParentIssue | null
   issueFieldValues: { nodes: IssueFieldValue[] }
-  labels: { nodes: Array<{ name: string }> }
+  labels: { nodes: { name: string }[] }
 }
 
 interface IssueData {
@@ -35,7 +35,7 @@ interface IssueData {
 
 interface GraphQlEnvelope {
   data?: unknown
-  errors?: Array<{ message: string }>
+  errors?: { message: string }[]
 }
 
 const usage = `Usage:
@@ -52,7 +52,7 @@ function fail(message: string): never {
 
 function errorStderr(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'stderr' in error) {
-    const stderr = (error as { stderr?: unknown }).stderr
+    const { stderr } = error as { stderr?: unknown }
     if (typeof stderr === 'string') return stderr.trim()
     if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
   }
@@ -73,7 +73,7 @@ function runGh(args: string[]): string {
       maxBuffer: 10 * 1024 * 1024,
     }).trim()
   } catch (error) {
-    throw new Error(errorMessage(error))
+    throw new Error(errorMessage(error), { cause: error })
   }
 }
 
@@ -93,7 +93,7 @@ if (args.includes('--help') || args.includes('-h')) {
 if (args.length > 0) fail(`unexpected arguments: ${args.join(' ')}`)
 
 const config = loadWorkTracking()
-const repo = config.repo
+const { repo } = config
 const [owner, name] = repo.split('/')
 if (!owner || !name) fail(`repo must be OWNER/REPO, got ${repo}`)
 if (owner !== config.org) fail(`repo owner ${owner} does not match org ${config.org}`)
@@ -157,7 +157,7 @@ for (const value of issue.issueFieldValues.nodes) {
 }
 
 const type = issue.issueType?.name ?? null
-const parent = issue.parent
+const { parent } = issue
 let expectedComponent: string | null = null
 let validParent = false
 if (type === 'Epic' && parent?.issueType?.name === 'Component') {

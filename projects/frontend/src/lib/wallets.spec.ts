@@ -10,7 +10,7 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id)).toEqual(['kmd'])
+    expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
     expect(getWalletManager()).toBe(manager)
   })
 
@@ -19,7 +19,7 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id).sort()).toEqual(['defly', 'exodus', 'pera'])
+    expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
     expect(getWalletManager()).toBe(manager)
   })
 
@@ -65,6 +65,21 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id)).toEqual(['kmd'])
+    expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
+  })
+})
+
+describe('disconnectQuietly', () => {
+  it('disconnects quietly', async () => {
+    const { disconnectQuietly } = await import('./wallets')
+    const disconnect = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    await expect(disconnectQuietly({ disconnect })).resolves.toBeUndefined()
+    expect(disconnect).toHaveBeenCalledOnce()
+
+    const failing = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('already dead'))
+    await expect(disconnectQuietly({ disconnect: failing })).resolves.toBeUndefined()
+
+    await expect(disconnectQuietly(null)).resolves.toBeUndefined()
+    await expect(disconnectQuietly(undefined)).resolves.toBeUndefined()
   })
 })

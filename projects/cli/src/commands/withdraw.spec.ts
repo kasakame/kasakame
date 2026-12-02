@@ -1,16 +1,17 @@
 import type * as Sdk from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommandContext } from '../app/context.js'
-import type { CliOptions } from '../app/options.js'
-import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf, type FakeContext } from './test-fixtures.js'
+import type { CliOptions } from '../options.js'
+import type { CommandContext } from './context.js'
+import type { FakeContext } from './test-fixtures.js'
+import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from './test-fixtures.js'
 import { runWithdraw } from './withdraw.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchCampaignHeader: vi.fn(),
-  fetchChainTimestamp: vi.fn(),
-  getCampaignStatus: vi.fn(),
-  fetchMyLeaves: vi.fn(),
-  cancelPledge: vi.fn(),
+  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
+  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
+  cancelPledge: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 let lastContext: FakeContext

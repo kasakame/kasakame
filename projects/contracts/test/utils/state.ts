@@ -1,5 +1,22 @@
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import { decodeCampaignBox, type CampaignBox } from '@kasakame/utils/testing'
+import type { CampaignBox } from '@kasakame/utils/testing'
+import { decodeCampaignBox } from '@kasakame/utils/testing'
+
+/**
+ * Narrow an app-state value to bytes.
+ *
+ * @param value The state value.
+ * @returns The bytes.
+ */
+export function asBytes(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) throw new Error('expected bytes from app state')
+  return value
+}
+
+function asBigInt(value: unknown): bigint {
+  if (typeof value !== 'bigint') throw new Error('expected uint64 from app state')
+  return value
+}
 
 /**
  * Read the vault's campaign box.
@@ -9,8 +26,7 @@ import { decodeCampaignBox, type CampaignBox } from '@kasakame/utils/testing'
  * @returns The decoded box.
  */
 export async function campaignBox(vaultClient: AppClient, appId: bigint): Promise<CampaignBox> {
-  const raw = (await vaultClient.state.box.getMapValue('campaignBox', appId)) as Uint8Array
-  return decodeCampaignBox(raw)
+  return decodeCampaignBox(asBytes(await vaultClient.state.box.getMapValue('campaignBox', appId)))
 }
 
 /**
@@ -38,13 +54,15 @@ export interface CampaignState {
 }
 
 /**
+ * Read the live campaign globals.
+ *
  * @param appClient The campaign client.
  * @returns The live campaign globals.
  */
 export async function campaignState(appClient: AppClient): Promise<CampaignState> {
-  const n = (await appClient.state.global.getValue('n')) as bigint
-  const raised = (await appClient.state.global.getValue('raised')) as bigint
-  const status = (await appClient.state.global.getValue('status')) as bigint
-  const root = (await appClient.state.global.getValue('root')) as Uint8Array
+  const n = asBigInt(await appClient.state.global.getValue('n'))
+  const raised = asBigInt(await appClient.state.global.getValue('raised'))
+  const status = asBigInt(await appClient.state.global.getValue('status'))
+  const root = asBytes(await appClient.state.global.getValue('root'))
   return { n, root: Buffer.from(root).toString('hex'), raised, status }
 }

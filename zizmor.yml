@@ -1,0 +1,16 @@
+# First-party actions track release refs; third-party actions pin to a commit hash.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "actions/*": ref-pin
+        "github/*": ref-pin
+        "*": hash-pin
+  # actionlint 1.7.12 does not parse the $/ self-repository syntax, so workflows keep ./.
+  self-repository:
+    disable: true
+  # The SDK installs the released contracts package for codegen; it has no lockfile entry.
+  adhoc-packages:
+    ignore:
+      - build-and-test.yml
+      - release-sdk.yml

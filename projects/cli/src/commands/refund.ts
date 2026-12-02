@@ -1,5 +1,5 @@
 import { refund } from '@kasakame/sdk'
-import type { CommandContext } from '../app/context.js'
+import type { CommandContext } from './context.js'
 import { spendLeaves } from './shared/leaves.js'
 import { campaignStatus, requireAppId } from './shared/lookup.js'
 

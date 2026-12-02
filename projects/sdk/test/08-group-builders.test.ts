@@ -3,8 +3,10 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { accountInfo, assertRejectedUnchanged } from '@kasakame/utils/testing'
 import { TransactionType } from 'algosdk'
+import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { deleteCampaign, fetchMyLeaves, fetchVaultBox, pledgeGroup, refundGroup, vaultAddress } from '../src/index.js'
+import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
   campaignSnapshot,
@@ -18,7 +20,6 @@ import {
   setupSdkStack,
   submitGroup,
   vaultSpendFee,
-  type SdkStack,
 } from './utils/index.js'
 
 describe('SDK group builders (localnet)', () => {
@@ -39,21 +40,21 @@ describe('SDK group builders (localnet)', () => {
     const pledgeGroup1 = await pledgeGroup(appId, backer, firstAmount)
     expect(pledgeGroup1).toHaveLength(3)
     const [payment, pledgeCall, creditCall] = pledgeGroup1
-    if (payment === undefined || pledgeCall === undefined || creditCall === undefined) throw new Error('pledge group shape changed')
-    expect(payment.txn.type).toEqual(TransactionType.pay)
-    expect(payment.txn.sender.toString()).toEqual(backer.address)
-    expect(payment.txn.payment?.receiver.toString()).toEqual(vaultAddress())
-    expect(payment.txn.payment?.amount).toEqual(firstAmount)
-    expect(pledgeCall.txn.type).toEqual(TransactionType.appl)
-    expect(pledgeCall.txn.sender.toString()).toEqual(backer.address)
-    expect(pledgeCall.txn.applicationCall?.appIndex).toEqual(appId)
-    expect(creditCall.txn.type).toEqual(TransactionType.appl)
-    expect(creditCall.txn.applicationCall?.appIndex).toEqual(stack.vaultAppId)
-    expect([payment.signer, pledgeCall.signer, creditCall.signer]).toEqual([backer.signer, backer.signer, backer.signer])
+    assert(payment !== undefined && pledgeCall !== undefined && creditCall !== undefined, 'pledge group shape changed')
+    expect(payment.txn.type).toStrictEqual(TransactionType.pay)
+    expect(payment.txn.sender.toString()).toStrictEqual(backer.address)
+    expect(payment.txn.payment?.receiver.toString()).toStrictEqual(vaultAddress())
+    expect(payment.txn.payment?.amount).toStrictEqual(firstAmount)
+    expect(pledgeCall.txn.type).toStrictEqual(TransactionType.appl)
+    expect(pledgeCall.txn.sender.toString()).toStrictEqual(backer.address)
+    expect(pledgeCall.txn.applicationCall?.appIndex).toStrictEqual(appId)
+    expect(creditCall.txn.type).toStrictEqual(TransactionType.appl)
+    expect(creditCall.txn.applicationCall?.appIndex).toStrictEqual(stack.vaultAppId)
+    expect([payment.signer, pledgeCall.signer, creditCall.signer]).toStrictEqual([backer.signer, backer.signer, backer.signer])
     await submitGroup(stack.algorand, pledgeGroup1)
 
     expectLeaves(await fetchMyLeaves(appId, backer.address), [{ position: 0, amount: firstAmount }])
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(firstAmount)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(firstAmount)
     expectVaultBox(await fetchVaultBox(appId), { paidIn: firstAmount })
 
     // A group with the credit transaction removed must fail without adding a leaf or touching the box.
@@ -71,7 +72,7 @@ describe('SDK group builders (localnet)', () => {
     await assertRejectedUnchanged(
       () => malformedComposer.send(),
       () => campaignSnapshot(appId, backer.address),
-      /credit must follow pledge/,
+      /credit must follow pledge/u,
     )
 
     await submitGroup(stack.algorand, await pledgeGroup(appId, backer, secondAmount))
@@ -79,7 +80,7 @@ describe('SDK group builders (localnet)', () => {
       { position: 0, amount: firstAmount },
       { position: 1, amount: secondAmount },
     ])
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(firstAmount + secondAmount)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(firstAmount + secondAmount)
     expectVaultBox(await fetchVaultBox(appId), { paidIn: firstAmount + secondAmount })
 
     await advancePastDeadline(fixture)
@@ -89,18 +90,18 @@ describe('SDK group builders (localnet)', () => {
     const campaignRefund = await refundGroup(appId, backer, firstLeaf)
     expect(campaignRefund).toHaveLength(1)
     const [campaignCall] = campaignRefund
-    if (campaignCall === undefined) throw new Error('campaign refund group shape changed')
-    expect(campaignCall.txn.type).toEqual(TransactionType.appl)
-    expect(campaignCall.txn.sender.toString()).toEqual(backer.address)
-    expect(campaignCall.txn.applicationCall?.appIndex).toEqual(appId)
+    assert(campaignCall !== undefined, 'campaign refund group shape changed')
+    expect(campaignCall.txn.type).toStrictEqual(TransactionType.appl)
+    expect(campaignCall.txn.sender.toString()).toStrictEqual(backer.address)
+    expect(campaignCall.txn.applicationCall?.appIndex).toStrictEqual(appId)
     expect(campaignCall.signer).toBe(backer.signer)
     const campaignFee = campaignSpendFee(stack.minFee, 2n, 0n)
     const backerBeforeCampaignRefund = await accountInfo(stack.algorand, backer.address)
     await submitGroup(stack.algorand, campaignRefund)
     const backerAfterCampaignRefund = await accountInfo(stack.algorand, backer.address)
-    expect(backerAfterCampaignRefund.balance - backerBeforeCampaignRefund.balance).toEqual(firstAmount - campaignFee)
-    expect(backerAfterCampaignRefund.minBalance).toEqual(backerBeforeCampaignRefund.minBalance)
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(secondAmount)
+    expect(backerAfterCampaignRefund.balance - backerBeforeCampaignRefund.balance).toStrictEqual(firstAmount - campaignFee)
+    expect(backerAfterCampaignRefund.minBalance).toStrictEqual(backerBeforeCampaignRefund.minBalance)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(secondAmount)
     expectVaultBox(await fetchVaultBox(appId), { paidOut: firstAmount })
 
     await deleteCampaign(appId, creator)
@@ -111,19 +112,19 @@ describe('SDK group builders (localnet)', () => {
     const vaultRefund = await refundGroup(appId, backer, secondLeaf)
     expect(vaultRefund).toHaveLength(1)
     const [vaultCall] = vaultRefund
-    if (vaultCall === undefined) throw new Error('vault refund group shape changed')
-    expect(vaultCall.txn.type).toEqual(TransactionType.appl)
-    expect(vaultCall.txn.sender.toString()).toEqual(backer.address)
-    expect(vaultCall.txn.applicationCall?.appIndex).toEqual(stack.vaultAppId)
+    assert(vaultCall !== undefined, 'vault refund group shape changed')
+    expect(vaultCall.txn.type).toStrictEqual(TransactionType.appl)
+    expect(vaultCall.txn.sender.toString()).toStrictEqual(backer.address)
+    expect(vaultCall.txn.applicationCall?.appIndex).toStrictEqual(stack.vaultAppId)
     expect(vaultCall.signer).toBe(backer.signer)
     const vaultFee = vaultSpendFee(stack.minFee, 2n, 1n)
     const backerBeforeVaultRefund = await accountInfo(stack.algorand, backer.address)
     await submitGroup(stack.algorand, vaultRefund)
     const backerAfterVaultRefund = await accountInfo(stack.algorand, backer.address)
-    expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toEqual(secondAmount - vaultFee)
-    expect(backerAfterVaultRefund.minBalance).toEqual(backerBeforeVaultRefund.minBalance)
+    expect(backerAfterVaultRefund.balance - backerBeforeVaultRefund.balance).toStrictEqual(secondAmount - vaultFee)
+    expect(backerAfterVaultRefund.minBalance).toStrictEqual(backerBeforeVaultRefund.minBalance)
     expectLeaves(await fetchMyLeaves(appId, backer.address), [])
     expectVaultBox(await fetchVaultBox(appId), { paidOut: firstAmount + secondAmount })
-    expect((await headerOf(appId)).raisedMicroAlgos).toEqual(0n)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
   })
 })

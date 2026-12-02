@@ -2,16 +2,8 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { deleteCampaign, fetchChainTimestamp, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { beforeAll, describe, expect, test } from 'vitest'
-import {
-  advancePastDeadline,
-  createTestCampaign,
-  expectCliOk,
-  newSigner,
-  runCli,
-  setupCliStack,
-  type CliSigner,
-  type CliStack,
-} from './utils/index.js'
+import type { CliSigner, CliStack } from './utils/index.js'
+import { advancePastDeadline, createTestCampaign, expectCliOk, newSigner, runCli, setupCliStack } from './utils/index.js'
 
 describe('CLI reads (localnet)', () => {
   const fixture = algorandFixture()
@@ -128,15 +120,15 @@ describe('CLI reads (localnet)', () => {
     expect(result.stdout).toContain(`Campaigns created by ${creator.address} on localnet:`)
     expect(result.stdout).toContain('raised / goal')
     expect(result.stdout).toContain('action')
-    expect(result.stdout).toMatch(new RegExp(`^${openId.toString()}\\s+CLI open campaign\\s+open\\s+3 / 10 ALGO\\s+.*\\s+-$`, 'm'))
+    expect(result.stdout).toMatch(new RegExp(`^${openId.toString()}\\s+CLI open campaign\\s+open\\s+3 / 10 ALGO\\s+.*\\s+-$`, 'mu'))
     expect(result.stdout).toMatch(
-      new RegExp(`^${pristineId.toString()}\\s+CLI pristine campaign\\s+open\\s+0 / 10 ALGO\\s+.*\\s+delete$`, 'm'),
+      new RegExp(`^${pristineId.toString()}\\s+CLI pristine campaign\\s+open\\s+0 / 10 ALGO\\s+.*\\s+delete$`, 'mu'),
     )
     expect(result.stdout).toMatch(
-      new RegExp(`^${successfulId.toString()}\\s+CLI successful campaign\\s+successful\\s+1 / 1 ALGO\\s+.*\\s+claim$`, 'm'),
+      new RegExp(`^${successfulId.toString()}\\s+CLI successful campaign\\s+successful\\s+1 / 1 ALGO\\s+.*\\s+claim$`, 'mu'),
     )
     expect(result.stdout).toMatch(
-      new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+2 / 10 ALGO\\s+.*\\s+-$`, 'm'),
+      new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+2 / 10 ALGO\\s+.*\\s+-$`, 'mu'),
     )
   })
 
@@ -148,7 +140,7 @@ describe('CLI reads (localnet)', () => {
     expectCliOk(result)
     expect(result.stdout).toContain("Read-only view; claim and delete need the creator's wallet.")
     expect(result.stdout).toContain(successfulId.toString())
-    expect(result.stdout).not.toMatch(/successful\s+claim/)
+    expect(result.stdout).not.toMatch(/successful\s+claim/u)
   })
 
   test('CLI-015 campaigns with no matches prints the empty message', { tags: ['happy', 'always'] }, async () => {
@@ -168,7 +160,7 @@ describe('CLI reads (localnet)', () => {
       registryAppId: stack.registryAppId,
     })
     expectCliOk(pledges)
-    expect(pledges.stdout).toMatch(new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+.*\\s+refund$`, 'm'))
+    expect(pledges.stdout).toMatch(new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+.*\\s+refund$`, 'mu'))
 
     const campaigns = await runCli(['campaigns'], {
       mnemonic: creator.mnemonic,
@@ -177,7 +169,7 @@ describe('CLI reads (localnet)', () => {
     })
     expectCliOk(campaigns)
     expect(campaigns.stdout).toMatch(
-      new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+2 / 10 ALGO\\s+.*\\s+-$`, 'm'),
+      new RegExp(`^${deletedId.toString()}\\s+CLI deleted campaign\\s+failed, deleted\\s+2 / 10 ALGO\\s+.*\\s+-$`, 'mu'),
     )
   })
 

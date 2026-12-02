@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildApp } from '../app.ts'
+import { assertSessionSecret } from './config.ts'
+
+describe('session token', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('rejects missing and invalid tokens on protected routes', async () => {
+    const app = buildApp()
+
+    const missing = await app.inject({ method: 'GET', url: '/me' })
+    expect(missing.statusCode).toBe(401)
+    const bogus = await app.inject({ method: 'GET', url: '/me', headers: { authorization: 'Bearer bogus' } })
+    expect(bogus.statusCode).toBe(401)
+  })
+
+  it('rejects tokens without an address', async () => {
+    const app = buildApp()
+    const { SignJWT } = await import('jose')
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setIssuer('kasakame')
+      .sign(new TextEncoder().encode(process.env.SESSION_SECRET ?? 'test-secret'))
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
+    expect(me.statusCode).toBe(401)
+  })
+
+  it('rejects placeholder and short session secrets', () => {
+    vi.stubEnv('SESSION_SECRET', 'change-me')
+    expect(() => {
+      assertSessionSecret()
+    }).toThrow(/placeholder/u)
+    vi.stubEnv('SESSION_SECRET', 'x'.repeat(31))
+    expect(() => {
+      assertSessionSecret()
+    }).toThrow(/32 bytes/u)
+    vi.stubEnv('SESSION_SECRET', 'x'.repeat(32))
+    expect(() => {
+      assertSessionSecret()
+    }).not.toThrow()
+  })
+})

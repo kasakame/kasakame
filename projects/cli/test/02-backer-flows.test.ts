@@ -3,6 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { deleteCampaign, fetchChainTimestamp, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
+import type { CliSigner, CliStack } from './utils/index.js'
 import {
   TEST_DEADLINE_SECONDS,
   advancePastDeadline,
@@ -18,8 +19,6 @@ import {
   runCli,
   setupCliStack,
   vaultSpendFee,
-  type CliSigner,
-  type CliStack,
 } from './utils/index.js'
 
 describe('CLI backer flows (localnet)', () => {
@@ -54,8 +53,8 @@ describe('CLI backer flows (localnet)', () => {
 
     const after = await accountInfo(stack.algorand, backer.address)
     assertAccountDelta('backer', before, after, { balance: amount - campaignSpendFee(stack.minFee, 1n, 0n) })
-    expect(await leavesOf(appId, backer.address)).toEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toEqual(0n)
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
+    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
   })
 
   test('CLI-021 withdraw selection matches real positions', { tags: ['happy', 'always'] }, async () => {
@@ -70,11 +69,11 @@ describe('CLI backer flows (localnet)', () => {
 
     const unselected = await runCli(['withdraw', appId.toString()], options(backer))
     expectCliError(unselected, `You have 2 live pledges in campaign ${appId.toString()}; pass --pledge <position> or --all`)
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
 
     const missing = await runCli(['withdraw', appId.toString(), '--pledge', '9'], options(backer))
     expectCliError(missing, `No live pledge #9 in campaign ${appId.toString()}`)
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
 
     const secondBefore = await accountInfo(stack.algorand, backer.address)
     const selected = await runCli(['withdraw', appId.toString(), '--pledge', '1'], options(backer))
@@ -82,7 +81,7 @@ describe('CLI backer flows (localnet)', () => {
     expect(selected.stdout).toContain('Withdrawn pledge #1 (2 ALGO).')
     const secondAfter = await accountInfo(stack.algorand, backer.address)
     assertAccountDelta('backer', secondBefore, secondAfter, { balance: second - campaignSpendFee(stack.minFee, 2n, 1n) })
-    expect((await leavesOf(appId, backer.address)).map((leaf) => leaf.position)).toEqual([0])
+    expect((await leavesOf(appId, backer.address)).map((leaf) => leaf.position)).toStrictEqual([0])
 
     const firstBefore = await accountInfo(stack.algorand, backer.address)
     const all = await runCli(['withdraw', appId.toString(), '--all'], options(backer))
@@ -91,8 +90,8 @@ describe('CLI backer flows (localnet)', () => {
     expect(all.stdout).toContain('Withdrawn 1 pledge.')
     const firstAfter = await accountInfo(stack.algorand, backer.address)
     assertAccountDelta('backer', firstBefore, firstAfter, { balance: first - campaignSpendFee(stack.minFee, 2n, 0n) })
-    expect(await leavesOf(appId, backer.address)).toEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toEqual(0n)
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
+    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
   })
 
   test('CLI-022 withdraw dry-run and empty wallet', { tags: ['happy', 'always'] }, async () => {
@@ -110,7 +109,7 @@ describe('CLI backer flows (localnet)', () => {
     expect(dryRun.stdout).toContain('Would withdraw pledge #0 (1 ALGO).')
     expect(dryRun.stdout).toContain('Would withdraw pledge #1 (2 ALGO).')
     expect(dryRun.stdout).toContain('Dry run: 2 pledges would be withdrawn.')
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: 0n })
 
     const empty = await runCli(['withdraw', appId.toString()], options(stranger))
@@ -129,7 +128,7 @@ describe('CLI backer flows (localnet)', () => {
     const failedSnapshot = await campaignState(failed.appId, backer.address)
     const failedResult = await runCli(['withdraw', failed.appId.toString()], options(backer))
     expectCliError(failedResult, `Campaign ${failed.appId.toString()} already failed; use \`kasakame refund\` instead`)
-    expect(await campaignState(failed.appId, backer.address)).toEqual(failedSnapshot)
+    expect(await campaignState(failed.appId, backer.address)).toStrictEqual(failedSnapshot)
 
     const successfulDeadline = (await fetchChainTimestamp()) + DAY + 120n
     const successful = await createTestCampaign(creator.wallet, MICRO_ALGOS_PER_ALGO, { deadline: successfulDeadline })
@@ -138,7 +137,7 @@ describe('CLI backer flows (localnet)', () => {
     const successfulSnapshot = await campaignState(successful.appId, backer.address)
     const successfulResult = await runCli(['withdraw', successful.appId.toString()], options(backer))
     expectCliError(successfulResult, `Campaign ${successful.appId.toString()} succeeded; its pledges can no longer be withdrawn`)
-    expect(await campaignState(successful.appId, backer.address)).toEqual(successfulSnapshot)
+    expect(await campaignState(successful.appId, backer.address)).toStrictEqual(successfulSnapshot)
 
     const finalDayDeadline = (await fetchChainTimestamp()) + DAY + 120n
     const finalDay = await createTestCampaign(creator.wallet, 2n * MICRO_ALGOS_PER_ALGO, { deadline: finalDayDeadline })
@@ -148,7 +147,7 @@ describe('CLI backer flows (localnet)', () => {
     const finalDaySnapshot = await campaignState(finalDay.appId, backer.address)
     const finalDayResult = await runCli(['withdraw', finalDay.appId.toString(), '--pledge', '0'], options(backer))
     expectCliError(finalDayResult, 'That withdrawal would drop the campaign below its goal in the final day.')
-    expect(await campaignState(finalDay.appId, backer.address)).toEqual(finalDaySnapshot)
+    expect(await campaignState(finalDay.appId, backer.address)).toStrictEqual(finalDaySnapshot)
 
     const early = await createTestCampaign(creator.wallet, 2n * MICRO_ALGOS_PER_ALGO, {
       deadline: (await fetchChainTimestamp()) + 3n * DAY,
@@ -157,8 +156,8 @@ describe('CLI backer flows (localnet)', () => {
     await pledge(early.appId, backer.wallet, MICRO_ALGOS_PER_ALGO)
     const earlyResult = await runCli(['withdraw', early.appId.toString(), '--pledge', '0'], options(backer))
     expectCliOk(earlyResult)
-    expect((await leavesOf(early.appId, backer.address)).map((leaf) => leaf.position)).toEqual([1])
-    expect((await headerOf(early.appId))?.raisedMicroAlgos).toEqual(MICRO_ALGOS_PER_ALGO)
+    expect((await leavesOf(early.appId, backer.address)).map((leaf) => leaf.position)).toStrictEqual([1])
+    expect((await headerOf(early.appId))?.raisedMicroAlgos).toStrictEqual(MICRO_ALGOS_PER_ALGO)
   })
 
   test('CLI-024 refund returns every live pledge before delete', { tags: ['smoke', 'happy', 'always'] }, async () => {
@@ -181,9 +180,9 @@ describe('CLI backer flows (localnet)', () => {
 
     const fee = campaignSpendFee(stack.minFee, 2n, 0n) + campaignSpendFee(stack.minFee, 2n, 1n)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: first + second - fee })
-    expect(await leavesOf(appId, backer.address)).toEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toEqual(0n)
-    expect((await campaignState(appId, backer.address)).box?.paidOut).toEqual(first + second)
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
+    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
+    expect((await campaignState(appId, backer.address)).box?.paidOut).toStrictEqual(first + second)
   })
 
   test('CLI-025 refund selection and dry-run', { tags: ['happy', 'always'] }, async () => {
@@ -200,7 +199,7 @@ describe('CLI backer flows (localnet)', () => {
 
     const unselected = await runCli(['refund', appId.toString()], options(backer))
     expectCliError(unselected, `You have 2 live pledges in campaign ${appId.toString()}; pass --pledge <position> or --all`)
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
 
     const before = await accountInfo(stack.algorand, backer.address)
     const dryRun = await runCli(['refund', appId.toString(), '--dry-run', '--all'], options(backer))
@@ -208,18 +207,18 @@ describe('CLI backer flows (localnet)', () => {
     expect(dryRun.stdout).toContain('Would refund pledge #0 (1 ALGO).')
     expect(dryRun.stdout).toContain('Would refund pledge #1 (2 ALGO).')
     expect(dryRun.stdout).toContain('Dry run: 2 pledges would be refunded.')
-    expect(await campaignState(appId, backer.address)).toEqual(snapshot)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: 0n })
 
     const selected = await runCli(['refund', appId.toString(), '--pledge', '1'], options(backer))
     expectCliOk(selected)
     expect(selected.stdout).toContain('Refunded pledge #1 (2 ALGO).')
-    expect((await leavesOf(appId, backer.address)).map((leaf) => leaf.position)).toEqual([0])
+    expect((await leavesOf(appId, backer.address)).map((leaf) => leaf.position)).toStrictEqual([0])
 
     const rest = await runCli(['refund', appId.toString(), '--all'], options(backer))
     expectCliOk(rest)
     expect(rest.stdout).toContain('Refunded pledge #0 (1 ALGO).')
-    expect(await leavesOf(appId, backer.address)).toEqual([])
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
   })
 
   test('CLI-026 refund after delete takes the vault route', { tags: ['happy', 'always'] }, async () => {
@@ -242,8 +241,8 @@ describe('CLI backer flows (localnet)', () => {
 
     const fee = vaultSpendFee(stack.minFee, 2n, 0n) + vaultSpendFee(stack.minFee, 2n, 1n)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: first + second - fee })
-    expect(await leavesOf(appId, backer.address)).toEqual([])
-    expect((await campaignState(appId, backer.address)).box?.paidOut).toEqual(first + second)
+    expect(await leavesOf(appId, backer.address)).toStrictEqual([])
+    expect((await campaignState(appId, backer.address)).box?.paidOut).toStrictEqual(first + second)
   })
 
   test('CLI-027 refund rejects the wrong status and an empty wallet', { tags: ['bad', 'always'] }, async () => {
@@ -258,7 +257,7 @@ describe('CLI backer flows (localnet)', () => {
 
     const openResult = await runCli(['refund', open.appId.toString()], options(backer))
     expectCliError(openResult, `Campaign ${open.appId.toString()} is still open; use \`kasakame withdraw\` before the deadline`)
-    expect(await campaignState(open.appId, backer.address)).toEqual(openSnapshot)
+    expect(await campaignState(open.appId, backer.address)).toStrictEqual(openSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n
     const failed = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, { deadline })
@@ -274,6 +273,6 @@ describe('CLI backer flows (localnet)', () => {
     const successfulSnapshot = await campaignState(successful.appId, backer.address)
     const successfulResult = await runCli(['refund', successful.appId.toString()], options(backer))
     expectCliError(successfulResult, `Campaign ${successful.appId.toString()} succeeded; there is nothing to refund`)
-    expect(await campaignState(successful.appId, backer.address)).toEqual(successfulSnapshot)
+    expect(await campaignState(successful.appId, backer.address)).toStrictEqual(successfulSnapshot)
   })
 })

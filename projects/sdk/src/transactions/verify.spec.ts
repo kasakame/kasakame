@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { SPECS_VERSION } from '../index.js'
@@ -46,7 +47,7 @@ describe('verifyDeployment', () => {
   it('verifyDeployment treats a missing Registry hash as a mismatch', async () => {
     fixtures.campaignProgramHashMock.mockReturnValue(undefined)
 
-    await expect(transactions.verifyDeployment()).rejects.toThrow(/Campaign program hash missing/)
+    await expect(transactions.verifyDeployment()).rejects.toThrow(/Campaign program hash missing/u)
   })
 
   it('verifyDeployment wraps Registry read failures', async () => {
@@ -60,7 +61,8 @@ describe('verifyDeployment', () => {
 
     const error = await transactions.verifyDeployment().catch((caught: unknown) => caught)
     expect(error).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
-    expect((error as Error).message).toContain('could not read the Registry campaign program hash:')
+    assert(error instanceof Error)
+    expect(error.message).toContain('could not read the Registry campaign program hash:')
   })
 
   it('verifyDeployment stringifies a non-Error Registry failure', async () => {
@@ -72,7 +74,7 @@ describe('verifyDeployment', () => {
   it('verifyDeployment rejects a spec without bytecode', async () => {
     delete fixtures.appSpecMock.byteCode
 
-    await expect(transactions.verifyDeployment()).rejects.toThrow(/no byteCode/)
+    await expect(transactions.verifyDeployment()).rejects.toThrow(/no byteCode/u)
   })
 
   it('verifyDeployment no-ops without a Registry', async () => {

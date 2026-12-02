@@ -1,5 +1,6 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { accountInfo, assertAccountDelta, type AccountAmounts } from '@kasakame/utils/testing'
+import type { AccountAmounts } from '@kasakame/utils/testing'
+import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 
 /** Balances and minimum balances for the addresses in a snapshot. */
 export type ActorSnapshot = Record<string, AccountAmounts>

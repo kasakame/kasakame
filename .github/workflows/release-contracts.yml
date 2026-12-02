@@ -39,22 +39,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: projects/contracts/package-lock.json
 
-      - name: Set up Python (for AlgoKit CLI)
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Install AlgoKit CLI
-        run: bash .github/scripts/install-algokit.sh
-        shell: bash
+      - name: Set up AlgoKit
+        uses: ./.github/actions/setup-algokit
 
       # Fail before building if the version is malformed or the tag is taken.
       - name: Validate version and choose dist-tag
@@ -152,11 +146,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        uses: ./.github/actions/setup-node-project
 
       - name: Download the tested tarball
         uses: actions/download-artifact@v8
@@ -181,11 +175,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-node-project
         with:
-          node-version: 24
           registry-url: https://registry.npmjs.org
 
       - name: Download the tested tarball
@@ -208,10 +203,11 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           TAG: ${{ needs.prep.outputs.tag }}
+          VERSION: ${{ needs.prep.outputs.version }}
         run: |
           tarball=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.tgz' -print -quit)
           test -n "$tarball"
-          echo "publishing @kasakame/contracts@${{ needs.prep.outputs.version }} from $tarball with dist-tag $TAG using OIDC"
+          echo "publishing @kasakame/contracts@$VERSION from $tarball with dist-tag $TAG using OIDC"
           node projects/utils/release/publish/publish.ts projects/contracts --tag "$TAG" --tarball "$tarball" --ignore-scripts
 
       - name: Skip publish (dry run)
@@ -242,6 +238,8 @@ jobs:
       - name: Create the contracts release
         env:
           GH_TOKEN: ${{ github.token }}
+          # The release job does not check out the repo; gh still needs the repository name.
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prep.outputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |

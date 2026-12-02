@@ -45,39 +45,83 @@ Commands:
 - `npm run test:cap:failed` / `npm run test:cap:claimed` - cap-scale suites in
   `99-*`: two separate campaigns that each fill the full 524,287-position tree
   (~5 h each). CI runs them in parallel in the separate `heavy-tests` workflow
-  (weekly + manual); they are not part of the PR gate.
+  (daily + manual); they are not part of the PR gate.
 - `npm run test:size` - contract size budget (requires `npm run build`).
 - `npm run test:all` - every contract suite, including LocalNet integration and the
   size budget (requires `algokit localnet start` and `npm run build`).
 - `npm run test:coverage` - offline tests with coverage; fails below the
   configured thresholds (see below).
 
+## Compiled-contract analysis
+
+The contract gate is the offline AVM suite, the LocalNet integration lane, and
+the size/opcode pins. The Puya compiler is the maintained source-level check:
+`npm run build` passes `--treat-warnings-as-errors`, and `compile-contracts`
+fails on any compiler warning. The Algorand TypeScript VS Code extension adds
+editor diagnostics for `.algo.ts`, but it is not a CI step.
+
+`algokit task analyze` remains a local Tealer check. Run without exclusions on
+the eight current artifacts, Tealer 0.1.2 reports 56 high findings from eight
+detectors: `rekey-to`, `is-updatable`, `is-deletable`, `missing-fee-check`,
+`unprotected-updatable`, `unprotected-deletable`, `can-close-account`, and
+`can-close-asset`. The `audit-teal` task excludes exactly those detectors and
+passes with 0 findings. Four are stateless-only by Tealer's own documentation;
+the delete and update hits come from the `ensureBudget` OpUp inner transactions
+and the ARC-4 router, not from an unprotected app path. The contracts already
+reject raw update/delete and check payment close/rekey. Excluding every firing
+detector leaves no CI signal; Tealer is unmaintained, so it is a local review
+aid, not a gate. The simulator, LocalNet integration, and size/opcode pins
+remain the gate.
+
+### Compiler warnings
+
+`npm run build` passes `--treat-warnings-as-errors` to `algokit compile ts`. The
+`compile-contracts` CI job runs the same script, so any compiler warning fails
+the build. The flag covers ignored `debugger` and class declarations, duplicate
+completion actions, and approval overrides that do not call
+`super.approvalProgram()`. The current contracts emit no warnings.
+
 ## Coverage
 
-Coverage uses Vitest's built-in V8 provider (`@vitest/coverage-v8`). It measures
-the contract source (`smart_contracts/**/*.algo.ts`) and excludes tests and
-generated artifacts.
+Coverage uses Vitest's built-in V8 provider (`@vitest/coverage-v8`). Every
+package with a test lane gates **100% lines, branches, functions, and
+statements**, except the contracts' `.algo.ts` statements: the `@abimethod`
+decorator wraps each signature in a statement V8 never marks, so contracts
+thresholds lines, branches, and functions only.
 
-The **meaningful** metrics are lines, branches, and functions - all gated at
-100% in `vitest.config.mts`. Statements are intentionally left un-thresholded:
-the `@abimethod` decorator wraps each method signature in a statement V8 never
-marks as executed, so statement coverage tops out at ~93% even when every real
-line is covered.
+Each package config names what it measures and excludes every skipped file with
+a one-line reason. The policy is: a source file is either matched by
+`coverage.include` or listed in `coverage.exclude`; new source under an included
+tree enters the gate automatically.
 
-Run it with `npm run test:coverage`. The thresholds live in
-`vitest.config.mts` and are enforced as a CI gate by the `check-contracts` job
-(see [`ci.md`](ci.md)).
+| Package | Config | Measured | Exclusions and reasons |
+| --- | --- | --- | --- |
+| `constants` | `vitest.config.ts` | `src/index.ts` | Specs. |
+| `utils` | `vitest.config.ts` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `work-tracking/config.ts`, `work-tracking/gh.ts` | `release/**` (npm/GitHub/tarball workflows), the issue/automation CLIs (live GitHub project). |
+| `contracts` | `vitest.config.mts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, generated artifacts, `deploy/index.ts` (deploy CLI), `scripts/advance-time.ts`, `scripts/fund-account.ts`, `scripts/demo/seed.ts`, and `scripts/demo/unseed.ts` (LocalNet/TestNet). |
+| `sdk` | `vitest.config.ts` | `src/**/*.ts` | Generated clients, fixtures, specs, `test/**`. |
+| `cli` | `vitest.config.ts` | `src/**/*.ts` | Bin entry, command fixtures, specs. |
+| `frontend` | `vitest.config.ts` | `src/**/*.{ts,tsx}` | `App.tsx` shell, `main.tsx` entry, `vite-env.d.ts` types, `interfaces/network.ts` type-only, `src/test/**` fixtures, `scripts/**` manual tools, specs. |
+| `backend` | `vitest.config.ts` | `src/**/*.ts` | `src/index.ts` listen entry, `scripts/**` manual tools, fixtures, specs. |
+
+Run it with `npm run test:coverage` in the package. CI runs it in `Check
+contracts`, `Check sdk`, `Check frontend`, `Check cli`, `Check backend`, `Check
+constants`, and `Check utils`.
 
 ## Suite map
 
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
-| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/deployer.spec.ts`, `deploy/refund-window.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request`, push to `main`, manual |
-| Contract size budget | `test/08-size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | same as above |
-| Contract LocalNet | `test/00`-`07` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when contracts or utils change, manual |
-| Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | weekly `schedule` + `workflow_dispatch`, not required for PRs |
-| SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when SDK, contracts, or `constants` change, manual |
-| CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when CLI, SDK, contracts, `utils_core`, or `constants` change, manual |
+| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request` / push to `main` when contracts, `utils_core`, `constants`, the oracle, or workspace change, manual |
+| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
+| Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
+| Contract LocalNet | `test/00`-`08` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
+| Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | daily `schedule` + `workflow_dispatch`, not required for PRs |
+| SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
+| CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
+
+A `contracts_deploy` change runs `npm run test:deploy:localnet` (the `01` file)
+instead of the full `00`-`08` suite; every other contract change runs the full lane.
 
 The LocalNet integration lane runs the small-shape suites plus the scale,
 boundary, and randomized-sequence suites. The larger shapes raise N,
@@ -130,7 +174,7 @@ and actions in its failure messages.
 
 The contract integration tests are numbered files. The custom sequencer in
 `vitest.config.mts` runs test files in path order, so the LocalNet integration
-files execute `00` → `07`; tests inside keep their own IDs. Files `00`-`07` are
+files execute `00` → `08`; tests inside keep their own IDs. Files `00`-`08` are
 the LocalNet integration lane and `99-*` are the cap lane. The files are
 independent (each deploys its own stack); only the `chain` tests depend on
 earlier tests in the same file, and `--no-file-parallelism` keeps the
@@ -138,22 +182,23 @@ chain-global time travel from overlapping.
 
 | File | Tests | Tags | What it proves |
 | --- | --- | --- | --- |
-| `test/00-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, permissionless one-time `bindVault`, app accounts, selectors, and the register/unregister round trip |
-| `test/01-single-campaign.test.ts` | `CON-010`..`CON-016` | `smoke`, `happy`, `always`/`chain` | create one campaign, pledge, cancel, delete; pristine delete (registered and unregistered); one full solo workflow; a minimum pledge accepted and cancelled; registration round trip |
-| `test/02-funding.test.ts` | `CON-020`..`CON-025`, `CON-030`..`CON-033`, `CON-040`..`CON-044` | `happy`, `always`/`chain` | failed refund path, successful claim path, early-finalize rejection, residual sweep, standalone workflows, `settleOpen`, `releaseClaimed` |
-| `test/03-multi-actor.test.ts` | `CON-050`..`CON-055`, `CON-060`/`CON-061`, `CON-062` | `happy`, `scale`, `always`/`chain` | 10 campaigns/10 creators, five backers, creator-as-backer, isolation, vault pool accounting, one seeded normal-lane sequence |
-| `test/04-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | pledge and credit guards (close/rekey, ClearState, wrong app/args/onCompletion), app upgrade and raw on-completion guards, stale and forged proofs with retry, sender-bound and cross-campaign replay rejection, tampered amount and position proofs, final-day goal protection, vault refund and `settleOpen`/`releaseClaimed` matrices, deleted-campaign spends, Registry register deposit/group guards and overpay rejection, create byte caps |
-| `test/05-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
-| `test/06-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
-| `test/07-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
+| `test/00-contract-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, permissionless one-time `bindVault`, app accounts, selectors, and the register/unregister round trip |
+| `test/01-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | the `deploy:localnet` command creates and funds the Registry and vault, binds the vault, and matches the spec hashes and default config |
+| `test/02-single-campaign.test.ts` | `CON-010`..`CON-016` | `smoke`, `happy`, `always`/`chain` | create one campaign, pledge, cancel, delete; pristine delete (registered and unregistered); one full solo workflow; a minimum pledge accepted and cancelled; registration round trip |
+| `test/03-funding.test.ts` | `CON-020`..`CON-025`, `CON-030`..`CON-033`, `CON-040`..`CON-044` | `happy`, `always`/`chain` | failed refund path, successful claim path, early-finalize rejection, residual sweep, standalone workflows, `settleOpen`, `releaseClaimed` |
+| `test/04-multi-actor.test.ts` | `CON-050`..`CON-055`, `CON-060`/`CON-061`, `CON-062` | `happy`, `scale`, `always`/`chain` | 10 campaigns/10 creators, five backers, creator-as-backer, isolation, vault pool accounting, one seeded normal-lane sequence |
+| `test/05-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | pledge and credit guards (close/rekey, ClearState, wrong app/args/onCompletion), app upgrade and raw on-completion guards, stale and forged proofs with retry, sender-bound and cross-campaign replay rejection, tampered amount and position proofs, final-day goal protection, vault refund and `settleOpen`/`releaseClaimed` matrices, deleted-campaign spends, Registry register deposit/group guards and overpay rejection, create byte caps |
+| `test/06-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns by 25 creators with 4 backers each; campaign isolation under load |
+| `test/07-tree-boundaries.test.ts` | `CON-200`/`CON-201`, `CON-210`..`CON-222` | `scale`, `always`/`chain` | N=16/100 boundaries plus the cumulative 15→1,024 ladder; the N=1,023 rung is the prelude-budget guard; settlement, campaign refund, vault refund, and finalize at 1,024 |
+| `test/08-sequences.test.ts` | `CON-230` | `scale`, `happy`, `always` | three heavy seeds; random pledge/cancel/refund/finalize sequences with oracle assertions |
 | `test/99-cap-failed.test.ts` | `CON-240` | `scale` | full 2¹⁹−1 tree, rejected append at the cap, early `settleOpen` + Registry-backed delete, the worst-case vault refund (36-element path), two top-fold refunds, the nulled-sibling and top-only paths, and the residual sweep |
 | `test/99-cap-claimed.test.ts` | `CON-241` | `scale` | full 2¹⁹−1 tree, rejected early settlement when the goal was reached, claim of the 52,428.7 ALGO principal, and delete with the vault box release |
 
 - `beforeAll` deploys only the platform and wallets; campaigns are created by the tests.
 - `always` tests run alone with `vitest -t <ID>` and after unrelated failures.
 - `chain` tests share campaign A and skip the rest of the chain after the first failure.
-- The `06` ladder grows one campaign through N=15..1,024; run it in order (only `CON-210` creates the campaign).
-- `07` runs three heavy seeds; `CON-062` runs one normal-lane seed through the same engine.
+- The `07` ladder grows one campaign through N=15..1,024; run it in order (only `CON-210` creates the campaign).
+- `08` runs three heavy seeds; `CON-062` runs one normal-lane seed through the same engine.
 - The legacy `smart_contracts/**/contract.integration.test.ts` files are retired; their coverage lives in these files (see [Legacy migration map](#legacy-migration-map)).
 
 **Boundary policy.** The exact deadline, refund-window-end, and 180-day
@@ -205,7 +250,7 @@ npx vitest list test -t "CON-042"
 npx vitest run test -t "CON-042"
 
 # chain tests depend on the earlier tests in their file: run the file
-npx vitest run test/02-funding.test.ts
+npx vitest run test/03-funding.test.ts
 
 # run by tag
 npx vitest run test --tags-filter="smoke"
@@ -239,6 +284,13 @@ published:
   `concatHex`), the vault/registration box references, `decodeCampaignBox`, and
   Node-`assert` checks. It does not import a test runner, so each consumer keeps
   Vitest.
+
+Tests use `@kasakame/constants` for protocol bounds and shared values, including
+the rejected `MAX + 1` / `MIN - 1` boundary cases, so a bounds test reads as the
+bound rather than a repeated literal. Repeated fixture values that are not
+protocol constants (app IDs, pledge amounts) get a local named constant when the
+name clarifies the scenario. `no-magic-numbers` stays off in the test globs
+because tables and fixtures are data, not magic numbers.
 
 Protocol values live in the public `projects/constants` package:
 
@@ -302,18 +354,35 @@ class as it does not extend Contract or BaseContract".
 ## Contract size budget
 
 `npm run test:size` reads the built ARC-56 bytecode and asserts the pinned
-approval/clear/total bytes, extra pages, page capacity, global schema, and app
-MBR in `test/utils/contract-sizes.ts`. The checks live in
-`test/08-size-budget.spec.ts`. They run in the
+approval/clear/total bytes, extra pages, page capacity, global schema, app MBR,
+and program hash in `test/utils/contract-budgets.ts`. The checks live in
+`test/size-budget.spec.ts`. They run in the
 `compile-contracts` CI job after `npm run build`; update the snapshot and
 [`limits.md`](limits.md) together when a contract changes. It is excluded from
 `npm test` and `test:coverage` because those jobs do not build the artifacts.
 
 | ID | Test | Verifies |
 | --- | --- | --- |
-| `CON-300` | Campaign matches the pinned size and MBR | Campaign approval/clear bytes, pages, global schema, and app MBR |
-| `CON-301` | ClaimsVault matches the pinned size and MBR | ClaimsVault approval/clear bytes, pages, global schema, and app MBR |
-| `CON-302` | Registry matches the pinned size and MBR | Registry approval/clear bytes, pages, global schema, and app MBR |
+| `CON-300` | Campaign matches the pinned artifact | Campaign approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-301` | ClaimsVault matches the pinned artifact | ClaimsVault approval/clear bytes, pages, global schema, app MBR, and program hash |
+| `CON-302` | Registry matches the pinned artifact | Registry approval/clear bytes, pages, global schema, app MBR, and program hash |
+
+## Contract cost report
+
+`npm run test:measure` runs the size budget, deploys LocalNet, executes a fixed
+lifecycle, and prints the compiled artifacts, group fees, OpUp takes, and
+`appBudgetConsumed` per app call. The baseline is
+`test/utils/contract-opcodes.json`; `npm run test:measure:update` refreshes it
+after an intentional change. The report fails on a fee or take change and on an
+opcode-pool overflow, and warns when a path uses more opcodes than the baseline.
+It is opt-in because it is a profiler, not the behavior gate; the normal LocalNet
+lane still asserts roots, balances, and fees.
+
+The fixed lifecycle covers first and later pledges, campaign cancel/refund,
+vault refund, claim, and cleanup. The N=1,024 boundary rung stays in
+`07-tree-boundaries.test.ts`; the 2^19−1 cap stays in the heavy lane. See
+[`limits.md`](limits.md#check-a-contract-change) for the decision checklist and
+the release/deploy steps.
 
 ## LocalNet integration notes
 
@@ -405,12 +474,12 @@ on the vault, released by `notifyDelete`/`releaseClaimed`/`finalize`), and the
 registration deposit (18,900 µA, returned by `unregister` in the
 `[unregister, delete]` group). Rejected transactions are asserted to move
 **nothing** (atomic failure charges no fee). The expected app MBRs come from
-`contract-sizes.ts`, so a schema or page change fails until the snapshot and
+`contract-budgets.ts`, so a schema or page change fails until the snapshot and
 `docs/limits.md` are updated.
 
 **Contract sizes.** `npm run test:size` reads the built ARC-56 bytecode and pins
-the approval/clear bytes, page count, schema, and app MBR in
-`test/utils/contract-sizes.ts`; it runs in the `compile-contracts` CI
+the approval/clear bytes, page count, schema, app MBR, and program hash in
+`test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
 job after `npm run build`. See [`limits.md`](limits.md) for the current values.
 
 **Differential tree assertions.** Pledge/cancel/refund tests drive the Python
@@ -426,7 +495,7 @@ Every integration test carries a stable `CON-<NNN>` ID in its title. `Class` is
 `always` (independent; runs alone with `vitest -t <ID>`) or `chain` (depends on
 earlier tests in the same file, which stop on first failure).
 
-#### `test/00-deploy.test.ts` (6 tests)
+#### `test/00-contract-deploy.test.ts` (6 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -437,7 +506,13 @@ earlier tests in the same file, which stop on first failure).
 | `CON-005` | bindVault is permissionless | always | A stranger can bind the first correct vault |
 | `CON-006` | register and unregister round-trip after binding | always | `register` creates the box, `[unregister, delete]` removes it and returns the deposit |
 
-#### `test/01-single-campaign.test.ts` (7 tests)
+#### `test/01-deploy-command.test.ts` (1 test)
+
+| ID | Test | Class | Verifies |
+| --- | --- | --- | --- |
+| `CON-007` | deploy:localnet creates and binds the Registry and vault | always | The operator command reads the built specs, creates and funds the Registry and vault with the default LocalNet config, binds the vault, and matches the spec hashes. |
+
+#### `test/02-single-campaign.test.ts` (7 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -449,7 +524,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-015` | single-test happy path: create, pledge, cancel, delete | always | One standalone end-to-end lifecycle with ledger assertions |
 | `CON-016` | a minimum pledge is accepted and cancelled | always | 100,000 µA pledge records one leaf, the vault box, and the exact payback |
 
-#### `test/02-funding.test.ts` (15 tests)
+#### `test/03-funding.test.ts` (15 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -469,7 +544,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-043` | `settleOpen` makes the campaign refund path reject | always | After permissionless settlement the campaign path rejects; the backer balance is unchanged |
 | `CON-044` | `releaseClaimed` recovers a claimed box permissionlessly | always | Stranger releases a fully-paid Claimed box and its MBR; the creator's later `delete` still works |
 
-#### `test/03-multi-actor.test.ts` (9 tests)
+#### `test/04-multi-actor.test.ts` (9 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -483,7 +558,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-061` | refunding one campaign leaves the other untouched | always | Per-campaign accounting isolation |
 | `CON-062` | seeded pledge/cancel/refund/finalize sequence | always | One normal-lane seed through the shared sequence engine (N ≤ 100) |
 
-#### `test/04-bad-paths.test.ts` (38 tests)
+#### `test/05-bad-paths.test.ts` (38 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -526,13 +601,13 @@ earlier tests in the same file, which stop on first failure).
 | `CON-252` | OptIn and CloseOut are rejected on Campaign, ClaimsVault, and Registry | always | The apps accept no local state; both calls fail and the apps stay unchanged |
 | `CON-253` | ClearState cannot delete or alter the apps | always | No account can opt in, so ClearState fails; the apps stay unchanged |
 
-#### `test/05-scale.test.ts` (1 test)
+#### `test/06-scale.test.ts` (1 test)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
 | `CON-202` | 25 campaigns by 25 creators with 4 backers each (config-driven) | always | Scale-lane isolation and pool accounting under load |
 
-#### `test/06-tree-boundaries.test.ts` (15 tests)
+#### `test/07-tree-boundaries.test.ts` (15 tests)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -540,7 +615,7 @@ earlier tests in the same file, which stop on first failure).
 | `CON-201` | N=100 refunds the worst-case and an interior leaf | always | Deep-path refund and an interior leaf at N=100 |
 | `CON-210`..`CON-222` | cumulative ladder at N=15,16,31,32,63,64,100,127,128,255,1,000,1,023,1,024 | chain | Each boundary pledges up to N and cancels one leaf with its pinned take count; N=1,023/k=11 pins the h=18 prelude guard; at N=1,024 it also settles, refunds through the campaign, deletes, refunds through the vault, and finalizes |
 
-#### `test/07-sequences.test.ts` (1 test)
+#### `test/08-sequences.test.ts` (1 test)
 
 | ID | Test | Class | Verifies |
 | --- | --- | --- | --- |
@@ -761,7 +836,6 @@ the same dev-mode offset helper as the SDK suite.
 - `vitest.config.mts` must override `compilerOptions.module: 'esnext'` (the contract
   tsconfig is CommonJS); otherwise the transformer-injected `runtime-helpers` import
   fails against the package's ESM-only exports map.
-- `package.json` test script uses `--no-color` to keep AlgoKit's command output clean.
 - PuyaTs arithmetic: `+ - *` and comparisons are overloaded for `uint64`, but
   `/ % >> << ^ & |` fall back to JS `number` semantics - use `op.shr`/`op.shl`
   and annotate every derived numeric local, or compilation fails with

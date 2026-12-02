@@ -1,6 +1,6 @@
 {
   "name": "@kasakame/contracts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Alessio Di Domenico",
     "email": "alessio.661@hotmail.it"
@@ -38,7 +38,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "algokit compile ts smart_contracts --output-source-map --out-dir artifacts && algokit generate client smart_contracts/artifacts --output {app_spec_dir}/{contract_name}Client.ts",
+    "build": "algokit compile ts smart_contracts --output-source-map --out-dir artifacts --treat-warnings-as-errors && algokit generate client smart_contracts/artifacts --output {app_spec_dir}/{contract_name}Client.ts",
     "prepack": "node scripts/packaging/stage-package.ts",
     "test:pack": "node ../../projects/utils/release/packaging/check-tarball.ts",
     "deploy:localnet": "tsx --env-file-if-exists=.env.localnet deploy/index.ts",
@@ -52,24 +52,27 @@
     "localnet:advance": "tsx --env-file-if-exists=.env.localnet scripts/advance-time.ts",
     "localnet:fund": "tsx --env-file-if-exists=.env.localnet scripts/fund-account.ts",
     "check-types": "tsc --noEmit",
-    "test": "vitest run --no-color --exclude 'test/**/*.test.ts' --exclude '**/08-size-budget.spec.ts'",
-    "test:integration": "vitest run --no-color --no-file-parallelism test --exclude 'test/**/*.spec.ts' --exclude 'test/99-*.test.ts'",
+    "test": "vitest run --exclude 'test/**/*.test.ts' --exclude '**/size-budget.spec.ts'",
+    "test:integration": "vitest run --no-file-parallelism test --exclude 'test/**/*.spec.ts' --exclude 'test/99-*.test.ts'",
     "test:integration:logs": "KASAKAME_TEST_LOG=debug npm run test:integration",
-    "test:size": "vitest run --no-color test/08-size-budget.spec.ts",
-    "test:all": "vitest run --no-color --exclude 'test/99-*.test.ts'",
-    "test:coverage": "vitest run --no-color --coverage --exclude 'test/**/*.test.ts' --exclude '**/08-size-budget.spec.ts'",
+    "test:deploy:localnet": "vitest run test/01-deploy-command.test.ts",
+    "test:size": "vitest run test/size-budget.spec.ts",
+    "test:measure": "npm run test:size && KASAKAME_MEASURE=1 vitest run --no-file-parallelism test/99-measure.test.ts",
+    "test:measure:update": "npm run test:size && KASAKAME_MEASURE=update vitest run --no-file-parallelism test/99-measure.test.ts",
+    "test:all": "vitest run --exclude 'test/99-*.test.ts'",
+    "test:coverage": "vitest run --coverage --exclude 'test/**/*.test.ts' --exclude '**/size-budget.spec.ts'",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
-    "test:cap:failed": "vitest run --no-color test/99-cap-failed.test.ts",
-    "test:cap:claimed": "vitest run --no-color test/99-cap-claimed.test.ts"
+    "test:cap:failed": "vitest run test/99-cap-failed.test.ts",
+    "test:cap:claimed": "vitest run test/99-cap-claimed.test.ts"
   },
   "devDependencies": {
-    "@algorandfoundation/algorand-typescript": "^1.0.1",
     "@algorandfoundation/algokit-client-generator": "^6.0.2",
     "@algorandfoundation/algokit-utils": "^9.2.3",
     "@algorandfoundation/algokit-utils-debug": "^1.0.4",
+    "@algorandfoundation/algorand-typescript": "^1.0.1",
     "@algorandfoundation/algorand-typescript-testing": "^1.2.0",
     "@algorandfoundation/puya-ts": "^1.0.1",
     "@algorandfoundation/xhd-wallet-api": "^1.0.3",
@@ -85,8 +88,13 @@
     "bip39": "^3.1.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-check-file": "^3.3.2",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^65.5.0",
+    "eslint-plugin-regexp": "^3.3.3",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-unicorn": "^60.0.0",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "prettier-plugin-jsdoc": "^1.8.1",
@@ -97,6 +105,7 @@
     "vitest": "^5.0.5"
   },
   "overrides": {
+    "cross-spawn@7.0.6": "7.1.2",
     "esbuild": "0.25.0",
     "libsodium-wrappers-sumo": "0.8.4",
     "libsodium-sumo": "0.8.4"

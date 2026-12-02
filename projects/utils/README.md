@@ -13,9 +13,9 @@ Private, repo-only helpers shared by the kasakame projects. Never published.
   checks, `publish/` the npm release gates, and `smoke/` the per-package smoke
   entries. They stay out of the packed package (`files` lists only
   `program-hash.ts` and `testing/`).
-- `scripts/check-comments.ts` - the repo-wide one-line, 200-character comment
-  rule; run `npm run check:comments` or `node scripts/check-comments.ts --report`
-  for the baseline table.
+- `scripts/check-comments.ts` - the repo-wide one-line, 200-character, and
+  step-narration comment rule; run `npm run check:comments` or
+  `node scripts/check-comments.ts --report` for the baseline table.
 - `work-tracking/` - the work-tracking subsystem: the issue creation and
   check-issue scripts, the project, field, and component config, the validator,
   and the epic automation. Run
@@ -41,6 +41,12 @@ The `file:` link is in each consumer's `package.json`, so `npm ci` restores it.
 
 ```bash
 npm run check-types
+npm test
+npm run test:coverage
 npm run lint
 npm run format
 ```
+
+Coverage is 100% over `program-hash.ts`, `testing/**`,
+`scripts/check-comments.ts`, and the pure work-tracking config/gh helpers.
+Release tooling and the live-project CLIs are documented exclusions.

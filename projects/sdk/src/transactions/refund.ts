@@ -11,7 +11,7 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
 import { classifyChainError, isCampaignRoutingError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
-import { minimumFee, spendExtraFee } from './fees.js'
+import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from './vault.js'
 
 /**
@@ -28,12 +28,12 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await minimumFee(algorand)
   await waitForIndexerCatchUp()
-  const tree = await loadTree(appId, vaultAppId, vaultAddress())
+  const box = await fetchVaultBox(appId)
+  const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
+  const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
   const path = pathBlobForRefund(tree, leaf.position)
   const txid = hexToBytes(leaf.txidHex)
   const composer = algorand.send.newGroup()
-  const box = await fetchVaultBox(appId)
-  const vaultRoute = box !== undefined && box.status === VAULT_BOX_STATUS_FAILED
   sdkLogger().debug('refund.route', { appId: appId.toString(), route: vaultRoute ? 'vault' : 'campaign' })
   if (vaultRoute) {
     const vaultClient = vaultClientFor(session)
@@ -41,6 +41,7 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
       await vaultClient.params.refund({
         args: { app: appId, k: leaf.position, amount: leaf.amount, txid, path },
         sender: session.address,
+        appReferences: [appId],
         boxReferences: vaultBoxRef(appId),
         extraFee: microAlgos(spendExtraFee(tree, leaf.position, 1, minFee)),
       }),
@@ -53,7 +54,7 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
         sender: session.address,
         appReferences: [vaultAppId],
         boxReferences: vaultBoxRef(appId),
-        extraFee: microAlgos(spendExtraFee(tree, leaf.position, 2, minFee)),
+        extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
       }),
     )
   }
