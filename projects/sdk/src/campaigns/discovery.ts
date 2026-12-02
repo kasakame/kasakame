@@ -1,6 +1,7 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { getSdkConfig } from '../runtime/config.js'
 import { RegistryClient } from '../transactions/clients.js'
+import { logReadSkipped, readWithClassification } from '../transactions/read.js'
 import { decodeBoxAppId } from './decode.js'
 
 // Box name prefixes: a single byte plus an 8-byte big-endian campaign app id.
@@ -14,7 +15,11 @@ const INDEXER_PAGE_LIMIT = 1000
  * @param registryId The Registry application id.
  * @returns The set of registered campaign app ids.
  */
-export async function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
+export function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
+  return readWithClassification({ operation: 'fetchRegisteredCampaignIds', appId: registryId }, () => loadRegisteredCampaignIds(registryId))
+}
+
+async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
   const { indexer } = getSdkConfig().algorand.client
   const registered = new Set<bigint>()
   let nextToken: string | undefined
@@ -43,13 +48,16 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId <= 0n) return false
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
-  try {
-    return (await registryClient.state.box.registered.value(appId)) !== undefined
-  } catch (error) {
-    // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-    if (error instanceof Error && /box not found/iu.test(error.message)) return false
-    throw error
-  }
+  // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
+  const result = await readWithClassification({ operation: 'isRegistered', appId, skip: 'missing-box' }, async () => {
+    const value = await registryClient.state.box.registered.value(appId)
+    if (value === undefined) {
+      logReadSkipped('isRegistered', 'missing-box', appId)
+      return false
+    }
+    return true
+  })
+  return result ?? false
 }
 
 /**
@@ -81,10 +89,12 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
  *
  * @returns The campaign app ids.
  */
-export async function enumerateCampaigns(): Promise<Set<bigint>> {
-  const { registryAppId, vaultAppId } = getSdkConfig()
-  const registered = registryAppId > 0n ? await fetchRegisteredCampaignIds(registryAppId) : new Set<bigint>()
-  const vaulted = await fetchVaultCampaignIds(vaultAppId)
-  for (const id of vaulted) registered.add(id)
-  return registered
+export function enumerateCampaigns(): Promise<Set<bigint>> {
+  return readWithClassification({ operation: 'enumerateCampaigns' }, async () => {
+    const { registryAppId, vaultAppId } = getSdkConfig()
+    const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
+    const vaulted = await fetchVaultCampaignIds(vaultAppId)
+    for (const id of vaulted) registered.add(id)
+    return registered
+  })
 }

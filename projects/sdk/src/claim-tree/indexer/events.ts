@@ -1,6 +1,7 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { getSdkConfig } from '../../runtime/config.js'
+import { readWithClassification } from '../../transactions/read.js'
 import { base32ToBytes } from '../proof.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../selectors.js'
 import type { PledgeRecord } from '../tree.js'
@@ -217,7 +218,18 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  * @param vaultAddress Vault app address (the payment receiver).
  * @returns Pledge events in append (position) order.
  */
-export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
+export function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
+  return readWithClassification({ operation: 'fetchPledges', appId: campaignId }, () => loadPledges(campaignId, vaultAddress))
+}
+
+/**
+ * Load the pledge events without classification; the public read wraps this call.
+ *
+ * @param campaignId Campaign application id.
+ * @param vaultAddress Vault app address (the payment receiver).
+ * @returns Pledge events in append (position) order.
+ */
+export async function loadPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId)).filter((t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE)
   const rounds = await blocksFor(callsByRound(calls), indexer)
@@ -273,7 +285,19 @@ function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId:
  * @param options Vault fallback control.
  * @returns Spent positions.
  */
-export async function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
+export function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
+  return readWithClassification({ operation: 'fetchSpends', appId: campaignId }, () => loadSpends(campaignId, vaultId, options))
+}
+
+/**
+ * Load the spend events without classification; the public read wraps this call.
+ *
+ * @param campaignId Campaign application id.
+ * @param vaultId Vault application id.
+ * @param options Vault fallback control.
+ * @returns Spent positions.
+ */
+export async function loadSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
   const campaignCalls = await searchAppCalls(campaignId)
   const positions = campaignSpendPositions(campaignCalls, campaignId)
   if (options.vaultFallback !== false) {

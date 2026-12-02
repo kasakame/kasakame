@@ -1,4 +1,4 @@
-import { clearTreeCache } from '../claim-tree/index.js'
+import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
@@ -6,7 +6,7 @@ import { CONTRACT_ERROR_MESSAGES } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
-export type { SdkErrorType, SdkOperation } from '../runtime/sdk-error.js'
+export type { SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
 const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set(['validation', 'routing', 'not-found', 'chain-state', 'stale-proof'])
@@ -47,6 +47,16 @@ function diagnosticContext(error: SdkError, trace: string[] | undefined): Record
 }
 
 /**
+ * The log level for a failure category.
+ *
+ * @param type The failure category.
+ * @returns Warn for expected rejections, error for unexpected ones.
+ */
+export function failureLevel(type: SdkErrorType): 'warn' | 'error' {
+  return EXPECTED_FAILURE_TYPES.has(type) ? 'warn' : 'error'
+}
+
+/**
  * Log a final failure at warn for expected rejections, error for unexpected ones.
  *
  * @param error The classified failure.
@@ -56,8 +66,7 @@ export function logSdkFailure(error: SdkError): void {
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
     sdkLogger().debug('operation.diagnostic', diagnosticContext(error, trace))
   }
-  const level = EXPECTED_FAILURE_TYPES.has(error.type) ? 'warn' : 'error'
-  sdkLogger()[level]('operation.failed', failureContext(error))
+  sdkLogger()[failureLevel(error.type)]('operation.failed', failureContext(error))
 }
 
 /**
@@ -253,16 +262,13 @@ function logicDetails(error: unknown): LogicDetails | undefined {
 }
 
 /**
- * Whether the failure text reports a missing application.
+ * Whether the failure text reports a missing resource.
  *
  * @param text The failure text.
- * @returns True when the text names a missing application.
+ * @returns True for a 404, a missing application, or another not-found response.
  */
 function isNotFound(text: string): boolean {
-  const start = text.indexOf('application ')
-  if (start === -1) return false
-  const tail = text.slice(start)
-  return NOT_FOUND_PATTERN.test(tail)
+  return /\b404\b|no application found/iu.test(text) || NOT_FOUND_PATTERN.test(text)
 }
 
 /**
