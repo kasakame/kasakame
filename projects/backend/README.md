@@ -1,8 +1,9 @@
 # Backend
 
 The optional Fastify + Postgres service for wallet-signature auth, profiles and
-settings storage, and IPFS image and metadata pinning. The dApp runs without
-it; the frontend calls the service only for those features.
+settings storage, and IPFS image and metadata pinning. Browsing, pledging,
+claiming, and refunding work without it; creating a campaign through the UI
+needs it to pin the required cover and metadata.
 
 ## Setup
 
