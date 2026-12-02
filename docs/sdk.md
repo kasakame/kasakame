@@ -393,7 +393,7 @@ function isStaleProofError(error: unknown): boolean
 function classifyChainError(error: unknown): SdkError
 function vaultAddress(): string
 function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undefined>
-function fetchVaultConfig(): Promise<{ window: bigint; sweepTarget: string }>
+function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }>
 function refundWindowEndsAt(settledAt: bigint, window: bigint): bigint
 interface CreateCampaignResult extends WriteConfirmation {
   appId: bigint
@@ -432,7 +432,7 @@ The Registry fixes the Campaign program hash at `create`, so an SDK built from a
 
 Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registered: false` and the Registry error in `registerError`; `registerCampaign` retries without recreating the campaign, and treats an already-registered campaign as success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
 
-`fetchVaultBox` returns `undefined` only when the box is missing. Network, auth, and server errors propagate, so a failed read cannot misroute a refund or underfund `finalize`.
+`fetchVaultBox` returns `undefined` only when the box is missing, logging `vault.box.missing`; a present box logs `vault.box` with the decoded state and read duration. A box with the wrong byte length throws `SdkError('chain-state')` naming the app id and actual length, so `finalize` cannot underfund the sweep or route a refund on corrupted data. Network, auth, and server errors propagate.
 
 `pledgeGroup` and `refundGroup` return the built, unsigned transactions with the session signer attached and no group id, so an external signer can add them to a fresh composer; they never submit. `pledge` and `refund` are the build-and-send wrappers, including the indexer waits and stale-proof retry.
 
@@ -462,7 +462,7 @@ class SdkError extends Error {
 
 `classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
-`getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
+`getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
 Public reads run through `readWithClassification`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs `read.failed` at `warn` for an expected failure or `error` for a network or unknown failure. A missing app or box that the caller treats as an empty result logs `read.skipped` at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
 

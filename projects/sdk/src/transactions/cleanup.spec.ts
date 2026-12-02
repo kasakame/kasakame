@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
@@ -78,6 +79,16 @@ describe('permissionless cleanup', () => {
     fixtures.campaignBoxValueMock.mockRejectedValue(new Error('timeout'))
 
     await expect(transactions.finalize(9n, fixtures.session)).rejects.toThrow('timeout')
+    expect(fixtures.sendFinalizeMock).not.toHaveBeenCalled()
+  })
+
+  it('finalize rejects a malformed box without sending', async () => {
+    fixtures.campaignBoxValueMock.mockResolvedValue(new Uint8Array(3))
+
+    const failure = await transactions.finalize(9n, fixtures.session).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'chain-state', operation: 'fetchVaultBox', appId: 9n })
     expect(fixtures.sendFinalizeMock).not.toHaveBeenCalled()
   })
 

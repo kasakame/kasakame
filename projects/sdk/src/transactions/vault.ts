@@ -10,9 +10,10 @@ import {
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
 import { getSdkConfig } from '../runtime/config.js'
+import { sdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { ClaimsVaultClient } from './clients.js'
-import { logReadSkipped, readWithClassification } from './read.js'
+import { readWithClassification } from './read.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -61,26 +62,43 @@ export function vaultAddress(): string {
  * @param appId Campaign application id.
  * @returns The unpacked box, or undefined when no box exists yet.
  */
-export function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undefined> {
-  return readWithClassification({ operation: 'fetchVaultBox', appId, skip: 'missing-box' }, async () => {
+export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undefined> {
+  const started = Date.now()
+  const view = await readWithClassification({ operation: 'fetchVaultBox', appId, skip: 'missing-box' }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
-    if (box === undefined) {
-      logReadSkipped('fetchVaultBox', 'missing-box', appId)
-      return
+    if (box === undefined) return
+    if (box.length !== VAULT_BOX_BYTES) {
+      throw new SdkError(
+        'chain-state',
+        `vault box for campaign ${appId.toString()} has ${box.length.toString()} bytes, expected ${VAULT_BOX_BYTES.toString()}`,
+        { operation: 'fetchVaultBox', appId },
+      )
     }
-    if (box.length !== VAULT_BOX_BYTES) return
-    const view = new DataView(box.buffer, box.byteOffset, box.byteLength)
+    const boxView = new DataView(box.buffer, box.byteOffset, box.byteLength)
     return {
-      paidIn: view.getBigUint64(VAULT_BOX_PAID_IN_OFFSET),
-      paidOut: view.getBigUint64(VAULT_BOX_PAID_OUT_OFFSET),
+      paidIn: boxView.getBigUint64(VAULT_BOX_PAID_IN_OFFSET),
+      paidOut: boxView.getBigUint64(VAULT_BOX_PAID_OUT_OFFSET),
       // The length check above guarantees the status byte exists; the fallback satisfies noUncheckedIndexedAccess.
       /* v8 ignore next */
       status: box[VAULT_BOX_STATUS_OFFSET] ?? 0,
-      settledAt: view.getBigUint64(VAULT_BOX_SETTLED_AT_OFFSET),
+      settledAt: boxView.getBigUint64(VAULT_BOX_SETTLED_AT_OFFSET),
     }
   })
+  if (view === undefined) {
+    sdkLogger().debug('vault.box.missing', { appId: appId.toString() })
+    return
+  }
+  sdkLogger().debug('vault.box', {
+    appId: appId.toString(),
+    boxStatus: view.status,
+    paidIn: view.paidIn.toString(),
+    paidOut: view.paidOut.toString(),
+    settledAt: view.settledAt.toString(),
+    durationMs: Date.now() - started,
+  })
+  return view
 }
 
 /**
@@ -105,6 +123,11 @@ export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: big
     if (sweepTarget === undefined) {
       throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing sweepTarget`, { appId: vaultAppId })
     }
+    sdkLogger().debug('vault.config', {
+      registryAppId: registryAppId.toString(),
+      window: window.toString(),
+      sweepTarget,
+    })
     return { registryAppId, window, sweepTarget }
   })
 }

@@ -1,6 +1,7 @@
 import * as constants from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
@@ -62,6 +63,17 @@ describe('deleteCampaign', () => {
     expect(fixtures.composerAddMock).toHaveBeenCalledTimes(1)
     expect(fixtures.paramsUnregisterMock).not.toHaveBeenCalled()
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
+  })
+
+  it('fails without sending when the vault Registry is missing', async () => {
+    fixtures.registryAppIdMock.mockReturnValue(0n)
+    fixtures.vaultRegistryMock.mockResolvedValue(undefined)
+
+    const failure = await transactions.deleteCampaign(9n, fixtures.session).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing registry' })
+    expect(fixtures.composerSendMock).not.toHaveBeenCalled()
   })
 
   it('skips the indexer wait when confirmations carry no round', async () => {
