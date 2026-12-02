@@ -25,6 +25,11 @@ const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logErrorMock = vi.mocked(logError)
 const signDataMock = vi.fn<WalletSignData>()
 
+const COVER = new File(['bytes'], 'cover.png', { type: 'image/png' })
+const DESCRIPTION = 'A tale of algorithms'
+
+type User = ReturnType<typeof userEvent.setup>
+
 vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
 }))
@@ -75,6 +80,25 @@ describe('CreateCampaignForm', () => {
     vi.unstubAllGlobals()
   })
 
+  function stubPinning(): void {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
+    )
+  }
+
+  async function fillRequired(user: User, title = 'My first novel', goal = '10'): Promise<void> {
+    await user.type(screen.getByLabelText(/Title/u), title)
+    await user.upload(screen.getByLabelText(/Choose cover/u), COVER)
+    await user.type(screen.getByLabelText(/Description/u), DESCRIPTION)
+    await user.type(screen.getByPlaceholderText('e.g. 100'), goal)
+  }
+
   async function setDeadline(seconds: bigint) {
     const input = screen.getByLabelText(/End date and time/u)
     await waitFor(() => {
@@ -96,11 +120,8 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByLabelText(/Description/u), 'A tale of algorithms')
+    await fillRequired(user)
     await user.selectOptions(screen.getByLabelText(/Category/u), 'Games')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -122,67 +143,24 @@ describe('CreateCampaignForm', () => {
     expect(signDataMock).toHaveBeenCalledTimes(1)
   })
 
-  it('pins description and category when no cover image is chosen', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch()
-      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'meta-nonce' }) })
-      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
-      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
-    vi.stubGlobal('fetch', fetchMock)
-    createCampaignMock.mockResolvedValue({ appId: 77n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
-    const onCreated = vi.fn<(appId: bigint) => void>()
+  it('requires a cover image and a description', async () => {
     const user = userEvent.setup()
-    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'No cover')
-    await user.type(screen.getByLabelText(/Description/u), 'A description')
-    await user.selectOptions(screen.getByLabelText(/Category/u), 'Art')
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    await setDeadline(VALID_DEADLINE)
-    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
 
-    const { calls } = fetchMock.mock
-    expect(calls).toHaveLength(3)
-    const metaInit = calls[2]?.[1]
-    expect(metaInit?.body).toContain('"name":"No cover"')
-    expect(metaInit?.body).toContain('"description":"A description"')
-    expect(metaInit?.body).toContain('"category":"Art"')
-    expect(metaInit?.body).toContain('"image":""')
-    expect(createCampaignMock).toHaveBeenCalledWith(
-      { address: 'ADDRESS', signer: {} },
-      'No cover',
-      'ipfs://QmMeta',
-      expect.anything(),
-      VALID_DEADLINE,
-    )
-    expect(onCreated).toHaveBeenCalledWith(77n)
-  })
+    await user.upload(screen.getByLabelText(/Choose cover/u), COVER)
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
 
-  it('creates without metadata when no cover, description, or category is set', async () => {
-    const fetchMock = mockFetch()
-    vi.stubGlobal('fetch', fetchMock)
-    createCampaignMock.mockResolvedValue({ appId: 78n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
-    const onCreated = vi.fn<(appId: bigint) => void>()
-    const user = userEvent.setup()
-    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
-
-    await user.type(screen.getByLabelText(/Title/u), 'Bare minimum')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    await setDeadline(VALID_DEADLINE)
-    await user.click(screen.getByRole('button', { name: 'Create' }))
-
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(createCampaignMock).toHaveBeenCalledWith(
-      { address: 'ADDRESS', signer: {} },
-      'Bare minimum',
-      '',
-      expect.anything(),
-      VALID_DEADLINE,
-    )
-    expect(onCreated).toHaveBeenCalledWith(78n)
+    await user.type(screen.getByLabelText(/Description/u), DESCRIPTION)
+    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+    expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
   it('shows the app id and retries registration when registration fails', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({
       appId: 99n,
       appAddress: 'ESCROW',
@@ -195,8 +173,8 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
@@ -210,14 +188,15 @@ describe('CreateCampaignForm', () => {
   })
 
   it('keeps the retry action when registration retry fails', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
     registerCampaignMock.mockRejectedValue(new Error('boom'))
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
     await user.click(await screen.findByRole('button', { name: 'Resume registration' }))
 
@@ -227,14 +206,15 @@ describe('CreateCampaignForm', () => {
   })
 
   it('resumes a failed registration after a reload', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     const view = render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
     view.unmount()
@@ -249,12 +229,13 @@ describe('CreateCampaignForm', () => {
   })
 
   it('scopes the pending registration to the connected wallet', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
     const user = userEvent.setup()
     const { rerender } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
 
@@ -278,12 +259,13 @@ describe('CreateCampaignForm', () => {
   })
 
   it('dismisses a pending registration and clears it from storage', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
     const user = userEvent.setup()
     const view = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
 
@@ -297,33 +279,11 @@ describe('CreateCampaignForm', () => {
     })
   })
 
-  it('creates a campaign without a cover', async () => {
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
-    const onCreated = vi.fn<(appId: bigint) => void>()
-    const user = userEvent.setup()
-    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
-
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
-    await user.click(screen.getByRole('button', { name: 'Create' }))
-
-    expect(createCampaignMock).toHaveBeenCalledWith(
-      { address: 'ADDRESS', signer: {} },
-      'My first novel',
-      '',
-      expect.anything(),
-      VALID_DEADLINE,
-    )
-    expect(onCreated).toHaveBeenCalledWith(99n)
-    expect(signDataMock).not.toHaveBeenCalled()
-  })
-
   it('shows an error for a zero goal', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '0')
+    await fillRequired(user, 'My first novel', '0')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Goal must be greater than zero/u)).toBeInTheDocument()
@@ -333,8 +293,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10000000001')
+    await fillRequired(user, 'My first novel', '10000000001')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Goal must be 10 billion ALGO or less/u)).toBeInTheDocument()
@@ -344,8 +303,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'x'.repeat(124))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user, 'x'.repeat(124))
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Title must be 123 bytes or fewer/u)).toBeInTheDocument()
@@ -364,9 +322,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Metadata URI must be 117 bytes or fewer/u)).toBeInTheDocument()
@@ -376,8 +332,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await setDeadline(CHAIN_NOW + DAY_SECONDS)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -386,18 +341,24 @@ describe('CreateCampaignForm', () => {
   })
 
   it('accepts a deadline at the picker minimum', async () => {
+    stubPinning()
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     const atMinimum = CHAIN_NOW + DAY_SECONDS + 300n
     await setDeadline(atMinimum)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(createCampaignMock).toHaveBeenCalledWith({ address: 'ADDRESS', signer: {} }, 'My first novel', '', 10_000_000n, atMinimum)
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'My first novel',
+      'ipfs://QmMeta',
+      10_000_000n,
+      atMinimum,
+    )
     expect(onCreated).toHaveBeenCalledWith(99n)
   })
 
@@ -405,8 +366,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await setDeadline(CHAIN_NOW + 180n * DAY_SECONDS + 60n)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -443,38 +403,44 @@ describe('CreateCampaignForm', () => {
   })
 
   it('uses the default deadline when the chain time failed on load', async () => {
+    stubPinning()
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
     createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(createCampaignMock).toHaveBeenCalledWith({ address: 'ADDRESS', signer: {} }, 'My first novel', '', 10_000_000n, VALID_DEADLINE)
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'My first novel',
+      'ipfs://QmMeta',
+      10_000_000n,
+      VALID_DEADLINE,
+    )
   })
 
   it('shows an error when creation fails', async () => {
+    stubPinning()
     createCampaignMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Failed to create campaign/u)).toBeInTheDocument()
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {
+    stubPinning()
     createCampaignMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
@@ -482,25 +448,25 @@ describe('CreateCampaignForm', () => {
   })
 
   it('tells the user to reconnect manually when there is no wallet to clear', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: null, transactionSigner: {} })
+    stubPinning()
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: null, signData: signDataMock, transactionSigner: {} })
     createCampaignMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Disconnect and reconnect your wallet/u)).toBeInTheDocument()
   })
 
   it('reports a rejection plainly and logs the failure', async () => {
+    stubPinning()
     createCampaignMock.mockRejectedValue(new Error('Transaction rejected by user'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
@@ -530,9 +496,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     const { calls } = signDataMock.mock
@@ -559,9 +523,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Metadata pinning failed/u)).toBeInTheDocument()
@@ -573,9 +535,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
@@ -588,9 +548,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/rejected in wallet/u)).toBeInTheDocument()
@@ -602,9 +560,7 @@ describe('CreateCampaignForm', () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.upload(screen.getByLabelText(/Choose cover/u), new File(['bytes'], 'cover.png', { type: 'image/png' }))
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/VITE_BACKEND_URL/u)).toBeInTheDocument()

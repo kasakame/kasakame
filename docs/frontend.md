@@ -167,11 +167,13 @@ with none of the four fields is treated as absent, so seed URIs render
 the placeholder instead of erroring. Creating a campaign pins the cover and the
 metadata blob inside the Create button: one shared backend session (wallet
 sign-in over canonified SIWA, pre-warmed at connect, cached per week per
-address), then the atomic create group. Sign-in tries ARC-60 `signData` first
+address), then the atomic create group. Creating a campaign requires a title,
+cover image, description, goal, and end date; the category is optional.
+Sign-in tries ARC-60 `signData` first
 and falls back silently to a zero self-payment proof on `Method not supported`,
-so every wallet uploads the same way. Campaigns without a cover skip pinning
-entirely.
-Needs `VITE_BACKEND_URL`. Descriptions
+so every wallet uploads the same way.
+Creating a campaign needs `VITE_BACKEND_URL`; the form requires a pinned cover
+and metadata blob. Descriptions
 evolve through the [creator updates feed](https://github.com/kasakame/kasakame/issues/58), not by editing the blob -
 the pledge-time content stays frozen and always viewable.
 

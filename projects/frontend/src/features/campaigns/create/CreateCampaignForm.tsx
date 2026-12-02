@@ -16,10 +16,12 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
   return (
     <div className="mt-5 border-t border-line pt-5">
       <h3 className="m-0 mb-3 text-lg">Create a campaign</h3>
+      <p className="m-0 mb-3 text-sm text-muted">Title, cover, description, goal, and end date are required. Category is optional.</p>
       <label className="mb-3 block text-sm text-muted">
         Title
         <input
           type="text"
+          required
           placeholder="e.g. My first novel"
           value={form.title}
           onChange={(e) => {
@@ -38,6 +40,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         <input
           id="cover-file"
           type="file"
+          required
           accept="image/*"
           onChange={(e) => {
             // Change events carry a FileList, but the DOM type is nullable.
@@ -48,8 +51,9 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         <span className="min-w-0 flex-1 truncate text-sm text-muted">{form.imageFile?.name ?? 'No file chosen'}</span>
       </div>
       <label className="mb-3 block text-sm text-muted">
-        Description (optional)
+        Description
         <textarea
+          required
           placeholder="What is this campaign about?"
           value={form.description}
           onChange={(e) => {
@@ -80,6 +84,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         Goal (ALGO)
         <input
           type="number"
+          required
           min="0"
           max={MAX_GOAL_ALGO}
           step="any"
@@ -95,6 +100,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         End date and time
         <input
           type="datetime-local"
+          required
           min={form.minDeadline}
           max={form.maxDeadline}
           value={form.deadline}

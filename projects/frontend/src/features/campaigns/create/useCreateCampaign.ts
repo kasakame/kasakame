@@ -102,7 +102,13 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [unregistered, setUnregistered] = useState<{ appId: bigint } | null>(null)
 
   const canSubmit =
-    title.trim() !== '' && goal.trim() !== '' && !busy && unregistered === null && Boolean(activeAddress && transactionSigner)
+    title.trim() !== '' &&
+    imageFile !== null &&
+    description.trim() !== '' &&
+    goal.trim() !== '' &&
+    !busy &&
+    unregistered === null &&
+    Boolean(activeAddress && transactionSigner)
 
   useEffect(() => {
     void fetchChainTimestamp()
@@ -158,14 +164,13 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     return { goalMicroAlgos, chosenDeadline }
   }
 
-  const uploadAttachments = async (address: string): Promise<UploadedMetadata | UploadError> => {
-    if (imageFile === null && description.trim() === '' && category === '') return { metadataUri: '' }
+  const uploadAttachments = async (address: string, cover: File): Promise<UploadedMetadata | UploadError> => {
     try {
       const sign = adaptSignData(signData)
       const signTxn = adaptSignTransaction(signTransactions)
       const baseUrl = backendUrl()
       const chainId = activeNetworkConfig.caipChainId
-      const coverUri = imageFile === null ? '' : await uploadCover({ baseUrl, address, chainId, sign, signTxn, file: imageFile })
+      const coverUri = await uploadCover({ baseUrl, address, chainId, sign, signTxn, file: cover })
       const metadataUri = await uploadMetadata({
         baseUrl,
         address,
@@ -191,6 +196,9 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     // Defensive: the submit button is disabled while disconnected, so this is unreachable in the UI.
     /* v8 ignore next */
     if (!activeAddress) return
+    // Defensive: canSubmit requires a cover and description, so this is unreachable in the UI.
+    /* v8 ignore next */
+    if (imageFile === null || description.trim() === '') return
 
     setBusy(true)
     setMessage(null)
@@ -201,7 +209,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setMessage(validated.message)
         return
       }
-      const uploaded = await uploadAttachments(activeAddress)
+      const uploaded = await uploadAttachments(activeAddress, imageFile)
       if ('message' in uploaded) {
         setMessage(uploaded.message)
         return
