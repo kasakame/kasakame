@@ -30,12 +30,35 @@ const NOOP_LOGGER: SdkLogger = {
 let activeLogger: SdkLogger | undefined
 
 /**
- * Install the structured logger; omitted resets to the no-op logger.
+ * Wrap a logger so a throwing sink cannot propagate.
+ *
+ * @param logger The configured sink.
+ * @returns A logger that swallows sink failures.
+ */
+function guardLogger(logger: SdkLogger): SdkLogger {
+  const call = (level: SdkLogLevel) => (event: string, context?: Readonly<Record<string, unknown>>) => {
+    try {
+      logger[level](event, context)
+      // eslint-disable-next-line no-restricted-syntax -- logging is best-effort and must not change behavior.
+    } catch {
+      // Logging is best-effort and must never change chain behavior.
+    }
+  }
+  return {
+    debug: call('debug'),
+    info: call('info'),
+    warn: call('warn'),
+    error: call('error'),
+  }
+}
+
+/**
+ * Install the structured logger; omitted resets to the no-op logger. Each method is guarded so a throwing sink cannot change chain behavior.
  *
  * @param logger The logger from `configureSdk`, if any.
  */
 export function setSdkLogger(logger?: SdkLogger): void {
-  activeLogger = logger
+  activeLogger = logger === undefined ? undefined : guardLogger(logger)
 }
 
 /**

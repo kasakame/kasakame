@@ -126,6 +126,8 @@ The catalog below is the frozen contract for the SDK logger (#691). Event names 
 
 `debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 
+Logging is best-effort: `setSdkLogger` guards every sink call, so a throwing logger never changes a read or write result.
+
 Timestamps and exit codes belong to the host (CLI, frontend, tests), not to the SDK event.
 
 #### Common context

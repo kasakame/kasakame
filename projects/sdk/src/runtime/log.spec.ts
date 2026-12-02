@@ -1,9 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { submitWithClassification } from '../transactions/errors.js'
+import { readWithClassification } from '../transactions/read.js'
+import type { SdkLogger } from './log.js'
 import { createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
+import { SdkError } from './sdk-error.js'
 
 afterEach(() => {
   setSdkLogger(undefined)
 })
+
+/**
+ * Build a logger whose every method throws.
+ *
+ * @returns The logger and its method spies.
+ */
+function throwingLogger() {
+  const debug = vi.fn<SdkLogger['debug']>(() => {
+    throw new Error('sink failed')
+  })
+  const info = vi.fn<SdkLogger['info']>(() => {
+    throw new Error('sink failed')
+  })
+  const warn = vi.fn<SdkLogger['warn']>(() => {
+    throw new Error('sink failed')
+  })
+  const error = vi.fn<SdkLogger['error']>(() => {
+    throw new Error('sink failed')
+  })
+  return { logger: { debug, info, warn, error }, debug, info, warn, error }
+}
 
 describe('sdkLogger', () => {
   it('defaults to a no-op logger', () => {
@@ -17,7 +42,7 @@ describe('sdkLogger', () => {
     }).not.toThrow()
   })
 
-  it('returns the configured logger', () => {
+  it('forwards to the configured logger', () => {
     const logger = {
       debug: vi.fn<(...args: unknown[]) => unknown>(),
       info: vi.fn<(...args: unknown[]) => unknown>(),
@@ -26,7 +51,55 @@ describe('sdkLogger', () => {
     }
     setSdkLogger(logger)
 
-    expect(sdkLogger()).toBe(logger)
+    sdkLogger().info('event', { a: 1 })
+
+    expect(logger.info).toHaveBeenCalledWith('event', { a: 1 })
+  })
+})
+
+describe('setSdkLogger', () => {
+  it('guards every level so a throwing sink cannot propagate', () => {
+    const { logger, debug, info, warn, error } = throwingLogger()
+    setSdkLogger(logger)
+
+    const active = sdkLogger()
+    expect(() => {
+      active.debug('debug.event')
+      active.info('info.event')
+      active.warn('warn.event')
+      active.error('error.event')
+    }).not.toThrow()
+
+    expect(debug).toHaveBeenCalledOnce()
+    expect(info).toHaveBeenCalledOnce()
+    expect(warn).toHaveBeenCalledOnce()
+    expect(error).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a classified read failure when the sink throws', async () => {
+    const { logger, warn } = throwingLogger()
+    setSdkLogger(logger)
+
+    const failure = await readWithClassification({ operation: 'listCampaigns' }, () =>
+      Promise.reject(new Error('campaign is not open')),
+    ).catch((caught: unknown) => caught)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'routing', operation: 'listCampaigns' })
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a classified write failure when the sink throws', async () => {
+    const { logger, warn } = throwingLogger()
+    setSdkLogger(logger)
+
+    const failure = await submitWithClassification('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch(
+      (caught: unknown) => caught,
+    )
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'routing', operation: 'claim', appId: 9n })
+    expect(warn).toHaveBeenCalledOnce()
   })
 })
 

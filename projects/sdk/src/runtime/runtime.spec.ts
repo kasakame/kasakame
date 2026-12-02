@@ -70,10 +70,12 @@ describe('configureSdk', () => {
       error: vi.fn<SdkLogger['error']>(),
     }
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n }, logger)
-    expect(sdkLogger()).toBe(logger)
+    sdkLogger().info('configured', { a: 1 })
+    expect(logger.info).toHaveBeenCalledWith('configured', { a: 1 })
 
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
-    expect(sdkLogger()).not.toBe(logger)
+    sdkLogger().info('reset', { a: 2 })
+    expect(logger.info).not.toHaveBeenCalledWith('reset', { a: 2 })
   })
 })
 
