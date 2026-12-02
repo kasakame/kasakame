@@ -70,6 +70,7 @@ describe('CreateCampaignForm', () => {
 
   afterEach(() => {
     clearSession()
+    sessionStorage.clear()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
@@ -198,10 +199,11 @@ describe('CreateCampaignForm', () => {
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Campaign created as app #99/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
+    expect(screen.getByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Retry registration' }))
+    await user.click(screen.getByRole('button', { name: 'Resume registration' }))
 
     expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
     expect(onCreated).toHaveBeenCalledWith(99n)
@@ -217,11 +219,82 @@ describe('CreateCampaignForm', () => {
     await user.type(screen.getByLabelText(/Title/u), 'My first novel')
     await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    await user.click(await screen.findByRole('button', { name: 'Retry registration' }))
+    await user.click(await screen.findByRole('button', { name: 'Resume registration' }))
 
     expect(await screen.findByText(/Registration for app #99 still failed/u)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry registration' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resume registration' })).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
+  })
+
+  it('resumes a failed registration after a reload', async () => {
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
+    const onCreated = vi.fn<(appId: bigint) => void>()
+    const user = userEvent.setup()
+    const view = render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
+    view.unmount()
+
+    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resume registration' }))
+
+    expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
+    expect(onCreated).toHaveBeenCalledWith(99n)
+    expect(screen.queryByRole('button', { name: 'Resume registration' })).not.toBeInTheDocument()
+  })
+
+  it('scopes the pending registration to the connected wallet', async () => {
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    const user = userEvent.setup()
+    const { rerender } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+
+    useWalletMock.mockReturnValue({
+      activeAddress: 'OTHER',
+      activeWallet: { disconnect: disconnectMock, canSignData: true },
+      signData: signDataMock,
+      transactionSigner: {},
+    })
+    rerender(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+
+    useWalletMock.mockReturnValue({
+      activeAddress: 'ADDRESS',
+      activeWallet: { disconnect: disconnectMock, canSignData: true },
+      signData: signDataMock,
+      transactionSigner: {},
+    })
+    rerender(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+  })
+
+  it('dismisses a pending registration and clears it from storage', async () => {
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    const user = userEvent.setup()
+    const view = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
+    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+    view.unmount()
+
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+    })
   })
 
   it('creates a campaign without a cover', async () => {

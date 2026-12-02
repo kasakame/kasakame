@@ -126,14 +126,27 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         </button>
       </div>
       {form.unregistered && (
-        <button
-          type="button"
-          className="mt-3 cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={form.busy}
-          onClick={() => void form.handleRetryRegistration()}
-        >
-          {form.busy ? 'Retrying…' : 'Retry registration'}
-        </button>
+        <div className="mt-3">
+          <p className="mb-2 text-sm text-muted">Campaign app #{form.unregistered.appId.toString()} is not registered yet.</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={form.busy}
+              onClick={() => void form.handleRetryRegistration()}
+            >
+              {form.busy ? 'Resuming…' : 'Resume registration'}
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={form.busy}
+              onClick={form.handleDismissRegistration}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
       )}
       {form.message && <p className="mt-3 mb-0 text-sm text-muted">{form.message}</p>}
     </div>

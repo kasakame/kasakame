@@ -16,6 +16,7 @@ import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import { createCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 
 // Keep in sync with Campaign.MIN_DURATION_SECONDS and MAX_DURATION_SECONDS.
 const MIN_DURATION_DAYS = MIN_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
@@ -77,6 +78,7 @@ export interface CreateCampaignState {
   maxDeadline: string | undefined
   handleSubmit: () => Promise<void>
   handleRetryRegistration: () => Promise<void>
+  handleDismissRegistration: () => void
 }
 
 /**
@@ -112,6 +114,11 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setMessage('Could not read the chain time. Reload the page and try again.')
       })
   }, [])
+
+  useEffect(() => {
+    const pending = loadPendingRegistration()
+    setUnregistered(pending !== null && pending.creator === activeAddress ? { appId: pending.appId } : null)
+  }, [activeAddress])
 
   const chosenDeadlinePreview = parseDeadline(deadline)
   const deadlinePreview = chosenDeadlinePreview === undefined ? undefined : formatDeadline(chosenDeadlinePreview)
@@ -208,10 +215,12 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       )
       if (!result.registered) {
         logError('create-register', result.registerError ?? 'registration failed')
+        savePendingRegistration({ appId: result.appId, creator: activeAddress })
         setUnregistered({ appId: result.appId })
-        setMessage(`Campaign created as app #${result.appId.toString()}, but registration failed. Retry registration to finish.`)
+        setMessage('Campaign created, but registration failed. Resume registration to finish.')
         return
       }
+      clearPendingRegistration()
       onCreated(result.appId)
     } catch (error) {
       handleCreateError(error)
@@ -228,12 +237,19 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     try {
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
       await registerCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
+      clearPendingRegistration()
+      setUnregistered(null)
       onCreated(unregistered.appId)
     } catch (error) {
       handleCreateError(error, `Registration for app #${unregistered.appId.toString()} still failed. Please try again.`)
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleDismissRegistration = () => {
+    clearPendingRegistration()
+    setUnregistered(null)
   }
 
   return {
@@ -258,5 +274,6 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     maxDeadline,
     handleSubmit,
     handleRetryRegistration,
+    handleDismissRegistration,
   }
 }
