@@ -75,8 +75,9 @@ a stable `type`, `code`, `operation`, and `appId`; `classifyChainError` applies
 the same classification to an arbitrary chain error.
 
 Pass a logger to `configureSdk` to receive structured events, and wrap a sink
-with `createLevelLogger` to filter by severity. Logs never include keys or
-mnemonics.
+with `createLevelLogger` to filter by severity. The event names, levels, context
+keys, and privacy rules are in the [SDK event catalog](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md#logging).
+Logs never include keys or mnemonics.
 
 ## Documentation
 
