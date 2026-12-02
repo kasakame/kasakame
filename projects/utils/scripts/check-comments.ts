@@ -80,7 +80,7 @@ function proseOf(text: string): string {
     .replace(/^\/\*+\s?/u, '')
     .replace(/^<!--\s?/u, '')
     .replace(/\*\/\s*$/u, '')
-    .replace(/-->\s*$/u, '')
+    .replace(/--!?>\s*$/u, '')
     .trim()
 }
 
@@ -302,7 +302,7 @@ function scanDelimited(source: string, pattern: RegExp, kind: BlockKind): Commen
 function scanSource(file: string, source: string): CommentBlock[] {
   if (isHash(file)) return scanHash(source)
   if (/\.css$/iu.test(file)) return scanDelimited(source, /\/\*[\s\S]*?\*\//gu, 'css')
-  if (/\.html$/iu.test(file)) return scanDelimited(source, /<!--[\s\S]*?-->/gu, 'html')
+  if (/\.html$/iu.test(file)) return scanDelimited(source, /<!--[\s\S]*?--!?>/gu, 'html')
   return scanSlash(source)
 }
 
@@ -351,13 +351,16 @@ function selfTestRun(): void {
     ['x.ts', '// one\n// eslint-disable-next-line no-console\n', 0],
     ['x.yaml', '# one\n# A_MNEMONIC=\n', 0],
     ['x.css', '/*\n one\n two\n */\n', 1],
+    ['x.html', '<!-- one line --!>\n', 0],
     ['x.html', '<!--\n one\n two\n -->\n', 1],
+    ['x.html', '<!--\n one\n two\n --!>\n', 1],
     ['x.ts', '// Now we connect\nconst a = 1\n', 1],
     ['x.ts', '// First, validate the input\nconst a = 1\n', 1],
     ['x.ts', '// Step 2: settle the vault\nconst a = 1\n', 1],
     ['x.yaml', '# Let me handle this\nkey: value\n', 1],
     ['x.css', '/* First, validate */\n', 1],
     ['x.html', '<!-- Next, settle -->\n', 1],
+    ['x.html', '<!-- Next, settle --!>\n', 1],
     ['x.ts', '/* Now we connect */\nexport const a = 1\n', 1],
     ['x.ts', '/**\n * Now we connect\n */\nexport const a = 1\n', 0],
     ['x.ts', '// First pledge: pay + pledge + credit (3 outer) + the first-touch Registry check (1 inner).\nconst a = 1\n', 0],
