@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../../runtime/log.js'
 import { setSdkLogger } from '../../runtime/log.js'
+import { loggerMock, resetLoggerMock } from '../../runtime/test-fixtures.js'
 import { clearTreeCache, fetchPledges } from '../index.js'
 import { TREE_CACHE_MAX_ENTRIES, cached } from './cache.js'
 import { BACKER_A, CAMPAIGN, VAULT, blockMock, indexerMock, payment, pledgeCall, searchMock, setupIndexer } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
+beforeEach(resetLoggerMock)
 
 afterEach(() => {
   setSdkLogger(undefined)
@@ -21,13 +22,8 @@ describe('tree cache', () => {
   }
 
   it('reuses downloads across repeat reads and logs the hits', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     mockSuccessfulReplay()
 
     await fetchPledges(CAMPAIGN, VAULT)
@@ -39,13 +35,8 @@ describe('tree cache', () => {
   })
 
   it('refetches after clearTreeCache and logs the cleared entries', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     mockSuccessfulReplay()
 
     await fetchPledges(CAMPAIGN, VAULT)
@@ -58,13 +49,8 @@ describe('tree cache', () => {
   })
 
   it('does not cache failures and logs the eviction', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     mockSuccessfulReplay()
     indexerMock.searchForTransactions.mockImplementationOnce(() => ({
       applicationID: () => ({
@@ -82,13 +68,8 @@ describe('tree cache', () => {
   })
 
   it('bounds the memo and evicts the least recently used entry', () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const memo = new Map<bigint, Promise<number>>()
     for (let i = 0; i <= TREE_CACHE_MAX_ENTRIES; i += 1) {
       void cached(memo, BigInt(i), () => Promise.resolve(i), 'calls')

@@ -1,10 +1,12 @@
 import algosdk from 'algosdk'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../runtime/log.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
 import { campaignStatusFromRaw, decodeGlobalState, isCampaignApp } from './decode.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+
+beforeEach(resetLoggerMock)
 
 afterEach(() => {
   setSdkLogger(undefined)
@@ -82,25 +84,15 @@ describe('decodeGlobalState', () => {
 
 describe('campaignStatusFromRaw', () => {
   it('logs unknown status bytes and defaults to open', () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     expect(campaignStatusFromRaw(9n, 42n)).toBe('open')
     expect(warn).toHaveBeenCalledWith('campaign.decode.invalid-status', { appId: '42', rawStatus: '9' })
   })
 
   it('logs a missing status and defaults to open', () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     expect(campaignStatusFromRaw(undefined, 42n)).toBe('open')
     expect(warn).toHaveBeenCalledWith('campaign.decode.invalid-status', { appId: '42', rawStatus: 'missing' })
   })

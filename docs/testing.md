@@ -167,9 +167,12 @@ An invalid value fails before the tests start. Accepted values are `silent`,
 `info`, `warn`, `error`, and `debug`; unset means `silent`. The switch controls
 AlgoKit's logger and the SDK's structured logger; the SDK LocalNet fixture passes
 a level-filtered logger to `configureSdk`. The event names and context keys are in
-the [SDK event catalog](sdk.md#logging). Explicit `console.log` calls need their
-own removal. The cap-scale progress lines in `fast-pledge.ts` remain, because
-that workflow runs for hours and needs a heartbeat. Assertion failures print
+the [SDK event catalog](sdk.md#logging). SDK specs import the shared `loggerMock`
+and `runtimeLogModule` from `src/runtime/test-fixtures.ts`; call
+`resetLoggerMock()` between tests so the shared spies start clean. Explicit
+`console.log` calls need their own removal. The cap-scale progress lines in
+`fast-pledge.ts` remain, because that workflow runs for hours and needs a
+heartbeat. Assertion failures print
 expected and received values
 independently. The randomized sequence engine includes the scale, seed, step,
 and actions in its failure messages.

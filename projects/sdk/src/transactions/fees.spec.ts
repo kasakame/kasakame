@@ -1,15 +1,9 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loggerMock } from '../runtime/test-fixtures.js'
 import { minimumFee } from './fees.js'
 
-const loggerMock = vi.hoisted(() => ({
-  debug: vi.fn<(...args: unknown[]) => unknown>(),
-  info: vi.fn<(...args: unknown[]) => unknown>(),
-  warn: vi.fn<(...args: unknown[]) => unknown>(),
-  error: vi.fn<(...args: unknown[]) => unknown>(),
-}))
-
-vi.mock('../runtime/log.js', () => ({ sdkLogger: () => loggerMock }))
+vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
 
 beforeEach(() => {
   vi.clearAllMocks()

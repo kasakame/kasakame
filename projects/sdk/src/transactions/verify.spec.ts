@@ -5,7 +5,7 @@ import { SPECS_VERSION } from '../index.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('./test-fixtures.js')).runtimeLogModule)
+vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
 vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
 vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
 vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)

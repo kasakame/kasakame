@@ -1,7 +1,7 @@
 import { hexToBytes } from 'algosdk'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../../runtime/log.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
+import { loggerMock, resetLoggerMock } from '../../runtime/test-fixtures.js'
 import { fetchPledges, fetchSpends } from '../index.js'
 import {
   BACKER_A,
@@ -23,6 +23,7 @@ import {
 } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
+beforeEach(resetLoggerMock)
 
 afterEach(() => {
   setSdkLogger(undefined)
@@ -135,13 +136,8 @@ describe('fetchPledges', () => {
   })
 
   it('logs the replay page and block counts', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
     const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))
@@ -266,13 +262,8 @@ describe('fetchSpends', () => {
   })
 
   it('throws and logs when a matched spend has no position', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     const shortCancel = appCall('IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII', BACKER_A, 100n, [hexToBytes(SELECTOR.cancel)])
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[shortCancel]]]])))
 
@@ -281,13 +272,8 @@ describe('fetchSpends', () => {
   })
 
   it('throws and logs when a matched position is not eight bytes', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     const shortRefund = appCall('IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII', BACKER_A, 100n, [
       hexToBytes(SELECTOR.refund),
       new Uint8Array([1, 2, 3, 4]),
@@ -299,13 +285,8 @@ describe('fetchSpends', () => {
   })
 
   it('throws and logs when a matched vault refund has no position', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
-    setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
-      info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { warn } = loggerMock
+    setSdkLogger(loggerMock)
     const shortVault = appCall('JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ', BACKER_A, 102n, [
       hexToBytes(SELECTOR.vaultRefund),
       new Uint8Array([0, 0, 0, 0, 0, 0, 0, 42]),
@@ -321,13 +302,8 @@ describe('fetchSpends', () => {
   })
 
   it('logs the replay page counts including the vault fallback', async () => {
-    const debug = vi.fn<SdkLogger['debug']>()
-    setSdkLogger({
-      debug,
-      info: vi.fn<SdkLogger['info']>(),
-      warn: vi.fn<SdkLogger['warn']>(),
-      error: vi.fn<SdkLogger['error']>(),
-    })
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const cancel = spendCall('PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP', BACKER_A, 100n, SELECTOR.cancel, 2n)
     const fromVault = vaultRefundCall('RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR', BACKER_A, 105n, CAMPAIGN, 1n)
     indexerMock.searchForTransactions.mockImplementation(

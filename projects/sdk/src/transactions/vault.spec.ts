@@ -1,9 +1,8 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import type { Mock } from 'vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SdkLogger } from '../runtime/log.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
+import { loggerMock } from '../runtime/test-fixtures.js'
 import {
   VAULT_APP_ADDRESS,
   campaignBoxValueMock,
@@ -23,15 +22,9 @@ afterEach(() => {
   setSdkLogger(undefined)
 })
 
-function captureDebug(): Mock<SdkLogger['debug']> {
-  const debug = vi.fn<SdkLogger['debug']>()
-  setSdkLogger({
-    debug,
-    info: vi.fn<SdkLogger['info']>(),
-    warn: vi.fn<SdkLogger['warn']>(),
-    error: vi.fn<SdkLogger['error']>(),
-  })
-  return debug
+function captureDebug() {
+  setSdkLogger(loggerMock)
+  return loggerMock.debug
 }
 
 describe('vault helpers', () => {
