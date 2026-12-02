@@ -3,6 +3,7 @@ import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { logReadSkipped, readWithClassification } from '../transactions/read.js'
 import { fetchVaultBox } from '../transactions/vault.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
 import type { CampaignHeader } from './view.js'
@@ -172,9 +173,14 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
  * @param appId Campaign application id.
  * @returns The campaign header, or undefined when the application is not indexed.
  */
-export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
-  const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-  const { application } = response
-  if (!application) return undefined
-  return headerFromApplication(application)
+export function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
+  return readWithClassification({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
+    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+    const { application } = response
+    if (!application) {
+      logReadSkipped('fetchCampaignHeader', 'not-found', appId)
+      return
+    }
+    return headerFromApplication(application)
+  })
 }

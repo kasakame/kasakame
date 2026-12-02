@@ -16,10 +16,28 @@ export type SdkOperation =
   | 'releaseClaimed'
   | 'finalize'
 
+/** SDK read operation that produced a failure. */
+export type SdkReadOperation =
+  | 'fetchChainTimestamp'
+  | 'fetchCampaignHeader'
+  | 'getCampaign'
+  | 'listCampaigns'
+  | 'fetchMyLeaves'
+  | 'fetchMyPledge'
+  | 'loadTree'
+  | 'fetchPledges'
+  | 'fetchSpends'
+  | 'fetchVaultBox'
+  | 'fetchVaultConfig'
+  | 'fetchRegisteredCampaignIds'
+  | 'enumerateCampaigns'
+  | 'isRegistered'
+  | 'verifyDeployment'
+
 /** Optional context attached to a classified failure. */
 export interface SdkErrorContext {
-  /** The operation that failed. */
-  operation?: SdkOperation
+  /** The read or write operation that failed. */
+  operation?: SdkOperation | SdkReadOperation
   /** The campaign or other application the operation targeted. */
   appId?: bigint
   /** The transaction id the node reported, when known. */
@@ -44,7 +62,7 @@ export interface SdkErrorOptions extends SdkErrorContext {
 export class SdkError extends Error {
   readonly type: SdkErrorType
   readonly code?: string
-  readonly operation?: SdkOperation
+  readonly operation?: SdkOperation | SdkReadOperation
   readonly appId?: bigint
   readonly txId?: string
   readonly pc?: number

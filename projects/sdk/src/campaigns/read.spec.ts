@@ -16,12 +16,12 @@ const indexerMock = vi.hoisted(() => ({
 
 const CAMPAIGN_ID = 42n
 const OTHER_CAMPAIGN_ID = 44n
-const fetchMyLeavesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const loadMyLeavesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const fetchVaultBoxMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
-vi.mock('../claim-tree/index.js', async () => {
-  const actual = await vi.importActual('../claim-tree/index.js')
-  return { ...actual, fetchMyLeaves: (...args: unknown[]) => fetchMyLeavesMock(...args) }
+vi.mock('../claim-tree/indexer/load.js', async () => {
+  const actual = await vi.importActual('../claim-tree/indexer/load.js')
+  return { ...actual, loadMyLeaves: (...args: unknown[]) => loadMyLeavesMock(...args) }
 })
 
 vi.mock('../transactions/vault.js', () => ({
@@ -156,16 +156,16 @@ describe('cached base list', () => {
 
 describe('fetchMyPledge', () => {
   it('sums the viewer’s live leaves', async () => {
-    fetchMyLeavesMock.mockResolvedValue([
+    loadMyLeavesMock.mockResolvedValue([
       { position: 0, amount: 600_000n, txidHex: 'aa' },
       { position: 2, amount: 400_000n, txidHex: 'bb' },
     ])
     expect(await fetchMyPledge(CAMPAIGN_ID, 'ADDRESS')).toBe(1_000_000n)
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', {})
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', {})
   })
 
   it('returns undefined when the viewer has no live leaves', async () => {
-    fetchMyLeavesMock.mockResolvedValue([])
+    loadMyLeavesMock.mockResolvedValue([])
     expect(await fetchMyPledge(CAMPAIGN_ID, 'ADDRESS')).toBeUndefined()
   })
 })
@@ -198,11 +198,11 @@ describe('listCampaigns', () => {
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
+    const debug = vi.fn<SdkLogger['debug']>()
     setSdkLogger({
-      debug: vi.fn<SdkLogger['debug']>(),
+      debug,
       info: vi.fn<SdkLogger['info']>(),
-      warn,
+      warn: vi.fn<SdkLogger['warn']>(),
       error: vi.fn<SdkLogger['error']>(),
     })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
@@ -214,16 +214,16 @@ describe('listCampaigns', () => {
 
     const { campaigns } = await listCampaigns()
     expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([CAMPAIGN_ID])
-    expect(warn).toHaveBeenCalledWith('campaigns.list.lookup-failed', { appId: '43', message: 'not found' })
+    expect(debug).toHaveBeenCalledWith('read.skipped', { operation: 'getCampaign', appId: '43', reason: 'not-found' })
   })
 
   it('logs a non-Error lookup failure and skips a missing application', async () => {
-    const warn = vi.fn<SdkLogger['warn']>()
+    const error = vi.fn<SdkLogger['error']>()
     setSdkLogger({
       debug: vi.fn<SdkLogger['debug']>(),
       info: vi.fn<SdkLogger['info']>(),
-      warn,
-      error: vi.fn<SdkLogger['error']>(),
+      warn: vi.fn<SdkLogger['warn']>(),
+      error,
     })
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => [{ name: registrationBoxName(OTHER_CAMPAIGN_ID) }, { name: registrationBoxName(45n) }]),
@@ -232,7 +232,16 @@ describe('listCampaigns', () => {
 
     const { campaigns } = await listCampaigns()
     expect(campaigns).toStrictEqual([])
-    expect(warn).toHaveBeenCalledWith('campaigns.list.lookup-failed', { appId: '45', message: 'offline' })
+    expect(error).toHaveBeenCalledWith(
+      'read.failed',
+      expect.objectContaining({
+        operation: 'getCampaign',
+        appId: '45',
+        type: 'unknown',
+        message: 'offline',
+        name: 'SdkError',
+      }),
+    )
   })
 
   it('falls back to the full scan without a registry', async () => {
@@ -277,22 +286,22 @@ describe('listCampaigns', () => {
   it('includes viewer pledges in the full scan without a registry', async () => {
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID })]))
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const { campaigns } = await listCampaigns('ADDRESS')
     expect(campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
   })
 
   it('uses the vault fallback for a failed campaign in the full scan', async () => {
     configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID, deadline: 500n })]))
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
-    fetchMyLeavesMock.mockResolvedValue([])
+    loadMyLeavesMock.mockResolvedValue([])
 
     const { campaigns } = await listCampaigns('ADDRESS')
     expect(campaigns[0]?.status).toBe('failed')
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 })
 
@@ -300,34 +309,34 @@ describe('getCampaign', () => {
   it('returns the campaign with the viewer pledge', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
     fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.id).toBe(CAMPAIGN_ID)
     expect(vm?.myPledgeMicroAlgos).toBe(250_000n)
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
   it('skips the vault fallback for a failed campaign without a settled box', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.status).toBe('failed')
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
   })
 
   it('skips the vault fallback for an open campaign', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
-    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.status).toBe('open')
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
   })
 
   it('leaves the pledge unset when the viewer has no live leaves', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
-    fetchMyLeavesMock.mockResolvedValue([])
+    loadMyLeavesMock.mockResolvedValue([])
 
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.myPledgeMicroAlgos).toBeUndefined()

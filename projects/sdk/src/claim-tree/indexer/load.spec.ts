@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { SdkError } from '../../runtime/sdk-error.js'
 import { fetchMyLeaves, loadTree } from '../index.js'
 import {
   BACKER_A,
@@ -101,6 +102,10 @@ describe('loadTree', () => {
       ),
     )
 
-    await expect(loadTree(CAMPAIGN, VAULT_ID, VAULT)).rejects.toThrow(RangeError)
+    const failure = await loadTree(CAMPAIGN, VAULT_ID, VAULT).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ message: 'unknown position: 5', operation: 'loadTree', appId: CAMPAIGN })
+    expect(failure).toHaveProperty('cause', expect.any(RangeError))
   })
 })

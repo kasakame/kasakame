@@ -109,9 +109,9 @@ projects/sdk/src/
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, selectors.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
-├── transactions/      clients.ts, fees.ts, vault.ts, errors.ts, create.ts, register.ts,
-│                      verify.ts, pledge.ts, refund.ts, claim.ts, delete.ts, cleanup.ts,
-│                      confirmation.ts, index.ts
+├── transactions/      clients.ts, fees.ts, vault.ts, errors.ts, read.ts, create.ts,
+│                      register.ts, verify.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
+│                      cleanup.ts, confirmation.ts, index.ts
 ├── runtime/           config.ts, clock.ts, indexer.ts, log.ts, sdk-error.ts
 └── generated/         Gitignored codegen output; production imports go through clients.ts
 ```
