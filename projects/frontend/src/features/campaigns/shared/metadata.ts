@@ -69,7 +69,20 @@ export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetada
   }
 }
 
-const IMAGE_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|svg)(?:\?.*)?$/iu
+const IMAGE_EXTENSIONS = ['.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp'] as const
+
+/**
+ * Whether the URI path ends in a supported image extension, ignoring the query and hash.
+ *
+ * @param uri The candidate URI.
+ * @returns True when the path ends in an image extension.
+ */
+function hasImageExtension(uri: string): boolean {
+  // split() always yields at least one segment; the fallback satisfies noUncheckedIndexedAccess.
+  /* v8 ignore next */
+  const path = uri.trim().split(/[?#]/u)[0]?.toLowerCase() ?? ''
+  return IMAGE_EXTENSIONS.some((extension) => path.endsWith(extension))
+}
 
 /**
  * Best-effort image URL for a `metadataUri`: the blob's `image` field, or the URI itself when it points straight at an image file.
@@ -80,7 +93,7 @@ const IMAGE_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|svg)(?:\?.*)?$/iu
  */
 export function resolveImageSrc(metadataUri: string, metadata: CampaignMetadata | null): string | null {
   if (metadata?.image) return resolveIpfsUri(metadata.image)
-  if (IMAGE_EXTENSIONS.test(metadataUri.trim())) return resolveIpfsUri(metadataUri)
+  if (hasImageExtension(metadataUri)) return resolveIpfsUri(metadataUri)
   return null
 }
 

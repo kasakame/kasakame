@@ -133,4 +133,10 @@ describe('resolveImageSrc', () => {
     expect(resolveImageSrc('https://example.com/cover.jpg', null)).toBe('https://example.com/cover.jpg')
     expect(resolveImageSrc('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', null)).toBeNull()
   })
+
+  it('handles a long image URI with a query', () => {
+    const image = `https://example.com/${'a'.repeat(10_000)}.png?cache=${'b'.repeat(10_000)}`
+    expect(resolveImageSrc(image, null)).toBe(image)
+    expect(resolveImageSrc(`https://example.com/${'a'.repeat(10_000)}.txt`, null)).toBeNull()
+  })
 })
