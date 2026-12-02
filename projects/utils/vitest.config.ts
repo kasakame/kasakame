@@ -5,7 +5,14 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      include: ['program-hash.ts', 'testing/**/*.ts', 'scripts/check-comments.ts', 'work-tracking/config.ts', 'work-tracking/gh.ts'],
+      include: [
+        'program-hash.ts',
+        'testing/**/*.ts',
+        'scripts/check-comments.ts',
+        'work-tracking/body-links.ts',
+        'work-tracking/config.ts',
+        'work-tracking/gh.ts',
+      ],
       exclude: [
         '**/*.spec.ts',
         // Release tooling runs npm/GitHub/tarball workflows; the release jobs exercise it end to end.

@@ -7,6 +7,7 @@ This folder holds the reference config and the scripts that create, check, and s
 - `config.json` - stable organization, repository, project, issue-field, status-field, option, and component issue IDs.
 - `config.ts` - loads and validates the config.
 - `gh.ts` - shared GitHub CLI helpers.
+- `body-links.ts` - rejects issue body references that render as code instead of links.
 - `create-issue.ts` - creates a ticket or epic, derives `Component`, sets `Priority` and `Effort`, adds the issue to the project, and verifies the result.
 - `check-issue.ts` - the check-issue job script; fills a missing or mismatched `Component` and keeps `needs-triage` aligned with `Priority` and `Effort`.
 - `show-work-tracking.ts` - validates the config against the live project and prints the component-to-epic tree.

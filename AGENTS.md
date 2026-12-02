@@ -173,9 +173,9 @@ Or from the repo root: `algokit project run lint` / `algokit project run format`
   changing behavior.
 - **Issue first, then branch, then PR.** Create the issue before the branch. Create
   the branch with `gh issue develop <N> --name type/N-slug --checkout`; the linked
-  branch closes the issue on merge. If the branch is not linked, add `Closes #N`
-  to the PR body. Never push to `main`. Do not create worktrees or merge a PR
-  without explicit approval.
+  branch closes the issue on merge. If the branch is not linked, add a `Closes`
+  line with the issue number to the PR body. Never push to `main`. Do not create
+  worktrees or merge a PR without explicit approval.
 - The contract is the source of truth; the indexer is only a read model.
 - **Preserve the six protocol requirements.** Any change must keep the A–F scorecard in
   [`claim-tree-protocol.md`](docs/claim-tree-protocol.md) §18 satisfied; update the scorecard in the
@@ -497,7 +497,7 @@ size/page/MBR/fee deltas, and update [`docs/limits.md`](docs/limits.md) (see
   - Example: `feat(contracts): add pledge escrow contract`.
 - **Pull requests** use the template in [`.github/pull_request_template.md`](.github/pull_request_template.md):
   - The title is the change name in Conventional Commit form.
-  - List the issue in the **Related issue** section, for example `#N`. A
+  - List the issue in the **Related issue** section, for example #123. A
     `gh issue develop` branch links the PR and closes the issue on merge; do not
     add a `Closes`/`Fixes` keyword in that case. Close it after merge only if it
     is still open.
@@ -527,6 +527,17 @@ node projects/utils/work-tracking/create-issue.ts --type Task --parent 52 --prio
 The script validates the parent, derives `Component`, sets `Priority` and
 `Effort`, adds the issue to the project, and verifies it. Do not create issues
 with raw `gh issue create`.
+
+Write references in an issue or PR body as links: bare #123 for an issue or PR,
+and a full GitHub URL for a file with the path as the text. Backticks make a
+reference inert.
+
+```markdown
+## Links
+
+- #123 - related decision
+- [docs/sdk.md](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)
+```
 
 - Every ticket belongs to an epic; every epic belongs to a component. A ticket
   never sits under another ticket.

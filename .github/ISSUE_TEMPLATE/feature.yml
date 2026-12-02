@@ -40,6 +40,9 @@ body:
     id: links
     attributes:
       label: Links
-      description: Docs, designs, or references.
+      description: Docs, designs, or references. Write issues and PRs as bare #123 and files as full GitHub links with the path as the text.
+      placeholder: |
+        - #123 - related decision
+        - [docs/cli.md](https://github.com/kasakame/kasakame/blob/main/docs/cli.md)
     validations:
       required: false

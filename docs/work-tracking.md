@@ -42,6 +42,22 @@ node projects/utils/work-tracking/create-issue.ts \
 
 The script validates the parent type, derives `Component`, sets `Priority` and `Effort`, adds the issue to the project, and verifies the result. It prints the issue URL and a summary line.
 
+### Body links
+
+Write references in the body as links: bare #123 for an issue or PR, and a full
+GitHub URL for a file with the path as the text. Backticks make a reference
+inert.
+
+```markdown
+## Links
+
+- #123 - the decision this follows
+- [docs/sdk.md](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)
+```
+
+`create-issue.ts` rejects a backticked issue reference and a Links bullet that
+is only a path; the error shows the correct format.
+
 ### Web UI
 
 Use the Task, Bug, Feature, or Epic form. The form sets the issue type. After creating the issue, set the parent from the **Sub-issue** menu: an epic goes under a component, and a ticket goes under an epic. Then set `Component`, `Priority`, and `Effort` in the sidebar.
@@ -74,7 +90,7 @@ node projects/utils/work-tracking/show-work-tracking.ts
 
 ## Pull requests
 
-Every PR links one issue. Create the branch with `gh issue develop <N> --name type/N-slug --checkout`; the linked branch closes the issue on merge. If the branch is not linked, add `Closes #N` to the PR body. The issue fields are set when the issue is created; the PR template covers the PR work.
+Every PR links one issue. Create the branch with `gh issue develop <N> --name type/N-slug --checkout`; the linked branch closes the issue on merge. If the branch is not linked, add a `Closes` line with the issue number to the PR body. The issue fields are set when the issue is created; the PR template covers the PR work.
 
 ## Verification
 

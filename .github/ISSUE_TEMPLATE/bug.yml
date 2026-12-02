@@ -65,6 +65,9 @@ body:
     id: screenshots
     attributes:
       label: Screenshots or links
-      description: Screenshots, recordings, or links to the failing run.
+      description: Screenshots, recordings, or links to the failing run. Write issues as bare #123 and files as full GitHub links with the path as the text.
+      placeholder: |
+        - #123 - related report
+        - [docs/testing.md](https://github.com/kasakame/kasakame/blob/main/docs/testing.md)
     validations:
       required: false
