@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, token } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
-const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_BYTES = await coverBytes()
 
 function pinOk(cid: string): void {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: cid }) }))
@@ -43,7 +43,10 @@ describe('POST /uploads', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://api.pinata.cloud/pinning/pinFileToIPFS')
     expect(seen[0]?.init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer test-jwt' } })
-    expect(seen[0]?.init.body).toBeInstanceOf(FormData)
+    assert(seen[0]?.init.body instanceof FormData)
+    const file = seen[0].init.body.get('file')
+    assert(file instanceof File)
+    expect(file.type).toBe('image/webp')
   })
 
   it('pins under the given filename, sanitized', async () => {
@@ -68,7 +71,7 @@ describe('POST /uploads', () => {
     await app.inject({ method: 'POST', url: '/uploads?filename=Rayquaza%27s%20cover%0A.png', headers, payload: PNG_BYTES })
     await app.inject({ method: 'POST', url: `/uploads?filename=${'a'.repeat(10_000)}`, headers, payload: PNG_BYTES })
 
-    expect(names).toStrictEqual(['Kyogre.png', 'evil.png', 'upload', "Rayquaza's cover.png", 'a'.repeat(100)])
+    expect(names).toStrictEqual(['Kyogre.webp', 'evil.webp', 'upload.webp', "Rayquaza's cover.webp", `${'a'.repeat(100)}.webp`])
   })
 
   it('rejects unauthenticated uploads', async () => {
@@ -93,6 +96,23 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(400)
+  })
+
+  it('rejects an SVG cover before pinning', async () => {
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+    const app = buildApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/svg+xml' },
+      payload: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toStrictEqual({ error: 'Covers must be PNG, JPEG, WebP, or GIF. SVG is not supported.' })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('returns 502 when Pinata rejects the pin', async () => {

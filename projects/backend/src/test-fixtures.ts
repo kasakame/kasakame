@@ -1,6 +1,7 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import nacl from 'tweetnacl'
 
 /** A generated test account. */
@@ -137,5 +138,19 @@ function loginPaymentBlob(
   return bytesToBase64(algosdk.signTransaction(txn, sk).blob)
 }
 
-export { arc60Sign, bytesToBase64, isRecord, keypair, loginPaymentBlob, siwaData, token }
+/**
+ * Generate a small cover image for upload tests.
+ *
+ * @param format Output format.
+ * @returns The encoded bytes.
+ */
+async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Promise<Buffer> {
+  const image = sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
+  if (format === 'jpeg') return image.jpeg().toBuffer()
+  if (format === 'webp') return image.webp().toBuffer()
+  if (format === 'gif') return image.gif().toBuffer()
+  return image.png().toBuffer()
+}
+
+export { arc60Sign, bytesToBase64, coverBytes, isRecord, keypair, loginPaymentBlob, siwaData, token }
 export type { Keypair }
