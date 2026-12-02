@@ -196,9 +196,8 @@ Or from the repo root: `algokit project run lint` / `algokit project run format`
   the docs. When the docs are ambiguous, test on LocalNet rather than guessing.
 - When you edit any Markdown file, lint it with the command in
   [Commands](#commands).
-- **Keep command output colored.** Disable colors per invocation with `NO_COLOR=1`,
-  never in package scripts, configs, or CI. Vitest already drops colors for agent
-  sessions and pipes; a baked-in flag also strips them for humans and CI.
+- **Run commands as written.** Leave `--no-color` and `NO_COLOR` out of
+  commands, package scripts, and CI; each tool decides from its output stream.
 
 ## Contract size, storage, and fees
 
