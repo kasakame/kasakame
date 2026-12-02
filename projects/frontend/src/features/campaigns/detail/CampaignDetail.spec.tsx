@@ -483,7 +483,7 @@ describe('CampaignDetail', () => {
 
   it('shows the locked return and refund window before deleting', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n })
+    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue({ window: 200n, sweepTarget: 'TARGET' })
     const user = userEvent.setup()
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
