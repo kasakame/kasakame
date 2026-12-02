@@ -152,13 +152,13 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   }
 
   const uploadAttachments = async (address: string): Promise<UploadedMetadata | UploadError> => {
-    if (imageFile === null) return { metadataUri: '' }
+    if (imageFile === null && description.trim() === '' && category === '') return { metadataUri: '' }
     try {
       const sign = adaptSignData(signData)
       const signTxn = adaptSignTransaction(signTransactions)
       const baseUrl = backendUrl()
       const chainId = activeNetworkConfig.caipChainId
-      const coverUri = await uploadCover({ baseUrl, address, chainId, sign, signTxn, file: imageFile })
+      const coverUri = imageFile === null ? '' : await uploadCover({ baseUrl, address, chainId, sign, signTxn, file: imageFile })
       const metadataUri = await uploadMetadata({
         baseUrl,
         address,
