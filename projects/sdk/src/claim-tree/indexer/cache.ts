@@ -1,4 +1,5 @@
 import type algosdk from 'algosdk'
+import { sdkLogger } from '../../runtime/log.js'
 
 // Session memo for campaign app calls, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
@@ -8,10 +9,38 @@ export const BLOCK_LOOKUP_CHUNK = 16
 // Per-map count bound for memoized campaign histories and blocks.
 export const TREE_CACHE_MAX_ENTRIES = 32
 
+/** Which memo an entry belongs to. */
+export type CacheKind = 'calls' | 'block'
+
+/** Per-replay counters for the `tree.load` and `indexer.replay` events. */
+export interface ReplayStats {
+  /** Cache reads that reused a memoized value. */
+  cacheHits: number
+  /** Indexer pages fetched. */
+  pages: number
+  /** Block lookups performed. */
+  blocks: number
+}
+
+/**
+ * Fresh replay counters.
+ *
+ * @returns Zeroed counters.
+ */
+export function emptyReplayStats(): ReplayStats {
+  return { cacheHits: 0, pages: 0, blocks: 0 }
+}
+
 /**
  * Drop memoized indexer reads; the SDK's write helpers call it around proof-carrying submissions, plain reads reuse the cache.
  */
 export function clearTreeCache(): void {
+  for (const key of appCallCache.keys()) {
+    sdkLogger().debug('tree.cache.evict', { kind: 'calls', key: key.toString(), reason: 'cleared' })
+  }
+  for (const key of blockCache.keys()) {
+    sdkLogger().debug('tree.cache.evict', { kind: 'block', key: key.toString(), reason: 'cleared' })
+  }
   appCallCache.clear()
   blockCache.clear()
 }
@@ -22,14 +51,24 @@ export function clearTreeCache(): void {
  * @param cache Memo map keyed by id.
  * @param key Cache key.
  * @param load The fetch to memoize.
+ * @param kind Which memo the entry belongs to, for diagnostics.
+ * @param stats Optional replay counters to update.
  * @returns The cached or freshly loaded value.
  */
-export function cached<T>(cache: Map<bigint, Promise<T>>, key: bigint, load: () => Promise<T>): Promise<T> {
+export function cached<T>(
+  cache: Map<bigint, Promise<T>>,
+  key: bigint,
+  load: () => Promise<T>,
+  kind: CacheKind,
+  stats?: ReplayStats,
+): Promise<T> {
   const hit = cache.get(key)
   if (hit !== undefined) {
     // Promote the hit so recently read campaigns survive eviction.
     cache.delete(key)
     cache.set(key, hit)
+    if (stats !== undefined) stats.cacheHits += 1
+    sdkLogger().debug('tree.cache.hit', { kind, key: key.toString() })
     return hit
   }
   const pending = load()
@@ -40,9 +79,11 @@ export function cached<T>(cache: Map<bigint, Promise<T>>, key: bigint, load: () 
     /* v8 ignore next - the size check guarantees a key */
     if (oldest.done === true) throw new Error('cache is empty')
     cache.delete(oldest.value)
+    sdkLogger().debug('tree.cache.evict', { kind, key: oldest.value.toString(), reason: 'evicted' })
   }
   void pending.catch(() => {
     cache.delete(key)
+    sdkLogger().debug('tree.cache.evict', { kind, key: key.toString(), reason: 'load-failed' })
   })
   return pending
 }

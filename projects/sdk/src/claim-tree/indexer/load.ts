@@ -1,8 +1,10 @@
 import { getApplicationAddress } from 'algosdk'
 import { getSdkConfig } from '../../runtime/config.js'
+import { sdkLogger } from '../../runtime/log.js'
 import { readWithClassification } from '../../transactions/read.js'
 import type { TreeState } from '../tree.js'
 import { appendLeaf, emptyTree, nullLeaf } from '../tree.js'
+import { emptyReplayStats } from './cache.js'
 import type { SpendOptions } from './events.js'
 import { loadPledges, loadSpends } from './events.js'
 
@@ -32,16 +34,29 @@ export function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: stri
 }
 
 async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions): Promise<TreeState> {
-  const pledges = await loadPledges(campaignId, vaultAddress)
+  const started = Date.now()
+  const stats = emptyReplayStats()
+  const pledges = await loadPledges(campaignId, vaultAddress, stats)
   let state = emptyTree()
   for (const pledge of pledges) {
     state = appendLeaf(state, { backer: pledge.backer, amount: pledge.amount, txidHex: pledge.txidHex })
   }
   const amounts = new Map(pledges.map((p, index) => [index, p.amount] as const))
-  for (const spend of await loadSpends(campaignId, vaultId, options)) {
+  const spends = await loadSpends(campaignId, vaultId, options, stats)
+  for (const spend of spends) {
     const amount = amounts.get(spend.position) ?? 0n
     state = nullLeaf(state, spend.position, amount)
   }
+  sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+  sdkLogger().debug('tree.load', {
+    campaignId: campaignId.toString(),
+    pledges: pledges.length,
+    spends: spends.length,
+    n: state.leaves.length,
+    raised: state.raised.toString(),
+    cacheHits: stats.cacheHits,
+    durationMs: Date.now() - started,
+  })
   return state
 }
 
@@ -68,10 +83,14 @@ export function fetchMyLeaves(campaignId: bigint, address: string, options: Spen
 export async function loadMyLeaves(campaignId: bigint, address: string, options: SpendOptions = {}): Promise<BackerLeaf[]> {
   const { vaultAppId } = getSdkConfig()
   const vaultAddress = getApplicationAddress(vaultAppId).toString()
-  const pledges = await loadPledges(campaignId, vaultAddress)
-  const spent = new Set((await loadSpends(campaignId, vaultAppId, options)).map((spend) => spend.position))
-  return pledges
+  const stats = emptyReplayStats()
+  const pledges = await loadPledges(campaignId, vaultAddress, stats)
+  const spent = new Set((await loadSpends(campaignId, vaultAppId, options, stats)).map((spend) => spend.position))
+  const leaves = pledges
     .map((pledge, index) => ({ ...pledge, position: index }))
     .filter((pledge) => pledge.backer === address && !spent.has(pledge.position))
     .map(({ position, amount, txidHex }) => ({ position, amount, txidHex }))
+  sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+  sdkLogger().debug('leaves.read', { campaignId: campaignId.toString(), address, count: leaves.length })
+  return leaves
 }
