@@ -76,6 +76,43 @@ describe('Settings', () => {
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
   })
 
+  it('resets the form when switching to a wallet with no settings', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'a' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'a' }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ notify_funded: false, notify_failed: false, theme: 'dark' }),
+        }),
+    )
+    const { rerender } = render(<Settings onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
+    })
+
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    useWalletMock.mockReturnValue({
+      activeAddress: 'ADDRESS_B',
+      activeWallet: { disconnect: () => Promise.resolve() },
+      signData: signDataMock,
+    })
+    rerender(<Settings onBack={() => {}} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Funded campaigns/u)).toBeChecked()
+    })
+    expect(screen.getByLabelText(/Failed campaigns/u)).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled()
+    })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save Settings' }))
+    expect(await screen.findByText('No changes.')).toBeInTheDocument()
+  })
+
   it('falls back to the system theme for an unknown value', async () => {
     vi.stubGlobal(
       'fetch',
@@ -265,6 +302,19 @@ describe('Settings', () => {
     expect(await screen.findByText('Failed to save settings.')).toBeInTheDocument()
   })
 
+  it('shows a load error when the settings payload is invalid', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ notify_funded: false }) }),
+    )
+    render(<Settings onBack={() => {}} />)
+
+    expect(await screen.findByText(/Could not load settings/u)).toBeInTheDocument()
+  })
+
   it('does not update the form when unmounted before a successful load finishes', async () => {
     let resolveSettings: ((value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void) | undefined
     const fetchMock = mockFetch()
@@ -285,7 +335,7 @@ describe('Settings', () => {
     required(
       resolveSettings,
       'settings fetch was not called',
-    )({ ok: true, status: 200, json: () => Promise.resolve({ notify_funded: false }) })
+    )({ ok: true, status: 200, json: () => Promise.resolve({ notify_funded: false, notify_failed: false, theme: 'dark' }) })
     await new Promise((resolve) => {
       setTimeout(resolve, 10)
     })

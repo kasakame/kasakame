@@ -91,6 +91,35 @@ describe('Profile', () => {
     expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
   })
 
+  it('clears the form when switching to a wallet with no profile', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'a' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'a' }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ display_name: 'Wallet A', bio: 'A bio', avatar_cid: 'QmA', email: 'a@example.com' }),
+        })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'b' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'b' }) })
+        .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
+    )
+    const { rerender } = render(<Profile onBack={() => {}} />)
+    expect(await screen.findByDisplayValue('Wallet A')).toBeInTheDocument()
+
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS_B', signData: signDataMock })
+    rerender(<Profile onBack={() => {}} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
+    })
+    expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
+    expect(screen.getByLabelText(/Avatar CID/u)).toHaveValue('')
+    expect(screen.getByLabelText(/Email/u)).toHaveValue('')
+  })
+
   it('shows a load error and retries without wiping the form', async () => {
     const fetchMock = mockFetch()
       .mockRejectedValueOnce(new Error('offline'))
