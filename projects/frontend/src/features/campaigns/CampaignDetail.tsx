@@ -73,6 +73,13 @@ const badgeBg: Record<CampaignViewModel['status'], string> = {
   failed: 'bg-badge-failed',
 }
 
+function deleteRefundNote(status: CampaignViewModel['status'], windowInfo: WindowInfo | null): string {
+  if (status !== 'failed') return ''
+  return windowInfo
+    ? ` Backers can still refund from the vault until ${formatDeadline(windowInfo.endsAt)}.`
+    : ' Backers can still refund from the vault until the refund window closes.'
+}
+
 const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const { activeAddress, activeWallet, transactionSigner } = useWallet()
   const [campaign, setCampaign] = useState<CampaignViewModel | null>(null)
@@ -86,6 +93,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const readCore = useCallback(async () => {
     const now = await fetchChainTimestamp()
@@ -212,7 +220,12 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const canCancelPledge = campaign.status === 'open' && connected && hasPledge
   const canDelete = isCreator && (campaign.status === 'failed' || campaign.claimed || campaign.raisedMicroAlgos === 0n)
 
-  const runAction = async (key: string, action: () => Promise<WriteConfirmation>, success: string, refresh: () => Promise<unknown>) => {
+  const runAction = async (
+    key: string,
+    action: () => Promise<WriteConfirmation>,
+    success: string,
+    refresh: () => Promise<unknown>,
+  ): Promise<boolean> => {
     setBusy(true)
     setBusyAction(key)
     setMessage(null)
@@ -224,6 +237,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
       setMessage(success)
       setConfirmation(result)
       await refresh()
+      return true
     } catch (error) {
       logError('transaction', error)
       const kind = classifyError(error)
@@ -234,6 +248,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
       } else {
         setMessage(errorMessage(error, 'transaction'))
       }
+      return false
     } finally {
       setBusy(false)
       setBusyAction(null)
@@ -252,8 +267,13 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   }
 
   const handleDelete = () => {
-    void runAction('delete', () => deleteCampaign(appId, sessionOf()), 'Campaign deleted!', noRefresh).then(() => {
-      onBack()
+    setConfirmDelete(true)
+  }
+
+  const confirmDeleteNow = () => {
+    setConfirmDelete(false)
+    void runAction('delete', () => deleteCampaign(appId, sessionOf()), 'Campaign deleted!', noRefresh).then((ok) => {
+      if (ok) onBack()
     })
   }
 
@@ -453,15 +473,46 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
 
         {canDelete && (
           <div className="mt-5 border-t border-line pt-5">
-            <button
-              type="button"
-              className="cursor-pointer rounded-md border border-danger bg-danger px-4 py-2 text-sm text-white hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={busy}
-              onClick={handleDelete}
-            >
-              {busy && busyAction === 'delete' ? 'Deleting…' : 'Delete campaign'}
-            </button>
-            <p className="text-sm text-muted">Network fee {DELETE_FEE_ALGO}.</p>
+            {confirmDelete ? (
+              <div className="rounded-md border border-danger p-3">
+                <p className="m-0 mb-3 text-sm">
+                  Deleting returns the ~0.59 ALGO locked for this campaign.
+                  {deleteRefundNote(campaign.status, windowInfo)}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-md border border-danger bg-danger px-4 py-2 text-sm text-white hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={busy}
+                    onClick={confirmDeleteNow}
+                  >
+                    Confirm delete
+                  </button>
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirmDelete(false)
+                    }}
+                  >
+                    Keep campaign
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-md border border-danger bg-danger px-4 py-2 text-sm text-white hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={busy}
+                  onClick={handleDelete}
+                >
+                  {busy && busyAction === 'delete' ? 'Deleting…' : 'Delete campaign'}
+                </button>
+                <p className="text-sm text-muted">Returns the ~0.59 ALGO locked for this campaign. Network fee {DELETE_FEE_ALGO}.</p>
+              </>
+            )}
           </div>
         )}
 
