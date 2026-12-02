@@ -535,7 +535,8 @@ disabled.
 
 The workflow analyzes `javascript-typescript`, `actions`, and `python` in
 parallel with `build-mode: none`, so it needs no project build or dependency
-install. It uses the `security-extended` query suite and ignores
+install. It uses the `security-and-quality` query suite, which adds
+maintainability queries to the security set, and ignores
 `projects/constants/dist`, `projects/contracts/smart_contracts/artifacts`,
 `projects/sdk/src/generated`, `**/dist`, `**/coverage`, and `**/node_modules`.
 
