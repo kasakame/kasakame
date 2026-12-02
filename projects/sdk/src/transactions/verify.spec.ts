@@ -31,7 +31,8 @@ describe('verifyDeployment', () => {
     await expect(transactions.verifyDeployment()).resolves.toBeUndefined()
     const verified = fixtures.loggerMock.debug.mock.calls.find(([event]) => event === 'deployment.verified')?.[1]
     expect(verified).toMatchObject({ registryAppId: '1001', specsVersion: SPECS_VERSION })
-    assert(typeof verified === 'object' && verified !== null && 'programHash' in verified)
+    assert(verified !== undefined)
+    assert(typeof verified.programHash === 'string')
     expect(verified.programHash).toMatch(/^[0-9a-f]{64}$/u)
   })
 

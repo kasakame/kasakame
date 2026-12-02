@@ -6,7 +6,7 @@ import type { WalletSession } from './clients.js'
 import { campaignClientFor } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { logWriteConfirmed, submitWithClassification } from './errors.js'
+import { logWriteAttempt, logWriteConfirmed, submitWithClassification } from './errors.js'
 import { minimumFee } from './fees.js'
 import { vaultBoxRef } from './vault.js'
 
@@ -19,9 +19,12 @@ import { vaultBoxRef } from './vault.js'
  */
 export async function claim(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
   const { algorand, vaultAppId } = getSdkConfig()
+  const started = Date.now()
   // Same signer registration as pledge (see cancelPledge): without it the send always throws "No signer found".
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await minimumFee(algorand)
+  const extraFee = CLAIM_EXTRA_INNERS * minFee
+  logWriteAttempt('claim', { appId, sender: session.address, minFee, extraFee })
   const client = campaignClientFor(appId, session)
   const result = await submitWithClassification(
     'claim',
@@ -30,7 +33,7 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
         args: [],
         appReferences: [vaultAppId],
         boxReferences: vaultBoxRef(appId),
-        extraFee: microAlgos(CLAIM_EXTRA_INNERS * minFee),
+        extraFee: microAlgos(extraFee),
       }),
     appId,
   )
@@ -39,6 +42,6 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed('claim', appId, confirmation)
+  logWriteConfirmed('claim', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

@@ -10,7 +10,15 @@ import type { TransactionComposer, WalletSession } from './clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { classifyChainError, isCampaignRoutingError, logWriteConfirmed, submitWithFreshProof, throwSdkError } from './errors.js'
+import {
+  classifyChainError,
+  isCampaignRoutingError,
+  logWriteAttempt,
+  logWriteConfirmed,
+  logWritePrepared,
+  submitWithFreshProof,
+  throwSdkError,
+} from './errors.js'
 import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from './vault.js'
 
@@ -22,7 +30,11 @@ import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } fro
  * @param leaf The leaf to spend (from `fetchMyLeaves`).
  * @returns The composer holding the group, ready to build or send.
  */
-async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionComposer> {
+async function buildRefundGroup(
+  appId: bigint,
+  session: WalletSession,
+  leaf: BackerLeaf,
+): Promise<{ composer: TransactionComposer; route: 'campaign' | 'vault'; minFee: bigint; extraFee: bigint }> {
   const { algorand, vaultAppId } = getSdkConfig()
   // Same signer registration as cancelPledge (see above): without it both the campaign and vault paths fail.
   algorand.account.setSigner(session.address, session.signer)
@@ -35,7 +47,9 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
   const txid = hexToBytes(leaf.txidHex)
   const composer = algorand.send.newGroup()
   sdkLogger().debug('refund.route', { appId: appId.toString(), route: vaultRoute ? 'vault' : 'campaign' })
+  let extraFee: bigint
   if (vaultRoute) {
+    extraFee = spendExtraFee(tree, leaf.position, 1, minFee)
     const vaultClient = vaultClientFor(session)
     composer.addAppCallMethodCall(
       await vaultClient.params.refund({
@@ -43,10 +57,11 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
         sender: session.address,
         appReferences: [appId],
         boxReferences: vaultBoxRef(appId),
-        extraFee: microAlgos(spendExtraFee(tree, leaf.position, 1, minFee)),
+        extraFee: microAlgos(extraFee),
       }),
     )
   } else {
+    extraFee = spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)
     const client = campaignClientFor(appId, session)
     composer.addAppCallMethodCall(
       await client.params.refund({
@@ -54,11 +69,11 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
         sender: session.address,
         appReferences: [vaultAppId],
         boxReferences: vaultBoxRef(appId),
-        extraFee: microAlgos(spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)),
+        extraFee: microAlgos(extraFee),
       }),
     )
   }
-  return composer
+  return { composer, route: vaultRoute ? 'vault' : 'campaign', minFee, extraFee }
 }
 
 /**
@@ -70,8 +85,10 @@ async function buildRefundGroup(appId: bigint, session: WalletSession, leaf: Bac
  * @returns The unsigned group.
  */
 export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]> {
-  const composer = await buildRefundGroup(appId, session, leaf)
-  return withoutGroupId((await composer.build()).transactions)
+  const { composer } = await buildRefundGroup(appId, session, leaf)
+  const { transactions } = await composer.build()
+  logWritePrepared('refundGroup', appId, transactions.length)
+  return withoutGroupId(transactions)
 }
 
 /**
@@ -83,8 +100,18 @@ export async function refundGroup(appId: bigint, session: WalletSession, leaf: B
  * @returns The confirmed transaction ids, round, position, and amount.
  */
 export async function refund(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation> {
+  const started = Date.now()
   const attempt = async (): Promise<WriteConfirmation> => {
-    const composer = await buildRefundGroup(appId, session, leaf)
+    const { composer, route, minFee, extraFee } = await buildRefundGroup(appId, session, leaf)
+    logWriteAttempt('refund', {
+      appId,
+      sender: session.address,
+      position: leaf.position,
+      amount: leaf.amount,
+      route,
+      minFee,
+      extraFee,
+    })
     const result = await composer.send()
     return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
   }
@@ -118,6 +145,6 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed('refund', appId, confirmation)
+  logWriteConfirmed('refund', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

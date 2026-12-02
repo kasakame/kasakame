@@ -92,22 +92,104 @@ export function validationError(message: string, operation: SdkOperation): never
 }
 
 /**
- * Log a confirmed write at info; skipped when the call sent nothing (no Registry, already registered).
+ * Sender and elapsed time for a completed write.
+ */
+export interface WriteOutcome {
+  /** Address that signed the write. */
+  sender: string
+  /** Elapsed milliseconds from the helper entry to the confirmed send. */
+  durationMs: number
+}
+
+/**
+ * Context for a write that is about to be sent.
+ */
+export interface WriteAttempt {
+  /** Application the write targets; `0n` before a create assigns one. */
+  appId: bigint
+  /** Address that signs the write. */
+  sender: string
+  /** Current minimum transaction fee in microAlgos. */
+  minFee: bigint
+  /** Extra fee added for inner transactions and OpUp budget, in microAlgos. */
+  extraFee: bigint
+  /** Leaf position for a spend. */
+  position?: number
+  /** Amount in microAlgos for a pledge, spend, or sweep. */
+  amount?: bigint
+  /** Refund path, when the helper routes by vault state. */
+  route?: 'campaign' | 'vault'
+}
+
+/** Why a write sent nothing. */
+export type WriteSkipReason = 'no-registry' | 'already-registered'
+
+/**
+ * Log a write that is about to be sent.
+ *
+ * @param operation The write operation.
+ * @param attempt The attempt context.
+ */
+export function logWriteAttempt(operation: SdkOperation, attempt: WriteAttempt): void {
+  sdkLogger().debug('write.attempt', {
+    operation,
+    appId: attempt.appId.toString(),
+    sender: attempt.sender,
+    ...(attempt.position === undefined ? {} : { position: attempt.position }),
+    ...(attempt.amount === undefined ? {} : { amount: attempt.amount.toString() }),
+    ...(attempt.route === undefined ? {} : { route: attempt.route }),
+    minFee: attempt.minFee.toString(),
+    extraFee: attempt.extraFee.toString(),
+  })
+}
+
+/**
+ * Log a built group that has not been sent.
+ *
+ * @param operation The group builder.
+ * @param appId Campaign application id.
+ * @param txCount Transaction count in the built group.
+ */
+export function logWritePrepared(operation: 'pledgeGroup' | 'refundGroup', appId: bigint, txCount: number): void {
+  sdkLogger().debug('write.prepared', { operation, appId: appId.toString(), txCount })
+}
+
+/**
+ * Log a write that intentionally sent nothing.
+ *
+ * @param operation The write operation.
+ * @param appId Application the write targeted.
+ * @param reason Why nothing was sent.
+ */
+export function logWriteSkipped(operation: SdkOperation, appId: bigint, reason: WriteSkipReason): void {
+  sdkLogger().debug('write.skipped', { operation, appId: appId.toString(), reason })
+}
+
+/**
+ * Log a confirmed write at info; a skipped confirmation is left to `logWriteSkipped`, and a non-skipped one with no tx ids warns.
  *
  * @param operation The write operation.
  * @param appId The application the write touched.
  * @param confirmation The confirmed write.
+ * @param outcome The signing address and elapsed time.
  */
-export function logWriteConfirmed(operation: SdkOperation, appId: bigint, confirmation: WriteConfirmation): void {
-  if (confirmation.txIds.length === 0) return
-  sdkLogger().info('write.confirmed', {
+export function logWriteConfirmed(operation: SdkOperation, appId: bigint, confirmation: WriteConfirmation, outcome: WriteOutcome): void {
+  if (confirmation.skipped === true) return
+  const context = {
     operation,
     appId: appId.toString(),
+    sender: outcome.sender,
     txIds: confirmation.txIds,
     ...(confirmation.confirmedRound === undefined ? {} : { confirmedRound: confirmation.confirmedRound.toString() }),
     ...(confirmation.position === undefined ? {} : { position: confirmation.position }),
     ...(confirmation.amount === undefined ? {} : { amount: confirmation.amount.toString() }),
-  })
+    durationMs: outcome.durationMs,
+  }
+  if (confirmation.txIds.length === 0) {
+    sdkLogger().warn('write.confirmed', context)
+    return
+  }
+  sdkLogger().info('write.confirmed', context)
 }
 
 // Codes the SDK acts on, plus messages whose text differs from the contract assert but means the same failure.

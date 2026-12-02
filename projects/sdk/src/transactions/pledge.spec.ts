@@ -38,6 +38,16 @@ describe('pledge and cancel', () => {
     // Two app calls in one group (the payment rides along as the transactions.pledge's txn arg).
     expect(fixtures.composerAddMock).toHaveBeenCalledTimes(2)
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
+    const attempt = fixtures.loggerMock.debug.mock.calls.find(([event]) => event === 'write.attempt')?.[1]
+    expect(attempt).toMatchObject({
+      operation: 'pledge',
+      appId: '9',
+      sender: 'ADDRESS',
+      position: 4,
+      amount: '1000000',
+      minFee: '1000',
+    })
+    expect(attempt?.extraFee).toStrictEqual(expect.any(String))
     // Once before building proofs (fresh tree on the first attempt), once after for UI refresh.
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledTimes(2)
   })
@@ -50,14 +60,17 @@ describe('pledge and cancel', () => {
     expect(result).toStrictEqual({ txIds: ['GROUP'], confirmedRound: 99n, position: 4, amount: 1_000_000n })
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledTimes(2)
-    expect(fixtures.loggerMock.info).toHaveBeenCalledWith('write.confirmed', {
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({
       operation: 'pledge',
       appId: '9',
+      sender: 'ADDRESS',
       txIds: ['GROUP'],
       confirmedRound: '99',
       position: 4,
       amount: '1000000',
     })
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('logs a write confirmation without a round when the node omits it', async () => {
@@ -65,13 +78,17 @@ describe('pledge and cancel', () => {
 
     await transactions.pledge(9n, fixtures.session, 1_000_000n)
 
-    expect(fixtures.loggerMock.info).toHaveBeenCalledWith('write.confirmed', {
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    expect(confirmed).toMatchObject({
       operation: 'pledge',
       appId: '9',
+      sender: 'ADDRESS',
       txIds: ['GROUP'],
       position: 4,
       amount: '1000000',
     })
+    expect(confirmed?.confirmedRound).toBeUndefined()
+    expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('pledge rejects amounts outside the contract bounds before building', async () => {
@@ -111,6 +128,11 @@ describe('pledge and cancel', () => {
     expect(fixtures.composerBuildMock).toHaveBeenCalledOnce()
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.prepared', {
+      operation: 'pledgeGroup',
+      appId: '9',
+      txCount: 1,
+    })
   })
 
   it('scales the pledge fee with the tree size', async () => {
@@ -179,6 +201,15 @@ describe('pledge and cancel', () => {
     expect(call).toMatchObject({ args: { k: 2, amount: 1_000_000n }, extraFee: { amountInMicroAlgo: 4_000n } })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
+      operation: 'cancelPledge',
+      appId: '9',
+      sender: 'ADDRESS',
+      position: 2,
+      amount: '1000000',
+      minFee: '1000',
+      extraFee: '4000',
+    })
   })
 
   it('cancelPledge logs and throws a final failure', async () => {

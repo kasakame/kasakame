@@ -10,6 +10,8 @@ export interface WriteConfirmation {
   position?: number
   /** Amount in microAlgos for a pledge, cancel, or refund; the residual for finalize. */
   amount?: bigint
+  /** True when the helper intentionally sent nothing (no Registry or already registered). */
+  skipped?: true
 }
 
 /** The confirmation fields a generated-client or composer send result exposes. */
