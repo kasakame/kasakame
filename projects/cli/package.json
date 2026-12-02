@@ -73,7 +73,7 @@
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@kasakame/constants": "file:../constants",
-    "@kasakame/contracts": "^0.2.0",
+    "@kasakame/contracts": "^0.3.0",
     "@kasakame/utils": "file:../utils",
     "@types/node": "^24.0.0",
     "@types/qrcode-terminal": "^0.12.2",
