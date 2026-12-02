@@ -35,7 +35,13 @@ export default createBaseConfig(import.meta.dirname, {
     },
     {
       files: ['src/**/*.ts'],
-      ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**', 'src/transactions/clients.ts'],
+      ignores: [
+        'src/**/*.spec.ts',
+        'src/**/test-fixtures.ts',
+        'src/test/**',
+        'src/transactions/clients.ts',
+        'src/runtime/specs-version.ts',
+      ],
       rules: {
         'import/no-restricted-paths': [
           'error',

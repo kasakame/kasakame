@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { TreeState } from '../claim-tree/index.js'
 import { refundOpUpIterations } from '../claim-tree/index.js'
+import { sdkLogger } from '../runtime/log.js'
 
 // Fee headroom per call: the outer call covers its inners via fee pooling, so every extra inner transaction costs one more current minimum fee.
 
@@ -12,7 +13,9 @@ import { refundOpUpIterations } from '../claim-tree/index.js'
  */
 export async function minimumFee(algorand: AlgorandClient): Promise<bigint> {
   const { minFee } = await algorand.getSuggestedParams()
-  return BigInt(minFee)
+  const fee = BigInt(minFee)
+  sdkLogger().debug('fees.minimum', { minFee: fee.toString() })
+  return fee
 }
 
 /** Inner transactions a campaign-path spend pays for beyond the OpUp budget. */

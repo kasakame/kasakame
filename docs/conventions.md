@@ -112,7 +112,7 @@ projects/sdk/src/
 ├── transactions/      clients.ts, fees.ts, vault.ts, errors.ts, read.ts, create.ts,
 │                      register.ts, verify.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
 │                      cleanup.ts, confirmation.ts, index.ts
-├── runtime/           config.ts, clock.ts, indexer.ts, log.ts, sdk-error.ts
+├── runtime/           config.ts, clock.ts, indexer.ts, log.ts, sdk-error.ts, specs-version.ts
 └── generated/         Gitignored codegen output; production imports go through clients.ts
 ```
 
