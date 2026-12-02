@@ -13,7 +13,7 @@ import { record, required } from '../../../test/required'
 import type { WalletSignData } from '../../../test/wallet'
 import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
-import { parseDeadline } from './useCreateCampaign'
+import { MAX_COVER_BYTES, parseDeadline } from './useCreateCampaign'
 
 const CHAIN_NOW = 1_000_000_020n
 const DAY_SECONDS = BigInt(SECONDS_PER_DAY)
@@ -577,6 +577,29 @@ describe('CreateCampaignForm', () => {
     Object.defineProperty(picker, 'files', { value: [], configurable: true })
     fireEvent.change(picker)
     expect(screen.getByText('No file chosen')).toBeInTheDocument()
+  })
+
+  it('rejects a cover larger than 5 MiB before upload', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const picker = screen.getByLabelText(/Choose cover/u)
+
+    await user.upload(picker, new File([new Uint8Array(MAX_COVER_BYTES + 1)], 'large.png', { type: 'image/png' }))
+
+    expect(await screen.findByText(/Cover images must be 5 MiB or smaller/u)).toBeInTheDocument()
+    expect(screen.getByText('No file chosen')).toBeInTheDocument()
+  })
+
+  it('accepts a cover at exactly 5 MiB', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const picker = screen.getByLabelText(/Choose cover/u)
+
+    expect(picker).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp,image/gif')
+    await user.upload(picker, new File([new Uint8Array(MAX_COVER_BYTES)], 'limit.png', { type: 'image/png' }))
+
+    expect(screen.getByText('limit.png')).toBeInTheDocument()
+    expect(screen.queryByText(/Cover images must be 5 MiB or smaller/u)).not.toBeInTheDocument()
   })
 
   it('keeps the form usable when the deadline input is invalid', async () => {

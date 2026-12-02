@@ -25,6 +25,8 @@ const DEFAULT_DURATION_DAYS = 30
 // The create transaction lands in a later block, so keep a margin over the 24-hour minimum.
 const DEADLINE_BUFFER_SECONDS = 300
 const MILLIS_PER_SECOND = 1000
+// Matches the backend upload body cap.
+export const MAX_COVER_BYTES = 5_242_880
 
 /**
  * Parse a `datetime-local` value as a local date and time.
@@ -100,6 +102,16 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [unregistered, setUnregistered] = useState<{ appId: bigint } | null>(null)
+
+  const selectImageFile = (file: File | null) => {
+    if (file !== null && file.size > MAX_COVER_BYTES) {
+      setImageFile(null)
+      setMessage('Cover images must be 5 MiB or smaller.')
+      return
+    }
+    setMessage(null)
+    setImageFile(file)
+  }
 
   const canSubmit =
     title.trim() !== '' &&
@@ -264,7 +276,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     title,
     setTitle,
     imageFile,
-    setImageFile,
+    setImageFile: selectImageFile,
     description,
     setDescription,
     category,

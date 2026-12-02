@@ -173,7 +173,8 @@ Sign-in tries ARC-60 `signData` first
 and falls back silently to a zero self-payment proof on `Method not supported`,
 so every wallet uploads the same way.
 Creating a campaign needs `VITE_BACKEND_URL`; the form requires a pinned cover
-and metadata blob. Descriptions
+and metadata blob. The cover picker accepts PNG, JPEG, WebP, or GIF up to 5 MiB
+and rejects a larger file before the wallet prompt. Descriptions
 evolve through the [creator updates feed](https://github.com/kasakame/kasakame/issues/58), not by editing the blob -
 the pledge-time content stays frozen and always viewable.
 
