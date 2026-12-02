@@ -37,16 +37,24 @@ interface LeafState {
   address: string | null
   /** Live leaves owned by that address. */
   items: BackerLeaf[]
+  /** True when the latest read for this address failed; items may be stale. */
+  error: boolean
 }
 
 interface CampaignFlags {
   leaves: BackerLeaf[]
+  leavesError: boolean
   percent: number
   canPledge: boolean
   canClaim: boolean
   canRefund: boolean
   canCancelPledge: boolean
   canDelete: boolean
+}
+
+function leavesFor(leafState: LeafState, activeAddress: string | null): { leaves: BackerLeaf[]; error: boolean } {
+  const matches = leafState.address === activeAddress
+  return { leaves: matches ? leafState.items : [], error: matches && leafState.error }
 }
 
 function campaignFlags(
@@ -56,9 +64,18 @@ function campaignFlags(
   connected: boolean,
   isCreator: boolean,
 ): CampaignFlags {
-  const leaves = leafState.address === activeAddress ? leafState.items : []
+  const { leaves, error: leavesError } = leavesFor(leafState, activeAddress)
   if (campaign === null) {
-    return { leaves, percent: 0, canPledge: false, canClaim: false, canRefund: false, canCancelPledge: false, canDelete: false }
+    return {
+      leaves,
+      leavesError,
+      percent: 0,
+      canPledge: false,
+      canClaim: false,
+      canRefund: false,
+      canCancelPledge: false,
+      canDelete: false,
+    }
   }
   const hasPledge = leaves.length > 0
   const canPledge = campaign.status === 'open' && connected && !isCreator
@@ -67,7 +84,7 @@ function campaignFlags(
   const canCancelPledge = campaign.status === 'open' && connected && hasPledge
   const canDelete = isCreator && (campaign.status === 'failed' || campaign.claimed || campaign.raisedMicroAlgos === 0n)
   const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
-  return { leaves, percent, canPledge, canClaim, canRefund, canCancelPledge, canDelete }
+  return { leaves, leavesError, percent, canPledge, canClaim, canRefund, canCancelPledge, canDelete }
 }
 
 export interface CampaignDetailState {
@@ -81,6 +98,7 @@ export interface CampaignDetailState {
   confirmation: WriteConfirmation | null
   windowInfo: WindowInfo | null
   leaves: BackerLeaf[]
+  leavesError: boolean
   percent: number
   canPledge: boolean
   canClaim: boolean
@@ -104,7 +122,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const { activeAddress, activeWallet, transactionSigner } = useWallet()
   const [campaign, setCampaign] = useState<CampaignViewModel | null>(null)
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
-  const [leafState, setLeafState] = useState<LeafState>({ request: 0, address: null, items: [] })
+  const [leafState, setLeafState] = useState<LeafState>({ request: 0, address: null, items: [], error: false })
   const latestLeafRequest = useRef(0)
   const [windowInfo, setWindowInfo] = useState<WindowInfo | null>(null)
   const [loading, setLoading] = useState(true)
@@ -123,24 +141,30 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const readLeaves = useCallback(async (): Promise<LeafState> => {
     const request = ++latestLeafRequest.current
     const address = activeAddress ?? null
-    if (!address) return { request, address, items: [] }
+    if (!address) return { request, address, items: [], error: false }
     try {
-      return { request, address, items: await fetchMyLeaves(appId, address) }
+      return { request, address, items: await fetchMyLeaves(appId, address), error: false }
     } catch {
-      return { request, address, items: [] }
+      return { request, address, items: [], error: true }
     }
   }, [appId, activeAddress])
 
   const applyLeaves = useCallback((result: LeafState) => {
-    setLeafState((current) => (result.request > current.request ? result : current))
+    setLeafState((current) => {
+      if (result.request <= current.request) return current
+      if (result.error && current.address === result.address) return { ...current, request: result.request, error: true }
+      return result
+    })
   }, [])
 
-  const readWindow = useCallback(async () => {
-    const box = await fetchVaultBox(appId).catch(() => undefined)
-    if (box?.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return null
-    const config = await fetchVaultConfig().catch(() => undefined)
-    if (config === undefined) return null
-    return { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }
+  const readWindow = useCallback(async (): Promise<{ value: WindowInfo | null; error: boolean }> => {
+    const box = await fetchVaultBox(appId).catch(() => null)
+    if (box === null) return { value: null, error: true }
+    if (box === undefined) return { value: null, error: false }
+    if (box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return { value: null, error: false }
+    const config = await fetchVaultConfig().catch(() => null)
+    if (config === null) return { value: null, error: true }
+    return { value: { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }, error: false }
   }, [appId])
 
   // Full initial load with a spinner. Later refreshes use refreshSpend so the page never flashes.
@@ -156,7 +180,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
         setError('Campaign not found (or it is not a Campaign app).')
       }
       applyLeaves(leafResult)
-      setWindowInfo(window)
+      if (!window.error) setWindowInfo(window.value)
     } catch {
       setError('Failed to load campaign. Is the indexer reachable?')
     } finally {
@@ -178,9 +202,10 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
 
   const noRefresh = useCallback(() => Promise.resolve(), [])
 
-  // Window banner reload (background only): readWindow never throws, so no error branch.
+  // Window banner reload (background only): keep the last good banner when a read fails.
   const refreshWindow = useCallback(async () => {
-    setWindowInfo(await readWindow())
+    const result = await readWindow()
+    if (!result.error) setWindowInfo(result.value)
   }, [readWindow])
 
   useEffect(() => {
@@ -270,6 +295,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     confirmation,
     windowInfo,
     leaves: flags.leaves,
+    leavesError: flags.leavesError,
     percent: flags.percent,
     canPledge: flags.canPledge,
     canClaim: flags.canClaim,
