@@ -7,6 +7,8 @@ export const THEMES = ['light', 'dark', 'system'] as const
 
 export type Theme = (typeof THEMES)[number]
 
+const DEFAULT_SETTINGS = { notify_funded: true, notify_failed: true, theme: 'system' }
+
 function isTheme(value: string): value is Theme {
   return (THEMES as readonly string[]).includes(value)
 }
@@ -66,12 +68,12 @@ export function useSettings(): SettingsState {
       signTxn: adaptSignTransaction(signTransactions),
     })
       .then((s) => {
-        if (!cancelled && s) {
-          setNotifyFunded(s.notify_funded)
-          setNotifyFailed(s.notify_failed)
-          setTheme(isTheme(s.theme) ? s.theme : 'system')
-          setBaseline({ notify_funded: s.notify_funded, notify_failed: s.notify_failed, theme: s.theme })
-        }
+        if (cancelled) return
+        const loaded = s ?? DEFAULT_SETTINGS
+        setNotifyFunded(loaded.notify_funded)
+        setNotifyFailed(loaded.notify_failed)
+        setTheme(isTheme(loaded.theme) ? loaded.theme : 'system')
+        setBaseline({ notify_funded: loaded.notify_funded, notify_failed: loaded.notify_failed, theme: loaded.theme })
       })
       .catch(() => {
         if (!cancelled) setLoadError('Could not load settings. Please try again.')

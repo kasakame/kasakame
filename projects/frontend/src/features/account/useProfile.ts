@@ -72,12 +72,10 @@ export function useProfile(): ProfileState {
             email: orEmpty(p?.email ?? null),
           }
           setBaseline(loaded)
-          if (p) {
-            setDisplayName(loaded.display_name)
-            setBio(loaded.bio)
-            setAvatarCid(loaded.avatar_cid)
-            setEmail(loaded.email)
-          }
+          setDisplayName(loaded.display_name)
+          setBio(loaded.bio)
+          setAvatarCid(loaded.avatar_cid)
+          setEmail(loaded.email)
         }
       })
       .catch(() => {
