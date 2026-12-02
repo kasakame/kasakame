@@ -12,18 +12,38 @@ export interface CampaignMetadata {
   category?: string | undefined
 }
 
+const IPFS_PREFIX = 'ipfs://'
+const HTTPS_PROTOCOL = 'https:'
+
+function isSafeIpfsPath(rest: string): boolean {
+  if (rest === '') return false
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return false
+  }
+  return !decoded.includes('..') && !decoded.includes('\\') && !decoded.includes('?') && !decoded.includes('#')
+}
+
 /**
- * Map an `ipfs://` URI onto the gateway; anything else passes through.
+ * Map a safe `ipfs://` URI onto the gateway, pass `https://` URLs through, and reject every other scheme or unsafe path.
  *
  * @param uri The URI to resolve.
- * @returns Gateway URL for `ipfs://` URIs, the trimmed input otherwise.
+ * @returns Gateway URL for `ipfs://` URIs, the trimmed `https://` URL, or null.
  */
-export function resolveIpfsUri(uri: string): string {
+export function resolveIpfsUri(uri: string): string | null {
   const trimmed = uri.trim()
-  if (trimmed.startsWith('ipfs://')) {
-    return `${IPFS_GATEWAY}${trimmed.slice('ipfs://'.length)}`
+  if (trimmed.startsWith(IPFS_PREFIX)) {
+    const rest = trimmed.slice(IPFS_PREFIX.length)
+    if (!isSafeIpfsPath(rest)) return null
+    return `${IPFS_GATEWAY}${rest}`
   }
-  return trimmed
+  try {
+    return new URL(trimmed).protocol === HTTPS_PROTOCOL ? trimmed : null
+  } catch {
+    return null
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,9 +78,10 @@ export function parseCampaignMetadata(json: unknown): CampaignMetadata | null {
  * @returns The parsed metadata, a synthetic `{ image }` for raw image bytes, or null when unavailable.
  */
 export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetadata | null> {
-  if (!looksResolvable(uri)) return null
+  const resolved = resolveIpfsUri(uri)
+  if (resolved === null || !looksResolvable(uri)) return null
   try {
-    const response = await fetch(resolveIpfsUri(uri))
+    const response = await fetch(resolved)
     if (!response.ok) return null
     if ((response.headers.get('content-type') ?? '').startsWith('image/')) return { image: uri }
     return parseCampaignMetadata((await response.json()) as unknown)
@@ -100,16 +121,17 @@ export function resolveImageSrc(metadataUri: string, metadata: CampaignMetadata 
 const MIN_CID_LENGTH = 32
 
 /**
- * Whether a URI is worth a network round-trip: `ipfs://` pointers whose first segment is far shorter than any real CID (e.g. seed placeholders) can never resolve, so skip them silently.
+ * Whether a URI is worth a network round-trip: safe `https://` URLs and `ipfs://` pointers with a plausible CID qualify, so seed placeholders are skipped silently.
  *
  * @param uri The `metadataUri` pointer.
  * @returns True when a fetch might succeed.
  */
 export function looksResolvable(uri: string): boolean {
   const trimmed = uri.trim()
-  if (!trimmed.startsWith('ipfs://')) return trimmed !== ''
+  if (resolveIpfsUri(trimmed) === null) return false
+  if (!trimmed.startsWith(IPFS_PREFIX)) return true
   // split() always yields at least one segment; the fallback satisfies noUncheckedIndexedAccess.
   /* v8 ignore next */
-  const firstSegment = trimmed.slice('ipfs://'.length).split('/')[0] ?? ''
+  const firstSegment = trimmed.slice(IPFS_PREFIX.length).split('/')[0] ?? ''
   return firstSegment.length >= MIN_CID_LENGTH
 }

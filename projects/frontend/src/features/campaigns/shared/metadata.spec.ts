@@ -10,6 +10,22 @@ describe('resolveIpfsUri', () => {
   it('passes https URLs through and trims whitespace', () => {
     expect(resolveIpfsUri('  https://example.com/m.json  ')).toBe('https://example.com/m.json')
   })
+
+  it('rejects unsupported schemes, relative paths, and unsafe ipfs paths', () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    expect(resolveIpfsUri('http://example.com/m.json')).toBeNull()
+    expect(resolveIpfsUri('data:text/plain,hello')).toBeNull()
+    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+    expect(resolveIpfsUri('javascript:alert(1)')).toBeNull()
+    expect(resolveIpfsUri('/m.json')).toBeNull()
+    expect(resolveIpfsUri('ipfs://')).toBeNull()
+    expect(resolveIpfsUri(`ipfs://${cid}/../m.json`)).toBeNull()
+    expect(resolveIpfsUri(`ipfs://${cid}/%2e%2e/m.json`)).toBeNull()
+    expect(resolveIpfsUri(`ipfs://${cid}/a\\b`)).toBeNull()
+    expect(resolveIpfsUri(`ipfs://${cid}/m.json?x=1`)).toBeNull()
+    expect(resolveIpfsUri(`ipfs://${cid}/m.json#frag`)).toBeNull()
+    expect(resolveIpfsUri('ipfs://%E0%A4%A')).toBeNull()
+  })
 })
 
 describe('parseCampaignMetadata', () => {
@@ -54,6 +70,14 @@ describe('looksResolvable', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
+
+  it('rejects unsupported schemes and unsafe paths', () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    expect(looksResolvable('http://example.com/m.json')).toBe(false)
+    expect(looksResolvable('data:text/plain,hello')).toBe(false)
+    expect(looksResolvable('/m.json')).toBe(false)
+    expect(looksResolvable(`ipfs://${cid}/../m.json`)).toBe(false)
+  })
 })
 
 describe('fetchCampaignMetadata', () => {
@@ -83,6 +107,16 @@ describe('fetchCampaignMetadata', () => {
     const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchCampaignMetadata('  ')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns null without fetching unsupported schemes and unsafe paths', async () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await fetchCampaignMetadata('http://example.com/m.json')).toBeNull()
+    expect(await fetchCampaignMetadata('data:text/plain,hello')).toBeNull()
+    expect(await fetchCampaignMetadata(`ipfs://${cid}/../m.json`)).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -138,5 +172,12 @@ describe('resolveImageSrc', () => {
     const image = `https://example.com/${'a'.repeat(10_000)}.png?cache=${'b'.repeat(10_000)}`
     expect(resolveImageSrc(image, null)).toBe(image)
     expect(resolveImageSrc(`https://example.com/${'a'.repeat(10_000)}.txt`, null)).toBeNull()
+  })
+
+  it('rejects unsupported image schemes and paths', () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    expect(resolveImageSrc(`ipfs://${cid}`, { image: 'http://example.com/x.png' })).toBeNull()
+    expect(resolveImageSrc('http://example.com/cover.jpg', null)).toBeNull()
+    expect(resolveImageSrc('data:image/png;base64,AAAA', null)).toBeNull()
   })
 })
