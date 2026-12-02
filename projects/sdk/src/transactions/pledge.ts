@@ -10,18 +10,11 @@ import type { TransactionComposer, WalletSession } from './clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import {
-  SdkError,
-  classifyChainError,
-  logWriteAttempt,
-  logWriteConfirmed,
-  logWritePrepared,
-  submitWithFreshProof,
-  throwSdkError,
-} from './errors.js'
+import { SdkError, classifyChainError, submitWithFreshProof, throwSdkError } from './errors.js'
 import { PAYOUT_INNERS, minimumFee, spendExtraFee } from './fees.js'
 import { registrationBox } from './register.js'
 import { vaultAddress, vaultBoxRef } from './vault.js'
+import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
  * Build the pledge group without sending it: atomic [pay, campaign.pledge, vault.credit] with a freshly rebuilt frontier, after the indexer catches up; lag costs an approval plus fees.
@@ -125,7 +118,7 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
   try {
     confirmation = await submitWithFreshProof(attempt, 'pledge', appId, { amount: amountMicroAlgos })
   } catch (error) {
-    throwSdkError(classifyChainError(error, { operation: 'pledge', appId }))
+    throwSdkError('pledge', classifyChainError(error, { operation: 'pledge', appId }))
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
@@ -180,7 +173,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
   try {
     confirmation = await submitWithFreshProof(attempt, 'cancelPledge', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
-    throwSdkError(classifyChainError(error, { operation: 'cancelPledge', appId }))
+    throwSdkError('cancelPledge', classifyChainError(error, { operation: 'cancelPledge', appId }))
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()

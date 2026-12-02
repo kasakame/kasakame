@@ -2,21 +2,13 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { APP_ID_BYTES, REGISTER_DEPOSIT_MICRO_ALGOS, REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import { getSdkConfig } from '../runtime/config.js'
 import { waitForIndexerCatchUpBestEffort } from '../runtime/indexer.js'
-import { sdkLogger } from '../runtime/log.js'
 import type { WalletSession } from './clients.js'
 import { registryClientFor } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import {
-  classifyChainError,
-  classifySubmission,
-  isAlreadyRegisteredError,
-  logWriteAttempt,
-  logWriteConfirmed,
-  logWriteSkipped,
-  throwSdkError,
-} from './errors.js'
+import { classifyChainError, classifySubmission, isAlreadyRegisteredError, throwSdkError } from './errors.js'
 import { minimumFee } from './fees.js'
+import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -87,13 +79,11 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     // A retry can race a registration that landed but whose confirmation was lost.
-    if (!isAlreadyRegisteredError(classified)) throwSdkError(classified)
-    sdkLogger().debug('register.already-registered', {
-      appId: appId.toString(),
+    if (!isAlreadyRegisteredError(classified)) throwSdkError('registerCampaign', classified)
+    logWriteSkipped('registerCampaign', appId, 'already-registered', {
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
-    logWriteSkipped('registerCampaign', appId, 'already-registered')
     confirmation = { txIds: [], appId, skipped: true }
   }
   await waitForIndexerCatchUpBestEffort()

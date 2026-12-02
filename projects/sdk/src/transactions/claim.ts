@@ -6,9 +6,10 @@ import type { WalletSession } from './clients.js'
 import { campaignClientFor } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { logWriteAttempt, logWriteConfirmed, submitWithClassification } from './errors.js'
+import { submitWithClassification } from './errors.js'
 import { minimumFee } from './fees.js'
 import { vaultBoxRef } from './vault.js'
+import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
  * Claim the campaign funds (creator only, after deadline, goal reached). The vault pays the derived live total.

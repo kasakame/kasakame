@@ -1,6 +1,7 @@
 import { sdkLogger } from '../runtime/log.js'
 import type { SdkError, SdkReadOperation } from '../runtime/sdk-error.js'
-import { classifyChainError, failureLevel } from './errors.js'
+import { classifyChainError, failureLevel, failureObject } from './errors.js'
+import { READ_FAILED, READ_SKIP_EVENTS } from './events.js'
 
 /** Why a read returned without data. */
 export type ReadSkipReason = 'not-found' | 'not-indexed' | 'missing-box' | 'not-a-campaign'
@@ -23,10 +24,11 @@ export interface ReadOptions {
  * @param appId The application the read targeted, when known.
  */
 export function logReadSkipped(operation: SdkReadOperation, reason: ReadSkipReason, appId?: bigint): void {
-  sdkLogger().debug('read.skipped', {
-    operation,
+  const meta = READ_SKIP_EVENTS[operation]
+  if (meta === undefined) return
+  sdkLogger().debug(meta.event, {
     ...(appId === undefined ? {} : { appId: appId.toString() }),
-    reason,
+    ...(meta.reason ? { reason } : {}),
   })
 }
 
@@ -67,15 +69,10 @@ export async function readWithClassification<T>(options: ReadOptions, run: () =>
       logReadSkipped(options.operation, reason, options.appId)
       return undefined
     }
-    sdkLogger()[failureLevel(classified.type)]('read.failed', {
-      operation: options.operation,
+    sdkLogger()[failureLevel(classified.type)](READ_FAILED[options.operation], {
       ...(options.appId === undefined ? {} : { appId: options.appId.toString() }),
-      type: classified.type,
-      ...(classified.code === undefined ? {} : { code: classified.code }),
-      ...(classified.txId === undefined ? {} : { txId: classified.txId }),
-      message: classified.message,
-      name: classified.name,
       durationMs: Date.now() - started,
+      error: failureObject(classified),
     })
     throw classified
   }

@@ -34,8 +34,7 @@ describe('permissionless cleanup', () => {
     expect(call).toMatchObject({ args: { app: 9n }, sender: fixtures.session.address, appReferences: [9n] })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'settleOpen',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.settle-open.requested', {
       appId: '9',
       sender: 'ADDRESS',
       minFee: '1000',
@@ -51,8 +50,7 @@ describe('permissionless cleanup', () => {
     expect(call).toMatchObject({ args: { app: 9n } })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'releaseClaimed',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.release-claimed.requested', {
       appId: '9',
       sender: 'ADDRESS',
       minFee: '1000',
@@ -69,15 +67,14 @@ describe('permissionless cleanup', () => {
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'finalize',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.finalize.requested', {
       appId: '9',
       sender: 'ADDRESS',
       minFee: '1000',
       extraFee: '1000',
     })
-    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
-    expect(confirmed).toMatchObject({ operation: 'finalize', appId: '9', sender: 'ADDRESS', amount: '300' })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'vault.finalize.confirmed')?.[1]
+    expect(confirmed).toMatchObject({ appId: '9', sender: 'ADDRESS', amount: '300' })
     expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
@@ -121,13 +118,14 @@ describe('permissionless cleanup', () => {
 
     await expect(transactions.finalize(9n, fixtures.session)).rejects.toThrow('refund window still open')
     expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'finalize',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('vault.finalize.failed', {
       appId: '9',
-      type: 'chain-state',
-      code: 'refund-window-open',
-      message: 'refund window still open',
-      name: 'SdkError',
+      error: {
+        type: 'chain-state',
+        code: 'refund-window-open',
+        message: 'refund window still open',
+        name: 'SdkError',
+      },
     })
   })
 })

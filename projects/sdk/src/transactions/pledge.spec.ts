@@ -38,9 +38,8 @@ describe('pledge and cancel', () => {
     // Two app calls in one group (the payment rides along as the transactions.pledge's txn arg).
     expect(fixtures.composerAddMock).toHaveBeenCalledTimes(2)
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
-    const attempt = fixtures.loggerMock.debug.mock.calls.find(([event]) => event === 'write.attempt')?.[1]
+    const attempt = fixtures.loggerMock.debug.mock.calls.find(([event]) => event === 'pledge.requested')?.[1]
     expect(attempt).toMatchObject({
-      operation: 'pledge',
       appId: '9',
       sender: 'ADDRESS',
       position: 4,
@@ -60,9 +59,8 @@ describe('pledge and cancel', () => {
     expect(result).toStrictEqual({ txIds: ['GROUP'], confirmedRound: 99n, position: 4, amount: 1_000_000n })
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledTimes(2)
-    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'pledge.confirmed')?.[1]
     expect(confirmed).toMatchObject({
-      operation: 'pledge',
       appId: '9',
       sender: 'ADDRESS',
       txIds: ['GROUP'],
@@ -78,9 +76,8 @@ describe('pledge and cancel', () => {
 
     await transactions.pledge(9n, fixtures.session, 1_000_000n)
 
-    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'pledge.confirmed')?.[1]
     expect(confirmed).toMatchObject({
-      operation: 'pledge',
       appId: '9',
       sender: 'ADDRESS',
       txIds: ['GROUP'],
@@ -101,12 +98,13 @@ describe('pledge and cancel', () => {
     expect(fixtures.loadTreeMock).not.toHaveBeenCalled()
     expect(fixtures.paramsPledgeMock).not.toHaveBeenCalled()
     expect(fixtures.paymentMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'pledge',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
       appId: '9',
-      type: 'validation',
-      message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
-      name: 'SdkError',
+      error: {
+        type: 'validation',
+        message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
+        name: 'SdkError',
+      },
     })
     expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(2)
   })
@@ -128,8 +126,7 @@ describe('pledge and cancel', () => {
     expect(fixtures.composerBuildMock).toHaveBeenCalledOnce()
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.prepared', {
-      operation: 'pledgeGroup',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('pledge.prepared', {
       appId: '9',
       txCount: 1,
     })
@@ -156,8 +153,7 @@ describe('pledge and cancel', () => {
     fixtures.composerSendMock.mockRejectedValueOnce(new Error('stale or forged frontier')).mockResolvedValueOnce({})
     await transactions.pledge(9n, fixtures.session, 1_000_000n)
     expect(fixtures.loadTreeMock).toHaveBeenCalledTimes(2)
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('stale-proof.retry', {
-      operation: 'pledge',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('pledge.proof-retry', {
       appId: '9',
       amount: '1000000',
       message: 'stale or forged frontier',
@@ -167,13 +163,14 @@ describe('pledge and cancel', () => {
       .mockRejectedValueOnce(new Error('stale or forged frontier'))
       .mockRejectedValueOnce(new Error('stale or forged frontier'))
     await expect(transactions.pledge(9n, fixtures.session, 1_000_000n)).rejects.toThrow('stale or forged frontier')
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'pledge',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
       appId: '9',
-      type: 'stale-proof',
-      code: 'stale-proof',
-      message: 'stale or forged frontier',
-      name: 'SdkError',
+      error: {
+        type: 'stale-proof',
+        code: 'stale-proof',
+        message: 'stale or forged frontier',
+        name: 'SdkError',
+      },
     })
 
     fixtures.composerSendMock.mockRejectedValueOnce(new Error('boom'))
@@ -201,8 +198,7 @@ describe('pledge and cancel', () => {
     expect(call).toMatchObject({ args: { k: 2, amount: 1_000_000n }, extraFee: { amountInMicroAlgo: 4_000n } })
     expect(call?.boxReferences).toHaveLength(1)
     expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'cancelPledge',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('pledge.cancel.requested', {
       appId: '9',
       sender: 'ADDRESS',
       position: 2,
@@ -218,13 +214,14 @@ describe('pledge and cancel', () => {
     await expect(
       transactions.cancelPledge(9n, fixtures.session, { position: 2, amount: 1_000_000n, txidHex: 'ab'.repeat(32) }),
     ).rejects.toThrow('pledging is closed')
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'cancelPledge',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.cancel.failed', {
       appId: '9',
-      type: 'chain-state',
-      code: 'pledging-closed',
-      message: 'pledging is closed',
-      name: 'SdkError',
+      error: {
+        type: 'chain-state',
+        code: 'pledging-closed',
+        message: 'pledging is closed',
+        name: 'SdkError',
+      },
     })
   })
 })

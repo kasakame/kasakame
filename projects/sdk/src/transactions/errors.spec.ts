@@ -315,8 +315,19 @@ describe('throwSdkError', () => {
   it('logs a bare failure without optional context', () => {
     const error = new SdkError('unknown', 'boom')
 
-    expect(() => throwSdkError(error)).toThrow(error)
-    expect(loggerMock.error).toHaveBeenCalledWith('operation.failed', { type: 'unknown', message: 'boom', name: 'SdkError' })
+    expect(() => throwSdkError('pledge', error)).toThrow(error)
+    expect(loggerMock.error).toHaveBeenCalledWith('pledge.failed', {
+      error: { type: 'unknown', message: 'boom', name: 'SdkError' },
+    })
+  })
+
+  it('uses the read failure event for a read operation', () => {
+    const error = new SdkError('not-found', 'missing')
+
+    expect(() => throwSdkError('getCampaign', error)).toThrow(error)
+    expect(loggerMock.warn).toHaveBeenCalledWith('campaign.read.failed', {
+      error: { type: 'not-found', message: 'missing', name: 'SdkError' },
+    })
   })
 
   it('logs the full classified context and a debug diagnostic', () => {
@@ -329,39 +340,34 @@ describe('throwSdkError', () => {
       trace: ['op 1'],
     })
 
-    expect(() => throwSdkError(error)).toThrow(error)
-    expect(loggerMock.debug).toHaveBeenCalledWith('operation.diagnostic', {
+    expect(() => throwSdkError('claim', error)).toThrow(error)
+    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
       operation: 'claim',
       appId: '9',
       txId: 'TX',
       pc: 7,
       trace: ['op 1'],
     })
-    expect(loggerMock.error).toHaveBeenCalledWith('operation.failed', {
-      operation: 'claim',
+    expect(loggerMock.error).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      type: 'network',
-      code: 'offline',
-      txId: 'TX',
-      message: 'down',
-      name: 'SdkError',
+      error: { type: 'network', code: 'offline', txId: 'TX', message: 'down', name: 'SdkError' },
     })
   })
 
   it('caps the diagnostic trace and skips an empty trace', () => {
     const trace = Array.from({ length: 30 }, (_, index) => `op ${String(index)}`)
     const error = new SdkError('chain-state', 'boom', { trace })
-    expect(() => throwSdkError(error)).toThrow(error)
-    expect(loggerMock.debug).toHaveBeenCalledWith('operation.diagnostic', { trace: trace.slice(0, 20) })
+    expect(() => throwSdkError('pledge', error)).toThrow(error)
+    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { trace: trace.slice(0, 20) })
 
     vi.clearAllMocks()
     const pcOnly = new SdkError('chain-state', 'boom', { pc: 4 })
-    expect(() => throwSdkError(pcOnly)).toThrow(pcOnly)
-    expect(loggerMock.debug).toHaveBeenCalledWith('operation.diagnostic', { pc: 4 })
+    expect(() => throwSdkError('pledge', pcOnly)).toThrow(pcOnly)
+    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { pc: 4 })
 
     vi.clearAllMocks()
     const emptyTrace = new SdkError('chain-state', 'boom', { trace: [] })
-    expect(() => throwSdkError(emptyTrace)).toThrow(emptyTrace)
+    expect(() => throwSdkError('pledge', emptyTrace)).toThrow(emptyTrace)
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 })
@@ -374,13 +380,9 @@ describe('submission wrappers', () => {
       (error: unknown) => error,
     )
     expect(withApp).toMatchObject({ type: 'routing', operation: 'claim', appId: 9n })
-    expect(loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'claim',
+    expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      type: 'routing',
-      code: 'campaign-not-open',
-      message: 'campaign is not open',
-      name: 'SdkError',
+      error: { type: 'routing', code: 'campaign-not-open', message: 'campaign is not open', name: 'SdkError' },
     })
 
     const withoutApp = await submitWithClassification('createCampaign', () => Promise.reject(new Error('boom'))).catch(
@@ -390,11 +392,8 @@ describe('submission wrappers', () => {
     expect(withoutApp).toMatchObject({ type: 'unknown', operation: 'createCampaign' })
     assert(withoutApp instanceof SdkError)
     expect(withoutApp.appId).toBeUndefined()
-    expect(loggerMock.error).toHaveBeenCalledWith('operation.failed', {
-      operation: 'createCampaign',
-      type: 'unknown',
-      message: 'boom',
-      name: 'SdkError',
+    expect(loggerMock.error).toHaveBeenCalledWith('campaign.create.failed', {
+      error: { type: 'unknown', message: 'boom', name: 'SdkError' },
     })
   })
 
@@ -408,8 +407,7 @@ describe('submission wrappers', () => {
 
     await expect(submitWithFreshProof(run, 'pledge', 9n)).resolves.toBe('ok')
     expect(calls).toBe(2)
-    expect(loggerMock.debug).toHaveBeenCalledWith('stale-proof.retry', {
-      operation: 'pledge',
+    expect(loggerMock.debug).toHaveBeenCalledWith('pledge.proof-retry', {
       appId: '9',
       message: 'stale or forged frontier',
     })
@@ -426,8 +424,7 @@ describe('submission wrappers', () => {
     }
 
     await expect(submitWithFreshProof(run, 'cancelPledge', 9n, { position: 3, amount: 1_000_000n })).resolves.toBe('ok')
-    expect(loggerMock.debug).toHaveBeenCalledWith('stale-proof.retry', {
-      operation: 'cancelPledge',
+    expect(loggerMock.debug).toHaveBeenCalledWith('pledge.cancel.proof-retry', {
       appId: '9',
       position: 3,
       amount: '1000000',

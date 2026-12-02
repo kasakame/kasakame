@@ -5,9 +5,10 @@ import type { WalletSession } from './clients.js'
 import { vaultClientFor } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import { logWriteAttempt, logWriteConfirmed, submitWithClassification } from './errors.js'
+import { submitWithClassification } from './errors.js'
 import { minimumFee } from './fees.js'
 import { fetchVaultBox, vaultBoxRef } from './vault.js'
+import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
  * Settle a failed campaign permissionlessly when the creator is gone; the vault reads the campaign's live global state, so the app must still exist.

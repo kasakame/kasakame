@@ -34,16 +34,14 @@ describe('registerCampaign', () => {
     })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
     expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.requested', {
       appId: '9',
       sender: 'ADDRESS',
       minFee: '1000',
       extraFee: '0',
     })
-    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.register.registered')?.[1]
     expect(confirmed).toMatchObject({
-      operation: 'registerCampaign',
       appId: '9',
       sender: 'ADDRESS',
       txIds: ['CLIENT'],
@@ -58,14 +56,10 @@ describe('registerCampaign', () => {
       skipped: true,
     })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledTimes(2)
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
-      appId: '9',
-      message: 'campaign already registered',
-    })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'already-registered',
+      message: 'campaign already registered',
     })
     expect(fixtures.loggerMock.warn).not.toHaveBeenCalled()
   })
@@ -83,8 +77,9 @@ describe('registerCampaign', () => {
       appId: 9n,
       skipped: true,
     })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('register.already-registered', {
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
+      reason: 'already-registered',
       message: failure.message,
       txId: 'TX1',
     })
@@ -95,13 +90,14 @@ describe('registerCampaign', () => {
 
     await expect(transactions.registerCampaign(9n, fixtures.session)).rejects.toThrow('not an official kasakame campaign')
     expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('campaign.register.failed', {
       appId: '9',
-      type: 'chain-state',
-      code: 'not-an-official-kasakame-campaign',
-      message: 'not an official kasakame campaign',
-      name: 'SdkError',
+      error: {
+        type: 'chain-state',
+        code: 'not-an-official-kasakame-campaign',
+        message: 'not an official kasakame campaign',
+        name: 'SdkError',
+      },
     })
   })
 
@@ -117,8 +113,7 @@ describe('registerCampaign', () => {
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()
     expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.info).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.skipped', {
-      operation: 'registerCampaign',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'no-registry',
     })

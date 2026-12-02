@@ -35,9 +35,7 @@ describe('refund', () => {
     expect(fixtures.paramsVaultRefundMock).not.toHaveBeenCalled()
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
     expect(fixtures.loadTreeMock.mock.calls[0]?.[3]).toStrictEqual({ vaultFallback: false })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'campaign' })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'refund',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.requested', {
       appId: '9',
       sender: 'ADDRESS',
       position: 0,
@@ -46,8 +44,8 @@ describe('refund', () => {
       minFee: '1000',
       extraFee: '4000',
     })
-    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'write.confirmed')?.[1]
-    expect(confirmed).toMatchObject({ operation: 'refund', appId: '9', sender: 'ADDRESS', txIds: ['GROUP'], position: 0 })
+    const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'refund.confirmed')?.[1]
+    expect(confirmed).toMatchObject({ appId: '9', sender: 'ADDRESS', txIds: ['GROUP'], position: 0 })
     expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
@@ -70,11 +68,9 @@ describe('refund', () => {
     expect(fixtures.paramsVaultRefundMock).toHaveBeenCalledOnce()
     expect(fixtures.paramsCampaignRefundMock).not.toHaveBeenCalled()
     expect(fixtures.loadTreeMock.mock.calls[0]?.[3]).toStrictEqual({ vaultFallback: true })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.route', { appId: '9', route: 'vault' })
     const call = fixtures.paramsVaultRefundMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ appReferences: [9n], extraFee: { amountInMicroAlgo: 3_000n } })
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.attempt', {
-      operation: 'refund',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.requested', {
       appId: '9',
       sender: 'ADDRESS',
       position: 0,
@@ -112,10 +108,10 @@ describe('refund', () => {
     expect(built[0]?.txn.group).toBeUndefined()
     expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('write.prepared', {
-      operation: 'refundGroup',
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.prepared', {
       appId: '9',
       txCount: 1,
+      route: 'campaign',
     })
   })
 
@@ -188,13 +184,14 @@ describe('refund', () => {
       'campaign is not open',
     )
     expect(fixtures.composerSendMock).toHaveBeenCalledTimes(2)
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('operation.failed', {
-      operation: 'refund',
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('refund.failed', {
       appId: '9',
-      type: 'routing',
-      code: 'campaign-not-open',
-      message: 'campaign is not open',
-      name: 'SdkError',
+      error: {
+        type: 'routing',
+        code: 'campaign-not-open',
+        message: 'campaign is not open',
+        name: 'SdkError',
+      },
     })
   })
 

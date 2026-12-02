@@ -46,13 +46,10 @@ describe('verifyDeployment', () => {
       `the Registry expects Campaign program hash ${'07'.repeat(32)}, but this SDK ships contracts ${SPECS_VERSION}`,
     )
     expect(fixtures.loggerMock.error).toHaveBeenCalledWith(
-      'read.failed',
+      'deployment.failed',
       expect.objectContaining({
-        operation: 'verifyDeployment',
         appId: '1001',
-        type: 'registry-mismatch',
-        message: failure.message,
-        name: 'SdkError',
+        error: { type: 'registry-mismatch', message: failure.message, name: 'SdkError' },
       }),
     )
   })
