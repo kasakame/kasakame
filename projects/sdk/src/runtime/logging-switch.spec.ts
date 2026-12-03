@@ -1,10 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { testSdkLogger } from '../../test/utils/logging.js'
-
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.restoreAllMocks()
-})
 
 describe('testSdkLogger', () => {
   it.each(['', 'silent'] as const)('is silent for %s', (level) => {

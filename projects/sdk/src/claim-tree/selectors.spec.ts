@@ -1,6 +1,6 @@
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
 import algosdk from 'algosdk'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { APP_SPEC as campaignSpec } from '../generated/CampaignClient.js'
 import { APP_SPEC as vaultSpec } from '../generated/ClaimsVaultClient.js'
 import {
@@ -12,6 +12,9 @@ import {
   SELECTOR_VAULT_PAY_CLAIM,
   SELECTOR_VAULT_REFUND,
 } from './selectors.js'
+
+vi.unmock('../generated/CampaignClient.js')
+vi.unmock('../generated/ClaimsVaultClient.js')
 
 /**
  * Compute an ARC-4 selector from the generated client's embedded ARC-56 method, not from a hand-written signature.

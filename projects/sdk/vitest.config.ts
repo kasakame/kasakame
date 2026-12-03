@@ -24,6 +24,24 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     passWithNoTests: true,
+    clearMocks: true,
+    restoreMocks: true,
+    unstubEnvs: true,
+    projects: [
+      {
+        test: {
+          name: 'unit',
+          include: ['src/**/*.spec.ts'],
+          setupFiles: ['./src/test/setup/generated.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'localnet',
+          include: ['test/**/*.test.ts'],
+        },
+      },
+    ],
     // Run test files by path, not by Vitest's default size/duration order.
     sequence: { sequencer: PathOrderSequencer },
     tags: [
@@ -44,6 +62,7 @@ export default defineConfig({
         'src/**/*.spec.ts', // Offline unit specs.
         'src/generated/**', // Generated clients from the contracts package.
         'src/**/test-fixtures.ts', // Shared test fixtures.
+        'src/test/**', // Shared test helpers, fakes, and setup.
         'test/**', // LocalNet integration suite.
       ],
       reporter: ['text', 'json-summary'],

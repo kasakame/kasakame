@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
-import type { SdkLogger } from './log.js'
+import type { SdkLogger } from '../runtime/log.js'
 
 /** Shared SDK logger mock used by the runtime, campaign, claim-tree, and transaction specs. */
 export const loggerMock = {
@@ -8,17 +8,6 @@ export const loggerMock = {
   info: vi.fn<SdkLogger['info']>(),
   warn: vi.fn<SdkLogger['warn']>(),
   error: vi.fn<SdkLogger['error']>(),
-}
-
-/** The runtime log module mock for `vi.mock('../runtime/log.js', ...)`. */
-export const runtimeLogModule = { sdkLogger: () => loggerMock }
-
-/** Clear the shared logger calls between tests. */
-export function resetLoggerMock(): void {
-  loggerMock.debug.mockClear()
-  loggerMock.info.mockClear()
-  loggerMock.warn.mockClear()
-  loggerMock.error.mockClear()
 }
 
 /**

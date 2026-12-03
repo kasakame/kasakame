@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
-import { loggerMock } from '../runtime/test-fixtures.js'
+import { loggerMock } from '../test/logger.js'
 import { logReadSkipped, readWithClassification } from './read.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
-
 beforeEach(() => {
-  vi.clearAllMocks()
+  setSdkLogger(loggerMock)
 })
 
 function rejectRead(error: Error): Promise<string> {

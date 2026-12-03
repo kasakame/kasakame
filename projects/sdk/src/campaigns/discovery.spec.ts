@@ -1,36 +1,18 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
+import { fakeAlgorand } from '../test/chain.js'
+import { registeredValueMock } from '../test/generated.js'
+import { loggerMock } from '../test/logger.js'
+import { configureTestSdk } from '../test/sdk.js'
 import { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
 const OTHER_CAMPAIGN_ID = 42n
 
-vi.mock('../runtime/config.js', () => ({
-  getSdkConfig: () => ({
-    algorand: {
-      client: {
-        indexer: {
-          searchForApplicationBoxes: (...args: unknown[]) => searchForApplicationBoxesMock(...args),
-        },
-      },
-    },
-    registryAppId: registryAppIdMock(),
-    vaultAppId: 2002n,
-  }),
-}))
-
-vi.mock('../generated/RegistryClient.js', () => ({
-  RegistryClient: class {
-    state = { box: { registered: { value: (...args: unknown[]) => registeredValueMock(...args) } } }
-  },
-}))
-
-const { registryAppIdMock, searchForApplicationBoxesMock, registeredValueMock } = vi.hoisted(() => ({
-  registryAppIdMock: vi.fn<(...args: unknown[]) => unknown>(() => 1001n),
+const { registryAppIdMock, searchForApplicationBoxesMock } = vi.hoisted(() => ({
+  registryAppIdMock: vi.fn<() => bigint>(() => 1001n),
   searchForApplicationBoxesMock: vi.fn<(...args: unknown[]) => unknown>(),
-  registeredValueMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 // Indexer `searchForApplicationBoxes` returns a limit/nextToken/do chain, mocked per app id: 1001n => registry boxes, 2002n => vault boxes.
@@ -93,9 +75,18 @@ function boxSearchBuilder(getBoxes: () => { name: Uint8Array }[]): unknown {
   }
 }
 
+function configureDiscovery(): void {
+  configureTestSdk({
+    algorand: fakeAlgorand({ indexer: { searchForApplicationBoxes: searchForApplicationBoxesMock } }),
+    registryAppId: registryAppIdMock(),
+  })
+  setSdkLogger(loggerMock)
+}
+
 beforeEach(() => {
-  vi.resetAllMocks()
+  registryAppIdMock.mockReset()
   registryAppIdMock.mockReturnValue(1001n)
+  registeredValueMock.mockReset()
   registryBoxesValue = { boxes: [], nextToken: undefined }
   vaultBoxesValue = { boxes: [], nextToken: undefined }
   searchForApplicationBoxesMock.mockImplementation((appId) => {
@@ -109,13 +100,8 @@ beforeEach(() => {
   vaultLimitMock.mockImplementation(() => vaultChain)
   vaultNextTokenMock.mockImplementation(() => vaultChain)
   vaultDoMock.mockImplementation(() => Promise.resolve(vaultBoxesValue))
+  configureDiscovery()
 })
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
-
-beforeEach(resetLoggerMock)
 
 describe('enumerateCampaigns', () => {
   it('lists registry-registered campaign ids', async () => {
@@ -197,6 +183,7 @@ describe('enumerateCampaigns', () => {
 
   it('skips the registry when no registry is configured', async () => {
     registryAppIdMock.mockReturnValue(0n)
+    configureDiscovery()
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
     const ids = await enumerateCampaigns()
     expect(ids).toStrictEqual(new Set([9n]))
@@ -277,6 +264,7 @@ describe('isRegistered', () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     registryAppIdMock.mockReturnValue(0n)
+    configureDiscovery()
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()
     expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })

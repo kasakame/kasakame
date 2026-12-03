@@ -1,16 +1,12 @@
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { chainMocks } from '../test/chain.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -23,7 +19,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('registerCampaign', () => {
   it('registerCampaign retries registration and tolerates an already-registered campaign', async () => {
@@ -33,7 +33,7 @@ describe('registerCampaign', () => {
       appId: 9n,
     })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.requested', {
       appId: '9',
       sender: 'ADDRESS',
@@ -89,7 +89,7 @@ describe('registerCampaign', () => {
     fixtures.sendRegisterMock.mockRejectedValueOnce(new Error('not an official kasakame campaign'))
 
     await expect(transactions.registerCampaign(9n, fixtures.session)).rejects.toThrow('not an official kasakame campaign')
-    expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
+    expect(chainMocks.indexerHealth).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('campaign.register.failed', {
       appId: '9',
       error: {
@@ -102,7 +102,7 @@ describe('registerCampaign', () => {
   })
 
   it('registerCampaign is a no-op when no registry is configured', async () => {
-    fixtures.registryAppIdMock.mockReturnValue(0n)
+    fixtures.configureNoRegistry()
 
     await expect(transactions.registerCampaign(9n, fixtures.session)).resolves.toStrictEqual({
       txIds: [],
@@ -111,7 +111,7 @@ describe('registerCampaign', () => {
     })
 
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()
-    expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
+    expect(chainMocks.indexerHealth).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.info).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',

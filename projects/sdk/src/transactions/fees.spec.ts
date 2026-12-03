@@ -1,12 +1,11 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loggerMock } from '../runtime/test-fixtures.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock } from '../test/logger.js'
 import { minimumFee } from './fees.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
-
 beforeEach(() => {
-  vi.clearAllMocks()
+  setSdkLogger(loggerMock)
 })
 
 describe('minimumFee', () => {

@@ -2,7 +2,8 @@ import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
-import { loggerMock } from '../runtime/test-fixtures.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { loggerMock } from '../test/logger.js'
 import {
   classifyChainError,
   CONTRACT_ERROR_CODES,
@@ -15,10 +16,8 @@ import {
   throwSdkError,
 } from './errors.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../runtime/test-fixtures.js')).runtimeLogModule)
-
 beforeEach(() => {
-  vi.clearAllMocks()
+  setSdkLogger(loggerMock)
 })
 
 function logicError(

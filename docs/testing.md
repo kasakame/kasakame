@@ -99,7 +99,7 @@ tree enters the gate automatically.
 | `constants` | `vitest.config.ts` | `src/index.ts` | Specs. |
 | `utils` | `vitest.config.ts` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `work-tracking/config.ts`, `work-tracking/gh.ts` | `release/**` (npm/GitHub/tarball workflows), the issue/automation CLIs (live GitHub project). |
 | `contracts` | `vitest.config.mts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, generated artifacts, `deploy/index.ts` (deploy CLI), `scripts/advance-time.ts`, `scripts/fund-account.ts`, `scripts/demo/seed.ts`, and `scripts/demo/unseed.ts` (LocalNet/TestNet). |
-| `sdk` | `vitest.config.ts` | `src/**/*.ts` | Generated clients, fixtures, specs, `test/**`. |
+| `sdk` | `vitest.config.ts` | `src/**/*.ts` | Generated clients, fixtures, `src/test/**` helpers, specs, `test/**`. |
 | `cli` | `vitest.config.ts` | `src/**/*.ts` | Bin entry, command fixtures, specs. |
 | `frontend` | `vitest.config.ts` | `src/**/*.{ts,tsx}` | `App.tsx` shell, `main.tsx` entry, `vite-env.d.ts` types, `interfaces/network.ts` type-only, `src/test/**` fixtures, `scripts/**` manual tools, specs. |
 | `backend` | `vitest.config.ts` | `src/**/*.ts` | `src/index.ts` listen entry, `scripts/**` manual tools, fixtures, specs. |
@@ -168,14 +168,42 @@ An invalid value fails before the tests start. Accepted values are `silent`,
 AlgoKit's logger and the SDK's structured logger; the SDK LocalNet fixture passes
 a level-filtered logger to `configureSdk`. The event names and context keys are in
 the [SDK event catalog](sdk.md#logging). SDK specs import the shared `loggerMock`
-and `runtimeLogModule` from `src/runtime/test-fixtures.ts`; call
-`resetLoggerMock()` between tests so the shared spies start clean. Explicit
-`console.log` calls need their own removal. The cap-scale progress lines in
+from `src/test/logger.ts`; `vitest.setup.ts` clears calls and resets the SDK
+logger after each test, and unit specs configure a fresh session in `beforeEach`.
+Explicit `console.log` calls need their own removal. The cap-scale progress lines in
 `fast-pledge.ts` remain, because that workflow runs for hours and needs a
-heartbeat. Assertion failures print
-expected and received values
-independently. The randomized sequence engine includes the scale, seed, step,
-and actions in its failure messages.
+heartbeat. Assertion failures print expected and received values independently.
+The randomized sequence engine includes the scale, seed, step, and actions in its
+failure messages.
+
+## Test doubles
+
+Use the narrowest double that exercises the behavior:
+
+- **Fixture** - shared data or objects such as `campaignApp`, `vaultBox`, and `session`.
+- **Stub** - a function with a preset return, such as `vi.fn().mockResolvedValue(...)`.
+- **Mock or spy** - a function that records calls for `toHaveBeenCalledWith`.
+- **Fake** - a working lightweight implementation of a boundary, such as `fakeAlgorand`.
+
+Mock the boundary you cannot inject, not the SDK's internal modules. The SDK
+injects the `AlgorandClient` through `configureSdk` and the logger through
+`setSdkLogger`, so unit specs configure the shared fake chain and logger instead
+of mocking `runtime/config.js` or `runtime/log.js`. Do not mock internal modules
+such as `campaigns/read`, `claim-tree/load`, `runtime/indexer.js`, or
+`runtime/clock.js` when the fake chain can drive the real code. The claim-tree
+proof mocks in the write specs are the documented exception, and the campaign
+list stubs its leaf reader because claim-tree replay has its own suite.
+
+Generated clients stay a module-mock boundary because codegen constructs them
+internally. The unit project mocks them once in
+`src/test/setup/generated.ts`; the LocalNet project runs with the real clients.
+
+Shared fixtures live in `src/test/`; domain fixtures stay in
+`src/<domain>/test-fixtures.ts`; unit specs stay beside their source. The Vitest
+config sets `clearMocks`, `restoreMocks`, and `unstubEnvs`, and the setup file
+resets the SDK logger after each test. Unit specs configure a fresh session in
+`beforeEach`; call `resetTestSdk()` when a test needs to clear the session
+explicitly. See the [Vitest mocking guide](https://vitest.dev/guide/mocking/modules).
 
 ## Integration test order
 

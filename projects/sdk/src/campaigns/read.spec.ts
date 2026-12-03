@@ -1,10 +1,12 @@
-import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_STATUS_CLAIMED_HEX } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { configureSdk } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { loggerMock } from '../runtime/test-fixtures.js'
+import { campaignApp, kv, tealUint } from '../test/campaigns.js'
+import { fakeAlgorand } from '../test/chain.js'
+import { loggerMock } from '../test/logger.js'
+import { configureTestSdk } from '../test/sdk.js'
+import { campaignBoxValueMock, vaultBox } from '../transactions/test-fixtures.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
 const indexerMock = vi.hoisted(() => ({
@@ -17,68 +19,14 @@ const indexerMock = vi.hoisted(() => ({
 const CAMPAIGN_ID = 42n
 const OTHER_CAMPAIGN_ID = 44n
 const loadMyLeavesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
-const fetchVaultBoxMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
+// Boundary: list aggregation is tested with a stubbed leaf reader; replay is covered in claim-tree specs.
 vi.mock('../claim-tree/indexer/load.js', async () => {
   const actual = await vi.importActual('../claim-tree/indexer/load.js')
   return { ...actual, loadMyLeaves: (...args: unknown[]) => loadMyLeavesMock(...args) }
 })
 
-vi.mock('../transactions/vault.js', () => ({
-  VAULT_BOX_STATUS_FAILED: 2,
-  fetchVaultBox: (...args: unknown[]) => fetchVaultBoxMock(...args),
-}))
-
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
-
-function fakeAlgorand(): AlgorandClient {
-  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake for the read path; only the indexer and clock are used.
-  return {
-    client: {
-      indexer: indexerMock,
-      algod: {
-        status: () => ({ do: () => Promise.resolve({ lastRound: 5n }) }),
-        block: () => ({ headerOnly: () => ({ do: () => Promise.resolve({ block: { header: { timestamp: 1_000n } } }) }) }),
-      },
-    },
-  } as unknown as AlgorandClient
-}
-
-function tealUint(value: bigint): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: new Uint8Array(), type: 2, uint: value })
-}
-
-function tealBytes(value: Uint8Array): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: value, type: 1, uint: 0n })
-}
-
-function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexerModels.TealKeyValue {
-  return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
-}
-
-function campaignApp(
-  overrides: { id?: bigint; deadline?: bigint; raised?: bigint; status?: bigint } = {},
-): algosdk.indexerModels.Application {
-  const globalState = [
-    kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
-    kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
-    kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
-    kv('goal', tealUint(10_000_000n)),
-    kv('deadline', tealUint(overrides.deadline ?? 2_000n)),
-    kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
-    kv('status', tealUint(overrides.status ?? 0n)),
-    kv('root', tealBytes(new Uint8Array(32))),
-    kv('n', tealUint(0n)),
-  ]
-  return new algosdk.indexerModels.Application({
-    id: overrides.id ?? CAMPAIGN_ID,
-    params: new algosdk.indexerModels.ApplicationParams({
-      approvalProgram: new Uint8Array(),
-      clearStateProgram: new Uint8Array(),
-      globalState,
-    }),
-  })
-}
 
 // A chainable indexer builder for lookup endpoints.
 function lookupBuilder(response: unknown, throws = false): unknown {
@@ -129,10 +77,9 @@ function registrationBoxName(appId: bigint): Uint8Array {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
   clearCachedCampaigns()
-  fetchVaultBoxMock.mockResolvedValue(undefined)
-  configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
+  campaignBoxValueMock.mockResolvedValue(undefined)
+  configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }) })
 })
 
 describe('cached base list', () => {
@@ -246,7 +193,7 @@ describe('listCampaigns', () => {
   })
 
   it('falls back to the full scan without a registry', async () => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
     const official = campaignApp({ id: CAMPAIGN_ID })
     const unrelated = new algosdk.indexerModels.Application({
       id: OTHER_CAMPAIGN_ID,
@@ -264,7 +211,7 @@ describe('listCampaigns', () => {
   })
 
   it('follows application scan pages without a registry', async () => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
     const pages = [{ applications: [campaignApp({ id: CAMPAIGN_ID })], nextToken: 't' }, { applications: [campaignApp({ id: 43n })] }]
     indexerMock.searchForApplications.mockImplementation(() => ({
       limit: () => ({
@@ -289,7 +236,7 @@ describe('listCampaigns', () => {
   })
 
   it('includes viewer pledges in the full scan without a registry', async () => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID })]))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
@@ -299,9 +246,9 @@ describe('listCampaigns', () => {
   })
 
   it('uses the vault fallback for a failed campaign in the full scan', async () => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 0n, vaultAppId: 2002n })
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID, deadline: 500n })]))
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([])
 
     const { campaigns } = await listCampaigns('ADDRESS')
@@ -313,7 +260,7 @@ describe('listCampaigns', () => {
 describe('getCampaign', () => {
   it('returns the campaign with the viewer pledge', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.id).toBe(CAMPAIGN_ID)
@@ -395,12 +342,7 @@ describe('getCampaign', () => {
         ],
       }),
     )
-    fetchVaultBoxMock.mockResolvedValue({
-      paidIn: 7_000_000n,
-      paidOut: 1_000_000n,
-      status: Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16),
-      settledAt: 1_500n,
-    })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16), 1_500n))
 
     expect(await getCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toStrictEqual({
       id: OTHER_CAMPAIGN_ID,
@@ -415,7 +357,7 @@ describe('getCampaign', () => {
       deleted: true,
     })
     expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(campaignBoxValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
     expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
