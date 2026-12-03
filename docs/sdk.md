@@ -69,6 +69,60 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/chain/clients.ts` and `src/chain/contract-errors.ts`. The lint zone enforces it.
 
+### Operation contract
+
+The API report at [projects/sdk/etc/kasakame-sdk.api.md](../projects/sdk/etc/kasakame-sdk.api.md) lists every export, parameter, and return type. `npm run api:check` in `projects/sdk` fails when the report is stale. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers appear in the API report and do not log or access the chain.
+
+Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected absence, skip, and partial outcomes; every other failure throws. Contract asserts classify as `chain-state` with a code from `CONTRACT_ERROR_CODES`, input bounds classify as `validation`, a program hash mismatch classifies as `registry-mismatch`, and wallet failures use `wallet-rejected` or `session`.
+
+`*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
+
+#### Reads
+
+| Operation | Returns | Absence or skip | Events |
+| --- | --- | --- | --- |
+| `fetchChainTimestamp` | `bigint` | none | `chain.timestamp*` |
+| `waitForIndexerRound`, `waitForIndexerCatchUp` | `void` | none | `indexer.wait*`, `indexer.timeout`, `indexer.wait-failed` |
+| `fetchCampaign` | `CampaignViewModel` | throws `not-found` with `campaign-not-found`, `campaign-not-indexed`, or `not-a-campaign` | `campaign.read*` |
+| `fetchCampaignHeader` | `CampaignHeader` | throws `not-found` with `campaign-not-found` or `campaign-not-indexed` | `campaign.header*` |
+| `listCampaigns` | `CampaignListResult` | a missing registered id is skipped; other failures throw | `campaigns.list*` |
+| `fetchMyPledgeTotal` | `bigint`; `0n` when no live leaves | none | `pledge.read*` |
+| `fetchMyLeaves` | `BackerLeaf[]`; `[]` when none | none | `leaves.read*` |
+| `fetchPledges`, `fetchSpends` | `PledgeEvent[]`, `SpendEvent[]` | none | `pledges.read*`, `spends.read*` |
+| `fetchRegisteredCampaignIds` | `Set<bigint>` | none | `registry.scan*` |
+| `isRegistered` | `boolean`; `false` when not registered or no Registry | none | `registry.is-registered*` |
+| `fetchCampaignIds` | `Set<bigint>` | none | `campaigns.enumerate*` |
+| `fetchVaultBox` | `VaultBoxView` | throws `not-found` with `vault-box-missing`; a wrong-length box throws `chain-state` | `vault.box*` |
+| `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | none | `vault.config*` |
+| `loadTree` | `TreeState` | none | `tree.load*` |
+| `verifyDeployment` | `void` | no Registry is a skipped success; a mismatch throws `registry-mismatch` | `deployment.*` |
+
+#### Writes
+
+| Operation | Returns | Skip or partial outcome | Events |
+| --- | --- | --- | --- |
+| `createCampaign` | `CreateCampaignResult` | registration failure is nested and does not throw; a skipped registration carries a reason | `campaign.create*`, `campaign.register*` |
+| `registerCampaign` | `RegisterCampaignResult` | `skipped: true` with `reason` when already registered or no Registry | `campaign.register*` |
+| `pledge`, `cancelPledge` | `WriteConfirmation` | none | `pledge*`, `pledge.cancel*` |
+| `refund` | `WriteConfirmation` | none | `refund*` |
+| `claim` | `WriteConfirmation` | none | `claim*` |
+| `deleteCampaign` | `WriteConfirmation` | the unregister step can be a skipped no-op | `campaign.delete*`, `campaign.unregister*` |
+| `settleOpen` | `WriteConfirmation` | none | `vault.settle-open*` |
+| `releaseClaimed` | `WriteConfirmation` | a missing box is a contract no-op | `vault.release-claimed*` |
+| `finalize` | `WriteConfirmation` | none | `vault.finalize*` |
+
+#### Absence and skips
+
+An absence means the requested resource does not exist. A public read throws `SdkError('not-found')` with a code from `READ_ABSENCE_CODES` and logs the read's skip event once at `debug`. A skip means the operation intentionally performs no work. It returns a success result with `skipped: true` and a `reason`, and logs the operation's skip event at `debug`. Chain operations never return `undefined` to signal either.
+
+#### Codes and messages
+
+`SdkError.type` and `SdkError.code` are stable public identifiers. The message is developer-facing and can change. Branch on `type` for the recovery path and on `code` only when the action depends on the specific reason. `CONTRACT_ERROR_CODES` lists the contract codes and `READ_ABSENCE_CODES` lists the read absences. Both are closed sets, so a new assert adds a code. Do not match message text.
+
+#### Result shapes
+
+`WriteConfirmation` is the default write result. An operation gets a named result only when it adds fields or a non-throwing partial outcome. `CreateCampaignResult` adds `appId`, `appAddress`, and the nested `registration` outcome. `RegisterCampaignResult` adds the skip `reason`. The nested result has three arms: success with transaction ids, skipped with a reason, or failure with the classified `SdkError`. A failed registration does not throw because the campaign already exists.
+
 ### Naming
 
 A function name describes its result and the source that produces it. Use `fetch` for chain, indexer, or contract reads; `get` for a cache or a synchronous lookup; `list` for a collection read; `load` for a composite read assembled from several reads; `send` for one submitted group; `submit` for a send that logs its final failure; `retryOn` for a submission repeated on a named recoverable failure; `fail` for a typed failure that is logged and thrown; `build` for transaction assembly without sending; and `decode`/`encode` for pure byte transforms. Pure mappers and builders may name the result directly, such as `campaignFromHeader`, `campaignFromApplication`, `pledgeGroup`, and `refundGroup`.
@@ -281,7 +335,7 @@ Delete keeps one atomic group `[unregister, delete]` and one send. It logs `camp
 | `refund.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
 | `contract.diagnostic` | `debug` | `operation?`, `appId?`, `txId?`, `pc`, `trace` |
 
-`validation`, `routing`, `not-found`, `chain-state`, and `stale-proof` log at `warn`; `registry-mismatch`, `network`, and `unknown` log at `error`. `contract.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; the failure event keeps the message and ids.
+`validation`, `wallet-rejected`, `session`, `routing`, `not-found`, `chain-state`, and `stale-proof` log at `warn`; `registry-mismatch`, `network`, and `unknown` log at `error`. `contract.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; the failure event keeps the message and ids.
 
 Enumerated context values:
 
@@ -583,18 +637,18 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
-| Kind | Meaning |
-| --- | --- |
-| `validation` | Input or configuration rejected before submission (bounds, spec missing). |
-| `wallet-rejected` | The wallet rejected, denied, or dismissed the signing request; expected at `warn`. |
-| `session` | The wallet bridge or session is dead; reconnect, expected at `warn`. |
-| `registry-mismatch` | The Registry expects another Campaign program hash. |
-| `stale-proof` | A concurrent write moved the Merkle root; the SDK rebuilds proofs and retries once. |
-| `routing` | The campaign path stopped being valid (for example `campaign is not open`); refunds re-read the vault box and re-route once. |
-| `chain-state` | Another contract assert rejected the write. |
-| `not-found` | The application no longer exists; refunds treat it like routing. |
-| `network` | The node or indexer was unreachable. |
-| `unknown` | Anything the classifier does not recognize. |
+| Kind | Meaning | Log level |
+| --- | --- | --- |
+| `validation` | Input or configuration rejected before submission (bounds, spec missing). | `warn` |
+| `wallet-rejected` | The wallet rejected, denied, or dismissed the signing request. | `warn` |
+| `session` | The wallet bridge or session is dead; reconnect. | `warn` |
+| `registry-mismatch` | The Registry expects another Campaign program hash. | `error` |
+| `stale-proof` | A concurrent write moved the Merkle root; the SDK rebuilds proofs and retries once. | `warn` |
+| `routing` | The campaign path stopped being valid (for example `campaign is not open`); refunds re-read the vault box and re-route once. | `warn` |
+| `chain-state` | Another contract assert rejected the write. | `warn` |
+| `not-found` | The application no longer exists; refunds treat it like routing. | `warn` |
+| `network` | The node or indexer was unreachable. | `error` |
+| `unknown` | Anything the classifier does not recognize. | `error` |
 
 `code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success.
 

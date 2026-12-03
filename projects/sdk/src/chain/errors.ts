@@ -5,7 +5,7 @@ import { CONTRACT_ERROR_MESSAGES } from './contract-errors.js'
 import { failureEventFor } from './events.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
-export type { SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
+export type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
 const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set([
