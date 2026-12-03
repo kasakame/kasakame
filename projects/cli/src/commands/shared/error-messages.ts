@@ -31,6 +31,16 @@ const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|
 const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
 
 /**
+ * User-facing CLI copy for a classified SDK code, when one is mapped.
+ *
+ * @param code The SDK code.
+ * @returns The mapped copy, or undefined when the code has no dedicated message.
+ */
+export function codeMessage(code: string | undefined): string | undefined {
+  return code === undefined ? undefined : CODE_MESSAGES[code]
+}
+
+/**
  * User-facing CLI message for a failure; raw chain traces stay out of normal output.
  *
  * @param error The caught failure.
@@ -48,12 +58,10 @@ export function cliErrorMessage(error: unknown, command?: CommandName, appId?: b
 }
 
 function sdkMessage(error: SdkError, command: CommandName | undefined, appId: bigint | undefined): string {
-  if (error.code !== undefined) {
-    const codeMessage = CODE_MESSAGES[error.code]
-    if (codeMessage !== undefined) return codeMessage
-    if (error.code.startsWith('only-the-creator') || error.code.startsWith('only-the-campaign-creator')) {
-      return 'Only the campaign creator can do that.'
-    }
+  const copy = codeMessage(error.code)
+  if (copy !== undefined) return copy
+  if (error.code?.startsWith('only-the-creator') === true || error.code?.startsWith('only-the-campaign-creator') === true) {
+    return 'Only the campaign creator can do that.'
   }
   switch (error.type) {
     case 'stale-proof':

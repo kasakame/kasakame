@@ -1,7 +1,113 @@
-import { SdkError } from '@kasakame/sdk'
+import { CONTRACT_ERROR_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { CommandName } from '../../options.js'
-import { cliErrorMessage } from './error-messages.js'
+import { cliErrorMessage, codeMessage } from './error-messages.js'
+
+// Codes without dedicated copy; the type, prefix, or command fallback is deliberate.
+const FALLBACK_CODES: readonly string[] = [
+  'amount-must-be-greater-than-zero',
+  'application-exists',
+  'bad-frontier-length',
+  'bad-path-length',
+  'bad-peaks-length',
+  'bad-root-length',
+  'bad-txid-length',
+  'box-must-have-value',
+  'campaign-already-claimed',
+  'campaign-program-hash-must-be-32-bytes',
+  'campaign-state-missing',
+  'campaign-vault-is-not-the-official-vault',
+  'cannot-delete-a-campaign-with-live-pledges',
+  'check-globalstate-exists',
+  'creator-self-pledge',
+  'credit-amount-mismatch',
+  'credit-app-mismatch',
+  'credit-args-mismatch',
+  'credit-must-be-a-noop-call',
+  'credit-must-be-the-final-transaction-in-the-group',
+  'credit-must-call-the-vault',
+  'credit-must-come-from-the-pledger',
+  'credit-must-follow-pledge',
+  'credit-pledge-app-mismatch',
+  'credit-pledge-args-mismatch',
+  'credit-pledge-must-be-a-noop-call',
+  'credit-pledge-selector-mismatch',
+  'credit-pledge-sender-mismatch',
+  'credit-selector-mismatch',
+  'deadline-must-be-at-least-one-day-out',
+  'deadline-must-be-in-the-future',
+  'deadline-too-far',
+  'delete-args-mismatch',
+  'delete-must-be-deleteapplication',
+  'delete-must-come-from-the-creator',
+  'delete-must-follow-unregister',
+  'delete-must-target-the-campaign',
+  'delete-selector-mismatch',
+  'goal-below-minimum',
+  'goal-too-large',
+  'invalid-array-length-header',
+  'invalid-campaign-status',
+  'invalid-number-of-bytes-for-arc4-dynamic-array-arc4-uint8',
+  'invalid-number-of-bytes-for-arc4-static-array-arc4-uint8-32',
+  'invalid-number-of-bytes-for-arc4-uint64',
+  'leaf-must-not-be-zero',
+  'matching-payment-not-found-in-group',
+  'metadata-uri-must-be-117-bytes-or-fewer',
+  'must-be-called-from-the-top-level',
+  'must-be-called-on-app-creation',
+  'n-above-maximum',
+  'no-peaks',
+  'not-the-campaign-app',
+  'not-the-official-vault-program',
+  'nothing-to-claim',
+  'nothing-to-pay-back',
+  'official-program-hash-not-configured',
+  'official-vault-not-configured',
+  'only-the-campaign-creator-can-register',
+  'only-the-campaign-creator-can-unregister',
+  'only-the-creator-can-claim',
+  'only-the-creator-can-delete',
+  'paidin-overflow',
+  'payment-must-be-made-to-the-registry',
+  'payment-must-be-made-to-the-vault',
+  'payment-must-come-from-the-caller',
+  'payment-must-immediately-precede-pledge',
+  'payment-must-not-close',
+  'payment-must-not-rekey',
+  'pledge-below-minimum',
+  'pledge-must-be-greater-than-zero',
+  'pledge-too-large',
+  'raised-overflow',
+  'refund-must-be-greater-than-zero',
+  'refund-window-too-long',
+  'refund-window-too-short',
+  'register-must-be-the-final-transaction-in-the-group',
+  'registration-deposit-must-be-exact',
+  'registry-required',
+  'stale-proof',
+  'sweep-target-must-not-be-the-registry',
+  'sweep-target-must-not-be-the-vault',
+  'sweep-target-must-not-be-zero',
+  'title-must-be-123-bytes-or-fewer',
+  'title-must-not-be-empty',
+  'transaction-type-is-appl',
+  'transaction-type-is-pay',
+  'unknown-position',
+  'unregister-app-mismatch',
+  'unregister-args-mismatch',
+  'unregister-must-be-a-noop-call',
+  'unregister-must-call-the-registry',
+  'unregister-must-come-from-the-creator',
+  'unregister-must-precede-delete',
+  'unregister-selector-mismatch',
+  'vault-already-bound',
+  'vault-is-not-bound-to-this-registry',
+  'vault-program-hash-must-be-32-bytes',
+  'vault-program-hash-not-configured',
+  'vault-refund-window-mismatch',
+  'vault-required',
+  'vault-sweep-target-mismatch',
+]
 
 describe('cliErrorMessage', () => {
   it('maps known SDK codes', () => {
@@ -41,6 +147,11 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'some-other-code' }), 'claim')).toBe(
       'Could not claim the campaign. Please try again.',
     )
+  })
+
+  it('maps every SDK contract code or lists it as a deliberate fallback', () => {
+    const unmapped = CONTRACT_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
+    expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 
   it('maps SDK kinds', () => {

@@ -9,6 +9,7 @@ const contractsPackage: unknown = require('../../contracts/package.json')
 
 // The public runtime surface: adding, removing, or renaming an export requires an explicit update here and in docs/sdk.md.
 const PUBLIC_EXPORTS = [
+  'CONTRACT_ERROR_CODES',
   'MAX_TREE_SIZE',
   'SPECS_VERSION',
   'SdkError',

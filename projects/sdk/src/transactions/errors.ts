@@ -176,6 +176,11 @@ function errorCodeFor(text: string): string | undefined {
   return MESSAGE_CODES[contractMessage] ?? slug(contractMessage)
 }
 
+/** Stable code for every generated contract assert, sorted and deduplicated. */
+export const CONTRACT_ERROR_CODES: readonly string[] = [
+  ...new Set(CONTRACT_ERROR_MESSAGES.map((message) => MESSAGE_CODES[message] ?? slug(message))),
+].sort()
+
 /** The assert message and optional contract diagnostics from a logic error. */
 interface LogicDetails {
   message: string
