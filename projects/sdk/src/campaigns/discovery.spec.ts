@@ -5,7 +5,7 @@ import { fakeAlgorand } from '../test/chain.js'
 import { registeredValueMock } from '../test/generated.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './index.js'
+import { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
 const OTHER_CAMPAIGN_ID = 42n
@@ -103,7 +103,7 @@ beforeEach(() => {
   configureDiscovery()
 })
 
-describe('enumerateCampaigns', () => {
+describe('fetchCampaignIds', () => {
   it('lists registry-registered campaign ids', async () => {
     registryBoxesValue = {
       boxes: [
@@ -112,7 +112,7 @@ describe('enumerateCampaigns', () => {
       ],
       nextToken: undefined,
     }
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, OTHER_CAMPAIGN_ID]))
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
@@ -125,7 +125,7 @@ describe('enumerateCampaigns', () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
 
-    await enumerateCampaigns()
+    await fetchCampaignIds()
     const registryScan = debug.mock.calls.find(([event]) => event === 'registry.scan')?.[1]
     expect(registryScan).toMatchObject({ registryAppId: '1001', pages: 1, boxes: 1, decoded: 1 })
     expect(registryScan?.durationMs).toStrictEqual(expect.any(Number))
@@ -137,19 +137,19 @@ describe('enumerateCampaigns', () => {
   it('includes vault-boxed campaigns not registered with the registry', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
   })
 
   it('dedupes campaigns present in both the registry and the vault', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID]))
   })
 
   it('returns an empty set when neither source lists campaigns', async () => {
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set())
   })
 
@@ -171,7 +171,7 @@ describe('enumerateCampaigns', () => {
       ],
       nextToken: undefined,
     }
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
     expect(debug).toHaveBeenCalledWith('campaign.decode.invalid-box', { nameHex: '7200000000000000', prefix: REGISTRATION_BOX_PREFIX_BYTE })
     expect(debug).toHaveBeenCalledWith('campaign.decode.invalid-box', {
@@ -185,7 +185,7 @@ describe('enumerateCampaigns', () => {
     registryAppIdMock.mockReturnValue(0n)
     configureDiscovery()
     vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([9n]))
     expect(searchForApplicationBoxesMock).not.toHaveBeenCalledWith(1001n)
     expect(searchForApplicationBoxesMock).toHaveBeenCalledWith(2002n)
@@ -198,7 +198,7 @@ describe('enumerateCampaigns', () => {
     vaultDoMock
       .mockResolvedValueOnce({ boxes: [], nextToken: 'vt' })
       .mockResolvedValueOnce({ boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined })
-    const ids = await enumerateCampaigns()
+    const ids = await fetchCampaignIds()
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, OTHER_CAMPAIGN_ID, 9n]))
     expect(registryNextTokenMock).toHaveBeenCalledWith('t')
     expect(vaultNextTokenMock).toHaveBeenCalledWith('vt')

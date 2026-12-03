@@ -9,7 +9,7 @@ import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
   refund: vi.fn<(...args: unknown[]) => unknown>(),
 }))
@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('failed')
+  sdkMocks.campaignStatus.mockReturnValue('failed')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1n)])
   sdkMocks.refund.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
 })
@@ -50,7 +50,7 @@ describe('runRefund', () => {
     expect(await runRefund(ctx({ all: true }))).toBe(0)
 
     expect(sdkMocks.fetchCampaignHeader).toHaveBeenCalledWith(1n)
-    expect(sdkMocks.getCampaignStatus).toHaveBeenCalledWith(HEADER, 2_000n)
+    expect(sdkMocks.campaignStatus).toHaveBeenCalledWith(HEADER, 2_000n)
     expect(sdkMocks.fetchMyLeaves).toHaveBeenCalledWith(1n, 'BACKER')
     expect(sdkMocks.refund).toHaveBeenCalledTimes(2)
     expect(sdkMocks.refund).toHaveBeenNthCalledWith(1, 1n, WALLET, leaf(0, 1_500_000n))
@@ -137,14 +137,14 @@ describe('runRefund', () => {
   })
 
   it('rejects an open campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('open')
+    sdkMocks.campaignStatus.mockReturnValue('open')
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 is still open; use `kasakame withdraw` before the deadline')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('rejects a successful campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 succeeded; there is nothing to refund')
     expect(lastContext.session).not.toHaveBeenCalled()

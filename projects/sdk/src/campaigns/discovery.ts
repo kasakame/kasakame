@@ -1,6 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
-import { logReadSkip, read } from '../chain/reads.js'
+import { read } from '../chain/reads.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { decodeBoxAppId } from './decode.js'
@@ -58,8 +58,7 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
  * Whether a campaign is registered - the check `ClaimsVault.credit` runs on a campaign's first pledge; gate pledge actions on it.
  *
  * @param appId Campaign application id.
- * @returns True when the Registry's registration box exists for the app; false when it does not, or when no Registry is
- *   configured (nothing can be registered then).
+ * @returns True when the Registry's registration box exists for the app; false when it does not, or when no Registry is configured.
  */
 export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
@@ -69,15 +68,10 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-  const result = await read({ operation: 'isRegistered', appId, skip: 'missing-box' }, async () => {
-    const value = await registryClient.state.box.registered.value(appId)
-    if (value === undefined) {
-      logReadSkip('isRegistered', 'missing-box', appId)
-      return false
-    }
-    return true
-  })
-  const registered = result ?? false
+  const registrant = await read({ operation: 'isRegistered', appId, skip: 'missing-box' }, () =>
+    registryClient.state.box.registered.value(appId),
+  )
+  const registered = registrant !== undefined
   getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
   return registered
 }
@@ -123,11 +117,11 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
 }
 
 /**
- * Enumerate every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.
+ * Fetch every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.
  *
  * @returns The campaign app ids.
  */
-export function enumerateCampaigns(): Promise<Set<bigint>> {
+export function fetchCampaignIds(): Promise<Set<bigint>> {
   return read({ operation: 'enumerateCampaigns' }, async () => {
     const { registryAppId, vaultAppId } = getSdkConfig()
     const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()

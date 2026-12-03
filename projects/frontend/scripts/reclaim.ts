@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fetchChainTimestamp } from '../src/lib/algorand'
 import type { CampaignViewModel } from '../src/lib/campaign'
-import { getCampaign } from '../src/lib/campaign'
+import { fetchCampaign } from '../src/lib/campaign'
 import { fetchPledges, fetchSpends } from '../src/lib/claimtree'
 import { formatAlgo } from '../src/lib/format'
 import type { BackerLeaf, WalletSession } from '../src/lib/transaction'
@@ -69,7 +69,7 @@ function targetAppIds(): bigint[] {
 
 async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
   const id = appId.toString()
-  const campaign = await getCampaign(appId, ctx.now)
+  const campaign = await fetchCampaign(appId, ctx.now)
   if (campaign === undefined) {
     ctx.leftover(`#${id}: not found or not a campaign app`)
     return

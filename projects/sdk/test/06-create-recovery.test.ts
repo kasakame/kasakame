@@ -3,7 +3,7 @@ import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS } from '@kasakame/co
 import { accountInfo } from '@kasakame/utils/testing'
 import { describe, expect, test } from 'vitest'
 import { RegistryClient } from '../src/generated/RegistryClient.js'
-import { deleteCampaign, enumerateCampaigns, fetchVaultBox, isRegistered, registerCampaign } from '../src/index.js'
+import { deleteCampaign, fetchCampaignIds, fetchVaultBox, isRegistered, registerCampaign } from '../src/index.js'
 import { createTestCampaign, headerOf, session, setupSdkStack } from './utils/index.js'
 
 describe('SDK create recovery (localnet)', () => {
@@ -66,6 +66,6 @@ describe('SDK create recovery (localnet)', () => {
 
     const after = await stack.algorand.account.getInformation(creator.address)
     expect(after.totalCreatedApps).toStrictEqual(before.totalCreatedApps)
-    expect(await enumerateCampaigns()).toStrictEqual(new Set())
+    expect(await fetchCampaignIds()).toStrictEqual(new Set())
   })
 })

@@ -4,10 +4,10 @@ import { runCampaigns } from './campaigns.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  enumerateCampaigns: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchCampaignIds: vi.fn<(...args: unknown[]) => unknown>(),
   fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader | undefined>>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(entry: { id: bigint }) => string | undefined>(),
+  campaignStatus: vi.fn<(entry: { id: bigint }) => string | undefined>(),
 }))
 const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -31,10 +31,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n]))
+  sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n]))
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('open')
+  sdkMocks.campaignStatus.mockReturnValue('open')
   mnemonicAddressMock.mockResolvedValue(WALLET.address)
 })
 
@@ -62,9 +62,9 @@ describe('runCampaigns', () => {
       [6n, 'failed'],
       [7n, 'open'],
     ])
-    sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n, 6n, 7n]))
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n, 6n, 7n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve(headers.get(id)))
-    sdkMocks.getCampaignStatus.mockImplementation((entry: { id: bigint }) => statuses.get(entry.id))
+    sdkMocks.campaignStatus.mockImplementation((entry: { id: bigint }) => statuses.get(entry.id))
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
 
@@ -87,7 +87,7 @@ describe('runCampaigns', () => {
   })
 
   it('reports no campaigns for the address', async () => {
-    sdkMocks.enumerateCampaigns.mockResolvedValue(new Set())
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set())
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
 
@@ -106,7 +106,7 @@ describe('runCampaigns', () => {
   })
 
   it('skips ids the indexer does not know', async () => {
-    sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n, 2n, 3n]))
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
       if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
       if (id === 2n) return Promise.resolve(undefined)

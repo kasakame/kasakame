@@ -1,9 +1,10 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import algosdk from 'algosdk'
+import assert from 'node:assert/strict'
 import { describe, expect, it } from 'vitest'
 import { appParams, campaignApp, kv, tealUint } from '../test/campaigns.js'
 import type { CampaignHeader } from './index.js'
-import { campaignFromHeader, getCampaignStatus, toCampaignViewModel } from './index.js'
+import { campaignFromApplication, campaignFromHeader, campaignStatus } from './index.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
@@ -20,41 +21,41 @@ const header = (overrides: Partial<CampaignHeader> = {}): CampaignHeader => ({
   ...overrides,
 })
 
-describe('getCampaignStatus', () => {
+describe('campaignStatus', () => {
   it('returns open before the deadline', () => {
-    expect(getCampaignStatus(header(), 500n)).toBe('open')
+    expect(campaignStatus(header(), 500n)).toBe('open')
   })
 
   it('returns failed when past deadline and goal not met', () => {
-    expect(getCampaignStatus(header({ deadlineSeconds: 500n, raisedMicroAlgos: 5n }), 1_000n)).toBe('failed')
+    expect(campaignStatus(header({ deadlineSeconds: 500n, raisedMicroAlgos: 5n }), 1_000n)).toBe('failed')
   })
 
   it('returns successful when past deadline and goal met', () => {
-    expect(getCampaignStatus(header({ deadlineSeconds: 500n, raisedMicroAlgos: 10n }), 1_000n)).toBe('successful')
+    expect(campaignStatus(header({ deadlineSeconds: 500n, raisedMicroAlgos: 10n }), 1_000n)).toBe('successful')
   })
 
   it('returns successful when claimed before the deadline', () => {
-    expect(getCampaignStatus(header({ status: 'claimed' }), 500n)).toBe('successful')
+    expect(campaignStatus(header({ status: 'claimed' }), 500n)).toBe('successful')
   })
 
   it('returns successful when claimed after the deadline', () => {
-    expect(getCampaignStatus(header({ status: 'claimed', deadlineSeconds: 500n }), 1_000n)).toBe('successful')
+    expect(campaignStatus(header({ status: 'claimed', deadlineSeconds: 500n }), 1_000n)).toBe('successful')
   })
 
   it('returns failed for a settled-failed campaign before the deadline', () => {
-    expect(getCampaignStatus(header({ status: 'failed' }), 500n)).toBe('failed')
+    expect(campaignStatus(header({ status: 'failed' }), 500n)).toBe('failed')
   })
 
   it('returns failed for a cap-saturated campaign before the deadline', () => {
-    expect(getCampaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 5n }), 500n)).toBe('failed')
+    expect(campaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 5n }), 500n)).toBe('failed')
   })
 
   it('stays open at the cap when the goal is met', () => {
-    expect(getCampaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 10n }), 500n)).toBe('open')
+    expect(campaignStatus(header({ n: MAX_TREE_SIZE, raisedMicroAlgos: 10n }), 500n)).toBe('open')
   })
 
   it('returns failed for a deleted failed campaign before the deadline', () => {
-    expect(getCampaignStatus(header({ status: 'failed', deleted: true }), 500n)).toBe('failed')
+    expect(campaignStatus(header({ status: 'failed', deleted: true }), 500n)).toBe('failed')
   })
 })
 
@@ -79,9 +80,10 @@ describe('campaignFromHeader', () => {
   })
 })
 
-describe('toCampaignViewModel', () => {
+describe('campaignFromApplication', () => {
   it('maps an Application to a view model', () => {
-    const vm = toCampaignViewModel(campaignApp({ raised: 10_000_000n }), 3_000n, 250_000n)
+    const vm = campaignFromApplication(campaignApp({ raised: 10_000_000n }), 3_000n, 250_000n)
+    assert(vm !== undefined)
     expect(vm.id).toBe(42n)
     expect(vm.creator).toBe(ZERO_ADDRESS)
     expect(vm.title).toBe('My first novel')
@@ -93,71 +95,32 @@ describe('toCampaignViewModel', () => {
     expect(vm.myPledgeMicroAlgos).toBe(250_000n)
   })
 
-  it('defaults missing goal/raised to zero', () => {
+  it('returns undefined when the campaign keys are incomplete', () => {
     const app = new algosdk.indexerModels.Application({
       id: 7n,
       params: appParams([kv('status', tealUint(0n))]),
     })
-    const vm = toCampaignViewModel(app, 1_000n)
-    expect(vm.goalMicroAlgos).toBe(0n)
-    expect(vm.raisedMicroAlgos).toBe(0n)
-  })
-
-  it('defaults missing deadline, status, and creator', () => {
-    const app = new algosdk.indexerModels.Application({
-      id: 7n,
-      params: appParams([kv('goal', tealUint(10n)), kv('raised', tealUint(5n))]),
-    })
-    const vm = toCampaignViewModel(app, 1_000n)
-    expect(vm.deadlineSeconds).toBe(0n)
-    expect(vm.creator).toBe('')
-    // deadline (0) <= now (1000) and raised < goal -> failed
-    expect(vm.status).toBe('failed')
+    expect(campaignFromApplication(app, 1_000n)).toBeUndefined()
   })
 
   it('maps stored status 1 (failed) to failed before the deadline', () => {
-    const app = new algosdk.indexerModels.Application({
-      id: 7n,
-      params: appParams([
-        kv('goal', tealUint(10n)),
-        kv('raised', tealUint(5n)),
-        kv('deadline', tealUint(2_000n)),
-        kv('status', tealUint(1n)),
-      ]),
-    })
-    const vm = toCampaignViewModel(app, 1_000n)
+    const vm = campaignFromApplication(campaignApp({ status: 1n }), 1_000n)
+    assert(vm !== undefined)
     expect(vm.status).toBe('failed')
     expect(vm.claimed).toBe(false)
   })
 
   it('maps a cap-saturated campaign to failed before the deadline', () => {
-    const vm = toCampaignViewModel(campaignApp({ n: MAX_TREE_SIZE }), 1_000n)
+    const vm = campaignFromApplication(campaignApp({ n: MAX_TREE_SIZE }), 1_000n)
+    assert(vm !== undefined)
     expect(vm.raisedMicroAlgos).toBeLessThan(vm.goalMicroAlgos)
     expect(vm.status).toBe('failed')
   })
 
   it('maps stored status 2 (claimed) to successful', () => {
-    const app = new algosdk.indexerModels.Application({
-      id: 7n,
-      params: appParams([
-        kv('goal', tealUint(10n)),
-        kv('raised', tealUint(5n)),
-        kv('deadline', tealUint(2_000n)),
-        kv('status', tealUint(2n)),
-      ]),
-    })
-    const vm = toCampaignViewModel(app, 1_000n)
+    const vm = campaignFromApplication(campaignApp({ status: 2n }), 1_000n)
+    assert(vm !== undefined)
     expect(vm.status).toBe('successful')
     expect(vm.claimed).toBe(true)
-  })
-
-  it('defaults missing title and metadata uri to empty string', () => {
-    const app = new algosdk.indexerModels.Application({
-      id: 7n,
-      params: appParams([kv('goal', tealUint(10n)), kv('raised', tealUint(5n))]),
-    })
-    const vm = toCampaignViewModel(app, 1_000n)
-    expect(vm.title).toBe('')
-    expect(vm.metadataUri).toBe('')
   })
 })

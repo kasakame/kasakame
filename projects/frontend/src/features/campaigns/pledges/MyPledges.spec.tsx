@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
-import { enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../../lib/campaign'
+import { fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
 import { required } from '../../../test/required'
 import { mockWallet } from '../../../test/wallet'
 import MyPledges from './MyPledges'
 
 const useWalletMock = mockWallet()
-const enumerateCampaignsMock = vi.mocked(enumerateCampaigns)
+const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
@@ -27,7 +27,7 @@ vi.mock('../../../lib/campaign', async () => {
   const actual = await vi.importActual('../../../lib/campaign')
   return {
     ...actual,
-    enumerateCampaigns: vi.fn<typeof enumerateCampaigns>(),
+    fetchCampaignIds: vi.fn<typeof fetchCampaignIds>(),
     fetchCampaignHeader: vi.fn<typeof fetchCampaignHeader>(),
     fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
   }

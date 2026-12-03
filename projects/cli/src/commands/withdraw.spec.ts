@@ -9,7 +9,7 @@ import { runWithdraw } from './withdraw.js'
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
   cancelPledge: vi.fn<(...args: unknown[]) => unknown>(),
 }))
@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('open')
+  sdkMocks.campaignStatus.mockReturnValue('open')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1n)])
   sdkMocks.cancelPledge.mockResolvedValue({ txIds: ['CANCELTX'], confirmedRound: 99n })
 })
@@ -120,14 +120,14 @@ describe('runWithdraw', () => {
   })
 
   it('rejects a failed campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
 
     await expect(runWithdraw(ctx({ command: 'withdraw' }))).rejects.toThrow('Campaign 1 already failed; use `kasakame refund` instead')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('rejects a successful campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
 
     await expect(runWithdraw(ctx({ command: 'withdraw' }))).rejects.toThrow('Campaign 1 succeeded; its pledges can no longer be withdrawn')
     expect(lastContext.session).not.toHaveBeenCalled()

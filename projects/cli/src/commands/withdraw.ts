@@ -1,7 +1,7 @@
 import { cancelPledge } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { spendLeaves } from './shared/leaves.js'
-import { campaignStatus, requireAppId } from './shared/lookup.js'
+import { fetchCampaignStatus, requireAppId } from './shared/lookup.js'
 
 /**
  * Withdraw every live pledge of an open campaign, one wallet approval per pledge; `--pledge` picks one and `--all` takes every one.
@@ -12,7 +12,7 @@ import { campaignStatus, requireAppId } from './shared/lookup.js'
 export async function runWithdraw(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'withdraw')
-  const status = await campaignStatus(appId, options.network)
+  const status = await fetchCampaignStatus(appId, options.network)
   if (status === 'failed') {
     throw new Error(`Campaign ${appId.toString()} already failed; use \`kasakame refund\` instead`)
   }

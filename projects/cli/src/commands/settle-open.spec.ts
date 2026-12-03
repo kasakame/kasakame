@@ -18,7 +18,7 @@ import {
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
   settleOpen: vi.fn<(...args: unknown[]) => unknown>(),
 }))
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('failed')
+  sdkMocks.campaignStatus.mockReturnValue('failed')
   sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
   sdkMocks.settleOpen.mockResolvedValue({ txIds: ['SETTLETX'], confirmedRound: 99n })
 })
@@ -83,7 +83,7 @@ describe('runSettleOpen', () => {
   })
 
   it('rejects a successful campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 reached its goal; there is nothing to settle')
     expect(lastContext.session).not.toHaveBeenCalled()

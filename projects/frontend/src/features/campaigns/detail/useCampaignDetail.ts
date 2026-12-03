@@ -3,7 +3,7 @@ import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignViewModel } from '../../../lib/campaign'
-import { getCachedCampaigns, getCampaign } from '../../../lib/campaign'
+import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
 import { classifyError, errorMessage } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -134,7 +134,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
 
   const readCore = useCallback(async () => {
     const now = await fetchChainTimestamp()
-    const result = await getCampaign(appId, now, activeAddress ?? undefined)
+    const result = await fetchCampaign(appId, now, activeAddress ?? undefined)
     return { now, result }
   }, [appId, activeAddress])
 

@@ -2,7 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchMyPledge, fetchVaultBox, pledge, refund } from '../src/index.js'
+import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchMyPledgeTotal, fetchVaultBox, pledge, refund } from '../src/index.js'
 import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
@@ -77,9 +77,9 @@ describe('SDK multi-backer (localnet)', () => {
       c: (await fetchMyLeaves(appId, backerC.address)).map((leaf) => leaf.position),
     })
     expect(await livePositions()).toStrictEqual({ a: [0], b: [1], c: [4, 5, 6] })
-    expect(await fetchMyPledge(appId, backerA.address)).toStrictEqual(a1)
-    expect(await fetchMyPledge(appId, backerB.address)).toStrictEqual(b1)
-    expect(await fetchMyPledge(appId, backerC.address)).toStrictEqual(c1 + c2 + c3)
+    expect(await fetchMyPledgeTotal(appId, backerA.address)).toStrictEqual(a1)
+    expect(await fetchMyPledgeTotal(appId, backerB.address)).toStrictEqual(b1)
+    expect(await fetchMyPledgeTotal(appId, backerC.address)).toStrictEqual(c1 + c2 + c3)
 
     await advancePastDeadline(fixture)
 
@@ -105,9 +105,9 @@ describe('SDK multi-backer (localnet)', () => {
     expect(bAfterRefund.balance - bBeforeRefund.balance).toStrictEqual(refundB.amount - campaignCost(refundB.position))
     expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(c2 + c3)
     expect(await livePositions()).toStrictEqual({ a: [], b: [], c: [5, 6] })
-    expect(await fetchMyPledge(appId, backerA.address)).toBeUndefined()
-    expect(await fetchMyPledge(appId, backerB.address)).toBeUndefined()
-    expect(await fetchMyPledge(appId, backerC.address)).toStrictEqual(c2 + c3)
+    expect(await fetchMyPledgeTotal(appId, backerA.address)).toBeUndefined()
+    expect(await fetchMyPledgeTotal(appId, backerB.address)).toBeUndefined()
+    expect(await fetchMyPledgeTotal(appId, backerC.address)).toStrictEqual(c2 + c3)
 
     await deleteCampaign(appId, creator)
     expectVaultBox(await fetchVaultBox(appId), {
@@ -131,7 +131,7 @@ describe('SDK multi-backer (localnet)', () => {
     const cAfterVault2 = await accountInfo(stack.algorand, backerC.address)
     expect(cAfterVault2.balance - cBeforeVault2.balance).toStrictEqual(remainingC2.amount - vaultCost(remainingC2.position))
     expectLeaves(await fetchMyLeaves(appId, backerC.address), [])
-    expect(await fetchMyPledge(appId, backerC.address)).toBeUndefined()
+    expect(await fetchMyPledgeTotal(appId, backerC.address)).toBeUndefined()
     expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
     expectVaultBox(await fetchVaultBox(appId), {
       paidIn: a1 + a2 + b1 + b2 + c1 + c2 + c3,

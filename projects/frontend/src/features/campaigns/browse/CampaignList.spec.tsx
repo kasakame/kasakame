@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CampaignHeader, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
 import {
   clearCachedCampaigns,
-  enumerateCampaigns,
   fetchCampaignHeader,
-  fetchMyPledge,
+  fetchCampaignIds,
+  fetchMyPledgeTotal,
   listCampaigns,
   setCachedCampaigns,
 } from '../../../lib/campaign'
@@ -27,15 +27,15 @@ vi.mock('../../../lib/campaign', async () => {
   return {
     ...actual,
     listCampaigns: vi.fn<typeof listCampaigns>(),
-    fetchMyPledge: vi.fn<typeof fetchMyPledge>(),
-    enumerateCampaigns: vi.fn<typeof enumerateCampaigns>(),
+    fetchMyPledgeTotal: vi.fn<typeof fetchMyPledgeTotal>(),
+    fetchCampaignIds: vi.fn<typeof fetchCampaignIds>(),
     fetchCampaignHeader: vi.fn<typeof fetchCampaignHeader>(),
   }
 })
 
 const listCampaignsMock = vi.mocked(listCampaigns)
-const fetchMyPledgeMock = vi.mocked(fetchMyPledge)
-const enumerateCampaignsMock = vi.mocked(enumerateCampaigns)
+const fetchMyPledgeMock = vi.mocked(fetchMyPledgeTotal)
+const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const useWalletMock = mockWallet()
 beforeEach(() => {

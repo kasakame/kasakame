@@ -1,4 +1,4 @@
-import { claim, fetchChainTimestamp, getCampaignStatus } from '@kasakame/sdk'
+import { campaignStatus, claim, fetchChainTimestamp } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { announceSubmit, printConfirmation } from './shared/format.js'
 import { campaignHeader, requireAppId } from './shared/lookup.js'
@@ -13,7 +13,7 @@ export async function runClaim(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'claim')
   const header = await campaignHeader(appId, options.network)
-  const status = getCampaignStatus(header, await fetchChainTimestamp())
+  const status = campaignStatus(header, await fetchChainTimestamp())
   if (status === 'open') {
     throw new Error(`Campaign ${appId.toString()} is still open; claim opens after its deadline`)
   }

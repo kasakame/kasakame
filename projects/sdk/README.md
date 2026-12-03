@@ -44,10 +44,10 @@ build transaction groups for the caller's `WalletSession`.
 ### Read and write
 
 ```ts
-import { fetchChainTimestamp, getCampaign, listCampaigns, pledge } from '@kasakame/sdk'
+import { fetchChainTimestamp, fetchCampaign, listCampaigns, pledge } from '@kasakame/sdk'
 
 const now = await fetchChainTimestamp()
-const campaign = await getCampaign(appId, now)
+const campaign = await fetchCampaign(appId, now)
 const { campaigns } = await listCampaigns(address)
 
 await pledge(appId, { address, signer }, amountMicroAlgos)

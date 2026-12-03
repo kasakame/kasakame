@@ -54,6 +54,7 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
   deadline?: bigint
   raised?: bigint
   status?: bigint
+  root?: Uint8Array
   n?: bigint
 } {
   const result: {
@@ -64,6 +65,7 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
     deadline?: bigint
     raised?: bigint
     status?: bigint
+    root?: Uint8Array
     n?: bigint
   } = {}
 
@@ -85,7 +87,9 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
       result.raised = kv.value.uint
     } else if (key === 'status') {
       result.status = kv.value.uint
-    } else if (key === 'n') {
+    } else if (key === 'root') {
+      result.root = kv.value.bytes
+    } else {
       result.n = kv.value.uint
     }
   }
@@ -93,15 +97,51 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
   return result
 }
 
+/** A live campaign's decoded global state. */
+export interface CampaignState {
+  creator: string
+  title: string
+  metadataUri: string
+  goal: bigint
+  deadline: bigint
+  raised: bigint
+  status: bigint
+  root: Uint8Array
+  n: bigint
+}
+
 /**
- * True when an indexer `Application` looks like a `Campaign` (has our global-state keys).
+ * Decode a campaign's global state when the application exposes every campaign key.
  *
- * @param app Indexer application to check.
- * @returns True when the app exposes all known campaign global-state keys.
+ * @param app Indexer application to decode.
+ * @returns The decoded state, or undefined when the app is not a campaign.
  */
-export function isCampaignApp(app: algosdk.indexerModels.Application): boolean {
-  const keys = new Set((app.params.globalState ?? []).map((kv) => decodeKey(kv.key)))
-  return (KNOWN_KEYS as readonly string[]).every((key) => keys.has(key))
+export function campaignState(app: algosdk.indexerModels.Application): CampaignState | undefined {
+  const state = decodeGlobalState(app)
+  if (
+    state.creator === undefined ||
+    state.title === undefined ||
+    state.metadataUri === undefined ||
+    state.goal === undefined ||
+    state.deadline === undefined ||
+    state.raised === undefined ||
+    state.status === undefined ||
+    state.root === undefined ||
+    state.n === undefined
+  ) {
+    return undefined
+  }
+  return {
+    creator: state.creator,
+    title: state.title,
+    metadataUri: state.metadataUri,
+    goal: state.goal,
+    deadline: state.deadline,
+    raised: state.raised,
+    status: state.status,
+    root: state.root,
+    n: state.n,
+  }
 }
 
 /**

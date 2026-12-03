@@ -570,6 +570,8 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:pack
         working-directory: projects/cli
+        env:
+          LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
 
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations, tests, or the build.
   check-backend:

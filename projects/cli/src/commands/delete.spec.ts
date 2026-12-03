@@ -9,7 +9,7 @@ import { HEADER, WALLET, commandContext, commandContextWithoutAppId } from './te
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   deleteCampaign: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', status: 'claimed' })
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('successful')
+  sdkMocks.campaignStatus.mockReturnValue('successful')
   sdkMocks.deleteCampaign.mockResolvedValue({ txIds: ['DELETETX'], confirmedRound: 99n })
 })
 
@@ -56,7 +56,7 @@ describe('runDelete', () => {
   })
 
   it('deletes a failed campaign and notes that backers keep refunding', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 2_000_000n })
 
     expect(await runDelete(ctx({ command: 'delete' }))).toBe(0)
@@ -65,7 +65,7 @@ describe('runDelete', () => {
   })
 
   it('deletes a failed campaign with nothing left to refund', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 0n })
 
     expect(await runDelete(ctx({ command: 'delete' }))).toBe(0)
@@ -75,7 +75,7 @@ describe('runDelete', () => {
   })
 
   it('deletes a pristine open campaign before its deadline', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('open')
+    sdkMocks.campaignStatus.mockReturnValue('open')
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 0n })
 
     expect(await runDelete(ctx({ command: 'delete' }))).toBe(0)
@@ -99,7 +99,7 @@ describe('runDelete', () => {
   })
 
   it('rejects a funded campaign that is not claimed yet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 10_000_000n })
 
     await expect(runDelete(ctx({ command: 'delete' }))).rejects.toThrow('Campaign 1 reached its goal; claim it before deleting')
@@ -107,7 +107,7 @@ describe('runDelete', () => {
   })
 
   it('rejects an open campaign with live pledges', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('open')
+    sdkMocks.campaignStatus.mockReturnValue('open')
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 2_000_000n })
 
     await expect(runDelete(ctx({ command: 'delete' }))).rejects.toThrow(

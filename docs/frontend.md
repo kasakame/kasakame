@@ -130,7 +130,7 @@ interface CampaignViewModel {
 }
 ```
 
-The `successful`/`failed` display states come from `getCampaignStatus` in
+The `successful`/`failed` display states come from `campaignStatus` in
 `@kasakame/sdk`, derived from `goal`/`raised`/`deadline` - exactly the rule the
 contract evaluates. The display state is never stored on-chain; the contract's
 own status byte (`open`/`failed`/`claimed`) stays on the SDK header, and the
@@ -191,7 +191,7 @@ All reads use `algosdk.Indexer` configured from the same env as algod:
   apps with full approval programs.
 - **One campaign** - `indexer.lookupApplications(appId).do()` for the global
   state.
-- **Deleted campaigns** - `enumerateCampaigns` (registry + vault boxes) minus the
+- **Deleted campaigns** - `fetchCampaignIds` (registry + vault boxes) minus the
   live list yields deleted-but-unfinalized ids: the vault box outlives the app,
   so backers are still owed. `fetchCampaignHeader` recovers title, metadata URI,
   goal, and deadline from the creation transaction and the unrefunded total from

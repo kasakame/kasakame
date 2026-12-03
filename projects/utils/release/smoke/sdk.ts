@@ -8,7 +8,7 @@ const sdkModule = '@kasakame/sdk'
 const sdk = (await import(sdkModule)) as {
   SPECS_VERSION?: unknown
   configureSdk?: unknown
-  getCampaign?: unknown
+  fetchCampaign?: unknown
   pledgeGroup?: unknown
   refundGroup?: unknown
 }
@@ -17,7 +17,7 @@ const specsVersion = sdk.SPECS_VERSION
 if (typeof specsVersion !== 'string') {
   throw new TypeError('SPECS_VERSION is not a string')
 }
-for (const name of ['configureSdk', 'getCampaign', 'pledgeGroup', 'refundGroup'] as const) {
+for (const name of ['configureSdk', 'fetchCampaign', 'pledgeGroup', 'refundGroup'] as const) {
   assert.equal(typeof sdk[name], 'function', `missing function export: ${name}`)
 }
 const algokitUtils = (await import('@algorandfoundation/algokit-utils')) as { AlgorandClient?: unknown }

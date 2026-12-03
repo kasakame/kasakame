@@ -3,10 +3,10 @@
  */
 
 export { clearCachedCampaigns, getCachedCampaigns, setCachedCampaigns } from './cache.js'
-export { decodeGlobalState, isCampaignApp } from './decode.js'
-export { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './discovery.js'
+export { decodeGlobalState } from './decode.js'
+export { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './discovery.js'
 export { fetchCampaignHeader } from './header.js'
-export { fetchMyPledge, getCampaign, listCampaigns } from './read.js'
+export { fetchCampaign, fetchMyPledgeTotal, listCampaigns } from './read.js'
 export type { CampaignListResult, CampaignReadFailure } from './read.js'
-export { campaignFromHeader, getCampaignStatus, toCampaignViewModel } from './view.js'
+export { campaignFromApplication, campaignFromHeader, campaignStatus } from './view.js'
 export type { CampaignHeader, CampaignStatus, CampaignViewModel } from './view.js'
