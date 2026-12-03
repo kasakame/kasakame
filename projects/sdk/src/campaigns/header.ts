@@ -194,8 +194,9 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
  * @param appId Campaign application id.
  * @returns The campaign header, or undefined when the application is not indexed.
  */
-export function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
-  return read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
+export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
+  const started = Date.now()
+  const header = await read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const { application } = response
     if (!application) {
@@ -204,4 +205,12 @@ export function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | und
     }
     return headerFromApplication(application)
   })
+  if (header === undefined) return
+  getSdkLogger().debug('campaign.header', {
+    appId: appId.toString(),
+    deleted: header.deleted,
+    status: header.status,
+    durationMs: Date.now() - started,
+  })
+  return header
 }

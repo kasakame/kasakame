@@ -90,12 +90,20 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  * @param options Vault fallback control.
  * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
  */
-export function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
-  return read({ operation: 'fetchMyPledge', appId }, async () => {
+export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
+  const started = Date.now()
+  const amount = await read({ operation: 'fetchMyPledge', appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     if (leaves.length === 0) return
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
+  getSdkLogger().debug('pledge.read', {
+    appId: appId.toString(),
+    hasPledge: amount !== undefined,
+    ...(amount === undefined ? {} : { amount: amount.toString() }),
+    durationMs: Date.now() - started,
+  })
+  return amount
 }
 
 /**

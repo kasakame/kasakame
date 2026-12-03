@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { loggerMock } from '../test/logger.js'
+import { logicError } from '../test/logic-error.js'
 import { logReadSkip, read } from './reads.js'
 
 beforeEach(() => {
@@ -50,6 +51,31 @@ describe('read', () => {
       'campaigns.list.failed',
       expect.objectContaining({
         error: { type: 'network', txId: 'TX', message: 'down', name: 'SdkError' },
+      }),
+    )
+  })
+
+  it('logs read diagnostics through the shared failure logger', async () => {
+    const failure = logicError('campaign is not open', 'TX1', {
+      program: ['line1', 'line2', 'line3'],
+      tealLine: 2,
+    })
+    const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    assert(thrown instanceof SdkError)
+    expect(thrown).toMatchObject({ type: 'routing', code: 'campaign-not-open', txId: 'TX1' })
+
+    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
+      operation: 'getCampaign',
+      appId: '9',
+      txId: 'TX1',
+      pc: 1,
+      trace: ['line1', 'line2', 'line3 <--- Error'],
+    })
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      'campaign.read.failed',
+      expect.objectContaining({
+        appId: '9',
+        error: { type: 'routing', code: 'campaign-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
       }),
     )
   })

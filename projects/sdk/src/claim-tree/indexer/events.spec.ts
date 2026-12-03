@@ -140,6 +140,9 @@ describe('fetchPledges', () => {
 
     await fetchPledges(CAMPAIGN, VAULT)
     expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 1, blocks: 1 })
+    const readLog = debug.mock.calls.find(([event]) => event === 'pledges.read')?.[1]
+    expect(readLog).toMatchObject({ campaignId: '42', count: 1 })
+    expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('throws when a pledge has no pairable payment', async () => {
@@ -312,6 +315,9 @@ describe('fetchSpends', () => {
 
     await fetchSpends(CAMPAIGN, VAULT_ID)
     expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 2, blocks: 0 })
+    const readLog = debug.mock.calls.find(([event]) => event === 'spends.read')?.[1]
+    expect(readLog).toMatchObject({ campaignId: '42', count: 2 })
+    expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('finds a vault refund from the campaign query without the vault fallback', async () => {

@@ -1,7 +1,7 @@
 import { getSdkLogger } from '../runtime/log.js'
 import type { SdkError, SdkReadOperation } from '../runtime/sdk-error.js'
-import { classifyChainError, errorObject, levelForFailure } from './errors.js'
-import { READ_FAILED, READ_SKIP_EVENTS } from './events.js'
+import { classifyChainError, logFailure } from './errors.js'
+import { READ_SKIP_EVENTS } from './events.js'
 
 /** Why a read returned without data. */
 export type ReadSkipReason = 'not-found' | 'not-indexed' | 'missing-box' | 'not-a-campaign'
@@ -69,10 +69,9 @@ export async function read<T>(options: ReadOptions, run: () => Promise<T>): Prom
       logReadSkip(options.operation, reason, options.appId)
       return undefined
     }
-    getSdkLogger()[levelForFailure(classified.type)](READ_FAILED[options.operation], {
+    logFailure(options.operation, classified, {
       ...(options.appId === undefined ? {} : { appId: options.appId.toString() }),
       durationMs: Date.now() - started,
-      error: errorObject(classified),
     })
     throw classified
   }
