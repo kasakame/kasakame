@@ -41,3 +41,9 @@ export function getSdkConfig(): SdkConfig {
   if (session === undefined) throw new SdkError('validation', 'SDK not configured: call configureSdk() first')
   return session
 }
+
+/** Clear the configured session and logger; test helper for a fresh SDK instance. */
+export function resetSdkConfig(): void {
+  session = undefined
+  setSdkLogger(undefined)
+}

@@ -1,8 +1,8 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
-import { loggerMock } from '../runtime/test-fixtures.js'
+import { loggerMock } from '../test/logger.js'
 import {
   VAULT_APP_ADDRESS,
   campaignBoxValueMock,
@@ -17,10 +17,6 @@ vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-f
 vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
 
 beforeEach(resetMocks)
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
 
 function captureDebug() {
   setSdkLogger(loggerMock)
