@@ -6,6 +6,7 @@ import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import {
   classifyChainError,
+  CONTRACT_ERROR_CODES,
   isAlreadyRegisteredError,
   isCampaignRoutingError,
   isStaleProofError,
@@ -71,6 +72,18 @@ describe('SdkError', () => {
     expect(error.trace).toBeUndefined()
     expect(error.cause).toBeUndefined()
     expect(error.details).toBeUndefined()
+  })
+})
+
+describe('CONTRACT_ERROR_CODES', () => {
+  it('lists one stable code per generated assert', () => {
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-not-open')
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-max-size')
+    expect(CONTRACT_ERROR_CODES).toContain('stale-proof')
+    expect(CONTRACT_ERROR_CODES).not.toContain('campaign-reached-maximum-size')
+    expect(CONTRACT_ERROR_CODES).not.toContain('proof-does-not-match-root')
+    expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
+    expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
   })
 })
 
