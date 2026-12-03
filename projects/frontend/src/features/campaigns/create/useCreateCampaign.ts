@@ -6,6 +6,7 @@ import {
   MIN_CAMPAIGN_DURATION_SECONDS,
   SECONDS_PER_DAY,
 } from '@kasakame/constants'
+import type { SdkError } from '@kasakame/sdk'
 import { classifyChainError } from '@kasakame/sdk'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
@@ -35,8 +36,8 @@ export const MAX_COVER_BYTES = 5_242_880
  * @param error The registration failure from `createCampaign`.
  * @returns The user-facing retry copy.
  */
-function registrationFailureMessage(error: unknown): string {
-  const reason = error === undefined ? undefined : codeMessage(classifyChainError(error).code)
+function registrationFailureMessage(error: SdkError): string {
+  const reason = codeMessage(error.code)
   return reason === undefined
     ? 'Campaign created, but registration failed. Resume registration to finish.'
     : `Campaign created, but registration failed: ${reason} Resume registration to finish.`
@@ -261,11 +262,11 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         validated.goalMicroAlgos,
         validated.chosenDeadline,
       )
-      if (!result.registered) {
-        logError('create-register', result.registerError ?? 'registration failed')
+      if (!result.registration.ok) {
+        logError('create-register', result.registration.error)
         savePendingRegistration({ appId: result.appId, creator: activeAddress })
         setUnregistered({ appId: result.appId })
-        setMessage(registrationFailureMessage(result.registerError))
+        setMessage(registrationFailureMessage(result.registration.error))
         return
       }
       clearPendingRegistration()

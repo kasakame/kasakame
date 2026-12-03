@@ -54,7 +54,7 @@ describe('CLI backer flows (localnet)', () => {
     const after = await accountInfo(stack.algorand, backer.address)
     assertAccountDelta('backer', before, after, { balance: amount - campaignSpendFee(stack.minFee, 1n, 0n) })
     expect(await leavesOf(appId, backer.address)).toStrictEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
   })
 
   test('CLI-021 withdraw selection matches real positions', { tags: ['happy', 'always'] }, async () => {
@@ -91,7 +91,7 @@ describe('CLI backer flows (localnet)', () => {
     const firstAfter = await accountInfo(stack.algorand, backer.address)
     assertAccountDelta('backer', firstBefore, firstAfter, { balance: first - campaignSpendFee(stack.minFee, 2n, 0n) })
     expect(await leavesOf(appId, backer.address)).toStrictEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
   })
 
   test('CLI-022 withdraw dry-run and empty wallet', { tags: ['happy', 'always'] }, async () => {
@@ -157,7 +157,7 @@ describe('CLI backer flows (localnet)', () => {
     const earlyResult = await runCli(['withdraw', early.appId.toString(), '--pledge', '0'], options(backer))
     expectCliOk(earlyResult)
     expect((await leavesOf(early.appId, backer.address)).map((leaf) => leaf.position)).toStrictEqual([1])
-    expect((await headerOf(early.appId))?.raisedMicroAlgos).toStrictEqual(MICRO_ALGOS_PER_ALGO)
+    expect((await headerOf(early.appId)).raisedMicroAlgos).toStrictEqual(MICRO_ALGOS_PER_ALGO)
   })
 
   test('CLI-024 refund returns every live pledge before delete', { tags: ['smoke', 'happy', 'always'] }, async () => {
@@ -181,7 +181,7 @@ describe('CLI backer flows (localnet)', () => {
     const fee = campaignSpendFee(stack.minFee, 2n, 0n) + campaignSpendFee(stack.minFee, 2n, 1n)
     assertAccountDelta('backer', before, await accountInfo(stack.algorand, backer.address), { balance: first + second - fee })
     expect(await leavesOf(appId, backer.address)).toStrictEqual([])
-    expect((await headerOf(appId))?.raisedMicroAlgos).toStrictEqual(0n)
+    expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
     expect((await campaignState(appId, backer.address)).box?.paidOut).toStrictEqual(first + second)
   })
 

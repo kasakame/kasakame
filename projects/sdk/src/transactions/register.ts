@@ -11,6 +11,12 @@ import { confirmationFromResult } from './confirmation.js'
 import { send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
+/** Result of `registerCampaign`; a skipped result carries the reason nothing was sent. */
+export interface RegisterCampaignResult extends WriteConfirmation {
+  /** Why no registration group was sent, when skipped. */
+  reason?: 'already-registered' | 'no-registry'
+}
+
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
 const UINT64_BYTES_BIG = 8n
@@ -64,16 +70,16 @@ export async function sendRegistration(
  *
  * @param appId Campaign application id.
  * @param session Wallet session holding the creator's signer and address.
- * @returns The confirmed registration, or empty txIds when it was already registered or no Registry is configured.
+ * @returns The confirmed registration; a skipped result carries `reason` and empty `txIds`.
  */
-export async function registerCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
+export async function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult> {
   if (getSdkConfig().registryAppId === 0n) {
     logWriteSkipped('registerCampaign', appId, 'no-registry')
-    return { txIds: [], appId, skipped: true }
+    return { txIds: [], appId, skipped: true, reason: 'no-registry' }
   }
   const started = Date.now()
   const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
-  let confirmation: WriteConfirmation
+  let confirmation: RegisterCampaignResult
   if ('error' in outcome) {
     const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
@@ -82,7 +88,7 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
-    confirmation = { txIds: [], appId, skipped: true }
+    confirmation = { txIds: [], appId, skipped: true, reason: 'already-registered' }
   } else {
     confirmation = confirmationFromResult(outcome.value, { appId })
   }

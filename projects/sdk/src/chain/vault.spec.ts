@@ -47,14 +47,19 @@ describe('vault helpers', () => {
     expect(event?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('fetchVaultBox returns undefined and logs a missing box', async () => {
+  it('fetchVaultBox throws a typed absence and logs a missing box', async () => {
     const debug = captureDebug()
 
     campaignBoxValueMock.mockResolvedValue(undefined)
-    await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
+    await expect(fetchVaultBox(9n)).rejects.toMatchObject({
+      type: 'not-found',
+      code: 'vault-box-missing',
+      operation: 'fetchVaultBox',
+      appId: 9n,
+    })
 
     campaignBoxValueMock.mockRejectedValue(new Error('box not found'))
-    await expect(fetchVaultBox(9n)).resolves.toBeUndefined()
+    await expect(fetchVaultBox(9n)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
 
     expect(debug).toHaveBeenCalledWith('vault.box.missing', { appId: '9' })
   })

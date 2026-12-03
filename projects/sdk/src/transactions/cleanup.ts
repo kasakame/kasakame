@@ -1,8 +1,10 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { WalletSession } from '../chain/clients.js'
 import { vaultClientFor } from '../chain/clients.js'
+import { SdkError } from '../chain/errors.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
+import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, vaultBoxRef } from '../chain/vault.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -85,7 +87,12 @@ export async function finalize(appId: bigint, session: WalletSession): Promise<W
   const { algorand } = getSdkConfig()
   const started = Date.now()
   const minFee = await fetchMinimumFee(algorand)
-  const box = await fetchVaultBox(appId)
+  let box: VaultBoxView | undefined
+  try {
+    box = await fetchVaultBox(appId)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+  }
   // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
   const extraInners = box !== undefined && box.paidIn > box.paidOut ? 1n : 0n
   logWriteAttempt('finalize', { appId, sender: session.address, minFee, extraFee: extraInners * minFee })

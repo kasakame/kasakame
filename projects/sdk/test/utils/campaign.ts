@@ -2,7 +2,15 @@ import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/te
 import { advanceTime } from '@kasakame/utils/testing'
 import { expect } from 'vitest'
 import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '../../src/index.js'
-import { clearTreeCache, createCampaign, fetchCampaignHeader, fetchChainTimestamp, fetchMyLeaves, fetchVaultBox } from '../../src/index.js'
+import {
+  SdkError,
+  clearTreeCache,
+  createCampaign,
+  fetchCampaignHeader,
+  fetchChainTimestamp,
+  fetchMyLeaves,
+  fetchVaultBox,
+} from '../../src/index.js'
 
 /** Chain-relative deadline used by the SDK LocalNet fixtures. */
 export const TEST_DEADLINE_SECONDS = 90_000n
@@ -52,9 +60,7 @@ export async function advancePastDeadline(fixture: AlgorandFixture, seconds = TE
  * @returns The campaign header.
  */
 export async function headerOf(appId: bigint): Promise<CampaignHeader> {
-  const header = await fetchCampaignHeader(appId)
-  if (header === undefined) throw new Error(`campaign ${appId.toString()} was not indexed`)
-  return header
+  return fetchCampaignHeader(appId)
 }
 
 /**
@@ -106,9 +112,15 @@ export interface CampaignSnapshot {
  */
 export async function campaignSnapshot(appId: bigint, address: string): Promise<CampaignSnapshot> {
   clearTreeCache()
+  let box: VaultBoxView | undefined
+  try {
+    box = await fetchVaultBox(appId)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+  }
   return {
     leaves: await fetchMyLeaves(appId, address),
-    box: await fetchVaultBox(appId),
+    box,
     raised: (await headerOf(appId)).raisedMicroAlgos,
   }
 }

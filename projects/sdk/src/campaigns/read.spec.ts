@@ -116,13 +116,13 @@ describe('fetchMyPledgeTotal', () => {
     expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('returns undefined when the viewer has no live leaves', async () => {
+  it('returns zero when the viewer has no live leaves', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     loadMyLeavesMock.mockResolvedValue([])
-    expect(await fetchMyPledgeTotal(CAMPAIGN_ID, 'ADDRESS')).toBeUndefined()
+    expect(await fetchMyPledgeTotal(CAMPAIGN_ID, 'ADDRESS')).toBe(0n)
     const readLog = debug.mock.calls.find(([event]) => event === 'pledge.read')?.[1]
-    expect(readLog).toMatchObject({ appId: '42', hasPledge: false })
+    expect(readLog).toMatchObject({ appId: '42', hasPledge: false, amount: '0' })
     expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 })
@@ -236,12 +236,31 @@ describe('listCampaigns', () => {
     expect(campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID, 43n])
   })
 
-  it('returns undefined for a missing application and logs the skip', async () => {
+  it('throws campaign-not-found when the indexer reports not found', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
+    indexerMock.lookupApplications.mockImplementation(() => rejectingBuilder(new Error('application 44 not found')))
+
+    await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
+      type: 'not-found',
+      code: 'campaign-not-found',
+      operation: 'getCampaign',
+      appId: OTHER_CAMPAIGN_ID,
+    })
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-found' })
+  })
+
+  it('throws campaign-not-indexed for a missing application and logs the skip', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({}))
 
-    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toBeUndefined()
+    await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
+      type: 'not-found',
+      code: 'campaign-not-indexed',
+      operation: 'getCampaign',
+      appId: OTHER_CAMPAIGN_ID,
+    })
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-indexed' })
   })
 
@@ -273,8 +292,8 @@ describe('fetchCampaign', () => {
     campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
-    expect(vm?.id).toBe(CAMPAIGN_ID)
-    expect(vm?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(vm.id).toBe(CAMPAIGN_ID)
+    expect(vm.myPledgeMicroAlgos).toBe(250_000n)
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
@@ -289,12 +308,18 @@ describe('fetchCampaign', () => {
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
+  it('propagates a non-absence vault box error for a failed campaign', async () => {
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
+    await expect(fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')).rejects.toThrow('socket hang up')
+  })
+
   it('skips the vault fallback for a failed campaign without a settled box', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
-    expect(vm?.status).toBe('failed')
+    expect(vm.status).toBe('failed')
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
   })
 
@@ -303,7 +328,7 @@ describe('fetchCampaign', () => {
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
-    expect(vm?.status).toBe('open')
+    expect(vm.status).toBe('open')
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
   })
 
@@ -312,7 +337,7 @@ describe('fetchCampaign', () => {
     loadMyLeavesMock.mockResolvedValue([])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
-    expect(vm?.myPledgeMicroAlgos).toBeUndefined()
+    expect(vm.myPledgeMicroAlgos).toBeUndefined()
   })
 
   it('recovers a deleted campaign from its creation transaction and vault box', async () => {
@@ -373,7 +398,7 @@ describe('fetchCampaign', () => {
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('returns undefined for a non-campaign app and logs the skip', async () => {
+  it('throws not-a-campaign for an unrelated app and logs the skip', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     const unrelated = new algosdk.indexerModels.Application({
@@ -386,7 +411,12 @@ describe('fetchCampaign', () => {
     })
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: unrelated }))
 
-    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toBeUndefined()
+    await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
+      type: 'not-found',
+      code: 'not-a-campaign',
+      operation: 'getCampaign',
+      appId: OTHER_CAMPAIGN_ID,
+    })
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-a-campaign' })
   })
 })

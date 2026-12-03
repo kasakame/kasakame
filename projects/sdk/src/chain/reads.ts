@@ -1,10 +1,41 @@
 import { getSdkLogger } from '../runtime/log.js'
-import type { SdkError, SdkReadOperation } from '../runtime/sdk-error.js'
+import type { SdkReadOperation } from '../runtime/sdk-error.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import { classifyChainError, logFailure } from './errors.js'
 import { READ_SKIP_EVENTS } from './events.js'
 
 /** Why a read returned without data. */
 export type ReadSkipReason = 'not-found' | 'not-indexed' | 'missing-box' | 'not-a-campaign'
+
+/** Stable code for a public read whose requested resource is absent. */
+export type ReadAbsenceCode = 'campaign-not-found' | 'campaign-not-indexed' | 'not-a-campaign' | 'vault-box-missing'
+
+/** Every absence code a public read can throw, separate from `CONTRACT_ERROR_CODES`. */
+export const READ_ABSENCE_CODES: readonly ReadAbsenceCode[] = [
+  'campaign-not-found',
+  'campaign-not-indexed',
+  'not-a-campaign',
+  'vault-box-missing',
+]
+
+const ABSENCE_MESSAGES: Readonly<Record<ReadAbsenceCode, (appId: bigint) => string>> = {
+  'campaign-not-found': (appId) => `campaign ${appId.toString()} was not found`,
+  'campaign-not-indexed': (appId) => `campaign ${appId.toString()} is not indexed`,
+  'not-a-campaign': (appId) => `application ${appId.toString()} is not a campaign`,
+  'vault-box-missing': (appId) => `campaign ${appId.toString()} has no vault box`,
+}
+
+/**
+ * Build the typed not-found failure for an expected absence; the read boundary already logged the skip.
+ *
+ * @param operation The public read operation.
+ * @param code The stable absence code.
+ * @param appId The application the read targeted.
+ * @returns The typed absence failure.
+ */
+export function absenceError(operation: SdkReadOperation, code: ReadAbsenceCode, appId: bigint): SdkError {
+  return new SdkError('not-found', ABSENCE_MESSAGES[code](appId), { code, operation, appId })
+}
 
 /** Options for a classified public read. */
 export interface ReadOptions {

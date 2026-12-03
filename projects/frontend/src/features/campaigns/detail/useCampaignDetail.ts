@@ -1,5 +1,5 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { classifyChainError } from '@kasakame/sdk'
+import { classifyChainError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
@@ -159,13 +159,16 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   }, [])
 
   const readWindow = useCallback(async (): Promise<{ value: WindowInfo | null; error: boolean }> => {
-    const box = await fetchVaultBox(appId).catch(() => null)
-    if (box === null) return { value: null, error: true }
-    if (box === undefined) return { value: null, error: false }
-    if (box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return { value: null, error: false }
-    const config = await fetchVaultConfig().catch(() => null)
-    if (config === null) return { value: null, error: true }
-    return { value: { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }, error: false }
+    try {
+      const box = await fetchVaultBox(appId)
+      if (box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return { value: null, error: false }
+      const config = await fetchVaultConfig().catch(() => null)
+      if (config === null) return { value: null, error: true }
+      return { value: { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }, error: false }
+    } catch (readError) {
+      if (readError instanceof SdkError && readError.code === 'vault-box-missing') return { value: null, error: false }
+      return { value: null, error: true }
+    }
   }, [appId])
 
   // Full initial load with a spinner. Later refreshes use refreshSpend so the page never flashes.
@@ -175,15 +178,15 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     try {
       const [{ now, result }, leafResult, window] = await Promise.all([readCore(), readLeaves(), readWindow()])
       setNowSeconds(now)
-      if (result) {
-        setCampaign(result)
-      } else {
-        setError('Campaign not found (or it is not a Campaign app).')
-      }
+      setCampaign(result)
       applyLeaves(leafResult)
       if (!window.error) setWindowInfo(window.value)
-    } catch {
-      setError('Failed to load campaign. Is the indexer reachable?')
+    } catch (loadError) {
+      setError(
+        loadError instanceof SdkError && loadError.type === 'not-found'
+          ? 'Campaign not found (or it is not a Campaign app).'
+          : 'Failed to load campaign. Is the indexer reachable?',
+      )
     } finally {
       setLoading(false)
     }
@@ -194,10 +197,14 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     try {
       const [{ now, result }, leafResult] = await Promise.all([readCore(), readLeaves()])
       setNowSeconds(now)
-      if (result) setCampaign(result)
+      setCampaign(result)
       applyLeaves(leafResult)
-    } catch {
-      setMessage('Could not refresh data. It will update on your next action.')
+    } catch (refreshError) {
+      setMessage(
+        refreshError instanceof SdkError && refreshError.type === 'not-found'
+          ? 'This campaign could not be found. It may have been deleted.'
+          : 'Could not refresh data. It will update on your next action.',
+      )
     }
   }, [readCore, readLeaves, applyLeaves])
 

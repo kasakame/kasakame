@@ -55,7 +55,7 @@ describe('CLI creator flows (localnet)', () => {
 
     const after = await accountInfo(stack.algorand, creator.address)
     assertAccountDelta('creator', before, after, { balance: MICRO_ALGOS_PER_ALGO - 3n * stack.minFee })
-    expect((await headerOf(appId))?.status).toStrictEqual('claimed')
+    expect((await headerOf(appId)).status).toStrictEqual('claimed')
     expect((await campaignState(appId, backer.address)).box).toMatchObject({
       status: 3,
       paidIn: MICRO_ALGOS_PER_ALGO,

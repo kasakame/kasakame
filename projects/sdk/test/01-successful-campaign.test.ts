@@ -56,7 +56,7 @@ describe('SDK successful campaign (localnet)', () => {
     expect(vaultAfterDelete.minBalance).toStrictEqual(vaultBefore.minBalance)
 
     expect(await isRegistered(appId)).toBe(false)
-    expect(await fetchVaultBox(appId)).toBeUndefined()
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
   })
 })

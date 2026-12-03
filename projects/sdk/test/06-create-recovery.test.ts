@@ -1,6 +1,7 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
+import assert from 'node:assert/strict'
 import { describe, expect, test } from 'vitest'
 import { RegistryClient } from '../src/generated/RegistryClient.js'
 import { deleteCampaign, fetchCampaignIds, fetchVaultBox, isRegistered, registerCampaign } from '../src/index.js'
@@ -15,15 +16,15 @@ describe('SDK create recovery (localnet)', () => {
     const creatorBeforeCreate = await accountInfo(stack.algorand, creator.address)
     const registryBefore = await accountInfo(stack.algorand, stack.registryAddress)
 
-    const { appId, registered, registerError } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO, {
+    const { appId, registration } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO, {
       title: 'SDK create recovery',
       uri: 'ipfs://sdk-create-recovery',
     })
-    expect(registered).toBe(false)
-    expect(registerError?.type).toBe('chain-state')
-    expect(registerError?.message).toMatch(/official vault not configured/u)
+    assert(!registration.ok)
+    expect(registration.error.type).toBe('chain-state')
+    expect(registration.error.message).toMatch(/official vault not configured/u)
     expect(await isRegistered(appId)).toBe(false)
-    expect(await fetchVaultBox(appId)).toBeUndefined()
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
     expect((await headerOf(appId)).title).toStrictEqual('SDK create recovery')
     const creatorAfterCreate = await accountInfo(stack.algorand, creator.address)
     const campaignMbr = creatorAfterCreate.minBalance - creatorBeforeCreate.minBalance

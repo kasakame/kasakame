@@ -3,9 +3,10 @@ import type { TransactionWithSigner } from 'algosdk'
 import { hexToBytes } from 'algosdk'
 import type { TransactionComposer, WalletSession } from '../chain/clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clients.js'
-import { fail } from '../chain/errors.js'
+import { SdkError, fail } from '../chain/errors.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
+import type { VaultBoxView } from '../chain/vault.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
@@ -35,7 +36,12 @@ async function buildRefundGroup(
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await fetchMinimumFee(algorand)
   await waitForIndexerCatchUp()
-  const box = await fetchVaultBox(appId)
+  let box: VaultBoxView | undefined
+  try {
+    box = await fetchVaultBox(appId)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+  }
   const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
   const path = pathBlobForRefund(tree, leaf.position)

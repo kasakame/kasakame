@@ -94,6 +94,6 @@ describe('SDK open campaign (localnet)', () => {
     const vaultAfterFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
     expect(creatorBeforeFinalize.balance - creatorAfterFinalize.balance).toStrictEqual(stack.minFee)
     expect(vaultBeforeFinalize.minBalance - vaultAfterFinalize.minBalance).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
-    expect(await fetchVaultBox(appId)).toBeUndefined()
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
   })
 })

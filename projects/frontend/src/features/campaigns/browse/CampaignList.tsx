@@ -73,8 +73,8 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
             const viewer = activeAddress
             void Promise.all(
               result.campaigns.map(async (campaign) => {
-                const total = await fetchMyPledgeTotal(campaign.id, viewer).catch(() => undefined)
-                if (!cancelled && total !== undefined) {
+                const total = await fetchMyPledgeTotal(campaign.id, viewer).catch(() => 0n)
+                if (!cancelled && total > 0n) {
                   setCampaigns((previous) => withPledge(previous, campaign.id, total))
                 }
               }),

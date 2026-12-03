@@ -105,7 +105,7 @@ describe('SDK read path (localnet)', () => {
       claimed: false,
       myPledgeMicroAlgos: remainingAmount,
     })
-    expect(live?.deleted).toBeUndefined()
+    expect(live.deleted).toBeUndefined()
 
     const deleted = await fetchCampaign(failedId, now)
     expect(deleted).toMatchObject({
@@ -131,7 +131,7 @@ describe('SDK read path (localnet)', () => {
       claimed: true,
       deleted: true,
     })
-    expect(await fetchVaultBox(claimedId)).toBeUndefined()
+    await expect(fetchVaultBox(claimedId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
 
     const enumerated = await fetchCampaignIds()
     expect(enumerated.has(liveId)).toBe(true)
@@ -144,14 +144,14 @@ describe('SDK read path (localnet)', () => {
     expect(config.sweepTarget).not.toStrictEqual(stack.vaultAddress)
     const box = await fetchVaultBox(failedId)
     expectVaultBox(box, { status: 2 })
-    const settledAt = box?.settledAt ?? 0n
+    const { settledAt } = box
     expect(settledAt).toBeGreaterThan(0n)
     expect(refundWindowEndsAt(settledAt, config.window)).toStrictEqual(settledAt + config.window)
 
     await advanceTime(fixture, MIN_REFUND_WINDOW_SECONDS + 4_000)
     await finalize(failedId, backer)
     await waitForIndexerCatchUp()
-    expect(await fetchVaultBox(failedId)).toBeUndefined()
+    await expect(fetchVaultBox(failedId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
     const afterFinalize = await fetchCampaignIds()
     expect(afterFinalize.has(failedId)).toBe(false)
     expect(afterFinalize.has(liveId)).toBe(true)

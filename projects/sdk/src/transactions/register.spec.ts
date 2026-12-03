@@ -54,6 +54,7 @@ describe('registerCampaign', () => {
       txIds: [],
       appId: 9n,
       skipped: true,
+      reason: 'already-registered',
     })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledTimes(2)
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
@@ -76,6 +77,7 @@ describe('registerCampaign', () => {
       txIds: [],
       appId: 9n,
       skipped: true,
+      reason: 'already-registered',
     })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
@@ -108,6 +110,7 @@ describe('registerCampaign', () => {
       txIds: [],
       appId: 9n,
       skipped: true,
+      reason: 'no-registry',
     })
 
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()

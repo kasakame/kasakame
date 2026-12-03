@@ -1,11 +1,12 @@
 import type * as Sdk from '@kasakame/sdk'
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCampaigns } from './campaigns.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignIds: vi.fn<(...args: unknown[]) => unknown>(),
-  fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader | undefined>>(),
+  fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader>>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
   campaignStatus: vi.fn<(entry: { id: bigint }) => string | undefined>(),
 }))
@@ -63,7 +64,11 @@ describe('runCampaigns', () => {
       [7n, 'open'],
     ])
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n, 6n, 7n]))
-    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve(headers.get(id)))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
+      const entry = headers.get(id)
+      if (entry === undefined) return Promise.reject(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
+      return Promise.resolve(entry)
+    })
     sdkMocks.campaignStatus.mockImplementation((entry: { id: bigint }) => statuses.get(entry.id))
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
@@ -109,8 +114,7 @@ describe('runCampaigns', () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
       if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
-      if (id === 2n) return Promise.resolve(undefined)
-      return Promise.reject(new Error('no application found for application-id: 3'))
+      return Promise.reject(new SdkError('not-found', `campaign ${id.toString()} not found`, { code: 'campaign-not-found' }))
     })
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)

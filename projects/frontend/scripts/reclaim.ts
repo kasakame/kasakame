@@ -1,3 +1,4 @@
+import { SdkError } from '@kasakame/sdk'
 import type { TransactionSigner } from 'algosdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
 import fs from 'node:fs'
@@ -69,8 +70,11 @@ function targetAppIds(): bigint[] {
 
 async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
   const id = appId.toString()
-  const campaign = await fetchCampaign(appId, ctx.now)
-  if (campaign === undefined) {
+  let campaign: CampaignViewModel
+  try {
+    campaign = await fetchCampaign(appId, ctx.now)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.type === 'not-found')) throw error
     ctx.leftover(`#${id}: not found or not a campaign app`)
     return
   }
