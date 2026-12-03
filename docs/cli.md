@@ -237,12 +237,13 @@ the transaction id.
 ### Errors
 
 Command failures use the SDK's typed error kind/code to pick short,
-action-specific copy: closed campaign, goal reached, deadline or refund-window
-state, creator-only actions, full tree, registry mismatch, unregistered campaign,
-stale proof, not found, and network failure. Unknown failures fall back to a
-command-specific message. The SDK's `CONTRACT_ERROR_CODES` list gates the map: a
-code without copy must appear in the spec's deliberate fallback list, and the
-test names a new code that has neither. Raw TEAL traces stay out of default
+action-specific copy: wallet rejection, dead session, closed campaign, goal
+reached, deadline or refund-window state, creator-only actions, full tree,
+registry mismatch, unregistered campaign, stale proof, not found, and network
+failure. Unknown failures fall back to a command-specific message. The SDK's
+`CONTRACT_ERROR_CODES` list gates the map: a code without copy must appear in
+the spec's deliberate fallback list, and the test names a new code that has
+neither. Raw TEAL traces stay out of default
 output; `--log-level debug` prints the original SDK message as `[detail]`.
 
 ### Verbose diagnostics

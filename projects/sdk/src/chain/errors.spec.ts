@@ -228,6 +228,20 @@ describe('classifyChainError', () => {
     expect(classifyChainError(new Error('socket hang up')).type).toBe('network')
   })
 
+  it('classifies wallet rejections and dead sessions', () => {
+    expect(classifyChainError(new Error('Transaction rejected by user')).type).toBe('wallet-rejected')
+    expect(classifyChainError(new Error('Sign denied')).type).toBe('wallet-rejected')
+    expect(classifyChainError(new Error('cancelled previous request')).type).toBe('wallet-rejected')
+    expect(classifyChainError(new Error('PeraWalletConnect was not initialized correctly.')).type).toBe('session')
+    expect(classifyChainError(new Error('Wallet session expired')).type).toBe('session')
+    expect(classifyChainError(new Error('No signer found for address SOMEADDRESS')).type).toBe('session')
+  })
+
+  it('keeps a contract code ahead of wallet and session text', () => {
+    const error = new Error('logic eval error: campaign is not open; the wallet request was rejected')
+    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
+  })
+
   it('classifies a long not-found candidate without backtracking', () => {
     const text = 'application '.repeat(10_000)
     expect(classifyChainError(new Error(text)).type).toBe('unknown')
@@ -291,6 +305,18 @@ describe('fail', () => {
     expect(loggerMock.warn).toHaveBeenCalledWith('campaign.read.failed', {
       error: { type: 'not-found', message: 'missing', name: 'SdkError' },
     })
+  })
+
+  it('logs wallet and session failures at warn', () => {
+    for (const type of ['wallet-rejected', 'session'] as const) {
+      vi.clearAllMocks()
+      const error = new SdkError(type, type)
+      expect(() => fail('pledge', error)).toThrow(error)
+      expect(loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
+        error: { type, message: type, name: 'SdkError' },
+      })
+      expect(loggerMock.error).not.toHaveBeenCalled()
+    }
   })
 
   it('logs the full classified context and a debug diagnostic', () => {

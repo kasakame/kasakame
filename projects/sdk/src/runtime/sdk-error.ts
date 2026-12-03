@@ -1,6 +1,15 @@
 /** Stable category of an SDK failure, driving retries and user-facing recovery. */
 export type SdkErrorType =
-  'validation' | 'registry-mismatch' | 'stale-proof' | 'routing' | 'chain-state' | 'not-found' | 'network' | 'unknown'
+  | 'validation'
+  | 'wallet-rejected'
+  | 'session'
+  | 'registry-mismatch'
+  | 'stale-proof'
+  | 'routing'
+  | 'chain-state'
+  | 'not-found'
+  | 'network'
+  | 'unknown'
 
 /** SDK write operation that produced a failure. */
 export type SdkOperation =

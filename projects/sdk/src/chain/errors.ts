@@ -8,7 +8,15 @@ export { SdkError } from '../runtime/sdk-error.js'
 export type { SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
-const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set(['validation', 'routing', 'not-found', 'chain-state', 'stale-proof'])
+const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set([
+  'validation',
+  'wallet-rejected',
+  'session',
+  'routing',
+  'not-found',
+  'chain-state',
+  'stale-proof',
+])
 // Bounds for the TEAL context printed at debug; the full program stays out of the log.
 const MAX_TRACE_LINES = 20
 const TRACE_CONTEXT_LINES = 10
@@ -134,6 +142,8 @@ const TYPE_BY_CODE: Readonly<Record<string, SdkErrorType>> = {
   'campaign-not-open': 'routing',
 }
 
+const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
+const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
 const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/iu
 const NOT_FOUND_PATTERN = /not found|does not exist/iu
 
@@ -275,10 +285,12 @@ function logicDetails(error: unknown): LogicDetails | undefined {
  * @returns The failure category.
  */
 function errorTypeFor(text: string, code: string | undefined): SdkErrorType {
+  if (code !== undefined) return TYPE_BY_CODE[code] ?? 'chain-state'
+  if (WALLET_REJECTION_PATTERN.test(text)) return 'wallet-rejected'
+  if (SESSION_PATTERN.test(text)) return 'session'
   if (/\b404\b|no application found/iu.test(text) || NOT_FOUND_PATTERN.test(text)) return 'not-found'
   if (NETWORK_PATTERN.test(text)) return 'network'
-  if (code === undefined) return 'unknown'
-  return TYPE_BY_CODE[code] ?? 'chain-state'
+  return 'unknown'
 }
 
 /**

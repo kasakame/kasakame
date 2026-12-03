@@ -211,5 +211,7 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new Error('PeraWalletConnect was not initialized correctly.'), 'refund')).toBe(
       'Wallet session expired. Run `kasakame login` again.',
     )
+    expect(cliErrorMessage(new SdkError('wallet-rejected', 'x'), 'refund')).toBe('Transaction rejected in the wallet.')
+    expect(cliErrorMessage(new SdkError('session', 'x'), 'refund')).toBe('Wallet session expired. Run `kasakame login` again.')
   })
 })

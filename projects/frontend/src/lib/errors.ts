@@ -1,16 +1,12 @@
 /**
- * Error taxonomy: wallet failures are matched from vendor messages, chain failures come from the SDK's classified kind/code.
+ * Error taxonomy: the SDK classifies wallet, session, and chain failures into one typed kind/code.
  */
 
 import type { SdkErrorType } from '@kasakame/sdk'
 import { classifyChainError } from '@kasakame/sdk'
 
-export type ErrorKind = 'session' | 'rejected' | SdkErrorType
-
 export type FailedAction = 'pledge' | 'create' | 'transaction'
 
-const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
-const REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
@@ -44,29 +40,6 @@ export function codeMessage(code: string | undefined): string | undefined {
 }
 
 /**
- * Classify a failure from a wallet signing call or chain submission.
- *
- * @param error The caught failure.
- * @returns The category driving retry, messaging, and recovery decisions.
- */
-export function classifyError(error: unknown): ErrorKind {
-  if (!(error instanceof Error)) return 'unknown'
-  if (REJECTION_PATTERN.test(error.message)) return 'rejected'
-  if (SESSION_PATTERN.test(error.message)) return 'session'
-  return classifyChainError(error).type
-}
-
-/**
- * Whether a signing failure means the wallet session is dead (resumed state with no live bridge); the fix is always disconnect and reconnect.
- *
- * @param error The failure from a wallet signing call.
- * @returns True when the user should reconnect instead of retrying.
- */
-export function isSessionError(error: unknown): boolean {
-  return classifyError(error) === 'session'
-}
-
-/**
  * Whether a connect-flow failure is just the user closing the wallet popup, which callers treat as a quiet no-op.
  *
  * @param error The failure from a wallet `connect()` call.
@@ -84,14 +57,21 @@ export function isDismissalError(error: unknown): boolean {
  * @returns Message text for the UI.
  */
 export function errorMessage(error: unknown, action: FailedAction): string {
-  if (classifyError(error) === 'rejected') return 'Transaction rejected in your wallet.'
   const classified = classifyChainError(error)
   const codeCopy = codeMessage(classified.code)
   if (codeCopy !== undefined) return codeCopy
   if (classified.code?.startsWith('only-the-creator') === true || classified.code?.startsWith('only-the-campaign-creator') === true) {
     return 'Only the campaign creator can do that.'
   }
-  switch (classified.type) {
+  return typeMessage(classified.type, action)
+}
+
+function typeMessage(type: SdkErrorType, action: FailedAction): string {
+  switch (type) {
+    case 'wallet-rejected':
+      return 'Transaction rejected in your wallet.'
+    case 'session':
+      return actionMessage(action)
     case 'stale-proof':
       return 'Another pledge or refund landed first. Please try again.'
     case 'not-found':

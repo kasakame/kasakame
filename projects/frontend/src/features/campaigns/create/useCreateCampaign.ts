@@ -6,15 +6,16 @@ import {
   MIN_CAMPAIGN_DURATION_SECONDS,
   SECONDS_PER_DAY,
 } from '@kasakame/constants'
+import { classifyChainError } from '@kasakame/sdk'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
-import { classifyError, codeMessage, errorMessage } from '../../../lib/errors'
+import { codeMessage, errorMessage } from '../../../lib/errors'
 import { formatDeadline, parseAlgoToMicroAlgos, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
-import { classifyChainError, createCampaign, registerCampaign } from '../../../lib/transaction'
+import { createCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 
@@ -173,7 +174,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
 
   const handleCreateError = (error: unknown, fallback?: string) => {
     logError('create', error)
-    const kind = classifyError(error)
+    const kind = classifyChainError(error).type
     if (kind === 'session') {
       if (activeWallet) {
         void disconnectQuietly(activeWallet)

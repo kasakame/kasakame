@@ -1,7 +1,8 @@
 import { MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { classifyChainError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
-import { classifyError, errorMessage } from '../../../lib/errors'
+import { errorMessage } from '../../../lib/errors'
 import { explorerTxUrl } from '../../../lib/explorer'
 import { parseAlgoToMicroAlgos } from '../../../lib/format'
 import { logError } from '../../../lib/log'
@@ -49,7 +50,7 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
       onPledged()
     } catch (error) {
       logError('pledge', error)
-      const kind = classifyError(error)
+      const kind = classifyChainError(error).type
       if (kind === 'session') {
         if (activeWallet) {
           void disconnectQuietly(activeWallet)

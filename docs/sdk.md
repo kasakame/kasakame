@@ -528,7 +528,7 @@ Each send logs its operation request event (`<operation>.requested`) with the ap
 
 ### Error and log model
 
-`SdkError` is the only public failure type. `classifyChainError` translates an unknown chain, indexer, network, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. The SDK constructs errors directly when it already knows the cause: `failValidation` for input failures and `verifyDeployment` for a Registry mismatch.
+`SdkError` is the only public failure type. `classifyChainError` translates an unknown chain, indexer, network, wallet, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet-rejected` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `failValidation` for input failures and `verifyDeployment` for a Registry mismatch.
 
 The wrappers split by ownership:
 
@@ -579,6 +579,8 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | Kind | Meaning |
 | --- | --- |
 | `validation` | Input or configuration rejected before submission (bounds, spec missing). |
+| `wallet-rejected` | The wallet rejected, denied, or dismissed the signing request; expected at `warn`. |
+| `session` | The wallet bridge or session is dead; reconnect, expected at `warn`. |
 | `registry-mismatch` | The Registry expects another Campaign program hash. |
 | `stale-proof` | A concurrent write moved the Merkle root; the SDK rebuilds proofs and retries once. |
 | `routing` | The campaign path stopped being valid (for example `campaign is not open`); refunds re-read the vault box and re-route once. |
