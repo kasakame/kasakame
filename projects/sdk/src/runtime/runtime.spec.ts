@@ -1,30 +1,12 @@
-import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chainMocks, resetChainMocks } from '../test/chain.js'
+import { loggerMock } from '../test/logger.js'
+import { configureTestSdk } from '../test/sdk.js'
 import { fetchChainTimestamp } from './clock.js'
-import { configureSdk, getSdkConfig } from './config.js'
+import { getSdkConfig, resetSdkConfig } from './config.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
 import { sdkLogger, setSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
-import { loggerMock, resetLoggerMock } from './test-fixtures.js'
-
-const algodStatus = vi.fn<(...args: unknown[]) => unknown>()
-const algodBlock = vi.fn<(...args: unknown[]) => unknown>()
-const healthCheck = vi.fn<(...args: unknown[]) => unknown>()
-
-beforeEach(resetLoggerMock)
-
-function fakeAlgorand(): AlgorandClient {
-  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake for the runtime clock; only algod status and block are used.
-  return {
-    client: {
-      algod: {
-        status: () => ({ do: algodStatus }),
-        block: (round: bigint) => ({ headerOnly: (headerOnly: boolean) => ({ do: () => algodBlock(round, headerOnly) }) }),
-      },
-      indexer: { makeHealthCheck: () => ({ do: healthCheck }) },
-    },
-  } as unknown as AlgorandClient
-}
 
 describe('configureSdk', () => {
   it('requires configuration before use', async () => {
@@ -43,8 +25,7 @@ describe('configureSdk', () => {
   })
 
   it('stores the session and logs the configuration', () => {
-    const algorand = fakeAlgorand()
-    configureSdk({ algorand, registryAppId: 1001n, vaultAppId: 2002n }, loggerMock)
+    const algorand = configureTestSdk({ logger: loggerMock })
     expect(getSdkConfig().algorand).toBe(algorand)
     expect(getSdkConfig().registryAppId).toStrictEqual(1001n)
     expect(getSdkConfig().vaultAppId).toStrictEqual(2002n)
@@ -56,63 +37,65 @@ describe('configureSdk', () => {
   })
 
   it('installs the structured logger and resets it when omitted', () => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n }, loggerMock)
+    configureTestSdk({ logger: loggerMock })
     sdkLogger().info('configured', { a: 1 })
     expect(loggerMock.info).toHaveBeenCalledWith('configured', { a: 1 })
 
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
+    configureTestSdk()
     sdkLogger().info('reset', { a: 2 })
     expect(loggerMock.info).not.toHaveBeenCalledWith('reset', { a: 2 })
+  })
+
+  it('resets the configured session', () => {
+    configureTestSdk()
+    resetSdkConfig()
+    expect(() => getSdkConfig()).toThrow('SDK not configured: call configureSdk() first')
   })
 })
 
 describe('chain plumbing', () => {
   beforeEach(() => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
-    algodStatus.mockReset()
-    algodBlock.mockReset()
-    healthCheck.mockReset()
+    resetChainMocks()
+    configureTestSdk()
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
-    setSdkLogger(undefined)
   })
 
   it('reads the latest block header timestamp and logs it', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    algodStatus.mockResolvedValue({ lastRound: 42n })
-    algodBlock.mockResolvedValue({ block: { header: { timestamp: 123n } } })
+    chainMocks.algodStatus.mockResolvedValue({ lastRound: 42n })
+    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 123n } } })
 
     expect(await fetchChainTimestamp()).toStrictEqual(123n)
-    expect(algodBlock).toHaveBeenCalledWith(42n, true)
+    expect(chainMocks.algodBlock).toHaveBeenCalledWith(42n, true)
     const call = debug.mock.calls.find(([event]) => event === 'chain.timestamp')?.[1]
     expect(call).toMatchObject({ round: '42', timestamp: '123' })
     expect(call?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('waits for the indexer to reach the chain tip', async () => {
-    algodStatus.mockResolvedValue({ lastRound: 5n })
-    healthCheck.mockResolvedValue({ round: 10n })
+    chainMocks.algodStatus.mockResolvedValue({ lastRound: 5n })
+    chainMocks.indexerHealth.mockResolvedValue({ round: 10n })
     await expect(waitForIndexerCatchUp(10_000, 250)).resolves.toBeUndefined()
   })
 
   it('swallows a post-write catch-up failure', async () => {
     const { warn } = loggerMock
     setSdkLogger(loggerMock)
-    algodStatus.mockRejectedValueOnce(new Error('algod unreachable'))
+    chainMocks.algodStatus.mockRejectedValueOnce(new Error('algod unreachable'))
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
-    expect(algodStatus).toHaveBeenCalledOnce()
+    expect(chainMocks.algodStatus).toHaveBeenCalledOnce()
     expect(warn).toHaveBeenCalledWith('indexer.wait-failed', { message: 'algod unreachable' })
   })
 
   it('stringifies a non-Error post-write catch-up failure', async () => {
     const { warn } = loggerMock
     setSdkLogger(loggerMock)
-    algodStatus.mockRejectedValueOnce('offline')
+    chainMocks.algodStatus.mockRejectedValueOnce('offline')
 
     await expect(waitForIndexerCatchUpBestEffort()).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalledWith('indexer.wait-failed', { message: 'offline' })
@@ -121,21 +104,19 @@ describe('chain plumbing', () => {
 
 describe('waitForIndexerRound', () => {
   beforeEach(() => {
-    configureSdk({ algorand: fakeAlgorand(), registryAppId: 1001n, vaultAppId: 2002n })
-    healthCheck.mockReset()
+    resetChainMocks()
+    configureTestSdk()
     vi.useFakeTimers()
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
-    setSdkLogger(undefined)
   })
 
   it('resolves immediately when the indexer is already past the round', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    healthCheck.mockResolvedValue({ round: 10n })
+    chainMocks.indexerHealth.mockResolvedValue({ round: 10n })
 
     await expect(waitForIndexerRound(5n)).resolves.toBeUndefined()
     expect(debug).toHaveBeenCalledWith('indexer.wait.start', { round: '5', timeoutMs: 10_000 })
@@ -148,7 +129,7 @@ describe('waitForIndexerRound', () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     const rounds = [3n, 6n, 9n]
-    healthCheck.mockImplementation(() => Promise.resolve({ round: rounds.shift() ?? 9n }))
+    chainMocks.indexerHealth.mockImplementation(() => Promise.resolve({ round: rounds.shift() ?? 9n }))
 
     let resolved = false
     const promise = waitForIndexerRound(8n, 10_000, 250).then(() => {
@@ -161,7 +142,7 @@ describe('waitForIndexerRound', () => {
     await promise
 
     expect(resolved).toBe(true)
-    expect(healthCheck).toHaveBeenCalledTimes(3)
+    expect(chainMocks.indexerHealth).toHaveBeenCalledTimes(3)
     expect(debug).toHaveBeenCalledTimes(2)
   })
 
@@ -169,7 +150,7 @@ describe('waitForIndexerRound', () => {
     const { debug } = loggerMock
     const { warn } = loggerMock
     setSdkLogger(loggerMock)
-    healthCheck.mockResolvedValue({ round: 1n })
+    chainMocks.indexerHealth.mockResolvedValue({ round: 1n })
 
     let resolved = false
     const promise = waitForIndexerRound(8n, 1_000, 250).then(() => {
@@ -193,7 +174,7 @@ describe('waitForIndexerRound', () => {
     const { debug } = loggerMock
     const { warn } = loggerMock
     setSdkLogger(loggerMock)
-    healthCheck.mockRejectedValue(new Error('unreachable'))
+    chainMocks.indexerHealth.mockRejectedValue(new Error('unreachable'))
 
     let resolved = false
     const promise = waitForIndexerRound(8n, 1_000, 250).then(() => {
@@ -216,7 +197,7 @@ describe('waitForIndexerRound', () => {
   it('stringifies a non-Error health-check failure', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    healthCheck.mockRejectedValueOnce('offline').mockResolvedValueOnce({ round: 10n })
+    chainMocks.indexerHealth.mockRejectedValueOnce('offline').mockResolvedValueOnce({ round: 10n })
 
     const promise = waitForIndexerRound(8n, 10_000, 250)
     await vi.advanceTimersByTimeAsync(250)
@@ -229,7 +210,7 @@ describe('waitForIndexerRound', () => {
   it('keeps polling when the health check is temporarily unreachable', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    healthCheck.mockRejectedValueOnce(new Error('unreachable')).mockResolvedValueOnce({ round: 10n })
+    chainMocks.indexerHealth.mockRejectedValueOnce(new Error('unreachable')).mockResolvedValueOnce({ round: 10n })
 
     let resolved = false
     const promise = waitForIndexerRound(8n, 10_000, 250).then(() => {
@@ -241,7 +222,7 @@ describe('waitForIndexerRound', () => {
     await promise
 
     expect(resolved).toBe(true)
-    expect(healthCheck).toHaveBeenCalledTimes(2)
+    expect(chainMocks.indexerHealth).toHaveBeenCalledTimes(2)
     expect(debug).toHaveBeenCalledWith('indexer.health-failed', { attempt: 1, message: 'unreachable' })
     expect(debug).toHaveBeenCalledWith('indexer.wait.caught-up', expect.objectContaining({ indexedRound: '10' }))
   })

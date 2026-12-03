@@ -1,51 +1,11 @@
 import algosdk from 'algosdk'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
+import { appParams, campaignApp, kv, tealBytes, tealUint } from '../test/campaigns.js'
+import { loggerMock } from '../test/logger.js'
 import { campaignStatusFromRaw, decodeGlobalState, isCampaignApp } from './decode.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
-
-beforeEach(resetLoggerMock)
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
-
-function tealUint(value: bigint): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: new Uint8Array(), type: 2, uint: value })
-}
-
-function tealBytes(value: Uint8Array): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: value, type: 1, uint: 0n })
-}
-
-function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexerModels.TealKeyValue {
-  return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
-}
-
-function appParams(globalState: algosdk.indexerModels.TealKeyValue[]): algosdk.indexerModels.ApplicationParams {
-  return new algosdk.indexerModels.ApplicationParams({
-    approvalProgram: new Uint8Array(),
-    clearStateProgram: new Uint8Array(),
-    globalState,
-  })
-}
-
-function campaignApp(overrides: { status?: bigint; raised?: bigint; n?: bigint } = {}): algosdk.indexerModels.Application {
-  const globalState = [
-    kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
-    kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
-    kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
-    kv('goal', tealUint(10_000_000n)),
-    kv('deadline', tealUint(2_000n)),
-    kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
-    kv('status', tealUint(overrides.status ?? 0n)),
-    kv('root', tealBytes(new Uint8Array(32))),
-    kv('n', tealUint(overrides.n ?? 0n)),
-  ]
-  return new algosdk.indexerModels.Application({ id: 42n, params: appParams(globalState) })
-}
 
 describe('decodeGlobalState', () => {
   it('decodes creator, title, metadata uri, goal, deadline, raised, status, and n', () => {

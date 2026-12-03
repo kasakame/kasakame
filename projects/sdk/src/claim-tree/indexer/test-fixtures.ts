@@ -1,8 +1,8 @@
-import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { encodeAddress, getApplicationAddress, hexToBytes } from 'algosdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
-import { configureSdk } from '../../runtime/config.js'
+import { fakeAlgorand } from '../../test/chain.js'
+import { configureTestSdk } from '../../test/sdk.js'
 import { clearTreeCache, u64be } from '../index.js'
 
 function mock(): Mock {
@@ -17,11 +17,6 @@ export const VAULT_ID = 7n
 export const VAULT = getApplicationAddress(VAULT_ID).toString()
 export const BACKER_A = encodeAddress(new Uint8Array(32).fill(1))
 export const BACKER_B = encodeAddress(new Uint8Array(32).fill(2))
-
-function fakeAlgorand(): AlgorandClient {
-  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- partial fake with only the indexer client.
-  return { client: { indexer: indexerMock } } as unknown as AlgorandClient
-}
 
 export const SELECTOR = {
   pledge: 'a4030bd2',
@@ -155,7 +150,6 @@ export function blockMock(blocks: Map<bigint, unknown[]>) {
  * Reset mocks and point the SDK at a fake indexer for one test.
  */
 export function setupIndexer(): void {
-  vi.clearAllMocks()
-  configureSdk({ algorand: fakeAlgorand(), registryAppId: CAMPAIGN, vaultAppId: VAULT_ID })
+  configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: CAMPAIGN, vaultAppId: VAULT_ID })
   clearTreeCache()
 }

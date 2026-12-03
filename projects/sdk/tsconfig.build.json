@@ -6,5 +6,13 @@
     "declarationMap": false,
     "inlineSources": true
   },
-  "exclude": ["src/**/*.spec.ts", "src/**/*.vectors.ts", "src/**/test-fixtures.ts", "test/**", "scripts/**", "vitest.setup.ts"]
+  "exclude": [
+    "src/**/*.spec.ts",
+    "src/**/*.vectors.ts",
+    "src/**/test-fixtures.ts",
+    "src/test/**",
+    "test/**",
+    "scripts/**",
+    "vitest.setup.ts"
+  ]
 }

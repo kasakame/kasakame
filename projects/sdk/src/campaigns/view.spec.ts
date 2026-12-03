@@ -1,45 +1,11 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
+import { appParams, campaignApp, kv, tealUint } from '../test/campaigns.js'
 import type { CampaignHeader } from './index.js'
 import { campaignFromHeader, getCampaignStatus, toCampaignViewModel } from './index.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
-
-function tealUint(value: bigint): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: new Uint8Array(), type: 2, uint: value })
-}
-
-function tealBytes(value: Uint8Array): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: value, type: 1, uint: 0n })
-}
-
-function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexerModels.TealKeyValue {
-  return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
-}
-
-function appParams(globalState: algosdk.indexerModels.TealKeyValue[]): algosdk.indexerModels.ApplicationParams {
-  return new algosdk.indexerModels.ApplicationParams({
-    approvalProgram: new Uint8Array(),
-    clearStateProgram: new Uint8Array(),
-    globalState,
-  })
-}
-
-function campaignApp(overrides: { status?: bigint; raised?: bigint; n?: bigint } = {}): algosdk.indexerModels.Application {
-  const globalState = [
-    kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
-    kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
-    kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
-    kv('goal', tealUint(10_000_000n)),
-    kv('deadline', tealUint(2_000n)),
-    kv('raised', tealUint(overrides.raised ?? 5_000_000n)),
-    kv('status', tealUint(overrides.status ?? 0n)),
-    kv('root', tealBytes(new Uint8Array(32))),
-    kv('n', tealUint(overrides.n ?? 0n)),
-  ]
-  return new algosdk.indexerModels.Application({ id: 42n, params: appParams(globalState) })
-}
 
 const header = (overrides: Partial<CampaignHeader> = {}): CampaignHeader => ({
   id: 42n,

@@ -1,9 +1,9 @@
 import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
-import algosdk from 'algosdk'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
+import { kv, tealBytes, tealUint } from '../test/campaigns.js'
+import { loggerMock } from '../test/logger.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -42,18 +42,6 @@ vi.mock('../transactions/vault.js', () => ({
 const { fetchVaultBoxMock } = vi.hoisted(() => ({
   fetchVaultBoxMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
-
-function tealUint(value: bigint): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: new Uint8Array(), type: 2, uint: value })
-}
-
-function tealBytes(value: Uint8Array): algosdk.indexerModels.TealValue {
-  return new algosdk.indexerModels.TealValue({ bytes: value, type: 1, uint: 0n })
-}
-
-function kv(key: string, value: algosdk.indexerModels.TealValue): algosdk.indexerModels.TealKeyValue {
-  return new algosdk.indexerModels.TealKeyValue({ key: new TextEncoder().encode(key), value })
-}
 
 function hexBytes(hex: string): Uint8Array {
   const bytes = new Uint8Array(hex.length / 2)
@@ -100,15 +88,9 @@ function deletionBlock(innerTxns: unknown[]): unknown {
   return { transactions: [{ applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' }, innerTxns }] }
 }
 
-beforeEach(resetLoggerMock)
-
 describe('fetchCampaignHeader', () => {
   let lookupApplicationsDoMock: ReturnType<typeof vi.fn>
   let lookupBlockDoMock: ReturnType<typeof vi.fn>
-
-  afterEach(() => {
-    setSdkLogger(undefined)
-  })
 
   function mockDeletedCampaign(options: { createdAtRound?: bigint; deletedAtRound?: bigint; deletion: unknown }): void {
     lookupApplicationsDoMock.mockResolvedValue({ application: deletedApplication(options) })

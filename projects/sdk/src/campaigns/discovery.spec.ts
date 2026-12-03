@@ -1,7 +1,7 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../runtime/test-fixtures.js'
+import { loggerMock } from '../test/logger.js'
 import { enumerateCampaigns, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
@@ -110,12 +110,6 @@ beforeEach(() => {
   vaultNextTokenMock.mockImplementation(() => vaultChain)
   vaultDoMock.mockImplementation(() => Promise.resolve(vaultBoxesValue))
 })
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
-
-beforeEach(resetLoggerMock)
 
 describe('enumerateCampaigns', () => {
   it('lists registry-registered campaign ids', async () => {

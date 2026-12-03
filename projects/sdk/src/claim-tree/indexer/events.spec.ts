@@ -1,7 +1,7 @@
 import { hexToBytes } from 'algosdk'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../../runtime/test-fixtures.js'
+import { loggerMock } from '../../test/logger.js'
 import { fetchPledges, fetchSpends } from '../index.js'
 import {
   BACKER_A,
@@ -23,11 +23,6 @@ import {
 } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
-beforeEach(resetLoggerMock)
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
 
 describe('fetchPledges', () => {
   it('pairs each pledge with its group payment across rounds, in chain order', async () => {

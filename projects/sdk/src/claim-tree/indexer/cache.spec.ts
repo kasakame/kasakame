@@ -1,16 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
-import { loggerMock, resetLoggerMock } from '../../runtime/test-fixtures.js'
+import { loggerMock } from '../../test/logger.js'
 import { clearTreeCache, fetchPledges } from '../index.js'
 import { TREE_CACHE_MAX_ENTRIES, cached } from './cache.js'
 import { BACKER_A, CAMPAIGN, VAULT, blockMock, indexerMock, payment, pledgeCall, searchMock, setupIndexer } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
-beforeEach(resetLoggerMock)
-
-afterEach(() => {
-  setSdkLogger(undefined)
-})
 
 describe('tree cache', () => {
   const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)

@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
-import type { SdkLogger } from './log.js'
+import type { SdkLogger } from '../runtime/log.js'
 
 /** Shared SDK logger mock used by the runtime, campaign, claim-tree, and transaction specs. */
 export const loggerMock = {
