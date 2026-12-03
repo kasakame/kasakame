@@ -77,6 +77,7 @@ jobs:
             sdk:
               - 'projects/sdk/**'
               - '!**/*.md'
+              - 'projects/sdk/etc/**'
               - '!**/LICENSE'
             frontend:
               - 'projects/frontend/**'
@@ -128,6 +129,7 @@ jobs:
               - 'projects/sdk/src/**'
               - 'projects/sdk/test/**'
               - 'projects/sdk/scripts/**'
+              - 'projects/sdk/api-extractor.json'
               - 'projects/sdk/package.json'
               - 'projects/sdk/package-lock.json'
               - 'projects/sdk/tsconfig*.json'
@@ -137,6 +139,7 @@ jobs:
               - '!projects/sdk/src/**/*.vectors.ts'
               - '!projects/sdk/src/**/test-fixtures.ts'
               - '!**/*.md'
+              - 'projects/sdk/etc/**'
               - '!**/LICENSE'
             cli_chain:
               - 'projects/cli/src/**'
@@ -390,6 +393,12 @@ jobs:
       - name: Check the npm package
         run: npm run test:pack
         working-directory: projects/sdk
+
+      - name: Check the public API report
+        run: npm run api:check
+        working-directory: projects/sdk
+        env:
+          SDK_SPECS: ${{ needs.changes.outputs.run_compile_contracts == 'true' && 'local' || 'release' }}
 
       - name: Upload generated clients
         uses: actions/upload-artifact@v7
