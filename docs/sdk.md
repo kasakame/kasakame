@@ -75,6 +75,8 @@ A function name describes its result and the source that produces it. Use `fetch
 
 Do not put cross-cutting behavior in a name. Classification, logging, and caching happen inside the operation; they are not the reason a function exists. Return the data the caller needs instead of a boolean predicate: classify once with `classifyChainError` and inspect `SdkError.type` or `SdkError.code`. `is`-prefixed names are not used. Event names and operation keys are frozen by the logging catalog and keep their existing spelling when a function is renamed.
 
+Deliberate exceptions: `waitForIndexerCatchUpBestEffort` names its no-throw contract; `fetchPledges`/`loadPledges` and `fetchSpends`/`loadSpends` pair a classified public read with the raw composite it wraps; `pledgeGroup` and `refundGroup` name the group they return.
+
 ### Module map
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
