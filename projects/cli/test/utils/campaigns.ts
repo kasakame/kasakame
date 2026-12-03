@@ -1,6 +1,7 @@
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
 import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '@kasakame/sdk'
 import {
+  SdkError,
   clearTreeCache,
   createCampaign,
   fetchCampaignHeader,
@@ -65,9 +66,9 @@ export async function advancePastDeadline(fixture: AlgorandFixture, deadline: bi
  * Fetch a campaign header after the indexer catches up.
  *
  * @param appId Campaign application id.
- * @returns The header, or undefined when the app is unknown.
+ * @returns The campaign header.
  */
-export async function headerOf(appId: bigint): Promise<CampaignHeader | undefined> {
+export async function headerOf(appId: bigint): Promise<CampaignHeader> {
   await waitForIndexerCatchUp()
   return fetchCampaignHeader(appId)
 }
@@ -88,7 +89,7 @@ export async function leavesOf(appId: bigint, address: string): Promise<BackerLe
 
 /** The CLI-visible state a rejected command must leave untouched. */
 export interface CliCampaignState {
-  header: CampaignHeader | undefined
+  header: CampaignHeader
   leaves: BackerLeaf[]
   box: VaultBoxView | undefined
 }
@@ -103,9 +104,15 @@ export interface CliCampaignState {
 export async function campaignState(appId: bigint, address: string): Promise<CliCampaignState> {
   clearTreeCache()
   await waitForIndexerCatchUp()
+  let box: VaultBoxView | undefined
+  try {
+    box = await fetchVaultBox(appId)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+  }
   return {
     header: await fetchCampaignHeader(appId),
     leaves: await fetchMyLeaves(appId, address),
-    box: await fetchVaultBox(appId),
+    box,
   }
 }
