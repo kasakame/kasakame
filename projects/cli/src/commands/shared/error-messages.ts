@@ -27,8 +27,6 @@ const CODE_MESSAGES: Readonly<Record<string, string>> = {
 }
 
 const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/iu
-const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
-const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
 
 /**
  * User-facing CLI copy for a classified SDK code, when one is mapped.
@@ -51,10 +49,10 @@ export function codeMessage(code: string | undefined): string | undefined {
 export function cliErrorMessage(error: unknown, command?: CommandName, appId?: bigint): string {
   if (error instanceof SdkError) return sdkMessage(error, command, appId)
   if (!(error instanceof Error)) return fallback(command)
-  if (WALLET_REJECTION_PATTERN.test(error.message)) return 'Transaction rejected in the wallet.'
-  if (SESSION_PATTERN.test(error.message)) return 'Wallet session expired. Run `kasakame login` again.'
-  if (!CHAIN_DETAIL_PATTERN.test(error.message)) return error.message
-  return sdkMessage(classifyChainError(error), command, appId)
+  const classified = classifyChainError(error)
+  const walletFailure = classified.type === 'wallet-rejected' || classified.type === 'session'
+  if (!walletFailure && !CHAIN_DETAIL_PATTERN.test(error.message)) return error.message
+  return sdkMessage(classified, command, appId)
 }
 
 function sdkMessage(error: SdkError, command: CommandName | undefined, appId: bigint | undefined): string {
@@ -63,7 +61,15 @@ function sdkMessage(error: SdkError, command: CommandName | undefined, appId: bi
   if (error.code?.startsWith('only-the-creator') === true || error.code?.startsWith('only-the-campaign-creator') === true) {
     return 'Only the campaign creator can do that.'
   }
+  return typeMessage(error, command, appId)
+}
+
+function typeMessage(error: SdkError, command: CommandName | undefined, appId: bigint | undefined): string {
   switch (error.type) {
+    case 'wallet-rejected':
+      return 'Transaction rejected in the wallet.'
+    case 'session':
+      return 'Wallet session expired. Run `kasakame login` again.'
     case 'stale-proof':
       return 'Another pledge or refund landed first. Retry the command.'
     case 'not-found':

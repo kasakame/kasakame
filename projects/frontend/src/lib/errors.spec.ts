@@ -1,6 +1,6 @@
 import { CONTRACT_ERROR_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
-import { classifyError, codeMessage, errorMessage, isDismissalError, isSessionError } from './errors'
+import { codeMessage, errorMessage, isDismissalError } from './errors'
 
 // Codes without dedicated copy; the type, prefix, or action fallback is deliberate.
 const FALLBACK_CODES: readonly string[] = [
@@ -114,34 +114,6 @@ const FALLBACK_CODES: readonly string[] = [
   'vault-sweep-target-mismatch',
 ]
 
-describe('classifyError', () => {
-  it('detects dead wallet sessions', () => {
-    expect(classifyError(new Error('PeraWalletConnect was not initialized correctly.'))).toBe('session')
-    expect(classifyError(new Error('Wallet session expired'))).toBe('session')
-    expect(classifyError(new Error('no session found'))).toBe('session')
-    expect(classifyError(new Error('No signer found for address SOMEADDRESS'))).toBe('session')
-  })
-
-  it('detects user rejections first', () => {
-    expect(classifyError(new Error('Transaction rejected by user'))).toBe('rejected')
-    expect(classifyError(new Error('Sign denied'))).toBe('rejected')
-    expect(classifyError(new Error('cancelled previous request'))).toBe('rejected')
-  })
-
-  it('maps chain failures through the SDK classifications', () => {
-    expect(classifyError(new Error('campaign is not open'))).toBe('routing')
-    expect(classifyError(new SdkError('stale-proof', 'stale or forged frontier'))).toBe('stale-proof')
-    expect(classifyError(new SdkError('network', 'fetch failed'))).toBe('network')
-    expect(classifyError(new SdkError('registry-mismatch', 'hash mismatch'))).toBe('registry-mismatch')
-  })
-
-  it('falls back to unknown', () => {
-    expect(classifyError(new Error('boom'))).toBe('unknown')
-    expect(classifyError('boom')).toBe('unknown')
-    expect(classifyError(undefined)).toBe('unknown')
-  })
-})
-
 describe('codeMessage', () => {
   it('returns mapped copy for known codes and nothing otherwise', () => {
     expect(codeMessage('campaign-not-registered')).toBe('This campaign is not registered with the official registry.')
@@ -164,11 +136,6 @@ describe('error predicates', () => {
     expect(isDismissalError(new Error('no extension'))).toBe(false)
     expect(isDismissalError(undefined)).toBe(false)
   })
-
-  it('isSessionError matches sessions only', () => {
-    expect(isSessionError(new Error('Wallet session expired'))).toBe(true)
-    expect(isSessionError(new Error('boom'))).toBe(false)
-  })
 })
 
 describe('errorMessage', () => {
@@ -177,6 +144,10 @@ describe('errorMessage', () => {
     expect(errorMessage(rejection, 'pledge')).toBe('Transaction rejected in your wallet.')
     expect(errorMessage(rejection, 'create')).toBe('Transaction rejected in your wallet.')
     expect(errorMessage(rejection, 'transaction')).toBe('Transaction rejected in your wallet.')
+    expect(errorMessage(new SdkError('wallet-rejected', 'x'), 'pledge')).toBe('Transaction rejected in your wallet.')
+    expect(errorMessage(new SdkError('session', 'x'), 'transaction')).toBe(
+      'Transaction failed. Another pledge or refund may have landed first - please try again.',
+    )
   })
 
   it('maps known codes to user copy', () => {
