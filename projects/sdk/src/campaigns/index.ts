@@ -4,7 +4,7 @@
 
 export { clearCachedCampaigns, getCachedCampaigns, setCachedCampaigns } from './cache.js'
 export { decodeGlobalState } from './decode.js'
-export { fetchCampaignIds, fetchRegisteredCampaignIds, fetchRegistrant } from './discovery.js'
+export { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './discovery.js'
 export { fetchCampaignHeader } from './header.js'
 export { fetchCampaign, fetchMyPledgeTotal, listCampaigns } from './read.js'
 export type { CampaignListResult, CampaignReadFailure } from './read.js'

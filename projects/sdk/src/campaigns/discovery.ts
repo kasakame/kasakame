@@ -55,24 +55,25 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
 }
 
 /**
- * Fetch the account registered for a campaign, the check `ClaimsVault.credit` runs on its first pledge.
+ * Whether a campaign is registered - the check `ClaimsVault.credit` runs on a campaign's first pledge; gate pledge actions on it.
  *
  * @param appId Campaign application id.
- * @returns The registrant address, or undefined when the app is not registered or no Registry is configured.
+ * @returns True when the Registry's registration box exists for the app; false when it does not, or when no Registry is configured.
  */
-export async function fetchRegistrant(appId: bigint): Promise<string | undefined> {
+export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId <= 0n) {
     getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: false })
-    return undefined
+    return false
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
   const registrant = await read({ operation: 'isRegistered', appId, skip: 'missing-box' }, () =>
     registryClient.state.box.registered.value(appId),
   )
-  getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: registrant !== undefined })
-  return registrant
+  const registered = registrant !== undefined
+  getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
+  return registered
 }
 
 /**

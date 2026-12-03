@@ -193,7 +193,7 @@ interface LogicDetails {
  * @param value Value to check.
  * @returns True for non-null objects.
  */
-function recordLike(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -203,7 +203,7 @@ function recordLike(value: unknown): value is Record<string, unknown> {
  * @param value Value to check.
  * @returns True for arrays.
  */
-function arrayLike(value: unknown): value is unknown[] {
+function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value)
 }
 
@@ -215,7 +215,7 @@ function arrayLike(value: unknown): value is unknown[] {
  */
 function traceFromProgram(error: Record<string, unknown>): string[] | undefined {
   const { program, teal_line: tealLine } = error
-  if (!arrayLike(program) || typeof tealLine !== 'number' || tealLine <= 0) return undefined
+  if (!isUnknownArray(program) || typeof tealLine !== 'number' || tealLine <= 0) return undefined
   const lines = program.filter((line): line is string => typeof line === 'string')
   if (lines.length === 0) return undefined
   const start = Math.max(0, tealLine - TRACE_CONTEXT_LINES)
@@ -233,10 +233,10 @@ function traceFromProgram(error: Record<string, unknown>): string[] | undefined 
  * @returns Up to 20 trace lines, or undefined when none are usable.
  */
 function traceFromLed(traces: unknown): string[] | undefined {
-  if (!arrayLike(traces)) return undefined
+  if (!isUnknownArray(traces)) return undefined
   const lines = traces.flatMap((trace): string[] => {
     if (typeof trace === 'string') return [trace]
-    if (!recordLike(trace)) return []
+    if (!isRecord(trace)) return []
     const { source, line, pc } = trace
     if (typeof source === 'string') {
       return [typeof line === 'number' ? `${String(line)}: ${source}` : source]
@@ -253,9 +253,9 @@ function traceFromLed(traces: unknown): string[] | undefined {
  * @returns The logic-error details, or undefined for another error shape.
  */
 function logicDetails(error: unknown): LogicDetails | undefined {
-  if (!recordLike(error)) return undefined
+  if (!isRecord(error)) return undefined
   const { led } = error
-  if (!recordLike(led)) return undefined
+  if (!isRecord(led)) return undefined
   const { msg: message, txId, pc, traces } = led
   if (typeof message !== 'string') return undefined
   const trace = traceFromProgram(error) ?? traceFromLed(traces)

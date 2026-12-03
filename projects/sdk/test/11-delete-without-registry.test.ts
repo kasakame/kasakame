@@ -2,7 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS } from '@kasakame/constants'
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { configureSdk, deleteCampaign, fetchRegistrant } from '../src/index.js'
+import { configureSdk, deleteCampaign, isRegistered } from '../src/index.js'
 import type { SdkStack } from './utils/index.js'
 import { createTestCampaign, session, setupSdkStack } from './utils/index.js'
 
@@ -36,7 +36,7 @@ describe('SDK delete without a configured Registry (localnet)', () => {
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
     configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
-    expect(await fetchRegistrant(appId)).toBeUndefined()
+    expect(await isRegistered(appId)).toBe(false)
   })
 
   test('SDK-111 an unregistered campaign deletes with a no-op unregister', { tags: ['happy', 'always'] }, async () => {
@@ -58,6 +58,6 @@ describe('SDK delete without a configured Registry (localnet)', () => {
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
     configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
-    expect(await fetchRegistrant(appId)).toBeUndefined()
+    expect(await isRegistered(appId)).toBe(false)
   })
 })

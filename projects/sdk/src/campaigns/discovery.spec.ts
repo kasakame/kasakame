@@ -5,7 +5,7 @@ import { fakeAlgorand } from '../test/chain.js'
 import { registeredValueMock } from '../test/generated.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { fetchCampaignIds, fetchRegisteredCampaignIds, fetchRegistrant } from './index.js'
+import { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
 const OTHER_CAMPAIGN_ID = 42n
@@ -233,39 +233,39 @@ describe('fetchRegisteredCampaignIds', () => {
   })
 })
 
-describe('fetchRegistrant', () => {
+describe('isRegistered', () => {
   it('reads the Registry registration box and logs the result', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     registeredValueMock.mockResolvedValue('ADDRESS')
-    await expect(fetchRegistrant(OTHER_CAMPAIGN_ID)).resolves.toBe('ADDRESS')
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(true)
     expect(registeredValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: true })
   })
 
-  it('returns undefined when the registration box is missing', async () => {
+  it('returns false when the registration box is missing', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    await expect(fetchRegistrant(OTHER_CAMPAIGN_ID)).resolves.toBeUndefined()
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })
   })
 
-  it('returns undefined when algod reports the registration box missing', async () => {
+  it('returns false when algod reports the registration box missing', async () => {
     registeredValueMock.mockRejectedValue(new Error('Network request error. Received status 404 (Not Found): box not found'))
-    await expect(fetchRegistrant(OTHER_CAMPAIGN_ID)).resolves.toBeUndefined()
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
   })
 
   it('rethrows other registration read errors', async () => {
     registeredValueMock.mockRejectedValue(new Error('algod unavailable'))
-    await expect(fetchRegistrant(OTHER_CAMPAIGN_ID)).rejects.toThrow('algod unavailable')
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).rejects.toThrow('algod unavailable')
   })
 
-  it('returns undefined without a configured Registry', async () => {
+  it('returns false without a configured Registry', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     registryAppIdMock.mockReturnValue(0n)
     configureDiscovery()
-    await expect(fetchRegistrant(OTHER_CAMPAIGN_ID)).resolves.toBeUndefined()
+    await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()
     expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })
   })

@@ -2,7 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO_ALGOS } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchRegistrant, fetchVaultBox, finalize, pledge } from '../src/index.js'
+import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, finalize, isRegistered, pledge } from '../src/index.js'
 import type { SdkStack } from './utils/index.js'
 import { campaignSpendFee, createTestCampaign, expectLeaves, headerOf, leafAt, pledgeFee, session, setupSdkStack } from './utils/index.js'
 
@@ -22,7 +22,7 @@ describe('SDK open campaign (localnet)', () => {
     const registryBefore = await accountInfo(stack.algorand, stack.registryAddress)
     const vaultBefore = await accountInfo(stack.algorand, stack.vaultAddress)
     const { appId } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO)
-    expect(await fetchRegistrant(appId)).toBeDefined()
+    expect(await isRegistered(appId)).toBe(true)
 
     // Create is one txn and register is register + deposit (2 outer), so 3 min fees.
     const creatorAfterCreate = await accountInfo(stack.algorand, creator.address)
@@ -83,7 +83,7 @@ describe('SDK open campaign (localnet)', () => {
     expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
     const registryAfterDelete = await accountInfo(stack.algorand, stack.registryAddress)
     expect(registryAfterDelete).toStrictEqual(registryBefore)
-    expect(await fetchRegistrant(appId)).toBeUndefined()
+    expect(await isRegistered(appId)).toBe(false)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
     // Finalize a fully paid-out failed box: vault outer only, releases the box MBR.

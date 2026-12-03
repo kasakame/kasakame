@@ -9,10 +9,10 @@ import {
   claim,
   deleteCampaign,
   fetchMyLeaves,
-  fetchRegistrant,
   fetchVaultBox,
   fetchVaultConfig,
   finalize,
+  isRegistered,
   pledge,
   refund,
   releaseClaimed,
@@ -131,7 +131,7 @@ describe('SDK permissionless cleanup (localnet)', () => {
     expect(await fetchVaultBox(successId)).toBeUndefined()
 
     await deleteCampaign(successId, creator)
-    expect(await fetchRegistrant(successId)).toBeUndefined()
+    expect(await isRegistered(successId)).toBe(false)
     await expect(stack.algorand.app.getById(successId)).rejects.toThrow()
   })
 })
