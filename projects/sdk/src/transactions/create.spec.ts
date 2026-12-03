@@ -2,16 +2,12 @@ import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import * as constants from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { chainMocks } from '../test/chain.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../test/logger.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -24,7 +20,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('createCampaign', () => {
   it('createCampaign runs create then register (nothing funded)', async () => {
@@ -46,7 +46,7 @@ describe('createCampaign', () => {
     expect(result).not.toHaveProperty('registerError')
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.create.requested', {
       creator: 'ADDRESS',
       title: 'Title',
@@ -96,7 +96,7 @@ describe('createCampaign', () => {
   })
 
   it('createCampaign returns the app id when the post-send indexer wait fails', async () => {
-    fixtures.waitForIndexerCatchUpMock.mockRejectedValueOnce(new Error('indexer unreachable'))
+    chainMocks.algodStatus.mockResolvedValueOnce({ lastRound: 5n }).mockRejectedValueOnce(new Error('indexer unreachable'))
 
     const result = await transactions.createCampaign(
       fixtures.session,
@@ -114,7 +114,7 @@ describe('createCampaign', () => {
       registered: true,
       registerTxIds: ['CLIENT'],
     })
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.algodStatus).toHaveBeenCalledTimes(2)
   })
 
   it('returns the app id when registration fails', async () => {
@@ -151,7 +151,7 @@ describe('createCampaign', () => {
       },
     })
     expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(1)
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
   })
 
   it('keeps the registration tx id on the classified failure', async () => {
@@ -244,7 +244,7 @@ describe('createCampaign', () => {
   })
 
   it('creates without registering when no registry is configured', async () => {
-    fixtures.registryAppIdMock.mockReturnValue(0n)
+    fixtures.configureNoRegistry()
     const result = await transactions.createCampaign(
       fixtures.session,
       'Title',
@@ -273,7 +273,7 @@ describe('createCampaign', () => {
   })
 
   it('createCampaign rejects inputs outside the contract bounds', async () => {
-    fixtures.fetchChainTimestampMock.mockResolvedValue(1_000n)
+    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 1_000n } } })
     const minDeadline = 1_000n + BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS)
     const maxDeadline = 1_000n + BigInt(constants.MAX_CAMPAIGN_DURATION_SECONDS)
     const cases: [string, string, bigint, bigint, RegExp][] = [
@@ -299,7 +299,7 @@ describe('createCampaign', () => {
   })
 
   it('createCampaign accepts the inclusive contract bounds', async () => {
-    fixtures.fetchChainTimestampMock.mockResolvedValue(1_000n)
+    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 1_000n } } })
     const title = 'a'.repeat(constants.MAX_TITLE_BYTES)
     const uri = 'a'.repeat(constants.MAX_METADATA_URI_BYTES)
     await transactions.createCampaign(

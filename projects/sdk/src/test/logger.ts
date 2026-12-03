@@ -10,17 +10,6 @@ export const loggerMock = {
   error: vi.fn<SdkLogger['error']>(),
 }
 
-/** The runtime log module mock for `vi.mock('../runtime/log.js', ...)`. */
-export const runtimeLogModule = { sdkLogger: () => loggerMock }
-
-/** Clear the shared logger calls between tests. */
-export function resetLoggerMock(): void {
-  loggerMock.debug.mockClear()
-  loggerMock.info.mockClear()
-  loggerMock.warn.mockClear()
-  loggerMock.error.mockClear()
-}
-
 /**
  * A logger whose every method throws, plus its spies.
  *

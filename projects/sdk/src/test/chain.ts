@@ -16,9 +16,10 @@ export const chainMocks = {
 
 /** Reset the chain mocks to their happy-path values. */
 export function resetChainMocks(): void {
+  for (const mock of Object.values(chainMocks)) mock.mockReset()
   chainMocks.algodStatus.mockResolvedValue({ lastRound: 5n })
   chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 1_000n } } })
-  chainMocks.indexerHealth.mockResolvedValue({ round: 10n })
+  chainMocks.indexerHealth.mockResolvedValue({ round: 100n })
   chainMocks.payment.mockResolvedValue({ payment: 'pay-txn' })
   chainMocks.getSuggestedParams.mockResolvedValue({ minFee: 1_000 })
   chainMocks.composerAdd.mockResolvedValue(undefined)

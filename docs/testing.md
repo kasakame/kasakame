@@ -188,9 +188,15 @@ Use the narrowest double that exercises the behavior:
 Mock the boundary you cannot inject, not the SDK's internal modules. The SDK
 injects the `AlgorandClient` through `configureSdk` and the logger through
 `setSdkLogger`, so unit specs configure the shared fake chain and logger instead
-of mocking `runtime/config.js` or `runtime/log.js`. Generated clients stay a
-module-mock boundary because codegen constructs them internally; declare those
-mocks once in `src/test/`.
+of mocking `runtime/config.js` or `runtime/log.js`. Do not mock internal modules
+such as `campaigns/read`, `claim-tree/load`, `runtime/indexer.js`, or
+`runtime/clock.js` when the fake chain can drive the real code. The claim-tree
+proof mocks in the write specs are the documented exception, and the campaign
+list stubs its leaf reader because claim-tree replay has its own suite.
+
+Generated clients stay a module-mock boundary because codegen constructs them
+internally. The unit project mocks them once in
+`src/test/setup/generated.ts`; the LocalNet project runs with the real clients.
 
 Shared fixtures live in `src/test/`; domain fixtures stay in
 `src/<domain>/test-fixtures.ts`; unit specs stay beside their source. The Vitest

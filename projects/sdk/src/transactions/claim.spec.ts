@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { chainMocks } from '../test/chain.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../test/logger.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -22,7 +18,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('claim', () => {
   it('claim pays the vault-derived total', async () => {
@@ -32,7 +32,7 @@ describe('claim', () => {
     expect(fixtures.sendClaimMock).toHaveBeenCalledOnce()
     const call = fixtures.sendClaimMock.mock.calls[0]?.[0]
     expect(call?.boxReferences).toHaveLength(1)
-    expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
+    expect(chainMocks.indexerHealth).toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('claim.requested', {
       appId: '9',
       sender: 'ADDRESS',
