@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readWithClassification } from '../chain/reads.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
-import { submitWithClassification } from '../writes/submit.js'
+import { submitWithClassification } from '../transactions/submit.js'
 import { createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
 import { SdkError } from './sdk-error.js'
 

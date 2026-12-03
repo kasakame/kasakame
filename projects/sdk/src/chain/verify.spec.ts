@@ -4,7 +4,7 @@ import { SPECS_VERSION } from '../index.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { configureTestSdk } from '../test/sdk.js'
-import * as fixtures from '../writes/test-fixtures.js'
+import * as fixtures from '../transactions/test-fixtures.js'
 import { verifyDeployment } from './verify.js'
 
 beforeEach(() => {

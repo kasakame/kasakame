@@ -111,7 +111,7 @@ projects/sdk/src/
 │                      reads.ts, errors.ts, events.ts, fees.ts, vault.ts, verify.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
-├── writes/            submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
+├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
 │                      cleanup.ts, confirmation.ts, write-log.ts, index.ts
 ├── runtime/           config.ts, log.ts, sdk-error.ts, specs-version.ts
 └── generated/         Gitignored codegen output; production imports go through the chain adapters
@@ -169,9 +169,9 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - SDK production code imports `src/generated` only through the chain adapters
   (`chain/clients.ts` and `chain/contract-errors.ts`).
 - The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
-  `writes/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do not
-  import `claim-tree/`, `campaigns/`, or `writes/`; `claim-tree/` and
-  `campaigns/` do not import `writes/`.
+  `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
+  not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and
+  `campaigns/` do not import `transactions/`.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
@@ -494,8 +494,8 @@ modules.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
-  `chain/errors.ts` and `writes/submit.ts` split classification from the retry
-  wrapper and fit under the line cap without an exception. The
+  `chain/errors.ts` and `transactions/submit.ts` split classification from the
+  retry wrapper and fit under the line cap without an exception. The
   tightening split `Profile` and `Settings` into hooks, extracted
   `CampaignActions`, moved SDK create validation/registration into helpers, and
   split the CLI leaf-spend loop and the work-tracking config checks.

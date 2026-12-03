@@ -1,9 +1,9 @@
+import { classifyChainError, throwSdkError } from '../chain/errors.js'
 import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { SdkOperation } from '../runtime/sdk-error.js'
-import { classifyChainError, throwSdkError } from '../chain/errors.js'
 
 /**
  * Classify a submission failure without logging it, leaving the final-failure decision to the caller.

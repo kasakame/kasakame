@@ -6,7 +6,7 @@ import { kv, tealBytes, tealUint } from '../test/campaigns.js'
 import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { campaignBoxValueMock, vaultBox as packedVaultBox } from '../writes/test-fixtures.js'
+import { campaignBoxValueMock, vaultBox as packedVaultBox } from '../transactions/test-fixtures.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)

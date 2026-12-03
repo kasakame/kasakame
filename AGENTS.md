@@ -44,7 +44,7 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   transaction assembly (the chain layer the frontend consumes). `src/chain/`
   holds generated clients, the read wrapper, errors, events, fees, vault reads,
   clock, and indexers; `src/runtime/` holds config, logging, and the error class;
-  `src/writes/` holds submission, retry, and transaction assembly; domain folders
+  `src/transactions/` holds submission, retry, and transaction assembly; domain folders
   keep code next to its specs; `test/` holds the LocalNet suite; see
   [`docs/sdk.md`](docs/sdk.md) for the migration order
 - `projects/cli/` - `@kasakame/cli`: standalone escape-hatch CLI

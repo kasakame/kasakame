@@ -6,7 +6,7 @@ import { campaignApp, kv, tealUint } from '../test/campaigns.js'
 import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { campaignBoxValueMock, vaultBox } from '../writes/test-fixtures.js'
+import { campaignBoxValueMock, vaultBox } from '../transactions/test-fixtures.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
 const indexerMock = vi.hoisted(() => ({

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { SdkError } from '../chain/errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { SdkError } from '../chain/errors.js'
 import { submitWithClassification, submitWithFreshProof } from './submit.js'
 
 beforeEach(() => {
