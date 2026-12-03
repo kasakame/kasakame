@@ -1,3 +1,6 @@
+// eslint-disable-next-line import/no-restricted-paths -- type-only; the code union is part of the error class contract
+import type { SdkErrorCode } from '../chain/error-codes.js'
+
 /** Stable category of an SDK failure, driving retries and user-facing recovery. */
 export type SdkErrorType =
   | 'validation'
@@ -55,8 +58,8 @@ export interface SdkErrorContext {
 
 /** Constructor options for {@link SdkError}. */
 export interface SdkErrorOptions extends SdkErrorContext {
-  /** Stable assert code, derived from the contract message. */
-  code?: string
+  /** Stable code, from the contract assert or the read absence registry. */
+  code?: SdkErrorCode
   /** Program counter reported by the contract logic error. */
   pc?: number
   /** TEAL lines around the failing program counter, capped for logging. */
@@ -70,7 +73,7 @@ export interface SdkErrorOptions extends SdkErrorContext {
 /** Typed failure returned by SDK write helpers; the message is always the original failure text. */
 export class SdkError extends Error {
   readonly type: SdkErrorType
-  readonly code?: string
+  readonly code?: SdkErrorCode
   readonly operation?: SdkOperation | SdkReadOperation
   readonly appId?: bigint
   readonly txId?: string

@@ -2,7 +2,7 @@
  * Error taxonomy: the SDK classifies wallet, session, and chain failures into one typed kind/code.
  */
 
-import type { SdkErrorType } from '@kasakame/sdk'
+import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
 import { classifyChainError } from '@kasakame/sdk'
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
@@ -10,7 +10,7 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
-const CODE_MESSAGES: Readonly<Record<string, string>> = {
+const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   'campaign-not-open': 'This campaign is no longer open.',
   'campaign-not-refundable': 'This campaign is not refundable.',
   'pledging-closed': 'Pledging is closed for this campaign.',
@@ -35,7 +35,7 @@ const CODE_MESSAGES: Readonly<Record<string, string>> = {
  * @param code The SDK code.
  * @returns The mapped copy, or undefined when the code has no dedicated message.
  */
-export function codeMessage(code: string | undefined): string | undefined {
+export function codeMessage(code: SdkErrorCode | undefined): string | undefined {
   return code === undefined ? undefined : CODE_MESSAGES[code]
 }
 

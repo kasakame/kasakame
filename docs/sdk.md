@@ -73,7 +73,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The API report at [projects/sdk/etc/kasakame-sdk.api.md](../projects/sdk/etc/kasakame-sdk.api.md) lists every export, parameter, and return type. `npm run api:check` in `projects/sdk` fails when the report is stale. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers appear in the API report and do not log or access the chain.
 
-Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected absence, skip, and partial outcomes; every other failure throws. Contract asserts classify as `chain-state` with a code from `CONTRACT_ERROR_CODES`, input bounds classify as `validation`, a program hash mismatch classifies as `registry-mismatch`, and wallet failures use `wallet-rejected` or `session`.
+Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected absence, skip, and partial outcomes; every other failure throws. Contract asserts classify as `chain-state` with a code from `CONTRACT_ERROR_CODES`, except the codes the registry maps to `stale-proof` or `routing`; input bounds classify as `validation`, a program hash mismatch classifies as `registry-mismatch`, and wallet failures use `wallet-rejected` or `session`.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
 
@@ -117,7 +117,7 @@ An absence means the requested resource does not exist. A public read throws `Sd
 
 #### Codes and messages
 
-`SdkError.type` and `SdkError.code` are stable public identifiers. The message is developer-facing and can change. Branch on `type` for the recovery path and on `code` only when the action depends on the specific reason. `CONTRACT_ERROR_CODES` lists the contract codes and `READ_ABSENCE_CODES` lists the read absences. Both are closed sets, so a new assert adds a code. Do not match message text.
+`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus the read absence codes. The message is developer-facing and can change. Branch on `type` for the recovery path and on `code` only when the action depends on the specific reason. `CONTRACT_ERROR_CODES` and `READ_ABSENCE_CODES` are typed const tuples. Both are closed sets, so a new assert adds a code. Do not match message text.
 
 #### Result shapes
 
@@ -465,7 +465,7 @@ interface CampaignHeader {
 interface CampaignReadFailure {
   appId: bigint
   type: SdkErrorType
-  code?: string
+  code?: SdkErrorCode
 }
 
 interface CampaignListResult {
@@ -603,9 +603,9 @@ The wrappers split by ownership:
 
 Success is logged by the operation that owns the result (`campaign.read`, `pledge.read`, `campaign.create.created`, and so on), because only that function has the domain details. Failure and skip are logged by the wrapper that decides them. `logFailure` centralizes the failure policy: the operation's frozen failure event, the `warn`/`error` level from `SdkError.type`, the nested error shape, and the debug `contract.diagnostic` when a `pc` or `trace` exists.
 
-The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert, and `CONTRACT_ERROR_CODES` is the complete list. A new assert adds a code and a failure event, not a new event name per code.
+The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert. `ContractErrorCode` is the generated literal union and `CONTRACT_ERROR_CODES` is its const tuple. A new assert adds a code and a failure event, not a new event name per code.
 
-`READ_ABSENCE_CODES` is the separate list of expected read absences: `campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`, and `vault-box-missing`. They use `type: 'not-found'` and do not appear in `CONTRACT_ERROR_CODES`.
+`READ_ABSENCE_CODES` is the typed tuple of expected read absences: `campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`, and `vault-box-missing`. The absence table maps each code to its internal skip reason and developer message. They use `type: 'not-found'` and do not appear in `CONTRACT_ERROR_CODES`.
 
 ### Errors
 
@@ -614,7 +614,7 @@ Write helpers reject with `SdkError`, which preserves the original message and a
 ```ts
 class SdkError extends Error {
   type: SdkErrorType
-  code?: string
+  code?: SdkErrorCode
   operation?: SdkOperation | SdkReadOperation
   appId?: bigint
   txId?: string
@@ -650,9 +650,9 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | `network` | The node or indexer was unreachable. | `error` |
 | `unknown` | Anything the classifier does not recognize. | `error` |
 
-`code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success.
+`code` and `type` are resolved in `chain/error-codes.ts` from generated data. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map and `scripts/contract-code-overrides.json`, then emits `CONTRACT_ERROR_CODES`, `CONTRACT_ERROR_BY_MESSAGE`, and `ERROR_TYPE_BY_CODE`. Each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. The registry also owns the read absence table and the one missing-box message adapter. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success.
 
-`CONTRACT_ERROR_CODES` exports every resolved code as a sorted, deduplicated list. Consumer copy maps pin against it: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
+`CONTRACT_ERROR_CODES` is a generated, sorted, deduplicated const tuple, and `ContractErrorCode` is its literal union. `SdkErrorCode` adds the four read absence codes. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
 
 The SDK preflights the contract's title, metadata URI, goal, deadline, and pledge bounds before building a group, so CLI and third-party callers fail before a wallet approval. The contract remains the source of truth.
 

@@ -144,7 +144,7 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'only-the-campaign-creator-can-register' }), 'claim')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'some-other-code' }), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-already-claimed' }), 'claim')).toBe(
       'Could not claim the campaign. Please try again.',
     )
   })

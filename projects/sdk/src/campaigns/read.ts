@@ -1,6 +1,8 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { absenceError, read } from '../chain/reads.js'
+import type { SdkErrorCode } from '../chain/error-codes.js'
+import { absenceError } from '../chain/error-codes.js'
+import { read } from '../chain/reads.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
@@ -23,8 +25,8 @@ export interface CampaignReadFailure {
   appId: bigint
   /** Classified failure type. */
   type: SdkErrorType
-  /** Contract assert code, when the failure came from the chain. */
-  code?: string
+  /** Contract assert or read absence code, when known. */
+  code?: SdkErrorCode
 }
 
 /** Campaign list with the chain timestamp and any per-campaign failures. */

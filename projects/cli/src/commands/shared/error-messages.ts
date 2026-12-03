@@ -1,7 +1,8 @@
+import type { SdkErrorCode } from '@kasakame/sdk'
 import { classifyChainError, SdkError } from '@kasakame/sdk'
 import type { CommandName } from '../../options.js'
 
-const CODE_MESSAGES: Readonly<Record<string, string>> = {
+const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   'campaign-not-open': 'The campaign is no longer open.',
   'campaign-not-refundable': 'The campaign is not refundable.',
   'pledging-closed': 'Pledging is closed for the campaign.',
@@ -34,7 +35,7 @@ const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|p
  * @param code The SDK code.
  * @returns The mapped copy, or undefined when the code has no dedicated message.
  */
-export function codeMessage(code: string | undefined): string | undefined {
+export function codeMessage(code: SdkErrorCode | undefined): string | undefined {
   return code === undefined ? undefined : CODE_MESSAGES[code]
 }
 

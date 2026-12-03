@@ -117,7 +117,7 @@ const FALLBACK_CODES: readonly string[] = [
 describe('codeMessage', () => {
   it('returns mapped copy for known codes and nothing otherwise', () => {
     expect(codeMessage('campaign-not-registered')).toBe('This campaign is not registered with the official registry.')
-    expect(codeMessage('some-other-code')).toBeUndefined()
+    expect(codeMessage('campaign-already-claimed')).toBeUndefined()
     expect(codeMessage(undefined)).toBeUndefined()
   })
 
@@ -173,7 +173,7 @@ describe('errorMessage', () => {
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-registered' }), 'create')).toBe(
       'This campaign is not registered with the official registry.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'some-other-code' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-already-claimed' }), 'transaction')).toBe(
       'Transaction failed. Another pledge or refund may have landed first - please try again.',
     )
   })

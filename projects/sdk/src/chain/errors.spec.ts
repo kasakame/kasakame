@@ -13,7 +13,7 @@ describe('SdkError', () => {
   it('carries the type, code, context, cause, and details', () => {
     const cause = new Error('boom')
     const error = new SdkError('chain-state', 'boom', {
-      code: 'some-code',
+      code: 'campaign-not-open',
       operation: 'claim',
       appId: 42n,
       txId: 'TX',
@@ -27,7 +27,7 @@ describe('SdkError', () => {
       name: 'SdkError',
       message: 'boom',
       type: 'chain-state',
-      code: 'some-code',
+      code: 'campaign-not-open',
       operation: 'claim',
       appId: 42n,
       txId: 'TX',
@@ -74,7 +74,7 @@ describe('classifyChainError', () => {
   it('fills missing context on an existing SdkError', () => {
     const raw = new Error('boom')
     const original = new SdkError('chain-state', 'boom', {
-      code: 'some-code',
+      code: 'campaign-not-open',
       pc: 3,
       trace: ['op 1'],
       cause: raw,
@@ -86,7 +86,7 @@ describe('classifyChainError', () => {
     expect(merged).toMatchObject({
       type: 'chain-state',
       message: 'boom',
-      code: 'some-code',
+      code: 'campaign-not-open',
       operation: 'claim',
       appId: 9n,
       txId: 'TX',
@@ -323,7 +323,7 @@ describe('fail', () => {
     const error = new SdkError('network', 'down', {
       operation: 'claim',
       appId: 9n,
-      code: 'offline',
+      code: 'campaign-not-open',
       txId: 'TX',
       pc: 7,
       trace: ['op 1'],
@@ -339,7 +339,7 @@ describe('fail', () => {
     })
     expect(loggerMock.error).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'network', code: 'offline', txId: 'TX', message: 'down', name: 'SdkError' },
+      error: { type: 'network', code: 'campaign-not-open', txId: 'TX', message: 'down', name: 'SdkError' },
     })
   })
 

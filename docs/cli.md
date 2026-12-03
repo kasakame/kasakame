@@ -242,9 +242,10 @@ reached, deadline or refund-window state, creator-only actions, full tree,
 registry mismatch, unregistered campaign, stale proof, not found, and network
 failure. Unknown failures fall back to a command-specific message. A missing
 campaign or vault box is a typed `not-found` from `READ_ABSENCE_CODES`, which the
-command maps to its clear not-found copy. The SDK's `CONTRACT_ERROR_CODES` list
-gates the map: a code without copy must appear in the spec's deliberate fallback
-list, and the test names a new code that has neither. Raw TEAL traces stay out of default
+command maps to its clear not-found copy. The copy map is
+`Partial<Record<SdkErrorCode, string>>`, and the SDK's `CONTRACT_ERROR_CODES` list
+gates it: a code without copy must appear in the spec's deliberate fallback list,
+and the test names a new code that has neither. Raw TEAL traces stay out of default
 output; `--log-level debug` prints the original SDK message as `[detail]`.
 
 ### Verbose diagnostics

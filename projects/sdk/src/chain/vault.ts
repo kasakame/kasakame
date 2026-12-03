@@ -13,7 +13,8 @@ import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { ClaimsVaultClient } from './clients.js'
-import { absenceError, read } from './reads.js'
+import { absenceError } from './error-codes.js'
+import { read } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn

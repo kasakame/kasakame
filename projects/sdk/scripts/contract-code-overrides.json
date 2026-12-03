@@ -1,0 +1,21 @@
+{
+  "messageCodes": {
+    "campaign already registered": "campaign-already-registered",
+    "campaign is not open": "campaign-not-open",
+    "campaign is not refundable": "campaign-not-refundable",
+    "creator cannot pledge to their own campaign": "creator-self-pledge",
+    "pledging is closed": "pledging-closed",
+    "deadline has not passed": "deadline-not-passed",
+    "refund window still open": "refund-window-open",
+    "refund window closed": "refund-window-closed",
+    "campaign reached maximum size": "campaign-max-size",
+    "campaign reached its maximum size; it can no longer accept pledges": "campaign-max-size",
+    "cancel would drop below goal in the final day": "cancel-final-day-goal",
+    "stale or forged frontier": "stale-proof",
+    "proof does not match root": "stale-proof"
+  },
+  "codeTypes": {
+    "stale-proof": "stale-proof",
+    "campaign-not-open": "routing"
+  }
+}
