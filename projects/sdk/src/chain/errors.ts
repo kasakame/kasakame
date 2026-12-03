@@ -1,10 +1,8 @@
-import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
-import { CONTRACT_ERROR_MESSAGES } from './clients.js'
-import type { ProofRetryOperation } from './events.js'
-import { PROOF_RETRY_EVENTS, failureEventFor } from './events.js'
+import { CONTRACT_ERROR_MESSAGES } from './contract-errors.js'
+import { failureEventFor } from './events.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
 export type { SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
@@ -377,44 +375,6 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
 }
 
 /**
- * Classify a submission failure without logging it, leaving the final-failure decision to the caller.
- *
- * @param operation The write operation.
- * @param run The send call.
- * @param appId The application the write targets, when known.
- * @returns The send result.
- */
-export async function classifySubmission<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<T> {
-  try {
-    return await run()
-  } catch (error) {
-    throw classifyChainError(error, { operation, ...(appId === undefined ? {} : { appId }) })
-  }
-}
-
-/**
- * Run a submission, classify its failure, log it, and throw.
- *
- * @param operation The write operation.
- * @param run The send call.
- * @param appId The application the write targets, when known.
- * @param extra Operation-specific fields to merge into the failure event.
- * @returns The send result.
- */
-export async function submitWithClassification<T>(
-  operation: SdkOperation,
-  run: () => Promise<T>,
-  appId?: bigint,
-  extra: Record<string, unknown> = {},
-): Promise<T> {
-  try {
-    return await classifySubmission(operation, run, appId)
-  } catch (error) {
-    throwSdkError(operation, classifyChainError(error), extra)
-  }
-}
-
-/**
  * Whether a submission failed on a stale Merkle proof (a concurrent pledge/refund moved the root).
  *
  * @param error The failure from a chain submission.
@@ -443,51 +403,4 @@ export function isCampaignRoutingError(error: unknown): boolean {
  */
 export function isAlreadyRegisteredError(error: unknown): boolean {
   return classifyChainError(error).code === 'campaign-already-registered'
-}
-
-/** Operation facts attached to a retry or routing event. */
-export interface SdkWriteContext {
-  /** Leaf position for a pledge, cancel, or refund. */
-  position?: number
-  /** Amount in microAlgos for a pledge, cancel, or refund. */
-  amount?: bigint
-}
-
-/**
- * Run a proof-carrying submission, rebuilding proofs once when the tree moved under us (concurrent pledge/refund changed the root between read and submit); anything else throws immediately.
- *
- * @param run Builds fresh proofs from a fresh tree, then submits. Called up to twice.
- * @param operation The write operation, attached to a classified failure.
- * @param appId The campaign application id.
- * @param context Optional leaf position and amount for the retry event.
- * @returns The result of the successful run.
- */
-export async function submitWithFreshProof<T>(
-  run: () => Promise<T>,
-  operation: ProofRetryOperation,
-  appId: bigint,
-  context: SdkWriteContext = {},
-): Promise<T> {
-  const submit = async (): Promise<T> => {
-    clearTreeCache()
-    return await run()
-  }
-  try {
-    return await submit()
-  } catch (error) {
-    const classified = classifyChainError(error, { operation, appId })
-    if (classified.type !== 'stale-proof') throw classified
-    sdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
-      appId: appId.toString(),
-      ...(context.position === undefined ? {} : { position: context.position }),
-      ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),
-      message: classified.message,
-      ...(classified.txId === undefined ? {} : { txId: classified.txId }),
-    })
-    try {
-      return await submit()
-    } catch (retryError) {
-      throw classifyChainError(retryError, { operation, appId })
-    }
-  }
 }

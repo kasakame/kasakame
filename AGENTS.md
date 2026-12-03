@@ -41,9 +41,11 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   so consumers can install the package without a build step. See
   [`projects/constants/README.md`](projects/constants/README.md).
 - `projects/sdk/` - `@kasakame/sdk`: claim-tree math, campaign reads, and
-  transaction assembly (the chain layer the frontend consumes). `src/runtime/`
-  holds config, clock, indexer waiters, and logging; domain folders keep code
-  next to its specs; `test/` holds the LocalNet suite; see
+  transaction assembly (the chain layer the frontend consumes). `src/chain/`
+  holds generated clients, the read wrapper, errors, events, fees, vault reads,
+  clock, and indexers; `src/runtime/` holds config, logging, and the error class;
+  `src/transactions/` holds submission, retry, and transaction assembly; domain folders
+  keep code next to its specs; `test/` holds the LocalNet suite; see
   [`docs/sdk.md`](docs/sdk.md) for the migration order
 - `projects/cli/` - `@kasakame/cli`: standalone escape-hatch CLI
   (refund/withdraw/claim/delete and vault cleanup by app ID; wallet or mnemonic
@@ -77,7 +79,8 @@ move/split playbook are in
 - Put new code in the package that owns the concept; use the existing helper before adding another.
 - Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
 - Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
-- SDK generated clients are reached only through `transactions/clients.ts`.
+- SDK generated clients are reached only through `chain/clients.ts`, and the
+  generated assert list only through `chain/contract-errors.ts`.
 - CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
 - Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
 

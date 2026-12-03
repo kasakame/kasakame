@@ -47,7 +47,7 @@ zones and naming were introduced in #504 and recorded here for #508.
 | ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | `contracts` | Campaign, ClaimsVault, and Registry programs; deploy, demo, and LocalNet tests | `smart_contracts/*/contract.algo.ts`; ARC-56 artifacts are generated     |
 | `constants` | Protocol, fee, and AVM values                                                  | `src/index.ts`; `@kasakame/constants/source` for the Puya compiler       |
-| `sdk`       | Claim-tree math, campaign reads, and transaction assembly                      | `src/index.ts`; generated clients only through `transactions/clients.ts` |
+| `sdk`       | Claim-tree math, campaign reads, and transaction assembly                      | `src/index.ts`; generated clients only through `chain/clients.ts`        |
 | `frontend`  | UI, view model, wallet flow, and the optional backend client                   | `src/Home.tsx`; feature barrels under `src/features/*/index.ts`          |
 | `cli`       | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID      | `src/index.ts`                                                           |
 | `backend`   | Optional Fastify + Postgres auth, profiles, settings, and uploads              | `src/index.ts`; `app.ts` composes the service                            |
@@ -107,13 +107,14 @@ projects/backend/src/
 projects/sdk/src/
 ├── index.ts
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── claim-tree/        tree.ts, proof.ts, fees.ts, selectors.ts, claim-tree.vectors.ts, index.ts
+├── chain/             clients.ts, contract-errors.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts,
+│                      reads.ts, errors.ts, events.ts, fees.ts, vault.ts, verify.ts
+├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
-├── transactions/      clients.ts, fees.ts, vault.ts, errors.ts, read.ts, create.ts,
-│                      register.ts, verify.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
-│                      cleanup.ts, confirmation.ts, index.ts
-├── runtime/           config.ts, clock.ts, indexer.ts, log.ts, sdk-error.ts, specs-version.ts
-└── generated/         Gitignored codegen output; production imports go through clients.ts
+├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
+│                      cleanup.ts, confirmation.ts, write-log.ts, index.ts
+├── runtime/           config.ts, log.ts, sdk-error.ts, specs-version.ts
+└── generated/         Gitignored codegen output; production imports go through the chain adapters
 ```
 
 #### CLI
@@ -165,9 +166,12 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
   `Home.tsx` composes feature barrels; a feature imports shared layers.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
-- SDK production code imports `src/generated` only through
-  `transactions/clients.ts`, which re-exports the clients, specs, and contract
-  errors.
+- SDK production code imports `src/generated` only through the chain adapters
+  (`chain/clients.ts` and `chain/contract-errors.ts`).
+- The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
+  `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
+  not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and
+  `campaigns/` do not import `transactions/`.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
@@ -490,7 +494,8 @@ modules.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
-  `transactions/errors.ts` now fits under the line cap without an exception. The
+  `chain/errors.ts` and `transactions/submit.ts` split classification from the
+  retry wrapper and fit under the line cap without an exception. The
   tightening split `Profile` and `Settings` into hooks, extracted
   `CampaignActions`, moved SDK create validation/registration into helpers, and
   split the CLI leaf-spend loop and the work-tracking config checks.

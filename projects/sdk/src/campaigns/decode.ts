@@ -1,7 +1,7 @@
 import { CAMPAIGN_STATUS_CLAIMED, CAMPAIGN_STATUS_FAILED, CAMPAIGN_STATUS_OPEN } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex, encodeAddress } from 'algosdk'
-import { u64beDecode } from '../claim-tree/index.js'
+import { u64beDecode } from '../chain/bytes.js'
 import { sdkLogger } from '../runtime/log.js'
 
 // Box name and ARC-4 prefix sizes.

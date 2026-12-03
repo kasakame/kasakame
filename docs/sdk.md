@@ -67,16 +67,17 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/transactions/clients.ts`, which re-exports the clients, specs, and contract errors for the rest of the SDK. The lint zone enforces it.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/chain/clients.ts` and `src/chain/contract-errors.ts`. The lint zone enforces it.
 
 ### Module map
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/runtime/` - `config.ts` (the SDK session), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class), `specs-version.ts` (the generated contract version).
-- `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap and OpUp iterations), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `selectors.ts` (replayed ARC-4 selectors), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
+- `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class), `specs-version.ts` (the generated contract version).
+- `src/chain/` - `clients.ts` (session-bound generated clients), `contract-errors.ts` (the generated assert list), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `errors.ts` (failure classification and contract assert codes), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
+- `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
-- `src/transactions/` - `clients.ts` (session-bound generated clients and the only production module that imports `src/generated/`), `fees.ts` (minimum fee and spend headroom), `vault.ts` (vault box and config reads, window math, address), `errors.ts` (failure classification, contract assert codes, stale-proof and routing retries), `events.ts` (the frozen event names), `write-log.ts` (write event logging), `read.ts` (classified public reads and their skip and failure events), `create.ts` (campaign creation), `register.ts` (registration box and retry), `verify.ts` (deployment hash check), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
+- `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
 
 ### Specs version
 
@@ -92,7 +93,7 @@ It records the contracts package version the generated clients were built
 against. The same run emits `src/generated/contract-errors.ts`, the assert-message
 list the error classifier uses.
 
-### Chain plumbing (`runtime/`)
+### Chain plumbing (`runtime/` and `chain/`)
 
 ```ts
 interface SdkConfig {

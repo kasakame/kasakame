@@ -1,7 +1,7 @@
 import { getApplicationAddress } from 'algosdk'
+import { readWithClassification } from '../../chain/reads.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { sdkLogger } from '../../runtime/log.js'
-import { readWithClassification } from '../../transactions/read.js'
 import type { TreeState } from '../tree.js'
 import { appendLeaf, emptyTree, nullLeaf } from '../tree.js'
 import { emptyReplayStats } from './cache.js'

@@ -189,8 +189,8 @@ Mock the boundary you cannot inject, not the SDK's internal modules. The SDK
 injects the `AlgorandClient` through `configureSdk` and the logger through
 `setSdkLogger`, so unit specs configure the shared fake chain and logger instead
 of mocking `runtime/config.js` or `runtime/log.js`. Do not mock internal modules
-such as `campaigns/read`, `claim-tree/load`, `runtime/indexer.js`, or
-`runtime/clock.js` when the fake chain can drive the real code. The claim-tree
+such as `campaigns/read`, `claim-tree/load`, `chain/indexer.js`, or
+`chain/clock.js` when the fake chain can drive the real code. The claim-tree
 proof mocks in the write specs are the documented exception, and the campaign
 list stubs its leaf reader because claim-tree replay has its own suite.
 

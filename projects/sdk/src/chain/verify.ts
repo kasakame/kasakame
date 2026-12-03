@@ -1,11 +1,12 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
-import { u64be } from '../claim-tree/tree.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { sdkLogger } from '../runtime/log.js'
-import { APP_SPEC, RegistryClient, SPECS_VERSION } from './clients.js'
+import { SPECS_VERSION } from '../runtime/specs-version.js'
+import { u64be } from './bytes.js'
+import { APP_SPEC, RegistryClient } from './clients.js'
 import { classifyChainError, SdkError } from './errors.js'
-import { readWithClassification } from './read.js'
+import { readWithClassification } from './reads.js'
 
 // Byte width of the program-length prefix.
 const UINT64_BYTES = 8

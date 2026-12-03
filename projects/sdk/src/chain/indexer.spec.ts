@@ -1,59 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks, resetChainMocks } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { fetchChainTimestamp } from './clock.js'
-import { getSdkConfig, resetSdkConfig } from './config.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
-import { sdkLogger, setSdkLogger } from './log.js'
-import { SPECS_VERSION } from './specs-version.js'
 
-describe('configureSdk', () => {
-  it('requires configuration before use', async () => {
-    vi.resetModules()
-    const fresh = await import('./config.js')
-    const { SdkError: FreshSdkError } = await import('./sdk-error.js')
-    let failure: unknown
-    try {
-      fresh.getSdkConfig()
-    } catch (error: unknown) {
-      failure = error
-    }
-
-    expect(failure).toBeInstanceOf(FreshSdkError)
-    expect(failure).toMatchObject({ type: 'validation', message: 'SDK not configured: call configureSdk() first' })
-  })
-
-  it('stores the session and logs the configuration', () => {
-    const algorand = configureTestSdk({ logger: loggerMock })
-    expect(getSdkConfig().algorand).toBe(algorand)
-    expect(getSdkConfig().registryAppId).toStrictEqual(1001n)
-    expect(getSdkConfig().vaultAppId).toStrictEqual(2002n)
-    expect(loggerMock.info).toHaveBeenCalledWith('sdk.configured', {
-      registryAppId: '1001',
-      vaultAppId: '2002',
-      specsVersion: SPECS_VERSION,
-    })
-  })
-
-  it('installs the structured logger and resets it when omitted', () => {
-    configureTestSdk({ logger: loggerMock })
-    sdkLogger().info('configured', { a: 1 })
-    expect(loggerMock.info).toHaveBeenCalledWith('configured', { a: 1 })
-
-    configureTestSdk()
-    sdkLogger().info('reset', { a: 2 })
-    expect(loggerMock.info).not.toHaveBeenCalledWith('reset', { a: 2 })
-  })
-
-  it('resets the configured session', () => {
-    configureTestSdk()
-    resetSdkConfig()
-    expect(() => getSdkConfig()).toThrow('SDK not configured: call configureSdk() first')
-  })
-})
-
-describe('chain plumbing', () => {
+describe('indexer waiters', () => {
   beforeEach(() => {
     resetChainMocks()
     configureTestSdk()
@@ -61,19 +13,6 @@ describe('chain plumbing', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('reads the latest block header timestamp and logs it', async () => {
-    const { debug } = loggerMock
-    setSdkLogger(loggerMock)
-    chainMocks.algodStatus.mockResolvedValue({ lastRound: 42n })
-    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 123n } } })
-
-    expect(await fetchChainTimestamp()).toStrictEqual(123n)
-    expect(chainMocks.algodBlock).toHaveBeenCalledWith(42n, true)
-    const call = debug.mock.calls.find(([event]) => event === 'chain.timestamp')?.[1]
-    expect(call).toMatchObject({ round: '42', timestamp: '123' })
-    expect(call?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('waits for the indexer to reach the chain tip', async () => {
