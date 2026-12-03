@@ -57,7 +57,7 @@ describe('verifyDeployment', () => {
     fixtures.campaignProgramHashMock.mockRejectedValueOnce(new Error('campaign is not open'))
 
     const error = await verifyDeployment().catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
+    expect(error).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
     assert(error instanceof Error)
     expect(error.message).toContain('could not read the Registry campaign program hash:')
   })

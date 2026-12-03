@@ -1,6 +1,8 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { absenceError, read } from '../chain/reads.js'
+import type { SdkErrorCode } from '../chain/error-codes.js'
+import { absenceError } from '../chain/error-codes.js'
+import { logAbsenceSkip, read } from '../chain/reads.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
@@ -23,8 +25,8 @@ export interface CampaignReadFailure {
   appId: bigint
   /** Classified failure type. */
   type: SdkErrorType
-  /** Contract assert code, when the failure came from the chain. */
-  code?: string
+  /** Contract assert or read absence code, when known. */
+  code?: SdkErrorCode
 }
 
 /** Campaign list with the chain timestamp and any per-campaign failures. */
@@ -235,12 +237,12 @@ type CampaignLookup = { campaign: CampaignViewModel } | { absence: 'not-indexed'
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const started = Date.now()
-  const lookup = await read({ operation: 'getCampaign', appId, skip: 'not-found' }, async (): Promise<CampaignLookup> => {
+  const lookup = await read({ operation: 'getCampaign', appId, skip: 'campaign-not-found' }, async (): Promise<CampaignLookup> => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
-      getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-indexed' })
+      logAbsenceSkip('getCampaign', 'campaign-not-indexed', appId)
       return { absence: 'not-indexed' }
     }
     if (app.deleted === true) {
@@ -252,7 +254,7 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
 
     const campaign = campaignFromApplication(app, nowSeconds)
     if (campaign === undefined) {
-      getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
+      logAbsenceSkip('getCampaign', 'not-a-campaign', appId)
       return { absence: 'not-a-campaign' }
     }
     const withPledge = await attachMyPledge(campaign, viewerAddress)

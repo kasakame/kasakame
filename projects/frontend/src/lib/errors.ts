@@ -2,7 +2,7 @@
  * Error taxonomy: the SDK classifies wallet, session, and chain failures into one typed kind/code.
  */
 
-import type { SdkErrorType } from '@kasakame/sdk'
+import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
 import { classifyChainError } from '@kasakame/sdk'
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
@@ -10,18 +10,18 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
-const CODE_MESSAGES: Readonly<Record<string, string>> = {
-  'campaign-not-open': 'This campaign is no longer open.',
-  'campaign-not-refundable': 'This campaign is not refundable.',
-  'pledging-closed': 'Pledging is closed for this campaign.',
+const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
+  'campaign-is-not-open': 'This campaign is no longer open.',
+  'campaign-is-not-refundable': 'This campaign is not refundable.',
+  'pledging-is-closed': 'Pledging is closed for this campaign.',
   'goal-not-reached': 'The campaign has not reached its goal.',
   'goal-was-reached': 'The campaign reached its goal.',
   'goal-was-reached-no-refunds': 'The campaign reached its goal; there is nothing to refund.',
-  'deadline-not-passed': 'The deadline has not passed yet.',
+  'deadline-has-not-passed': 'The deadline has not passed yet.',
   'refund-window-closed': 'The refund window has closed.',
-  'refund-window-open': 'The refund window is still open.',
-  'campaign-max-size': "This campaign has reached its maximum size and can't accept new pledges.",
-  'cancel-final-day-goal': 'This withdrawal would drop the campaign below its goal in the final day.',
+  'refund-window-still-open': 'The refund window is still open.',
+  'campaign-reached-maximum-size': "This campaign has reached its maximum size and can't accept new pledges.",
+  'cancel-would-drop-below-goal-in-the-final-day': 'This withdrawal would drop the campaign below its goal in the final day.',
   'campaign-already-registered': 'This campaign is already registered.',
   'campaign-not-registered': 'This campaign is not registered with the official registry.',
   'not-an-official-kasakame-campaign': 'This campaign is not registered with the official registry.',
@@ -35,7 +35,7 @@ const CODE_MESSAGES: Readonly<Record<string, string>> = {
  * @param code The SDK code.
  * @returns The mapped copy, or undefined when the code has no dedicated message.
  */
-export function codeMessage(code: string | undefined): string | undefined {
+export function codeMessage(code: SdkErrorCode | undefined): string | undefined {
   return code === undefined ? undefined : CODE_MESSAGES[code]
 }
 

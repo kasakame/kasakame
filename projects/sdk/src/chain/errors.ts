@@ -1,11 +1,14 @@
 import { getSdkLogger } from '../runtime/log.js'
 import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
-import { CONTRACT_ERROR_MESSAGES } from './contract-errors.js'
+import type { ContractErrorCode } from './error-codes.js'
+import { contractErrorCodeFor, failureTypeFor } from './error-codes.js'
 import { failureEventFor } from './events.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
 export type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
+export { CONTRACT_ERROR_CODES, CONTRACT_ERRORS, READ_ABSENCE_CODES } from './error-codes.js'
+export type { ContractErrorCode, ReadAbsenceCode, SdkErrorCode } from './error-codes.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
 const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set([
@@ -119,75 +122,10 @@ export function failValidation(message: string, operation: SdkOperation, extra: 
   fail(operation, new SdkError('validation', message, { operation }), extra)
 }
 
-// Codes the SDK acts on, plus messages whose text differs from the contract assert but means the same failure.
-const MESSAGE_CODES: Readonly<Record<string, string>> = {
-  'campaign already registered': 'campaign-already-registered',
-  'campaign is not open': 'campaign-not-open',
-  'campaign is not refundable': 'campaign-not-refundable',
-  'creator cannot pledge to their own campaign': 'creator-self-pledge',
-  'pledging is closed': 'pledging-closed',
-  'deadline has not passed': 'deadline-not-passed',
-  'refund window still open': 'refund-window-open',
-  'refund window closed': 'refund-window-closed',
-  'campaign reached maximum size': 'campaign-max-size',
-  'campaign reached its maximum size; it can no longer accept pledges': 'campaign-max-size',
-  'cancel would drop below goal in the final day': 'cancel-final-day-goal',
-  'stale or forged frontier': 'stale-proof',
-  'proof does not match root': 'stale-proof',
-}
-
-// Types that drive a retry; every other contract assert is chain state.
-const TYPE_BY_CODE: Readonly<Record<string, SdkErrorType>> = {
-  'stale-proof': 'stale-proof',
-  'campaign-not-open': 'routing',
-}
-
 const WALLET_REJECTION_PATTERN = /\breject|\bdenied|dismissed|cancelled by user|\bcancelled\b/iu
 const SESSION_PATTERN = /not initialized correctly|session expired|no session|has disconnected|disconnected|no signer found/iu
 const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error|timeout|timed out/iu
 const NOT_FOUND_PATTERN = /not found|does not exist/iu
-
-/**
- * Derive a stable code from a contract assert message.
- *
- * @param message The contract assert text.
- * @returns A lowercase hyphenated code.
- */
-function slugify(message: string): string {
-  return message
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, '-')
-    .replaceAll(/^-+|-+$/gu, '')
-}
-
-/**
- * Find the contract assert message inside a node or simulate error text.
- *
- * @param text The failure text.
- * @returns The most specific matching assert message, when any.
- */
-function contractMessageFor(text: string): string | undefined {
-  return CONTRACT_ERROR_MESSAGES.find((message) => text.includes(message))
-}
-
-/**
- * Resolve the stable code for a failure text.
- *
- * @param text The failure text, or the exact assert message.
- * @returns The explicit code, the generated slug, or undefined for a non-contract failure.
- */
-function errorCodeFor(text: string): string | undefined {
-  const explicit = MESSAGE_CODES[text]
-  if (explicit !== undefined) return explicit
-  const contractMessage = contractMessageFor(text)
-  if (contractMessage === undefined) return undefined
-  return MESSAGE_CODES[contractMessage] ?? slugify(contractMessage)
-}
-
-/** Stable code for every generated contract assert, sorted and deduplicated. */
-export const CONTRACT_ERROR_CODES: readonly string[] = [
-  ...new Set(CONTRACT_ERROR_MESSAGES.map((message) => MESSAGE_CODES[message] ?? slugify(message))),
-].sort()
 
 /** The assert message and optional contract diagnostics from a logic error. */
 interface LogicDetails {
@@ -284,8 +222,8 @@ function logicDetails(error: unknown): LogicDetails | undefined {
  * @param code The resolved assert code, if any.
  * @returns The failure category.
  */
-function errorTypeFor(text: string, code: string | undefined): SdkErrorType {
-  if (code !== undefined) return TYPE_BY_CODE[code] ?? 'chain-state'
+function errorTypeFor(text: string, code: ContractErrorCode | undefined): SdkErrorType {
+  if (code !== undefined) return failureTypeFor(code)
   if (WALLET_REJECTION_PATTERN.test(text)) return 'wallet-rejected'
   if (SESSION_PATTERN.test(text)) return 'session'
   if (/\b404\b|no application found/iu.test(text) || NOT_FOUND_PATTERN.test(text)) return 'not-found'
@@ -306,7 +244,7 @@ function errorTypeFor(text: string, code: string | undefined): SdkErrorType {
 function classifyOptions(
   context: SdkErrorContext,
   txId: string | undefined,
-  code: string | undefined,
+  code: ContractErrorCode | undefined,
   led: LogicDetails | undefined,
   error: unknown,
 ): SdkErrorOptions {
@@ -371,7 +309,7 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
   const message = error instanceof Error ? error.message : String(error)
   const led = logicDetails(error)
   const text = led?.message ?? message
-  const code = errorCodeFor(text)
+  const code = contractErrorCodeFor(text)
   const txId = context.txId ?? led?.txId
   return new SdkError(errorTypeFor(text, code), message, classifyOptions(context, txId, code, led, error))
 }

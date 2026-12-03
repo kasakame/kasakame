@@ -63,7 +63,7 @@ export interface CampaignListResult {
 // @public
 export interface CampaignReadFailure {
     appId: bigint;
-    code?: string;
+    code?: SdkErrorCode;
     type: SdkErrorType;
 }
 
@@ -123,7 +123,13 @@ export function concatHashes(parts: Uint8Array[]): Uint8Array;
 export function configureSdk(config: SdkConfig, logger?: SdkLogger): void;
 
 // @public
-export const CONTRACT_ERROR_CODES: readonly string[];
+export const CONTRACT_ERROR_CODES: readonly ContractErrorCode[];
+
+// @public
+export const CONTRACT_ERRORS: readonly [readonly ["invalid number of bytes for arc4.static_array<arc4.uint8, 32>", "invalid-number-of-bytes-for-arc4-static-array-arc4-uint8-32"], readonly ["invalid number of bytes for arc4.dynamic_array<arc4.uint8>", "invalid-number-of-bytes-for-arc4-dynamic-array-arc4-uint8"], readonly ["register must be the final transaction in the group", "register-must-be-the-final-transaction-in-the-group"], readonly ["credit must be the final transaction in the group", "credit-must-be-the-final-transaction-in-the-group"], readonly ["cancel would drop below goal in the final day", "cancel-would-drop-below-goal-in-the-final-day"], readonly ["creator cannot pledge to their own campaign", "creator-cannot-pledge-to-their-own-campaign"], readonly ["cannot delete a campaign with live pledges", "cannot-delete-a-campaign-with-live-pledges"], readonly ["campaign vault is not the official vault", "campaign-vault-is-not-the-official-vault"], readonly ["only the campaign creator can unregister", "only-the-campaign-creator-can-unregister"], readonly ["invalid number of bytes for arc4.uint64", "invalid-number-of-bytes-for-arc4-uint64"], readonly ["metadata uri must be 117 bytes or fewer", "metadata-uri-must-be-117-bytes-or-fewer"], readonly ["payment must immediately precede pledge", "payment-must-immediately-precede-pledge"], readonly ["campaign program hash must be 32 bytes", "campaign-program-hash-must-be-32-bytes"], readonly ["only the campaign creator can register", "only-the-campaign-creator-can-register"], readonly ["deadline must be at least one day out", "deadline-must-be-at-least-one-day-out"], readonly ["sweep target must not be the registry", "sweep-target-must-not-be-the-registry"], readonly ["unregister must come from the creator", "unregister-must-come-from-the-creator"], readonly ["official program hash not configured", "official-program-hash-not-configured"], readonly ["payment must be made to the registry", "payment-must-be-made-to-the-registry"], readonly ["matching payment not found in group", "matching-payment-not-found-in-group"], readonly ["vault is not bound to this registry", "vault-is-not-bound-to-this-registry"], readonly ["vault program hash must be 32 bytes", "vault-program-hash-must-be-32-bytes"], readonly ["registration deposit must be exact", "registration-deposit-must-be-exact"], readonly ["sweep target must not be the vault", "sweep-target-must-not-be-the-vault"], readonly ["credit must come from the pledger", "credit-must-come-from-the-pledger"], readonly ["credit pledge must be a NoOp call", "credit-pledge-must-be-a-noop-call"], readonly ["delete must come from the creator", "delete-must-come-from-the-creator"], readonly ["must be called from the top level", "must-be-called-from-the-top-level"], readonly ["not an official kasakame campaign", "not-an-official-kasakame-campaign"], readonly ["payment must be made to the vault", "payment-must-be-made-to-the-vault"], readonly ["payment must come from the caller", "payment-must-come-from-the-caller"], readonly ["unregister must call the Registry", "unregister-must-call-the-registry"], readonly ["vault program hash not configured", "vault-program-hash-not-configured"], readonly ["amount must be greater than zero", "amount-must-be-greater-than-zero"], readonly ["delete must be DeleteApplication", "delete-must-be-deleteapplication"], readonly ["pledge must be greater than zero", "pledge-must-be-greater-than-zero"], readonly ["refund must be greater than zero", "refund-must-be-greater-than-zero"], readonly ["title must be 123 bytes or fewer", "title-must-be-123-bytes-or-fewer"], readonly ["credit pledge selector mismatch", "credit-pledge-selector-mismatch"], readonly ["delete must target the campaign", "delete-must-target-the-campaign"], readonly ["deadline must be in the future", "deadline-must-be-in-the-future"], readonly ["must be called on app creation", "must-be-called-on-app-creation"], readonly ["not the official vault program", "not-the-official-vault-program"], readonly ["unregister must be a NoOp call", "unregister-must-be-a-noop-call"], readonly ["unregister must precede delete", "unregister-must-precede-delete"], readonly ["campaign reached maximum size", "campaign-reached-maximum-size"], readonly ["credit pledge sender mismatch", "credit-pledge-sender-mismatch"], readonly ["delete must follow unregister", "delete-must-follow-unregister"], readonly ["insufficient campaign balance", "insufficient-campaign-balance"], readonly ["official vault not configured", "official-vault-not-configured"], readonly ["sweep target must not be zero", "sweep-target-must-not-be-zero"], readonly ["campaign balance outstanding", "campaign-balance-outstanding"], readonly ["goal was reached, no refunds", "goal-was-reached-no-refunds"], readonly ["unregister selector mismatch", "unregister-selector-mismatch"], readonly ["vault refund window mismatch", "vault-refund-window-mismatch"], readonly ["campaign already registered", "campaign-already-registered"], readonly ["credit pledge args mismatch", "credit-pledge-args-mismatch"], readonly ["invalid array length header", "invalid-array-length-header"], readonly ["only the creator can delete", "only-the-creator-can-delete"], readonly ["vault sweep target mismatch", "vault-sweep-target-mismatch"], readonly ["campaign is not refundable", "campaign-is-not-refundable"], readonly ["credit must be a NoOp call", "credit-must-be-a-noop-call"], readonly ["credit must call the vault", "credit-must-call-the-vault"], readonly ["credit pledge app mismatch", "credit-pledge-app-mismatch"], readonly ["only the creator can claim", "only-the-creator-can-claim"], readonly ["credit must follow pledge", "credit-must-follow-pledge"], readonly ["proof does not match root", "proof-does-not-match-root"], readonly ["campaign already claimed", "campaign-already-claimed"], readonly ["check GlobalState exists", "check-globalstate-exists"], readonly ["credit selector mismatch", "credit-selector-mismatch"], readonly ["delete selector mismatch", "delete-selector-mismatch"], readonly ["refund window still open", "refund-window-still-open"], readonly ["stale or forged frontier", "stale-or-forged-frontier"], readonly ["transaction type is appl", "transaction-type-is-appl"], readonly ["unregister args mismatch", "unregister-args-mismatch"], readonly ["campaign not registered", "campaign-not-registered"], readonly ["campaign vault mismatch", "campaign-vault-mismatch"], readonly ["deadline has not passed", "deadline-has-not-passed"], readonly ["invalid campaign status", "invalid-campaign-status"], readonly ["refund window too short", "refund-window-too-short"], readonly ["title must not be empty", "title-must-not-be-empty"], readonly ["transaction type is pay", "transaction-type-is-pay"], readonly ["unregister app mismatch", "unregister-app-mismatch"], readonly ["campaign is not failed", "campaign-is-not-failed"], readonly ["campaign is still live", "campaign-is-still-live"], readonly ["campaign state missing", "campaign-state-missing"], readonly ["credit amount mismatch", "credit-amount-mismatch"], readonly ["payment must not close", "payment-must-not-close"], readonly ["payment must not rekey", "payment-must-not-rekey"], readonly ["refund window too long", "refund-window-too-long"], readonly ["leaf must not be zero", "leaf-must-not-be-zero"], readonly ["campaign is not open", "campaign-is-not-open"], readonly ["campaign not claimed", "campaign-not-claimed"], readonly ["credit args mismatch", "credit-args-mismatch"], readonly ["delete args mismatch", "delete-args-mismatch"], readonly ["not the campaign app", "not-the-campaign-app"], readonly ["pledge below minimum", "pledge-below-minimum"], readonly ["refund window closed", "refund-window-closed"], readonly ["bad frontier length", "bad-frontier-length"], readonly ["Box must have value", "box-must-have-value"], readonly ["credit app mismatch", "credit-app-mismatch"], readonly ["nothing to pay back", "nothing-to-pay-back"], readonly ["vault already bound", "vault-already-bound"], readonly ["application exists", "application-exists"], readonly ["goal below minimum", "goal-below-minimum"], readonly ["pledging is closed", "pledging-is-closed"], readonly ["registry required", "registry-required"], readonly ["bad peaks length", "bad-peaks-length"], readonly ["deadline too far", "deadline-too-far"], readonly ["goal not reached", "goal-not-reached"], readonly ["goal was reached", "goal-was-reached"], readonly ["nothing to claim", "nothing-to-claim"], readonly ["pledge too large", "pledge-too-large"], readonly ["unknown campaign", "unknown-campaign"], readonly ["unknown position", "unknown-position"], readonly ["already claimed", "already-claimed"], readonly ["bad path length", "bad-path-length"], readonly ["bad root length", "bad-root-length"], readonly ["bad txid length", "bad-txid-length"], readonly ["n above maximum", "n-above-maximum"], readonly ["paidIn overflow", "paidin-overflow"], readonly ["raised overflow", "raised-overflow"], readonly ["goal too large", "goal-too-large"], readonly ["vault required", "vault-required"], readonly ["no peaks", "no-peaks"]];
+
+// @public
+export type ContractErrorCode = (typeof CONTRACT_ERRORS)[number][1];
 
 // @public
 export function createCampaign(session: WalletSession, title: string, metadataUri: string, goalMicroAlgos: bigint, deadlineSeconds: bigint): Promise<CreateCampaignResult>;
@@ -267,10 +273,10 @@ export interface PledgeRecord {
 }
 
 // @public
-export const READ_ABSENCE_CODES: readonly ReadAbsenceCode[];
+export const READ_ABSENCE_CODES: readonly ["campaign-not-found", "campaign-not-indexed", "not-a-campaign", "vault-box-missing"];
 
 // @public
-export type ReadAbsenceCode = 'campaign-not-found' | 'campaign-not-indexed' | 'not-a-campaign' | 'vault-box-missing';
+export type ReadAbsenceCode = (typeof READ_ABSENCE_CODES)[number];
 
 // @public
 export function refund(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation>;
@@ -310,7 +316,7 @@ export class SdkError extends Error {
     // (undocumented)
     readonly cause?: unknown;
     // (undocumented)
-    readonly code?: string;
+    readonly code?: SdkErrorCode;
     // (undocumented)
     readonly details?: unknown;
     // (undocumented)
@@ -326,6 +332,9 @@ export class SdkError extends Error {
 }
 
 // @public
+export type SdkErrorCode = ContractErrorCode | ReadAbsenceCode;
+
+// @public
 export interface SdkErrorContext {
     appId?: bigint;
     operation?: SdkOperation | SdkReadOperation;
@@ -335,7 +344,7 @@ export interface SdkErrorContext {
 // @public
 export interface SdkErrorOptions extends SdkErrorContext {
     cause?: unknown;
-    code?: string;
+    code?: SdkErrorCode;
     details?: unknown;
     pc?: number;
     trace?: readonly string[];

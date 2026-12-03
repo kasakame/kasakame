@@ -17,7 +17,7 @@ describe('submission wrappers', () => {
     expect(withApp).toMatchObject({ type: 'routing', operation: 'claim', appId: 9n })
     expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'routing', code: 'campaign-not-open', message: 'campaign is not open', name: 'SdkError' },
+      error: { type: 'routing', code: 'campaign-is-not-open', message: 'campaign is not open', name: 'SdkError' },
     })
 
     const withoutApp = await submit('createCampaign', () => Promise.reject(new Error('boom'))).catch((error: unknown) => error)

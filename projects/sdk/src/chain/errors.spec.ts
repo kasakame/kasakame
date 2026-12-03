@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { classifyChainError, CONTRACT_ERROR_CODES, fail, SdkError } from './errors.js'
+import { classifyChainError, CONTRACT_ERROR_CODES, CONTRACT_ERRORS, fail, SdkError } from './errors.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -13,7 +12,7 @@ describe('SdkError', () => {
   it('carries the type, code, context, cause, and details', () => {
     const cause = new Error('boom')
     const error = new SdkError('chain-state', 'boom', {
-      code: 'some-code',
+      code: 'campaign-is-not-open',
       operation: 'claim',
       appId: 42n,
       txId: 'TX',
@@ -27,7 +26,7 @@ describe('SdkError', () => {
       name: 'SdkError',
       message: 'boom',
       type: 'chain-state',
-      code: 'some-code',
+      code: 'campaign-is-not-open',
       operation: 'claim',
       appId: 42n,
       txId: 'TX',
@@ -54,11 +53,12 @@ describe('SdkError', () => {
 
 describe('CONTRACT_ERROR_CODES', () => {
   it('lists one stable code per generated assert', () => {
-    expect(CONTRACT_ERROR_CODES).toContain('campaign-not-open')
-    expect(CONTRACT_ERROR_CODES).toContain('campaign-max-size')
-    expect(CONTRACT_ERROR_CODES).toContain('stale-proof')
-    expect(CONTRACT_ERROR_CODES).not.toContain('campaign-reached-maximum-size')
-    expect(CONTRACT_ERROR_CODES).not.toContain('proof-does-not-match-root')
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-is-not-open')
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-reached-maximum-size')
+    expect(CONTRACT_ERROR_CODES).toContain('stale-or-forged-frontier')
+    expect(CONTRACT_ERROR_CODES).toContain('proof-does-not-match-root')
+    expect(CONTRACT_ERROR_CODES).not.toContain('campaign-not-open')
+    expect(CONTRACT_ERROR_CODES).not.toContain('stale-proof')
     expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
     expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
   })
@@ -74,7 +74,7 @@ describe('classifyChainError', () => {
   it('fills missing context on an existing SdkError', () => {
     const raw = new Error('boom')
     const original = new SdkError('chain-state', 'boom', {
-      code: 'some-code',
+      code: 'campaign-is-not-open',
       pc: 3,
       trace: ['op 1'],
       cause: raw,
@@ -86,7 +86,7 @@ describe('classifyChainError', () => {
     expect(merged).toMatchObject({
       type: 'chain-state',
       message: 'boom',
-      code: 'some-code',
+      code: 'campaign-is-not-open',
       operation: 'claim',
       appId: 9n,
       txId: 'TX',
@@ -139,7 +139,7 @@ describe('classifyChainError', () => {
     expect(classified).toBeInstanceOf(SdkError)
     expect(classified).toMatchObject({
       type: 'stale-proof',
-      code: 'stale-proof',
+      code: 'proof-does-not-match-root',
       operation: 'refund',
       appId: 42n,
       txId: 'TX9',
@@ -190,7 +190,7 @@ describe('classifyChainError', () => {
 
   it('falls back to the error message when the led details are unusable', () => {
     const numericTx = Object.assign(new Error('campaign is not open'), { led: { msg: 'campaign is not open', txId: 7 } })
-    expect(classifyChainError(numericTx)).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
+    expect(classifyChainError(numericTx)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
     expect(classifyChainError(numericTx).txId).toBeUndefined()
 
     const noLed = Object.assign(new Error('campaign is not open'), { led: 'nope' })
@@ -202,12 +202,12 @@ describe('classifyChainError', () => {
 
   it('classifies a generic simulate text by the contract message inside it', () => {
     const error = new Error('transaction ABC: logic eval error: campaign is not open. Details: pc=1')
-    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
+    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
   })
 
-  it('uses an explicit code for the SDK max-size guard', () => {
-    const error = new Error('campaign reached its maximum size; it can no longer accept pledges')
-    expect(classifyChainError(error)).toMatchObject({ type: 'chain-state', code: 'campaign-max-size' })
+  it('uses the contract message code for the SDK max-size guard', () => {
+    const error = new Error('campaign reached maximum size')
+    expect(classifyChainError(error)).toMatchObject({ type: 'chain-state', code: 'campaign-reached-maximum-size' })
   })
 
   it('generates a stable code for a contract assert without an explicit mapping', () => {
@@ -239,7 +239,7 @@ describe('classifyChainError', () => {
 
   it('keeps a contract code ahead of wallet and session text', () => {
     const error = new Error('logic eval error: campaign is not open; the wallet request was rejected')
-    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-not-open' })
+    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
   })
 
   it('classifies a long not-found candidate without backtracking', () => {
@@ -257,16 +257,16 @@ describe('classifyChainError', () => {
 
   it('keeps the consumer-facing codes stable', () => {
     const messages: Readonly<Record<string, string>> = {
-      'campaign-not-open': 'campaign is not open',
-      'campaign-not-refundable': 'campaign is not refundable',
-      'pledging-closed': 'pledging is closed',
+      'campaign-is-not-open': 'campaign is not open',
+      'campaign-is-not-refundable': 'campaign is not refundable',
+      'pledging-is-closed': 'pledging is closed',
       'goal-not-reached': 'goal not reached',
       'goal-was-reached-no-refunds': 'goal was reached, no refunds',
-      'deadline-not-passed': 'deadline has not passed',
+      'deadline-has-not-passed': 'deadline has not passed',
       'refund-window-closed': 'refund window closed',
-      'refund-window-open': 'refund window still open',
-      'campaign-max-size': 'campaign reached maximum size',
-      'cancel-final-day-goal': 'cancel would drop below goal in the final day',
+      'refund-window-still-open': 'refund window still open',
+      'campaign-reached-maximum-size': 'campaign reached maximum size',
+      'cancel-would-drop-below-goal-in-the-final-day': 'cancel would drop below goal in the final day',
       'campaign-already-registered': 'campaign already registered',
       'campaign-not-registered': 'campaign not registered',
       'not-an-official-kasakame-campaign': 'not an official kasakame campaign',
@@ -279,12 +279,14 @@ describe('classifyChainError', () => {
     expect(classifyChainError(new Error('only the creator can claim')).code).toBe('only-the-creator-can-claim')
   })
 
-  it('classifies every generated contract assert message', () => {
-    const unclassified = CONTRACT_ERROR_MESSAGES.map((message) => ({ message, classified: classifyChainError(new Error(message)) })).filter(
-      (entry) => entry.classified.code === undefined || entry.classified.type === 'unknown',
-    )
+  it('classifies every generated contract assert code', () => {
+    const mismatched = CONTRACT_ERRORS.map(([message, code]) => ({
+      message,
+      code,
+      classified: classifyChainError(new Error(message)),
+    })).filter((entry) => entry.classified.code !== entry.code || entry.classified.type === 'unknown')
 
-    expect(unclassified).toStrictEqual([])
+    expect(mismatched).toStrictEqual([])
   })
 })
 
@@ -320,10 +322,10 @@ describe('fail', () => {
   })
 
   it('logs the full classified context and a debug diagnostic', () => {
-    const error = new SdkError('network', 'down', {
+    const error = new SdkError('chain-state', 'down', {
       operation: 'claim',
       appId: 9n,
-      code: 'offline',
+      code: 'campaign-is-not-refundable',
       txId: 'TX',
       pc: 7,
       trace: ['op 1'],
@@ -337,9 +339,9 @@ describe('fail', () => {
       pc: 7,
       trace: ['op 1'],
     })
-    expect(loggerMock.error).toHaveBeenCalledWith('claim.failed', {
+    expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'network', code: 'offline', txId: 'TX', message: 'down', name: 'SdkError' },
+      error: { type: 'chain-state', code: 'campaign-is-not-refundable', txId: 'TX', message: 'down', name: 'SdkError' },
     })
   })
 

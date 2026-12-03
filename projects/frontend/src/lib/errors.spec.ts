@@ -1,4 +1,4 @@
-import { CONTRACT_ERROR_CODES, SdkError } from '@kasakame/sdk'
+import { CONTRACT_ERROR_CODES, READ_ABSENCE_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import { codeMessage, errorMessage, isDismissalError } from './errors'
 
@@ -22,7 +22,7 @@ const FALLBACK_CODES: readonly string[] = [
   'campaign-vault-mismatch',
   'cannot-delete-a-campaign-with-live-pledges',
   'check-globalstate-exists',
-  'creator-self-pledge',
+  'creator-cannot-pledge-to-their-own-campaign',
   'credit-amount-mismatch',
   'credit-app-mismatch',
   'credit-args-mismatch',
@@ -81,6 +81,7 @@ const FALLBACK_CODES: readonly string[] = [
   'pledge-below-minimum',
   'pledge-must-be-greater-than-zero',
   'pledge-too-large',
+  'proof-does-not-match-root',
   'raised-overflow',
   'refund-must-be-greater-than-zero',
   'refund-window-too-long',
@@ -88,7 +89,7 @@ const FALLBACK_CODES: readonly string[] = [
   'register-must-be-the-final-transaction-in-the-group',
   'registration-deposit-must-be-exact',
   'registry-required',
-  'stale-proof',
+  'stale-or-forged-frontier',
   'sweep-target-must-not-be-the-registry',
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
@@ -112,17 +113,21 @@ const FALLBACK_CODES: readonly string[] = [
   'vault-refund-window-mismatch',
   'vault-required',
   'vault-sweep-target-mismatch',
+  'campaign-not-found',
+  'campaign-not-indexed',
+  'not-a-campaign',
+  'vault-box-missing',
 ]
 
 describe('codeMessage', () => {
   it('returns mapped copy for known codes and nothing otherwise', () => {
     expect(codeMessage('campaign-not-registered')).toBe('This campaign is not registered with the official registry.')
-    expect(codeMessage('some-other-code')).toBeUndefined()
+    expect(codeMessage('campaign-already-claimed')).toBeUndefined()
     expect(codeMessage(undefined)).toBeUndefined()
   })
 
   it('maps every SDK contract code or lists it as a deliberate fallback', () => {
-    const unmapped = CONTRACT_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
+    const unmapped = [...CONTRACT_ERROR_CODES, ...READ_ABSENCE_CODES].filter((code) => codeMessage(code) === undefined)
     expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 })
@@ -151,14 +156,16 @@ describe('errorMessage', () => {
   })
 
   it('maps known codes to user copy', () => {
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-open' }), 'pledge')).toBe('This campaign is no longer open.')
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'pledging-closed' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-is-not-open' }), 'pledge')).toBe(
+      'This campaign is no longer open.',
+    )
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'pledging-is-closed' }), 'transaction')).toBe(
       'Pledging is closed for this campaign.',
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'goal-was-reached-no-refunds' }), 'transaction')).toBe(
       'The campaign reached its goal; there is nothing to refund.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'deadline-not-passed' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'deadline-has-not-passed' }), 'transaction')).toBe(
       'The deadline has not passed yet.',
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'refund-window-closed' }), 'transaction')).toBe(
@@ -167,13 +174,13 @@ describe('errorMessage', () => {
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'only-the-creator-can-claim' }), 'transaction')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-max-size' }), 'pledge')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-reached-maximum-size' }), 'pledge')).toBe(
       "This campaign has reached its maximum size and can't accept new pledges.",
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-registered' }), 'create')).toBe(
       'This campaign is not registered with the official registry.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'some-other-code' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-already-claimed' }), 'transaction')).toBe(
       'Transaction failed. Another pledge or refund may have landed first - please try again.',
     )
   })

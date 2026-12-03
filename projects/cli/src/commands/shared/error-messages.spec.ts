@@ -1,4 +1,4 @@
-import { CONTRACT_ERROR_CODES, SdkError } from '@kasakame/sdk'
+import { CONTRACT_ERROR_CODES, READ_ABSENCE_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { CommandName } from '../../options.js'
 import { cliErrorMessage, codeMessage } from './error-messages.js'
@@ -19,7 +19,7 @@ const FALLBACK_CODES: readonly string[] = [
   'campaign-vault-is-not-the-official-vault',
   'cannot-delete-a-campaign-with-live-pledges',
   'check-globalstate-exists',
-  'creator-self-pledge',
+  'creator-cannot-pledge-to-their-own-campaign',
   'credit-amount-mismatch',
   'credit-app-mismatch',
   'credit-args-mismatch',
@@ -77,6 +77,7 @@ const FALLBACK_CODES: readonly string[] = [
   'pledge-below-minimum',
   'pledge-must-be-greater-than-zero',
   'pledge-too-large',
+  'proof-does-not-match-root',
   'raised-overflow',
   'refund-must-be-greater-than-zero',
   'refund-window-too-long',
@@ -84,7 +85,7 @@ const FALLBACK_CODES: readonly string[] = [
   'register-must-be-the-final-transaction-in-the-group',
   'registration-deposit-must-be-exact',
   'registry-required',
-  'stale-proof',
+  'stale-or-forged-frontier',
   'sweep-target-must-not-be-the-registry',
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
@@ -107,11 +108,15 @@ const FALLBACK_CODES: readonly string[] = [
   'vault-refund-window-mismatch',
   'vault-required',
   'vault-sweep-target-mismatch',
+  'campaign-not-found',
+  'campaign-not-indexed',
+  'not-a-campaign',
+  'vault-box-missing',
 ]
 
 describe('cliErrorMessage', () => {
   it('maps known SDK codes', () => {
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-open' }), 'withdraw')).toBe(
+    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-is-not-open' }), 'withdraw')).toBe(
       'The campaign is no longer open.',
     )
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'goal-was-reached-no-refunds' }), 'refund')).toBe(
@@ -120,7 +125,7 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'refund-window-closed' }), 'refund')).toBe(
       'The refund window has closed.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-max-size' }), 'withdraw')).toBe(
+    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-reached-maximum-size' }), 'withdraw')).toBe(
       'The campaign is full and cannot accept more pledges.',
     )
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-claimed' }), 'release-claimed')).toBe(
@@ -144,13 +149,13 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'only-the-campaign-creator-can-register' }), 'claim')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'some-other-code' }), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-already-claimed' }), 'claim')).toBe(
       'Could not claim the campaign. Please try again.',
     )
   })
 
   it('maps every SDK contract code or lists it as a deliberate fallback', () => {
-    const unmapped = CONTRACT_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
+    const unmapped = [...CONTRACT_ERROR_CODES, ...READ_ABSENCE_CODES].filter((code) => codeMessage(code) === undefined)
     expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 

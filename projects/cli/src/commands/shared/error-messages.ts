@@ -1,18 +1,19 @@
+import type { SdkErrorCode } from '@kasakame/sdk'
 import { classifyChainError, SdkError } from '@kasakame/sdk'
 import type { CommandName } from '../../options.js'
 
-const CODE_MESSAGES: Readonly<Record<string, string>> = {
-  'campaign-not-open': 'The campaign is no longer open.',
-  'campaign-not-refundable': 'The campaign is not refundable.',
-  'pledging-closed': 'Pledging is closed for the campaign.',
+const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
+  'campaign-is-not-open': 'The campaign is no longer open.',
+  'campaign-is-not-refundable': 'The campaign is not refundable.',
+  'pledging-is-closed': 'Pledging is closed for the campaign.',
   'goal-not-reached': 'The campaign has not reached its goal.',
   'goal-was-reached': 'The campaign reached its goal; there is nothing to refund.',
   'goal-was-reached-no-refunds': 'The campaign reached its goal; there is nothing to refund.',
-  'deadline-not-passed': 'The deadline has not passed yet.',
+  'deadline-has-not-passed': 'The deadline has not passed yet.',
   'refund-window-closed': 'The refund window has closed.',
-  'refund-window-open': 'The refund window is still open.',
-  'campaign-max-size': 'The campaign is full and cannot accept more pledges.',
-  'cancel-final-day-goal': 'That withdrawal would drop the campaign below its goal in the final day.',
+  'refund-window-still-open': 'The refund window is still open.',
+  'campaign-reached-maximum-size': 'The campaign is full and cannot accept more pledges.',
+  'cancel-would-drop-below-goal-in-the-final-day': 'That withdrawal would drop the campaign below its goal in the final day.',
   'campaign-already-registered': 'The campaign is already registered.',
   'campaign-not-registered': 'The campaign is not registered with the official registry.',
   'not-an-official-kasakame-campaign': 'The campaign is not registered with the official registry.',
@@ -34,7 +35,7 @@ const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|p
  * @param code The SDK code.
  * @returns The mapped copy, or undefined when the code has no dedicated message.
  */
-export function codeMessage(code: string | undefined): string | undefined {
+export function codeMessage(code: SdkErrorCode | undefined): string | undefined {
   return code === undefined ? undefined : CODE_MESSAGES[code]
 }
 

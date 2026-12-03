@@ -122,7 +122,7 @@ describe('permissionless cleanup', () => {
       appId: '9',
       error: {
         type: 'chain-state',
-        code: 'refund-window-open',
+        code: 'refund-window-still-open',
         message: 'refund window still open',
         name: 'SdkError',
       },
