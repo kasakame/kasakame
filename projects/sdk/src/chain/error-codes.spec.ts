@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { SdkError } from '../runtime/sdk-error.js'
 import {
   absenceError,
-  CONTRACT_ERROR_BY_MESSAGE,
   CONTRACT_ERROR_CODES,
-  CONTRACT_ERROR_MESSAGES,
+  CONTRACT_ERRORS,
   contractErrorCodeFor,
-  ERROR_TYPE_BY_CODE,
   failureTypeFor,
   isMissingBoxFailure,
   READ_ABSENCE_CODES,
@@ -15,20 +13,16 @@ import {
 import { levelForFailure } from './errors.js'
 
 describe('contract error registry', () => {
-  it('keeps the generated codes and messages unique and sorted', () => {
+  it('keeps the generated codes unique and sorted', () => {
     expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
     expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
-    expect(new Set(CONTRACT_ERROR_MESSAGES).size).toBe(CONTRACT_ERROR_MESSAGES.length)
     const allCodes = [...CONTRACT_ERROR_CODES, ...READ_ABSENCE_CODES]
     expect(new Set(allCodes).size).toBe(allCodes.length)
   })
 
-  it('maps every contract message to a generated code', () => {
-    for (const message of CONTRACT_ERROR_MESSAGES) {
-      expect(CONTRACT_ERROR_BY_MESSAGE[message]).toBeDefined()
-    }
-    for (const code of Object.values(CONTRACT_ERROR_BY_MESSAGE)) {
-      expect(CONTRACT_ERROR_CODES).toContain(code)
+  it('resolves every assert message to its paired code', () => {
+    for (const [message, code] of CONTRACT_ERRORS) {
+      expect(contractErrorCodeFor(`logic eval error: ${message}. Details: pc=1`)).toBe(code)
     }
   })
 
@@ -36,21 +30,19 @@ describe('contract error registry', () => {
     for (const code of CONTRACT_ERROR_CODES) {
       expect(['warn', 'error']).toContain(levelForFailure(failureTypeFor(code)))
     }
-    for (const code of Object.keys(ERROR_TYPE_BY_CODE)) {
-      expect(CONTRACT_ERROR_CODES).toContain(code)
-    }
   })
 
   it('keeps the explicit type overrides', () => {
-    expect(failureTypeFor('stale-proof')).toBe('stale-proof')
-    expect(failureTypeFor('campaign-not-open')).toBe('routing')
-    expect(failureTypeFor('campaign-not-refundable')).toBe('chain-state')
+    expect(failureTypeFor('stale-or-forged-frontier')).toBe('stale-proof')
+    expect(failureTypeFor('proof-does-not-match-root')).toBe('stale-proof')
+    expect(failureTypeFor('campaign-is-not-open')).toBe('routing')
+    expect(failureTypeFor('campaign-is-not-refundable')).toBe('chain-state')
   })
 
-  it('resolves exact messages, messages inside simulate text, and unknown text', () => {
-    expect(contractErrorCodeFor('campaign is not open')).toBe('campaign-not-open')
-    expect(contractErrorCodeFor('logic eval error: campaign is not open. Details: pc=1')).toBe('campaign-not-open')
-    expect(contractErrorCodeFor('campaign reached its maximum size; it can no longer accept pledges')).toBe('campaign-max-size')
+  it('resolves messages, slugged simulate text, and unknown text', () => {
+    expect(contractErrorCodeFor('campaign is not open')).toBe('campaign-is-not-open')
+    expect(contractErrorCodeFor('logic eval error: campaign is not open. Details: pc=1')).toBe('campaign-is-not-open')
+    expect(contractErrorCodeFor('goal was reached, no refunds')).toBe('goal-was-reached-no-refunds')
     expect(contractErrorCodeFor('boom')).toBeUndefined()
   })
 })

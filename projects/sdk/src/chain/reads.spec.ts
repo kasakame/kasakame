@@ -62,7 +62,7 @@ describe('read', () => {
     })
     const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'routing', code: 'campaign-not-open', txId: 'TX1' })
+    expect(thrown).toMatchObject({ type: 'routing', code: 'campaign-is-not-open', txId: 'TX1' })
 
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
       operation: 'getCampaign',
@@ -75,7 +75,7 @@ describe('read', () => {
       'campaign.read.failed',
       expect.objectContaining({
         appId: '9',
-        error: { type: 'routing', code: 'campaign-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
+        error: { type: 'routing', code: 'campaign-is-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
       }),
     )
   })

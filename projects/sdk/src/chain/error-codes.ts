@@ -2,11 +2,11 @@ import type { ReadAbsenceCode } from '../error-code.js'
 import type { SdkErrorType, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import type { ContractErrorCode } from './contract-errors.js'
-import { CONTRACT_ERROR_BY_MESSAGE, CONTRACT_ERROR_MESSAGES, ERROR_TYPE_BY_CODE } from './contract-errors.js'
+import { CONTRACT_ERRORS } from './contract-errors.js'
 
 export { READ_ABSENCE_CODES } from '../error-code.js'
 export type { ReadAbsenceCode, SdkErrorCode } from '../error-code.js'
-export { CONTRACT_ERROR_BY_MESSAGE, CONTRACT_ERROR_CODES, CONTRACT_ERROR_MESSAGES, ERROR_TYPE_BY_CODE } from './contract-errors.js'
+export { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './contract-errors.js'
 export type { ContractErrorCode } from './contract-errors.js'
 
 /** Why a read returned without data. */
@@ -49,27 +49,34 @@ export function absenceError(operation: SdkReadOperation, code: ReadAbsenceCode,
   return new SdkError('not-found', READ_ABSENCES[code].message(appId), { code, operation, appId })
 }
 
+/** Codes whose failure type is not the ordinary chain-state rejection. */
+const FAILURE_TYPE_BY_CODE: Readonly<Partial<Record<ContractErrorCode, SdkErrorType>>> = {
+  'campaign-is-not-open': 'routing',
+  'stale-or-forged-frontier': 'stale-proof',
+  'proof-does-not-match-root': 'stale-proof',
+}
+
+// Longest text first so a generic assert cannot win over a more specific one.
+const MATCH_ERRORS = [...CONTRACT_ERRORS].sort(([left], [right]) => right.length - left.length)
+
 /**
  * Resolve the stable contract code for a failure text.
  *
- * @param text The failure text, or the exact assert message.
+ * @param text The failure text, from the node, AlgoKit, or a simulate error.
  * @returns The contract code, or undefined for a non-contract failure.
  */
 export function contractErrorCodeFor(text: string): ContractErrorCode | undefined {
-  const exact = CONTRACT_ERROR_BY_MESSAGE[text]
-  if (exact !== undefined) return exact
-  const message = CONTRACT_ERROR_MESSAGES.find((candidate) => text.includes(candidate))
-  return message === undefined ? undefined : CONTRACT_ERROR_BY_MESSAGE[message]
+  return MATCH_ERRORS.find(([message]) => text.includes(message))?.[1]
 }
 
 /**
  * The failure category for a contract code.
  *
  * @param code The contract code.
- * @returns The override type, or `chain-state` for an ordinary contract assert.
+ * @returns The mapped type, or `chain-state` for an ordinary contract assert.
  */
 export function failureTypeFor(code: ContractErrorCode): SdkErrorType {
-  return ERROR_TYPE_BY_CODE[code] ?? 'chain-state'
+  return FAILURE_TYPE_BY_CODE[code] ?? 'chain-state'
 }
 
 // The generated box accessor throws a plain Error; algod exposes no typed box-missing code.

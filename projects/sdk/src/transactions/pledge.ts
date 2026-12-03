@@ -46,8 +46,8 @@ async function buildPledgeGroup(
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
-    throw new SdkError('chain-state', 'campaign reached its maximum size; it can no longer accept pledges', {
-      code: 'campaign-max-size',
+    throw new SdkError('chain-state', 'campaign reached maximum size', {
+      code: 'campaign-reached-maximum-size',
       operation: 'pledge',
       appId,
     })

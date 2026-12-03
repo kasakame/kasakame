@@ -22,7 +22,7 @@ const FALLBACK_CODES: readonly string[] = [
   'campaign-vault-mismatch',
   'cannot-delete-a-campaign-with-live-pledges',
   'check-globalstate-exists',
-  'creator-self-pledge',
+  'creator-cannot-pledge-to-their-own-campaign',
   'credit-amount-mismatch',
   'credit-app-mismatch',
   'credit-args-mismatch',
@@ -81,6 +81,7 @@ const FALLBACK_CODES: readonly string[] = [
   'pledge-below-minimum',
   'pledge-must-be-greater-than-zero',
   'pledge-too-large',
+  'proof-does-not-match-root',
   'raised-overflow',
   'refund-must-be-greater-than-zero',
   'refund-window-too-long',
@@ -88,7 +89,7 @@ const FALLBACK_CODES: readonly string[] = [
   'register-must-be-the-final-transaction-in-the-group',
   'registration-deposit-must-be-exact',
   'registry-required',
-  'stale-proof',
+  'stale-or-forged-frontier',
   'sweep-target-must-not-be-the-registry',
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
@@ -155,14 +156,16 @@ describe('errorMessage', () => {
   })
 
   it('maps known codes to user copy', () => {
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-open' }), 'pledge')).toBe('This campaign is no longer open.')
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'pledging-closed' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-is-not-open' }), 'pledge')).toBe(
+      'This campaign is no longer open.',
+    )
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'pledging-is-closed' }), 'transaction')).toBe(
       'Pledging is closed for this campaign.',
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'goal-was-reached-no-refunds' }), 'transaction')).toBe(
       'The campaign reached its goal; there is nothing to refund.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'deadline-not-passed' }), 'transaction')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'deadline-has-not-passed' }), 'transaction')).toBe(
       'The deadline has not passed yet.',
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'refund-window-closed' }), 'transaction')).toBe(
@@ -171,7 +174,7 @@ describe('errorMessage', () => {
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'only-the-creator-can-claim' }), 'transaction')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-max-size' }), 'pledge')).toBe(
+    expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-reached-maximum-size' }), 'pledge')).toBe(
       "This campaign has reached its maximum size and can't accept new pledges.",
     )
     expect(errorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-registered' }), 'create')).toBe(

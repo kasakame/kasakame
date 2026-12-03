@@ -118,7 +118,7 @@ projects/sdk/src/
 └── generated/         Gitignored codegen output; production imports go through the chain adapters
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts` and `contract-code-overrides.json`.
+`projects/sdk/scripts/` holds `codegen.ts`.
 
 #### CLI
 

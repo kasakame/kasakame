@@ -7,7 +7,7 @@ import { failureEventFor } from './events.js'
 
 export { SdkError } from '../runtime/sdk-error.js'
 export type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
-export { CONTRACT_ERROR_CODES, READ_ABSENCE_CODES } from './error-codes.js'
+export { CONTRACT_ERROR_CODES, CONTRACT_ERRORS, READ_ABSENCE_CODES } from './error-codes.js'
 export type { ContractErrorCode, ReadAbsenceCode, SdkErrorCode } from './error-codes.js'
 
 // Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
