@@ -2,7 +2,7 @@ import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakam
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { absenceError } from '../chain/error-codes.js'
-import { logReadSkip, read } from '../chain/reads.js'
+import { logAbsenceSkip, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
@@ -206,11 +206,11 @@ type HeaderLookup = { header: CampaignHeader } | { absence: 'not-indexed' }
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const started = Date.now()
-  const lookup = await read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async (): Promise<HeaderLookup> => {
+  const lookup = await read({ operation: 'fetchCampaignHeader', appId, skip: 'campaign-not-found' }, async (): Promise<HeaderLookup> => {
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const { application } = response
     if (!application) {
-      logReadSkip('fetchCampaignHeader', 'not-indexed', appId)
+      logAbsenceSkip('fetchCampaignHeader', 'campaign-not-indexed', appId)
       return { absence: 'not-indexed' }
     }
     return { header: await headerFromApplication(application) }

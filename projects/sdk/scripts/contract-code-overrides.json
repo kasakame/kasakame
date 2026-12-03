@@ -9,10 +9,12 @@
     "refund window still open": "refund-window-open",
     "refund window closed": "refund-window-closed",
     "campaign reached maximum size": "campaign-max-size",
-    "campaign reached its maximum size; it can no longer accept pledges": "campaign-max-size",
     "cancel would drop below goal in the final day": "cancel-final-day-goal",
     "stale or forged frontier": "stale-proof",
     "proof does not match root": "stale-proof"
+  },
+  "messageAliases": {
+    "campaign reached its maximum size; it can no longer accept pledges": "campaign-max-size"
   },
   "codeTypes": {
     "stale-proof": "stale-proof",

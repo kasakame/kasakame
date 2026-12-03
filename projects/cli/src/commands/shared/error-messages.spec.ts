@@ -1,4 +1,4 @@
-import { CONTRACT_ERROR_CODES, SdkError } from '@kasakame/sdk'
+import { CONTRACT_ERROR_CODES, READ_ABSENCE_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { CommandName } from '../../options.js'
 import { cliErrorMessage, codeMessage } from './error-messages.js'
@@ -107,6 +107,10 @@ const FALLBACK_CODES: readonly string[] = [
   'vault-refund-window-mismatch',
   'vault-required',
   'vault-sweep-target-mismatch',
+  'campaign-not-found',
+  'campaign-not-indexed',
+  'not-a-campaign',
+  'vault-box-missing',
 ]
 
 describe('cliErrorMessage', () => {
@@ -150,7 +154,7 @@ describe('cliErrorMessage', () => {
   })
 
   it('maps every SDK contract code or lists it as a deliberate fallback', () => {
-    const unmapped = CONTRACT_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
+    const unmapped = [...CONTRACT_ERROR_CODES, ...READ_ABSENCE_CODES].filter((code) => codeMessage(code) === undefined)
     expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 

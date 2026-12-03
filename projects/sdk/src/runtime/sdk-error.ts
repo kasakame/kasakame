@@ -1,5 +1,4 @@
-// eslint-disable-next-line import/no-restricted-paths -- type-only; the code union is part of the error class contract
-import type { SdkErrorCode } from '../chain/error-codes.js'
+import type { SdkErrorCode } from '../error-code.js'
 
 /** Stable category of an SDK failure, driving retries and user-facing recovery. */
 export type SdkErrorType =

@@ -106,9 +106,10 @@ projects/backend/src/
 ```text
 projects/sdk/src/
 ├── index.ts
+├── error-code.ts      Shared error vocabulary: error types, operation names, SdkErrorCode, absence codes
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, contract-errors.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts,
-│                      reads.ts, errors.ts, events.ts, fees.ts, vault.ts, verify.ts
+├── chain/             clients.ts, contract-errors.ts, error-codes.ts, bytes.ts, selectors.ts, clock.ts,
+│                      indexer.ts, reads.ts, errors.ts, events.ts, fees.ts, vault.ts, verify.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
 ├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
@@ -116,6 +117,8 @@ projects/sdk/src/
 ├── runtime/           config.ts, log.ts, sdk-error.ts, specs-version.ts
 └── generated/         Gitignored codegen output; production imports go through the chain adapters
 ```
+
+`projects/sdk/scripts/` holds `codegen.ts` and `contract-code-overrides.json`.
 
 #### CLI
 
@@ -167,7 +170,10 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
 - SDK production code imports `src/generated` only through the chain adapters
-  (`chain/clients.ts` and `chain/contract-errors.ts`).
+  (`chain/clients.ts` and `chain/contract-errors.ts`). The shared
+  `src/error-code.ts` imports only the generated `ContractErrorCode` type.
+- `src/error-code.ts` sits below `runtime` and `chain`; both import it for the
+  error types, operation names, `SdkErrorCode`, and absence codes.
 - The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
   `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
   not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and

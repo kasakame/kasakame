@@ -1,22 +1,16 @@
+import type { ReadAbsenceCode } from '../error-code.js'
 import type { SdkErrorType, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import type { ContractErrorCode } from './contract-errors.js'
 import { CONTRACT_ERROR_BY_MESSAGE, CONTRACT_ERROR_MESSAGES, ERROR_TYPE_BY_CODE } from './contract-errors.js'
 
+export { READ_ABSENCE_CODES } from '../error-code.js'
+export type { ReadAbsenceCode, SdkErrorCode } from '../error-code.js'
 export { CONTRACT_ERROR_BY_MESSAGE, CONTRACT_ERROR_CODES, CONTRACT_ERROR_MESSAGES, ERROR_TYPE_BY_CODE } from './contract-errors.js'
 export type { ContractErrorCode } from './contract-errors.js'
 
 /** Why a read returned without data. */
 export type ReadSkipReason = 'not-found' | 'not-indexed' | 'missing-box' | 'not-a-campaign'
-
-/** Every absence code a public read can throw. */
-export const READ_ABSENCE_CODES = ['campaign-not-found', 'campaign-not-indexed', 'not-a-campaign', 'vault-box-missing'] as const
-
-/** Stable code for a public read whose requested resource is absent. */
-export type ReadAbsenceCode = (typeof READ_ABSENCE_CODES)[number]
-
-/** Every code a public `SdkError` can carry. */
-export type SdkErrorCode = ContractErrorCode | ReadAbsenceCode
 
 interface ReadAbsence {
   skip: ReadSkipReason

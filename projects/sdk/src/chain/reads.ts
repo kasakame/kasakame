@@ -1,7 +1,7 @@
 import { getSdkLogger } from '../runtime/log.js'
 import type { SdkError, SdkReadOperation } from '../runtime/sdk-error.js'
-import type { ReadSkipReason } from './error-codes.js'
-import { isMissingBoxFailure } from './error-codes.js'
+import type { ReadAbsenceCode, ReadSkipReason } from './error-codes.js'
+import { READ_ABSENCES, isMissingBoxFailure } from './error-codes.js'
 import { classifyChainError, logFailure } from './errors.js'
 import { READ_SKIP_EVENTS } from './events.js'
 
@@ -12,7 +12,7 @@ export interface ReadOptions {
   /** The application the read targets, when known. */
   appId?: bigint
   /** Return undefined for this expected absence instead of throwing. */
-  skip?: ReadSkipReason
+  skip?: ReadAbsenceCode
 }
 
 /**
@@ -32,17 +32,28 @@ export function logReadSkip(operation: SdkReadOperation, reason: ReadSkipReason,
 }
 
 /**
+ * Log an expected absence using the skip reason from the absence table.
+ *
+ * @param operation The public read operation.
+ * @param code The stable absence code.
+ * @param appId The application the read targeted, when known.
+ */
+export function logAbsenceSkip(operation: SdkReadOperation, code: ReadAbsenceCode, appId?: bigint): void {
+  logReadSkip(operation, READ_ABSENCES[code].skip, appId)
+}
+
+/**
  * Whether a classified read failure is the expected absence the caller opted into.
  *
  * @param error The classified failure.
  * @param skip The expected absence, when configured.
  * @returns The skip reason, or undefined when the failure is real.
  */
-function skipReason(error: SdkError, skip: ReadSkipReason | undefined): ReadSkipReason | undefined {
+function skipReason(error: SdkError, skip: ReadAbsenceCode | undefined): ReadSkipReason | undefined {
   if (skip === undefined) return undefined
-  if (skip === 'missing-box' && isMissingBoxFailure(error)) return skip
-  if (skip === 'not-found' && error.type === 'not-found') return skip
-  return undefined
+  const reason = READ_ABSENCES[skip].skip
+  if (reason === 'missing-box') return isMissingBoxFailure(error) ? reason : undefined
+  return error.type === 'not-found' ? reason : undefined
 }
 
 /**
@@ -52,7 +63,7 @@ function skipReason(error: SdkError, skip: ReadSkipReason | undefined): ReadSkip
  * @param run The read call.
  * @returns The read result, or undefined for an expected absence with `skip`.
  */
-export function read<T>(options: ReadOptions & { skip: ReadSkipReason }, run: () => Promise<T>): Promise<T | undefined>
+export function read<T>(options: ReadOptions & { skip: ReadAbsenceCode }, run: () => Promise<T>): Promise<T | undefined>
 export function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T>
 export async function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T | undefined> {
   const started = Date.now()

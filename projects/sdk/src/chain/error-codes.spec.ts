@@ -60,6 +60,9 @@ describe('read absence registry', () => {
     expect(new Set(READ_ABSENCE_CODES).size).toBe(READ_ABSENCE_CODES.length)
     for (const code of READ_ABSENCE_CODES) {
       expect(READ_ABSENCES[code].skip.length).toBeGreaterThan(0)
+      const error = absenceError('fetchVaultBox', code, 7n)
+      expect(error.code).toBe(code)
+      expect(['warn', 'error']).toContain(levelForFailure(error.type))
       expect(READ_ABSENCES[code].message(7n)).toContain('7')
     }
   })

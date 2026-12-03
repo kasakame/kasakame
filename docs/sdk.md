@@ -67,7 +67,7 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/chain/clients.ts` and `src/chain/contract-errors.ts`. The lint zone enforces it.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/chain/clients.ts` and `src/chain/contract-errors.ts`, except that `src/error-code.ts` imports only the generated `ContractErrorCode` type. The lint zone enforces it.
 
 ### Operation contract
 
@@ -135,8 +135,9 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
+- `src/error-code.ts` - the shared error vocabulary below `runtime` and `chain`: `SdkErrorType`, operation names, `SdkErrorCode`, and the absence codes.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `sdk-error.ts` (the typed failure class), `specs-version.ts` (the generated contract version).
-- `src/chain/` - `clients.ts` (session-bound generated clients), `contract-errors.ts` (the generated assert list), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `errors.ts` (failure classification and contract assert codes), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
+- `src/chain/` - `clients.ts` (session-bound generated clients), `contract-errors.ts` (the generated assert messages, code tuple, message map, and type overrides), `error-codes.ts` (contract lookup, failure types, absence table, and the missing-box adapter), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `errors.ts` (failure classification and logging), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
@@ -152,8 +153,9 @@ import { SPECS_VERSION } from '@kasakame/sdk'
 ```
 
 It records the contracts package version the generated clients were built
-against. The same run emits `src/generated/contract-errors.ts`, the assert-message
-list the error classifier uses.
+against. The same run emits `src/generated/contract-errors.ts` with the assert
+messages, the code tuple, the message-to-code map, and the failure-type overrides
+the error registry uses.
 
 ### Chain plumbing (`runtime/` and `chain/`)
 
@@ -652,7 +654,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 `code` and `type` are resolved in `chain/error-codes.ts` from generated data. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map and `scripts/contract-code-overrides.json`, then emits `CONTRACT_ERROR_CODES`, `CONTRACT_ERROR_BY_MESSAGE`, and `ERROR_TYPE_BY_CODE`. Each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. The registry also owns the read absence table and the one missing-box message adapter. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success.
 
-`CONTRACT_ERROR_CODES` is a generated, sorted, deduplicated const tuple, and `ContractErrorCode` is its literal union. `SdkErrorCode` adds the four read absence codes. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
+`CONTRACT_ERROR_CODES` is a generated, sorted, deduplicated const tuple, and `ContractErrorCode` is its literal union. `SdkErrorCode` adds the four read absence codes. The union has no client-only members today; every code the SDK constructs by hand is a contract code. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
 
 The SDK preflights the contract's title, metadata URI, goal, deadline, and pledge bounds before building a group, so CLI and third-party callers fail before a wallet approval. The contract remains the source of truth.
 

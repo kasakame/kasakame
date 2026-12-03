@@ -320,10 +320,10 @@ describe('fail', () => {
   })
 
   it('logs the full classified context and a debug diagnostic', () => {
-    const error = new SdkError('network', 'down', {
+    const error = new SdkError('chain-state', 'down', {
       operation: 'claim',
       appId: 9n,
-      code: 'campaign-not-open',
+      code: 'campaign-not-refundable',
       txId: 'TX',
       pc: 7,
       trace: ['op 1'],
@@ -337,9 +337,9 @@ describe('fail', () => {
       pc: 7,
       trace: ['op 1'],
     })
-    expect(loggerMock.error).toHaveBeenCalledWith('claim.failed', {
+    expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'network', code: 'campaign-not-open', txId: 'TX', message: 'down', name: 'SdkError' },
+      error: { type: 'chain-state', code: 'campaign-not-refundable', txId: 'TX', message: 'down', name: 'SdkError' },
     })
   })
 

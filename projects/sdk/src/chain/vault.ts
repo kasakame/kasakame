@@ -14,7 +14,7 @@ import { getSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { ClaimsVaultClient } from './clients.js'
 import { absenceError } from './error-codes.js'
-import { read } from './reads.js'
+import { logAbsenceSkip, read } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -66,12 +66,12 @@ export function vaultAddress(): string {
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
   const started = Date.now()
-  const view = await read({ operation: 'fetchVaultBox', appId, skip: 'missing-box' }, async () => {
+  const view = await read({ operation: 'fetchVaultBox', appId, skip: 'vault-box-missing' }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
     if (box === undefined) {
-      getSdkLogger().debug('vault.box.missing', { appId: appId.toString() })
+      logAbsenceSkip('fetchVaultBox', 'vault-box-missing', appId)
       return
     }
     if (box.length !== VAULT_BOX_BYTES) {
