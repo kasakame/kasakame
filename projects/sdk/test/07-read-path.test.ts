@@ -7,15 +7,15 @@ import {
   claim,
   clearCachedCampaigns,
   deleteCampaign,
-  enumerateCampaigns,
+  fetchCampaign,
+  fetchCampaignIds,
   fetchChainTimestamp,
   fetchMyLeaves,
-  fetchMyPledge,
+  fetchMyPledgeTotal,
   fetchVaultBox,
   fetchVaultConfig,
   finalize,
   getCachedCampaigns,
-  getCampaign,
   listCampaigns,
   pledge,
   refundWindowEndsAt,
@@ -54,11 +54,11 @@ describe('SDK read path (localnet)', () => {
     const remainingAmount = 2n * MICRO_ALGOS_PER_ALGO
     await pledge(liveId, backer, remainingAmount)
     await pledge(liveId, backer, MICRO_ALGOS_PER_ALGO)
-    expect(await fetchMyPledge(liveId, backer.address)).toStrictEqual(remainingAmount + MICRO_ALGOS_PER_ALGO)
+    expect(await fetchMyPledgeTotal(liveId, backer.address)).toStrictEqual(remainingAmount + MICRO_ALGOS_PER_ALGO)
 
     const cancelled = leafAt(await fetchMyLeaves(liveId, backer.address), 1)
     await cancelPledge(liveId, backer, cancelled)
-    expect(await fetchMyPledge(liveId, backer.address)).toStrictEqual(remainingAmount)
+    expect(await fetchMyPledgeTotal(liveId, backer.address)).toStrictEqual(remainingAmount)
 
     const claimedGoal = 2n * MICRO_ALGOS_PER_ALGO
     const { appId: claimedId } = await createTestCampaign(creator, claimedGoal, {
@@ -93,7 +93,7 @@ describe('SDK read path (localnet)', () => {
     clearCachedCampaigns()
     expect(getCachedCampaigns()).toBeUndefined()
 
-    const live = await getCampaign(liveId, now, backer.address)
+    const live = await fetchCampaign(liveId, now, backer.address)
     expect(live).toMatchObject({
       id: liveId,
       title: 'SDK read live',
@@ -107,7 +107,7 @@ describe('SDK read path (localnet)', () => {
     })
     expect(live?.deleted).toBeUndefined()
 
-    const deleted = await getCampaign(failedId, now)
+    const deleted = await fetchCampaign(failedId, now)
     expect(deleted).toMatchObject({
       id: failedId,
       title: 'SDK read deleted',
@@ -119,7 +119,7 @@ describe('SDK read path (localnet)', () => {
       deleted: true,
     })
 
-    const claimed = await getCampaign(claimedId, now)
+    const claimed = await fetchCampaign(claimedId, now)
     expect(claimed).toMatchObject({
       id: claimedId,
       title: 'SDK read claimed',
@@ -133,7 +133,7 @@ describe('SDK read path (localnet)', () => {
     })
     expect(await fetchVaultBox(claimedId)).toBeUndefined()
 
-    const enumerated = await enumerateCampaigns()
+    const enumerated = await fetchCampaignIds()
     expect(enumerated.has(liveId)).toBe(true)
     expect(enumerated.has(failedId)).toBe(true)
     expect(enumerated.has(claimedId)).toBe(false)
@@ -152,7 +152,7 @@ describe('SDK read path (localnet)', () => {
     await finalize(failedId, backer)
     await waitForIndexerCatchUp()
     expect(await fetchVaultBox(failedId)).toBeUndefined()
-    const afterFinalize = await enumerateCampaigns()
+    const afterFinalize = await fetchCampaignIds()
     expect(afterFinalize.has(failedId)).toBe(false)
     expect(afterFinalize.has(liveId)).toBe(true)
     expect(afterFinalize.has(claimedId)).toBe(false)

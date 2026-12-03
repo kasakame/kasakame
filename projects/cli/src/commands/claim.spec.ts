@@ -9,7 +9,7 @@ import { HEADER, WALLET, commandContext, commandContextWithoutAppId } from './te
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   claim: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 10_000_000n })
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('successful')
+  sdkMocks.campaignStatus.mockReturnValue('successful')
   sdkMocks.claim.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
 })
 
@@ -79,14 +79,14 @@ describe('runClaim', () => {
   })
 
   it('rejects an open campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('open')
+    sdkMocks.campaignStatus.mockReturnValue('open')
 
     await expect(runClaim(ctx({ command: 'claim' }))).rejects.toThrow('Campaign 1 is still open; claim opens after its deadline')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('rejects a failed campaign before opening the wallet', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
 
     await expect(runClaim(ctx({ command: 'claim' }))).rejects.toThrow('Campaign 1 failed; there is nothing to claim')
     expect(lastContext.session).not.toHaveBeenCalled()

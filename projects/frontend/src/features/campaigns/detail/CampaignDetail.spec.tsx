@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
-import { clearCachedCampaigns, getCampaign, setCachedCampaigns } from '../../../lib/campaign'
+import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
 import { logError } from '../../../lib/log'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, fetchVaultBox, fetchVaultConfig, refund } from '../../../lib/transaction'
 import { required } from '../../../test/required'
@@ -12,7 +12,7 @@ import type { WalletManagerMock } from '../../../test/wallet'
 import { mockWallet } from '../../../test/wallet'
 import CampaignDetail from './CampaignDetail'
 
-const getCampaignMock = vi.mocked(getCampaign)
+const getCampaignMock = vi.mocked(fetchCampaign)
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const APP_ID = 42n
@@ -21,7 +21,7 @@ vi.mock('../../../lib/campaign', async () => {
   const actual = await vi.importActual('../../../lib/campaign')
   return {
     ...actual,
-    getCampaign: vi.fn<typeof getCampaign>(),
+    fetchCampaign: vi.fn<typeof fetchCampaign>(),
   }
 })
 

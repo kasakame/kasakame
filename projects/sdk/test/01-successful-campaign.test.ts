@@ -2,7 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO_ALGOS } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { claim, deleteCampaign, fetchVaultBox, isRegistered, pledge } from '../src/index.js'
+import { claim, deleteCampaign, fetchRegistrant, fetchVaultBox, pledge } from '../src/index.js'
 import type { SdkStack } from './utils/index.js'
 import { advancePastDeadline, createTestCampaign, expectVaultBox, headerOf, session, setupSdkStack } from './utils/index.js'
 
@@ -55,7 +55,7 @@ describe('SDK successful campaign (localnet)', () => {
     expect(registryAfterDelete).toStrictEqual(registryBefore)
     expect(vaultAfterDelete.minBalance).toStrictEqual(vaultBefore.minBalance)
 
-    expect(await isRegistered(appId)).toBe(false)
+    expect(await fetchRegistrant(appId)).toBeUndefined()
     expect(await fetchVaultBox(appId)).toBeUndefined()
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
   })

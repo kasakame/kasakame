@@ -3,7 +3,7 @@ import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { classifyChainError, CONTRACT_ERROR_CODES, fail, isStaleProofError, SdkError } from './errors.js'
+import { classifyChainError, CONTRACT_ERROR_CODES, fail, SdkError } from './errors.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -271,15 +271,6 @@ describe('classifyChainError', () => {
     )
 
     expect(unclassified).toStrictEqual([])
-  })
-})
-
-describe('compatibility predicates', () => {
-  it('isStaleProofError matches stale proofs only', () => {
-    expect(isStaleProofError(new Error('stale or forged frontier'))).toBe(true)
-    expect(isStaleProofError(logicError('proof does not match root'))).toBe(true)
-    expect(isStaleProofError(new Error('boom'))).toBe(false)
-    expect(isStaleProofError('boom')).toBe(false)
   })
 })
 

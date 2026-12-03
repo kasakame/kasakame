@@ -1,4 +1,4 @@
-import { deleteCampaign, fetchChainTimestamp, getCampaignStatus } from '@kasakame/sdk'
+import { campaignStatus, deleteCampaign, fetchChainTimestamp } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { announceSubmit, printConfirmation } from './shared/format.js'
 import { campaignHeader, requireAppId } from './shared/lookup.js'
@@ -16,7 +16,7 @@ export async function runDelete(context: CommandContext): Promise<number> {
   if (header.deleted) {
     throw new Error(`Campaign ${appId.toString()} was already deleted`)
   }
-  const status = getCampaignStatus(header, await fetchChainTimestamp())
+  const status = campaignStatus(header, await fetchChainTimestamp())
   if (status === 'successful' && header.status !== 'claimed') {
     throw new Error(`Campaign ${appId.toString()} reached its goal; claim it before deleting`)
   }

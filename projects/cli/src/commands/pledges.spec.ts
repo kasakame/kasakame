@@ -4,10 +4,10 @@ import { runPledges } from './pledges.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext, leaf } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  enumerateCampaigns: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchCampaignIds: vi.fn<(...args: unknown[]) => unknown>(),
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  getCampaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -28,10 +28,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  sdkMocks.enumerateCampaigns.mockResolvedValue(new Set([1n]))
+  sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n]))
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
-  sdkMocks.getCampaignStatus.mockReturnValue('open')
+  sdkMocks.campaignStatus.mockReturnValue('open')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n)])
   mnemonicAddressMock.mockResolvedValue(WALLET.address)
 })
@@ -65,7 +65,7 @@ describe('runPledges', () => {
   })
 
   it('lists a failed pledge with the refund action', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
@@ -73,7 +73,7 @@ describe('runPledges', () => {
   })
 
   it('marks each refundable pledge when several are live', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 500_000n), leaf(3, 1_000_000n)])
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
@@ -87,7 +87,7 @@ describe('runPledges', () => {
   })
 
   it('keeps every successful pledge visible with no action', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 500_000n), leaf(3, 1_000_000n)])
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
@@ -97,7 +97,7 @@ describe('runPledges', () => {
   })
 
   it('lists a successful pledge with nothing to do', async () => {
-    sdkMocks.getCampaignStatus.mockReturnValue('successful')
+    sdkMocks.campaignStatus.mockReturnValue('successful')
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
@@ -116,7 +116,7 @@ describe('runPledges', () => {
 
   it('keeps a deleted pledge refundable while its box is open', async () => {
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, deleted: true })
-    sdkMocks.getCampaignStatus.mockReturnValue('failed')
+    sdkMocks.campaignStatus.mockReturnValue('failed')
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
@@ -177,7 +177,7 @@ describe('runPledges', () => {
   })
 
   it('wraps indexer failures', async () => {
-    sdkMocks.enumerateCampaigns.mockRejectedValue(new Error('indexer down'))
+    sdkMocks.fetchCampaignIds.mockRejectedValue(new Error('indexer down'))
 
     await expect(runPledges(commandContext({ command: 'pledges' }))).rejects.toThrow(
       'Could not read pledges from the indexer: indexer down',

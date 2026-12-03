@@ -1,6 +1,6 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type algosdk from 'algosdk'
-import { campaignStatusFromRaw, decodeGlobalState } from './decode.js'
+import { campaignState, campaignStatusFromRaw } from './decode.js'
 
 export type CampaignStatus = 'open' | 'successful' | 'failed'
 
@@ -60,7 +60,7 @@ export interface CampaignHeader {
  * @param nowSeconds Current UNIX timestamp (seconds).
  * @returns The derived display status.
  */
-export function getCampaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed' {
+export function campaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed' {
   if (header.status === 'claimed') return 'successful'
   if (header.status === 'failed') return 'failed'
   if ((header.n ?? 0n) >= MAX_TREE_SIZE && header.raisedMicroAlgos < header.goalMicroAlgos) return 'failed'
@@ -86,50 +86,48 @@ export function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): 
     goalMicroAlgos: header.goalMicroAlgos,
     raisedMicroAlgos: header.raisedMicroAlgos,
     deadlineSeconds: header.deadlineSeconds,
-    status: getCampaignStatus(header, nowSeconds),
+    status: campaignStatus(header, nowSeconds),
     claimed: header.status === 'claimed',
     deleted: header.deleted,
   }
 }
 
 /**
- * Map an indexer `Application` to a `CampaignViewModel`.
+ * Map an indexer `Application` to a `CampaignViewModel`, or undefined when it is not a campaign.
  *
  * @param app Indexer application to map.
  * @param nowSeconds Current UNIX timestamp (seconds).
  * @param myPledgeMicroAlgos Viewer's pledge, if already fetched.
- * @returns The campaign view model.
+ * @returns The campaign view model, or undefined for a non-campaign application.
  */
-export function toCampaignViewModel(
+export function campaignFromApplication(
   app: algosdk.indexerModels.Application,
   nowSeconds: bigint,
   myPledgeMicroAlgos?: bigint,
-): CampaignViewModel {
-  const state = decodeGlobalState(app)
-  const goal = state.goal ?? 0n
-  const raised = state.raised ?? 0n
-  const deadline = state.deadline ?? 0n
+): CampaignViewModel | undefined {
+  const state = campaignState(app)
+  if (state === undefined) return undefined
   const chainStatus = campaignStatusFromRaw(state.status, app.id)
 
   const viewModel: CampaignViewModel = {
     id: app.id,
-    creator: state.creator ?? '',
-    title: state.title ?? '',
-    metadataUri: state.metadataUri ?? '',
-    goalMicroAlgos: goal,
-    raisedMicroAlgos: raised,
-    deadlineSeconds: deadline,
-    status: getCampaignStatus(
+    creator: state.creator,
+    title: state.title,
+    metadataUri: state.metadataUri,
+    goalMicroAlgos: state.goal,
+    raisedMicroAlgos: state.raised,
+    deadlineSeconds: state.deadline,
+    status: campaignStatus(
       {
         id: app.id,
-        creator: state.creator ?? '',
-        title: state.title ?? '',
-        metadataUri: state.metadataUri ?? '',
-        goalMicroAlgos: goal,
-        deadlineSeconds: deadline,
-        raisedMicroAlgos: raised,
+        creator: state.creator,
+        title: state.title,
+        metadataUri: state.metadataUri,
+        goalMicroAlgos: state.goal,
+        deadlineSeconds: state.deadline,
+        raisedMicroAlgos: state.raised,
         status: chainStatus,
-        ...(state.n === undefined ? {} : { n: state.n }),
+        n: state.n,
         deleted: app.deleted === true,
       },
       nowSeconds,

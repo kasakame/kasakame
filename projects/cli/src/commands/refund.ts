@@ -1,7 +1,7 @@
 import { refund } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { spendLeaves } from './shared/leaves.js'
-import { campaignStatus, requireAppId } from './shared/lookup.js'
+import { fetchCampaignStatus, requireAppId } from './shared/lookup.js'
 
 /**
  * Refund every live pledge from a failed campaign, one wallet approval per pledge; every failed refund is reported and the rest still run.
@@ -12,7 +12,7 @@ import { campaignStatus, requireAppId } from './shared/lookup.js'
 export async function runRefund(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'refund')
-  const status = await campaignStatus(appId, options.network)
+  const status = await fetchCampaignStatus(appId, options.network)
   if (status === 'open') {
     throw new Error(`Campaign ${appId.toString()} is still open; use \`kasakame withdraw\` before the deadline`)
   }

@@ -9,11 +9,10 @@ import { getSdkLogger } from '../runtime/log.js'
 import type { SdkErrorType } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { setCachedCampaigns } from './cache.js'
-import { isCampaignApp } from './decode.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
 import { headerFromApplication } from './header.js'
 import type { CampaignViewModel } from './view.js'
-import { campaignFromHeader, toCampaignViewModel } from './view.js'
+import { campaignFromApplication, campaignFromHeader } from './view.js'
 
 const APPLICATION_PAGE_LIMIT = 100
 
@@ -91,7 +90,7 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  * @param options Vault fallback control.
  * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
  */
-export function fetchMyPledge(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
+export function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
   return read({ operation: 'fetchMyPledge', appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     if (leaves.length === 0) return
@@ -109,7 +108,7 @@ export function fetchMyPledge(appId: bigint, address: string, options: SpendOpti
 async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
   if (viewerAddress === undefined) return campaign
   const vaultFallback = campaign.status === 'failed' && (await fetchVaultBox(campaign.id))?.status === VAULT_BOX_STATUS_FAILED
-  const myPledge = await fetchMyPledge(campaign.id, viewerAddress, { vaultFallback })
+  const myPledge = await fetchMyPledgeTotal(campaign.id, viewerAddress, { vaultFallback })
   if (myPledge === undefined) return campaign
   return { ...campaign, myPledgeMicroAlgos: myPledge }
 }
@@ -136,8 +135,9 @@ async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns:
 
   const campaigns: CampaignViewModel[] = []
   for (const app of applications) {
-    if (!isCampaignApp(app)) continue
-    campaigns.push(await attachMyPledge(toCampaignViewModel(app, now), viewerAddress))
+    const campaign = campaignFromApplication(app, now)
+    if (campaign === undefined) continue
+    campaigns.push(await attachMyPledge(campaign, viewerAddress))
   }
   return { campaigns, nowSeconds: now }
 }
@@ -162,7 +162,7 @@ async function listRegistered(
   const reads: CampaignRead[] = await Promise.all(
     [...registered].map(async (id) => {
       try {
-        return { id, campaign: await getCampaign(id, now, viewerAddress) }
+        return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
       } catch (error) {
         return { id, failure: readFailure(id, error) }
       }
@@ -212,7 +212,7 @@ export function listCampaigns(viewerAddress?: string): Promise<CampaignListResul
  * @param viewerAddress Connected wallet address, if any.
  * @returns The campaign, or undefined if not found or not a campaign app.
  */
-export function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined> {
+export function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined> {
   const started = Date.now()
   return read({ operation: 'getCampaign', appId, skip: 'not-found' }, async () => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
@@ -228,13 +228,14 @@ export function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: s
       logCampaignRead(campaign, started)
       return campaign
     }
-    if (!isCampaignApp(app)) {
+
+    const campaign = campaignFromApplication(app, nowSeconds)
+    if (campaign === undefined) {
       getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
       return
     }
-
-    const campaign = await attachMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
-    logCampaignRead(campaign, started)
-    return campaign
+    const withPledge = await attachMyPledge(campaign, viewerAddress)
+    logCampaignRead(withPledge, started)
+    return withPledge
   })
 }

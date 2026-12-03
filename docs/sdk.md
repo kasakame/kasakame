@@ -44,11 +44,11 @@ The frontend calls this in `lib/algorand.ts` after building its client. The CLI 
 ### Read campaigns
 
 ```ts
-import { enumerateCampaigns, getCampaign, fetchChainTimestamp } from '@kasakame/sdk'
+import { fetchCampaignIds, fetchCampaign, fetchChainTimestamp } from '@kasakame/sdk'
 
-const ids = await enumerateCampaigns()
+const ids = await fetchCampaignIds()
 const now = await fetchChainTimestamp()
-const campaign = await getCampaign(ids.values().next().value, now)
+const campaign = await fetchCampaign(ids.values().next().value, now)
 ```
 
 ### Write through the wallet
@@ -413,7 +413,7 @@ interface CampaignListResult {
   failures: CampaignReadFailure[]
 }
 
-function getCampaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed'
+function campaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed'
 function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): CampaignViewModel
 function decodeGlobalState(app: algosdk.indexerModels.Application): {
   creator?: string
@@ -424,25 +424,24 @@ function decodeGlobalState(app: algosdk.indexerModels.Application): {
   raised?: bigint
   status?: bigint
 }
-function isCampaignApp(app: algosdk.indexerModels.Application): boolean
-function toCampaignViewModel(
+function campaignFromApplication(
   app: algosdk.indexerModels.Application,
   nowSeconds: bigint,
   myPledgeMicroAlgos?: bigint,
-): CampaignViewModel
-function fetchMyPledge(appId: bigint, address: string): Promise<bigint | undefined>
+): CampaignViewModel | undefined
+function fetchMyPledgeTotal(appId: bigint, address: string): Promise<bigint | undefined>
 function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>>
-function isRegistered(appId: bigint): Promise<boolean>
-function enumerateCampaigns(): Promise<Set<bigint>>
+function fetchRegistrant(appId: bigint): Promise<string | undefined>
+function fetchCampaignIds(): Promise<Set<bigint>>
 function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSeconds: bigint } | undefined
 function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void
 function clearCachedCampaigns(): void
 function listCampaigns(viewerAddress?: string): Promise<CampaignListResult>
-function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined>
+function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined>
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined>
 ```
 
-`enumerateCampaigns` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `getCampaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `getCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a failed Registry or timestamp read still rejects the call. `getCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`not-found`).
+`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `fetchRegistrant` returns the address stored in the Registry box, or undefined when the app is not registered. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), and `campaignFromApplication` maps an indexer application or returns undefined when it lacks the campaign keys, so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`not-found`).
 
 ### Writes (`transactions/`)
 
@@ -468,7 +467,6 @@ interface WriteConfirmation {
   skipped?: true
 }
 
-function isStaleProofError(error: unknown): boolean
 function classifyChainError(error: unknown): SdkError
 function vaultAddress(): string
 function fetchVaultBox(appId: bigint): Promise<VaultBoxView | undefined>
@@ -539,7 +537,7 @@ class SdkError extends Error {
 }
 ```
 
-`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use `SdkReadOperation` names such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
 
 `classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
@@ -560,7 +558,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | `network` | The node or indexer was unreachable. |
 | `unknown` | Anything the classifier does not recognize. |
 
-`code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success. `isStaleProofError` remains as a compatibility wrapper.
+`code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success.
 
 `CONTRACT_ERROR_CODES` exports every resolved code as a sorted, deduplicated list. Consumer copy maps pin against it: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
 

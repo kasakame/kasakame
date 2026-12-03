@@ -1,6 +1,6 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, SECONDS_PER_DAY, VAULT_BOX_MBR_MICRO_ALGOS } from '@kasakame/constants'
-import { claim, deleteCampaign, fetchChainTimestamp, isRegistered, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
+import { claim, deleteCampaign, fetchChainTimestamp, fetchRegistrant, pledge, waitForIndexerCatchUp } from '@kasakame/sdk'
 import { accountInfo, assertAccountDelta } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import type { CliSigner, CliStack, TestCampaignOptions } from './utils/index.js'
@@ -123,7 +123,7 @@ describe('CLI creator flows (localnet)', () => {
       balance: REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee,
       minBalance: -registered.campaignMbr,
     })
-    expect(await isRegistered(registered.appId)).toBe(false)
+    expect(await fetchRegistrant(registered.appId)).toBeUndefined()
     await expect(stack.algorand.app.getById(registered.appId)).rejects.toThrow()
   })
 
@@ -148,7 +148,7 @@ describe('CLI creator flows (localnet)', () => {
       balance: REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee,
       minBalance: -claimed.campaignMbr,
     })
-    expect(await isRegistered(claimed.appId)).toBe(false)
+    expect(await fetchRegistrant(claimed.appId)).toBeUndefined()
     expect(await stack.algorand.app.getById(claimed.appId).catch(() => undefined)).toBeUndefined()
     expect((await campaignState(claimed.appId, backer.address)).box).toBeUndefined()
     assertAccountDelta('vault', vaultBefore, await accountInfo(stack.algorand, stack.vaultAddress), {

@@ -2,7 +2,7 @@ import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
-import { campaignFromHeader, enumerateCampaigns, fetchCampaignHeader, fetchMyLeaves } from '../../../lib/campaign'
+import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
 import CampaignCard from '../shared/CampaignCard'
 
 interface MyPledgesProps {
@@ -50,7 +50,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
 
     // One history replay per enumerated campaign, streamed as each finishes; deleted campaigns count too, their vault refunds stay live until finalized.
     const load = async () => {
-      const [ids, now] = await Promise.all([enumerateCampaigns(), fetchChainTimestamp()])
+      const [ids, now] = await Promise.all([fetchCampaignIds(), fetchChainTimestamp()])
       if (cancelled) return
       setNowSeconds(now)
       const found: CampaignViewModel[] = []

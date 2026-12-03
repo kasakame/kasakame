@@ -1,5 +1,5 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
-import { enumerateCampaigns, fetchCampaignHeader, fetchChainTimestamp, getCampaignStatus } from '@kasakame/sdk'
+import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchChainTimestamp } from '@kasakame/sdk'
 import { isValidAddress } from 'algosdk'
 import { mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
@@ -66,8 +66,8 @@ export async function campaignHeader(appId: bigint, network: string): Promise<Ca
  * @param network The active network for the error message.
  * @returns The derived campaign status.
  */
-export async function campaignStatus(appId: bigint, network: string): Promise<CampaignStatus> {
-  return getCampaignStatus(await campaignHeader(appId, network), await fetchChainTimestamp())
+export async function fetchCampaignStatus(appId: bigint, network: string): Promise<CampaignStatus> {
+  return campaignStatus(await campaignHeader(appId, network), await fetchChainTimestamp())
 }
 
 /**
@@ -113,7 +113,7 @@ export async function readAddress(options: CliOptions): Promise<string> {
 export async function listCampaignEntries(): Promise<CampaignEntry[]> {
   const nowSeconds = await fetchChainTimestamp()
   const entries: CampaignEntry[] = []
-  for (const appId of await enumerateCampaigns()) {
+  for (const appId of await fetchCampaignIds()) {
     let header: CampaignHeader | undefined
     try {
       header = await fetchCampaignHeader(appId)
@@ -122,7 +122,7 @@ export async function listCampaignEntries(): Promise<CampaignEntry[]> {
       continue
     }
     if (header !== undefined) {
-      entries.push({ header, status: getCampaignStatus(header, nowSeconds) })
+      entries.push({ header, status: campaignStatus(header, nowSeconds) })
     }
   }
   return entries.sort((a, b) => Number(a.header.id - b.header.id))

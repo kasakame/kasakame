@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import {
   campaignFromHeader,
-  enumerateCampaigns,
   fetchCampaignHeader,
-  fetchMyPledge,
+  fetchCampaignIds,
+  fetchMyPledgeTotal,
   getCachedCampaigns,
   listCampaigns,
 } from '../../../lib/campaign'
@@ -36,7 +36,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     // Deleted campaigns leave the Registry; the registry + vault-box enumeration finds them, keeping only those still holding refunds.
     const loadDeleted = async (liveCampaigns: CampaignViewModel[], now: bigint) => {
       try {
-        const all = await enumerateCampaigns()
+        const all = await fetchCampaignIds()
         const live = new Set(liveCampaigns.map((campaign) => campaign.id))
         const headers = await Promise.all(
           [...all].filter((id) => !live.has(id)).map((id) => fetchCampaignHeader(id).catch(() => undefined)),
@@ -73,7 +73,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
             const viewer = activeAddress
             void Promise.all(
               result.campaigns.map(async (campaign) => {
-                const total = await fetchMyPledge(campaign.id, viewer).catch(() => undefined)
+                const total = await fetchMyPledgeTotal(campaign.id, viewer).catch(() => undefined)
                 if (!cancelled && total !== undefined) {
                   setCampaigns((previous) => withPledge(previous, campaign.id, total))
                 }

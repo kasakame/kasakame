@@ -1,5 +1,5 @@
 export type { WalletSession } from '../chain/clients.js'
-export { CONTRACT_ERROR_CODES, SdkError, classifyChainError, isStaleProofError } from '../chain/errors.js'
+export { CONTRACT_ERROR_CODES, SdkError, classifyChainError } from '../chain/errors.js'
 export { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress } from '../chain/vault.js'
 export type { VaultBoxView } from '../chain/vault.js'
 export { verifyDeployment } from '../chain/verify.js'

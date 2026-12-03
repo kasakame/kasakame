@@ -1,14 +1,14 @@
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { appParams, campaignApp, kv, tealBytes, tealUint } from '../test/campaigns.js'
+import { appParams, campaignApp, kv, tealUint } from '../test/campaigns.js'
 import { loggerMock } from '../test/logger.js'
-import { campaignStatusFromRaw, decodeGlobalState, isCampaignApp } from './decode.js'
+import { campaignState, campaignStatusFromRaw, decodeGlobalState } from './decode.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 describe('decodeGlobalState', () => {
-  it('decodes creator, title, metadata uri, goal, deadline, raised, status, and n', () => {
+  it('decodes creator, title, metadata uri, goal, deadline, raised, status, root, and n', () => {
     const app = campaignApp({ n: 3n })
     const state = decodeGlobalState(app)
     expect(state.creator).toBe(ZERO_ADDRESS)
@@ -18,6 +18,7 @@ describe('decodeGlobalState', () => {
     expect(state.deadline).toBe(2_000n)
     expect(state.raised).toBe(5_000_000n)
     expect(state.status).toBe(0n)
+    expect(state.root).toHaveLength(32)
     expect(state.n).toBe(3n)
   })
 
@@ -58,36 +59,30 @@ describe('campaignStatusFromRaw', () => {
   })
 })
 
-describe('isCampaignApp', () => {
-  it('returns true when all known keys are present', () => {
-    expect(isCampaignApp(campaignApp())).toBe(true)
+describe('campaignState', () => {
+  const CAMPAIGN_KEYS = ['creator', 'title', 'metadataUri', 'goal', 'deadline', 'raised', 'status', 'root', 'n'] as const
+
+  it('returns the decoded state when all known keys are present', () => {
+    const state = campaignState(campaignApp())
+    expect(state).toMatchObject({ title: 'My first novel', raised: 5_000_000n })
   })
 
-  it('returns false when the root key is missing', () => {
-    const app = new algosdk.indexerModels.Application({
-      id: 1n,
-      params: appParams([
-        kv('creator', tealBytes(algosdk.decodeAddress(ZERO_ADDRESS).publicKey)),
-        kv('title', tealBytes(new TextEncoder().encode('t'))),
-        kv('metadataUri', tealBytes(new TextEncoder().encode('m'))),
-        kv('goal', tealUint(1n)),
-        kv('deadline', tealUint(2n)),
-        kv('raised', tealUint(3n)),
-        kv('status', tealUint(0n)),
-      ]),
-    })
-    expect(isCampaignApp(app)).toBe(false)
+  it.each(CAMPAIGN_KEYS)('returns undefined when %s is missing', (missing) => {
+    const base = campaignApp()
+    const globalState = (base.params.globalState ?? []).filter((entry) => new TextDecoder().decode(entry.key) !== missing)
+    const app = new algosdk.indexerModels.Application({ id: base.id, params: appParams(globalState) })
+    expect(campaignState(app)).toBeUndefined()
   })
 
-  it('returns false for unrelated apps', () => {
+  it('returns undefined for unrelated apps', () => {
     const app = new algosdk.indexerModels.Application({
       id: 1n,
       params: appParams([kv('something-else', tealUint(1n))]),
     })
-    expect(isCampaignApp(app)).toBe(false)
+    expect(campaignState(app)).toBeUndefined()
   })
 
-  it('returns false when global state is absent', () => {
+  it('returns undefined when global state is absent', () => {
     const app = new algosdk.indexerModels.Application({
       id: 1n,
       params: new algosdk.indexerModels.ApplicationParams({
@@ -95,6 +90,6 @@ describe('isCampaignApp', () => {
         clearStateProgram: new Uint8Array(),
       }),
     })
-    expect(isCampaignApp(app)).toBe(false)
+    expect(campaignState(app)).toBeUndefined()
   })
 })

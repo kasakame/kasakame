@@ -363,13 +363,3 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
   const txId = context.txId ?? led?.txId
   return new SdkError(errorTypeFor(text, code), message, classifyOptions(context, txId, code, led, error))
 }
-
-/**
- * Whether a submission failed on a stale Merkle proof (a concurrent pledge/refund moved the root).
- *
- * @param error The failure from a chain submission.
- * @returns True when rebuilding proofs and retrying once is correct.
- */
-export function isStaleProofError(error: unknown): boolean {
-  return classifyChainError(error).type === 'stale-proof'
-}
