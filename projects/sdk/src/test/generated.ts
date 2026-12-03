@@ -31,6 +31,7 @@ export const refundWindowMock = mock()
 export const sweepTargetMock = mock()
 export const vaultRegistryMock = mock()
 export const registryClientIdMock = mock()
+export const registeredValueMock = mock()
 export const campaignProgramHashMock = vi.fn<() => Uint8Array | undefined>()
 
 export const appSpecMock: { name: string; byteCode?: { approval: string; clear: string } } = {
@@ -97,6 +98,7 @@ export const registryClientModule = {
       unregister: sendUnregisterMock,
     }
     state = {
+      box: { registered: { value: (...args: unknown[]) => registeredValueMock(...args) } },
       global: {
         campaignProgramHash: () =>
           Promise.resolve(campaignProgramHashMock()).then((value: Uint8Array | undefined) => ({
@@ -109,6 +111,31 @@ export const registryClientModule = {
 
 /** Reset the generated-client fakes to their happy-path values. */
 export function resetGeneratedMocks(): void {
+  for (const entry of [
+    campaignBoxValueMock,
+    campaignProgramHashMock,
+    paramsCampaignRefundMock,
+    paramsCreditMock,
+    paramsPledgeMock,
+    paramsUnregisterMock,
+    paramsVaultRefundMock,
+    refundWindowMock,
+    registeredValueMock,
+    registryClientIdMock,
+    sendCancelPledgeMock,
+    sendClaimMock,
+    sendCreateMock,
+    sendDeleteMock,
+    sendFinalizeMock,
+    sendRegisterMock,
+    sendReleaseClaimedMock,
+    sendSettleOpenMock,
+    sendUnregisterMock,
+    sweepTargetMock,
+    vaultRegistryMock,
+  ]) {
+    entry.mockReset()
+  }
   campaignProgramHashMock.mockReturnValue(programHash(new Uint8Array([0]), new Uint8Array([1])))
   appSpecMock.byteCode = { approval: 'AA==', clear: 'AQ==' }
   campaignBoxValueMock.mockResolvedValue(new Uint8Array(65))

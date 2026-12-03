@@ -1,16 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
+import { chainMocks } from '../test/chain.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../test/logger.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -23,7 +19,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('permissionless cleanup', () => {
   it('settleOpen settles a failed campaign permissionlessly', async () => {
@@ -33,7 +33,7 @@ describe('permissionless cleanup', () => {
     const call = fixtures.sendSettleOpenMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ args: { app: 9n }, sender: fixtures.session.address, appReferences: [9n] })
     expect(call?.boxReferences).toHaveLength(1)
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.settle-open.requested', {
       appId: '9',
       sender: 'ADDRESS',
@@ -49,7 +49,7 @@ describe('permissionless cleanup', () => {
     const call = fixtures.sendReleaseClaimedMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ args: { app: 9n } })
     expect(call?.boxReferences).toHaveLength(1)
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.release-claimed.requested', {
       appId: '9',
       sender: 'ADDRESS',
@@ -66,7 +66,7 @@ describe('permissionless cleanup', () => {
     expect(fixtures.setSignerMock).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
     const call = fixtures.sendFinalizeMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledOnce()
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('vault.finalize.requested', {
       appId: '9',
       sender: 'ADDRESS',
@@ -117,7 +117,7 @@ describe('permissionless cleanup', () => {
     fixtures.sendFinalizeMock.mockRejectedValueOnce(new Error('refund window still open'))
 
     await expect(transactions.finalize(9n, fixtures.session)).rejects.toThrow('refund window still open')
-    expect(fixtures.waitForIndexerCatchUpMock).not.toHaveBeenCalled()
+    expect(chainMocks.indexerHealth).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('vault.finalize.failed', {
       appId: '9',
       error: {

@@ -2,16 +2,11 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { SPECS_VERSION } from '../index.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../test/logger.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -24,7 +19,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('verifyDeployment', () => {
   it('verifyDeployment accepts a Registry with the matching Campaign hash', async () => {
@@ -88,7 +87,7 @@ describe('verifyDeployment', () => {
   })
 
   it('verifyDeployment no-ops without a Registry', async () => {
-    fixtures.registryAppIdMock.mockReturnValue(0n)
+    fixtures.configureNoRegistry()
 
     await expect(transactions.verifyDeployment()).resolves.toBeUndefined()
     expect(fixtures.campaignProgramHashMock).not.toHaveBeenCalled()

@@ -1,13 +1,19 @@
+import { VAULT_BOX_SETTLED_AT_OFFSET } from '@kasakame/constants'
 import type { TransactionSigner } from 'algosdk'
 import algosdk from 'algosdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
+import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks, resetChainMocks } from '../test/chain.js'
 import { resetGeneratedMocks } from '../test/generated.js'
+import { loggerMock } from '../test/logger.js'
+import { configureTestSdk } from '../test/sdk.js'
 
 function mock(): Mock<(...args: unknown[]) => unknown> {
   return vi.fn<(...args: unknown[]) => unknown>()
 }
+
+export { loggerMock }
 
 export {
   appSpecMock,
@@ -36,8 +42,6 @@ export {
   vaultRegistryMock,
 } from '../test/generated.js'
 
-export { loggerMock } from '../test/logger.js'
-
 export const paymentMock = chainMocks.payment
 export const getSuggestedParamsMock = chainMocks.getSuggestedParams
 export const composerAddMock = chainMocks.composerAdd
@@ -45,49 +49,15 @@ export const composerBuildMock = chainMocks.composerBuild
 export const composerSendMock = chainMocks.composerSend
 export const setSignerMock = chainMocks.setSigner
 
-export const waitForIndexerRoundMock = mock()
-export const waitForIndexerCatchUpMock = mock()
-export const fetchChainTimestampMock = mock()
 export const loadTreeMock = mock()
 export const clearTreeCacheMock = mock()
 export const frontierMock = mock()
 export const pathBlobMock = mock()
-export const registryAppIdMock = mock()
 
-export const runtimeConfigModule = {
-  getSdkConfig: () => ({
-    algorand: {
-      createTransaction: { payment: paymentMock },
-      getSuggestedParams: (...args: unknown[]) => getSuggestedParamsMock(...args),
-      send: {
-        newGroup: () => ({
-          addAppCallMethodCall: (...args: unknown[]) => composerAddMock(...args),
-          build: composerBuildMock,
-          send: composerSendMock,
-        }),
-      },
-      account: { setSigner: (...args: unknown[]) => setSignerMock(...args) },
-    },
-    registryAppId: registryAppIdMock(),
-    vaultAppId: 2002n,
-  }),
-}
-
-export const runtimeIndexerModule = {
-  waitForIndexerRound: (...args: unknown[]) => waitForIndexerRoundMock(...args),
-  waitForIndexerCatchUp: (...args: unknown[]) => waitForIndexerCatchUpMock(...args),
-  waitForIndexerCatchUpBestEffort: async (...args: unknown[]) => {
-    try {
-      await waitForIndexerCatchUpMock(...args)
-      // eslint-disable-next-line no-restricted-syntax -- the write is confirmed; the next read retries.
-    } catch {
-      // The write is confirmed; the next read retries.
-    }
-  },
-}
-
-export const runtimeClockModule = {
-  fetchChainTimestamp: (...args: unknown[]) => fetchChainTimestampMock(...args),
+/** Configure the SDK without a Registry and keep the shared logger. */
+export function configureNoRegistry(): void {
+  configureTestSdk({ registryAppId: 0n })
+  setSdkLogger(loggerMock)
 }
 
 export const session = {
@@ -105,13 +75,15 @@ export const VAULT_APP_ADDRESS = algosdk.getApplicationAddress(2002n).toString()
  * @param paidIn Total inflows in microAlgos.
  * @param paidOut Total outflows in microAlgos.
  * @param status Vault box status byte (1 Open, 2 Failed, 3 Claimed).
+ * @param settledAt Settlement timestamp in seconds.
  * @returns The 65-byte vault box.
  */
-export function vaultBox(paidIn: bigint, paidOut: bigint, status = 0): Uint8Array {
+export function vaultBox(paidIn: bigint, paidOut: bigint, status = 0, settledAt = 0n): Uint8Array {
   const box = new Uint8Array(65)
   const view = new DataView(box.buffer)
   view.setBigUint64(0, paidIn)
   view.setBigUint64(8, paidOut)
+  view.setBigUint64(VAULT_BOX_SETTLED_AT_OFFSET, settledAt)
   box[56] = status
   return box
 }
@@ -120,11 +92,8 @@ export function vaultBox(paidIn: bigint, paidOut: bigint, status = 0): Uint8Arra
 export function resetMocks(): void {
   resetChainMocks()
   resetGeneratedMocks()
-  waitForIndexerRoundMock.mockResolvedValue(undefined)
-  waitForIndexerCatchUpMock.mockResolvedValue(undefined)
-  fetchChainTimestampMock.mockResolvedValue(0n)
+  chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 0n } } })
   loadTreeMock.mockResolvedValue({ leaves: Array.from({ length: 4 }, () => new Uint8Array(32)), raised: 0n })
   frontierMock.mockReturnValue(new Uint8Array())
   pathBlobMock.mockReturnValue(new Uint8Array())
-  registryAppIdMock.mockReturnValue(1001n)
 }

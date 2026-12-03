@@ -6,6 +6,7 @@ import { campaignApp, kv, tealUint } from '../test/campaigns.js'
 import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
+import { campaignBoxValueMock, vaultBox } from '../transactions/test-fixtures.js'
 import { clearCachedCampaigns, fetchMyPledge, getCachedCampaigns, getCampaign, listCampaigns } from './index.js'
 
 const indexerMock = vi.hoisted(() => ({
@@ -18,17 +19,12 @@ const indexerMock = vi.hoisted(() => ({
 const CAMPAIGN_ID = 42n
 const OTHER_CAMPAIGN_ID = 44n
 const loadMyLeavesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
-const fetchVaultBoxMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
+// Boundary: list aggregation is tested with a stubbed leaf reader; replay is covered in claim-tree specs.
 vi.mock('../claim-tree/indexer/load.js', async () => {
   const actual = await vi.importActual('../claim-tree/indexer/load.js')
   return { ...actual, loadMyLeaves: (...args: unknown[]) => loadMyLeavesMock(...args) }
 })
-
-vi.mock('../transactions/vault.js', () => ({
-  VAULT_BOX_STATUS_FAILED: 2,
-  fetchVaultBox: (...args: unknown[]) => fetchVaultBoxMock(...args),
-}))
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
@@ -82,7 +78,7 @@ function registrationBoxName(appId: bigint): Uint8Array {
 
 beforeEach(() => {
   clearCachedCampaigns()
-  fetchVaultBoxMock.mockResolvedValue(undefined)
+  campaignBoxValueMock.mockResolvedValue(undefined)
   configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }) })
 })
 
@@ -252,7 +248,7 @@ describe('listCampaigns', () => {
   it('uses the vault fallback for a failed campaign in the full scan', async () => {
     configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
     indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID, deadline: 500n })]))
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([])
 
     const { campaigns } = await listCampaigns('ADDRESS')
@@ -264,7 +260,7 @@ describe('listCampaigns', () => {
 describe('getCampaign', () => {
   it('returns the campaign with the viewer pledge', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 0n, paidOut: 0n, status: 2, settledAt: 1n })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await getCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm?.id).toBe(CAMPAIGN_ID)
@@ -346,12 +342,7 @@ describe('getCampaign', () => {
         ],
       }),
     )
-    fetchVaultBoxMock.mockResolvedValue({
-      paidIn: 7_000_000n,
-      paidOut: 1_000_000n,
-      status: Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16),
-      settledAt: 1_500n,
-    })
+    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16), 1_500n))
 
     expect(await getCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toStrictEqual({
       id: OTHER_CAMPAIGN_ID,
@@ -366,7 +357,7 @@ describe('getCampaign', () => {
       deleted: true,
     })
     expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(campaignBoxValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
     expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
     expect(read?.durationMs).toStrictEqual(expect.any(Number))

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { kv, tealBytes, tealUint } from '../test/campaigns.js'
+import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
+import { configureTestSdk } from '../test/sdk.js'
+import { campaignBoxValueMock, vaultBox as packedVaultBox } from '../transactions/test-fixtures.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -11,36 +14,11 @@ const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
 const CAMPAIGN_ID = 42n
 const REGISTRY_APP_ID = 1001n
-const VAULT_APP_ID = 2002n
-
-vi.mock('../runtime/config.js', () => ({
-  getSdkConfig: () => ({
-    algorand: {
-      client: {
-        indexer: {
-          lookupApplications: (...args: unknown[]) => lookupApplicationsMock(...args),
-          lookupBlock: (...args: unknown[]) => lookupBlockMock(...args),
-          searchForTransactions: (...args: unknown[]) => searchForTransactionsMock(...args),
-        },
-      },
-    },
-    registryAppId: REGISTRY_APP_ID,
-    vaultAppId: VAULT_APP_ID,
-  }),
-}))
 
 const { lookupApplicationsMock, lookupBlockMock, searchForTransactionsMock } = vi.hoisted(() => ({
   lookupApplicationsMock: vi.fn<(...args: unknown[]) => unknown>(),
   lookupBlockMock: vi.fn<(...args: unknown[]) => unknown>(),
   searchForTransactionsMock: vi.fn<(...args: unknown[]) => unknown>(),
-}))
-
-vi.mock('../transactions/vault.js', () => ({
-  fetchVaultBox: (...args: unknown[]) => fetchVaultBoxMock(...args),
-}))
-
-const { fetchVaultBoxMock } = vi.hoisted(() => ({
-  fetchVaultBoxMock: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 function hexBytes(hex: string): Uint8Array {
@@ -100,7 +78,7 @@ describe('fetchCampaignHeader', () => {
       })
     }
     lookupBlockDoMock.mockResolvedValueOnce(options.deletion)
-    fetchVaultBoxMock.mockResolvedValue(undefined)
+    campaignBoxValueMock.mockResolvedValue(undefined)
   }
 
   beforeEach(() => {
@@ -127,12 +105,22 @@ describe('fetchCampaignHeader', () => {
     })
     lookupBlockDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
-    fetchVaultBoxMock.mockResolvedValue(undefined)
+    campaignBoxValueMock.mockResolvedValue(undefined)
     const lookupApplicationChain = { includeAll: () => lookupApplicationChain, do: lookupApplicationsDoMock }
     const lookupBlockChain = { do: lookupBlockDoMock }
     lookupApplicationsMock.mockImplementation(() => lookupApplicationChain)
     lookupBlockMock.mockImplementation(() => lookupBlockChain)
     searchForTransactionsMock.mockImplementation(() => transactionSearch(() => []))
+    configureTestSdk({
+      algorand: fakeAlgorand({
+        indexer: {
+          lookupApplications: lookupApplicationsMock,
+          lookupBlock: lookupBlockMock,
+          searchForTransactions: searchForTransactionsMock,
+        },
+      }),
+      registryAppId: REGISTRY_APP_ID,
+    })
   })
 
   it('reads a live campaign from global state', async () => {
@@ -211,7 +199,7 @@ describe('fetchCampaignHeader', () => {
   it('decodes a deleted campaign from its creation transaction and vault box', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    const vaultBox = { paidIn: 7_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_CLAIMED, settledAt: 1_500n }
+    campaignBoxValueMock.mockResolvedValue(packedVaultBox(7_000_000n, 1_000_000n, VAULT_BOX_STATUS_CLAIMED, 1_500n))
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: CAMPAIGN_ID,
@@ -246,7 +234,7 @@ describe('fetchCampaignHeader', () => {
         },
       ],
     })
-    fetchVaultBoxMock.mockResolvedValue(vaultBox)
+    campaignBoxValueMock.mockResolvedValue(packedVaultBox(7_000_000n, 1_000_000n, VAULT_BOX_STATUS_CLAIMED, 1_500n))
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual({
@@ -261,7 +249,7 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(campaignBoxValueMock).toHaveBeenCalledWith(CAMPAIGN_ID)
     expect(debug).toHaveBeenCalledWith('campaign.recovered', {
       appId: '42',
       source: 'vault-box',
@@ -305,7 +293,7 @@ describe('fetchCampaignHeader', () => {
         },
       ],
     })
-    fetchVaultBoxMock.mockResolvedValue(undefined)
+    campaignBoxValueMock.mockResolvedValue(undefined)
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual({
@@ -336,7 +324,7 @@ describe('fetchCampaignHeader', () => {
       },
     })
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 3_000_000n, paidOut: 0n, status: VAULT_BOX_STATUS_OPEN, settledAt: 0n })
+    campaignBoxValueMock.mockResolvedValue(packedVaultBox(3_000_000n, 0n, VAULT_BOX_STATUS_OPEN, 0n))
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual({
@@ -351,7 +339,7 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(lookupBlockMock).not.toHaveBeenCalled()
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(campaignBoxValueMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
   it('deleted campaign whose creation tx is missing from the block stays open with zero raised', async () => {
@@ -364,7 +352,7 @@ describe('fetchCampaignHeader', () => {
       },
     })
     lookupBlockDoMock.mockResolvedValue({})
-    fetchVaultBoxMock.mockResolvedValue({ paidIn: 5_000_000n, paidOut: 1_000_000n, status: VAULT_BOX_STATUS_FAILED, settledAt: 0n })
+    campaignBoxValueMock.mockResolvedValue(packedVaultBox(5_000_000n, 1_000_000n, VAULT_BOX_STATUS_FAILED, 0n))
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual({
@@ -402,7 +390,7 @@ describe('fetchCampaignHeader', () => {
         },
       ],
     })
-    fetchVaultBoxMock.mockResolvedValue(undefined)
+    campaignBoxValueMock.mockResolvedValue(undefined)
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual({
@@ -417,7 +405,7 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(lookupBlockMock).toHaveBeenCalledWith(100n)
-    expect(fetchVaultBoxMock).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(campaignBoxValueMock).toHaveBeenCalledWith(CAMPAIGN_ID)
     expect(debug).toHaveBeenCalledWith('campaign.recovered', {
       appId: '42',
       source: 'fallback',

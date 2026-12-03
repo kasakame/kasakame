@@ -2,16 +2,12 @@ import * as constants from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
+import { setSdkLogger } from '../runtime/log.js'
+import { chainMocks } from '../test/chain.js'
+import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
-vi.mock('../runtime/log.js', async () => (await import('../test/logger.js')).runtimeLogModule)
-vi.mock('../generated/CampaignClient.js', async () => (await import('./test-fixtures.js')).campaignClientModule)
-vi.mock('../generated/ClaimsVaultClient.js', async () => (await import('./test-fixtures.js')).vaultClientModule)
-vi.mock('../generated/RegistryClient.js', async () => (await import('./test-fixtures.js')).registryClientModule)
-vi.mock('../runtime/config.js', async () => (await import('./test-fixtures.js')).runtimeConfigModule)
-vi.mock('../runtime/indexer.js', async () => (await import('./test-fixtures.js')).runtimeIndexerModule)
-vi.mock('../runtime/clock.js', async () => (await import('./test-fixtures.js')).runtimeClockModule)
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ClaimTree>()
   const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
@@ -24,7 +20,11 @@ vi.mock('../claim-tree/index.js', async (importOriginal) => {
   }
 })
 
-beforeEach(fixtures.resetMocks)
+beforeEach(() => {
+  fixtures.resetMocks()
+  configureTestSdk()
+  setSdkLogger(fixtures.loggerMock)
+})
 
 describe('pledge and cancel', () => {
   it('pledge submits one atomic [pay, pledge, credit] group with a fresh frontier', async () => {
@@ -48,17 +48,16 @@ describe('pledge and cancel', () => {
     })
     expect(attempt?.extraFee).toStrictEqual(expect.any(String))
     // Once before building proofs (fresh tree on the first attempt), once after for UI refresh.
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledTimes(2)
+    expect(chainMocks.indexerHealth).toHaveBeenCalledTimes(2)
   })
 
   it('pledge keeps a confirmed write successful when the post-send indexer wait fails', async () => {
-    fixtures.waitForIndexerCatchUpMock.mockReset()
-    fixtures.waitForIndexerCatchUpMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('algod unreachable'))
+    chainMocks.algodStatus.mockResolvedValueOnce({ lastRound: 5n }).mockRejectedValueOnce(new Error('algod unreachable'))
 
     const result = await transactions.pledge(9n, fixtures.session, 1_000_000n)
     expect(result).toStrictEqual({ txIds: ['GROUP'], confirmedRound: 99n, position: 4, amount: 1_000_000n })
     expect(fixtures.composerSendMock).toHaveBeenCalledOnce()
-    expect(fixtures.waitForIndexerCatchUpMock).toHaveBeenCalledTimes(2)
+    expect(chainMocks.algodStatus).toHaveBeenCalledTimes(2)
     const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'pledge.confirmed')?.[1]
     expect(confirmed).toMatchObject({
       appId: '9',
@@ -197,7 +196,7 @@ describe('pledge and cancel', () => {
     const call = fixtures.sendCancelPledgeMock.mock.calls[0]?.[0]
     expect(call).toMatchObject({ args: { k: 2, amount: 1_000_000n }, extraFee: { amountInMicroAlgo: 4_000n } })
     expect(call?.boxReferences).toHaveLength(1)
-    expect(fixtures.waitForIndexerRoundMock).toHaveBeenCalledWith(99n)
+    expect(chainMocks.indexerHealth).toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('pledge.cancel.requested', {
       appId: '9',
       sender: 'ADDRESS',

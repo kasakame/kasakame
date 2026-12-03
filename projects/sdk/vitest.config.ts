@@ -27,6 +27,21 @@ export default defineConfig({
     clearMocks: true,
     restoreMocks: true,
     unstubEnvs: true,
+    projects: [
+      {
+        test: {
+          name: 'unit',
+          include: ['src/**/*.spec.ts'],
+          setupFiles: ['./src/test/setup/generated.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'localnet',
+          include: ['test/**/*.test.ts'],
+        },
+      },
+    ],
     // Run test files by path, not by Vitest's default size/duration order.
     sequence: { sequencer: PathOrderSequencer },
     tags: [
