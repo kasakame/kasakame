@@ -1,7 +1,7 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { SdkError } from '../runtime/sdk-error.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
 import {

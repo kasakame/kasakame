@@ -4,7 +4,7 @@ export type { ContractErrorCode, ReadAbsenceCode, SdkErrorCode } from '../chain/
 export { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress } from '../chain/vault.js'
 export type { VaultBoxView } from '../chain/vault.js'
 export { verifyDeployment } from '../chain/verify.js'
-export type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
+export type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../errors.js'
 export { claim } from './claim.js'
 export { finalize, releaseClaimed, settleOpen } from './cleanup.js'
 export type { WriteConfirmation } from './confirmation.js'

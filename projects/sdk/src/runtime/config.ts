@@ -1,7 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import { SdkError } from '../errors.js'
 import type { SdkLogger } from './log.js'
 import { getSdkLogger, setSdkLogger } from './log.js'
-import { SdkError } from './sdk-error.js'
 import { SPECS_VERSION } from './specs-version.js'
 
 /** The session the SDK operates on: one configured `AlgorandClient` plus the app ids. */

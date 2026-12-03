@@ -1,4 +1,4 @@
-import type { SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
+import type { SdkOperation, SdkReadOperation } from '../errors.js'
 
 /** The send operations that emit a request event. */
 export const WRITE_REQUESTED = {

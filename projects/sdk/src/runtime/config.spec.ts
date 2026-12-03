@@ -9,7 +9,7 @@ describe('configureSdk', () => {
   it('requires configuration before use', async () => {
     vi.resetModules()
     const fresh = await import('./config.js')
-    const { SdkError: FreshSdkError } = await import('./sdk-error.js')
+    const { SdkError: FreshSdkError } = await import('../errors.js')
     let failure: unknown
     try {
       fresh.getSdkConfig()

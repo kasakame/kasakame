@@ -1,7 +1,7 @@
 import type { SendOperation, SkipOperation } from '../chain/events.js'
 import { WRITE_REQUESTED, WRITE_SKIPPED, WRITE_SUCCESS } from '../chain/events.js'
+import type { SdkOperation } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { SdkOperation } from '../runtime/sdk-error.js'
 import type { WriteConfirmation } from './confirmation.js'
 
 /**

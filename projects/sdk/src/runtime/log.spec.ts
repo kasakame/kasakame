@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { read } from '../chain/reads.js'
+import { SdkError } from '../errors.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
 import { submit } from '../transactions/submit.js'
 import { createLevelLogger, getSdkLogger, setSdkLogger } from './log.js'
-import { SdkError } from './sdk-error.js'
 
 describe('getSdkLogger', () => {
   it('defaults to a no-op logger', () => {

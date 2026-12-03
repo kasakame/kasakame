@@ -40,8 +40,7 @@ export default createBaseConfig(import.meta.dirname, {
         'src/**/test-fixtures.ts',
         'src/test/**',
         'src/chain/clients.ts',
-        'src/chain/contract-errors.ts',
-        'src/error-code.ts',
+        'src/errors.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {

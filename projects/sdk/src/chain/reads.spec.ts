@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { SdkError } from '../runtime/sdk-error.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
 import { logAbsenceSkip, logReadSkip, read } from './reads.js'
