@@ -1,4 +1,5 @@
 import type * as Sdk from '@kasakame/sdk'
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -61,12 +62,18 @@ describe('runReleaseClaimed', () => {
   })
 
   it('reports a missing box without opening the wallet', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(undefined)
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('not-found', 'missing', { code: 'vault-box-missing' }))
 
     expect(await runReleaseClaimed(ctx({ command: 'release-claimed' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith('Campaign 1 has no vault box; there is nothing to release.')
     expect(lastContext.session).not.toHaveBeenCalled()
+  })
+
+  it('propagates other vault box failures', async () => {
+    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('offline'))
+
+    await expect(runReleaseClaimed(ctx({ command: 'release-claimed' }))).rejects.toThrow('offline')
   })
 
   it('rejects a box that is not claimed before opening the wallet', async () => {

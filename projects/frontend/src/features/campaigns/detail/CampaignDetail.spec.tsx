@@ -1,4 +1,5 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
+import { SdkError } from '@kasakame/sdk'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,14 @@ const getCampaignMock = vi.mocked(fetchCampaign)
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const APP_ID = 42n
+
+function campaignNotFound(): SdkError {
+  return new SdkError('not-found', 'campaign not found', { code: 'campaign-not-found' })
+}
+
+function vaultBoxMissing(): SdkError {
+  return new SdkError('not-found', 'vault box missing', { code: 'vault-box-missing' })
+}
 
 vi.mock('../../../lib/campaign', async () => {
   const actual = await vi.importActual('../../../lib/campaign')
@@ -126,7 +135,7 @@ describe('CampaignDetail', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
     fetchChainTimestampMock.mockResolvedValue(1_000_000_000n)
     fetchMyLeavesMock.mockResolvedValue([])
-    fetchVaultBoxMock.mockResolvedValue(undefined)
+    fetchVaultBoxMock.mockRejectedValue(vaultBoxMissing())
     fetchVaultConfigMock.mockRejectedValue(new Error('no vault config'))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
@@ -384,7 +393,7 @@ describe('CampaignDetail', () => {
   })
 
   it('shows an error when the campaign is missing', async () => {
-    getCampaignMock.mockResolvedValue(undefined)
+    getCampaignMock.mockRejectedValue(campaignNotFound())
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Campaign not found/u)).toBeInTheDocument()
@@ -614,7 +623,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Claim funds')
-    getCampaignMock.mockResolvedValue(undefined)
+    getCampaignMock.mockRejectedValue(campaignNotFound())
     await user.click(screen.getByText('Claim funds'))
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
   })

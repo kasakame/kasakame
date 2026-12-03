@@ -1,3 +1,4 @@
+import { SdkError } from '@kasakame/sdk'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,7 +43,7 @@ beforeEach(() => {
   clearCachedCampaigns()
   useWalletMock.mockReturnValue({ activeAddress: null })
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
-  fetchCampaignHeaderMock.mockResolvedValue(undefined)
+  fetchCampaignHeaderMock.mockRejectedValue(new SdkError('not-found', 'not indexed', { code: 'campaign-not-indexed' }))
 })
 
 function deletedHeader(id: bigint): CampaignHeader {
@@ -126,9 +127,9 @@ describe('CampaignList', () => {
   it('renders cards fast, then streams pledge totals in', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    let resolvePledge: ((value: bigint | undefined) => void) | undefined
+    let resolvePledge: ((value: bigint) => void) | undefined
     fetchMyPledgeMock.mockReturnValue(
-      new Promise<bigint | undefined>((resolve) => {
+      new Promise<bigint>((resolve) => {
         resolvePledge = resolve
       }),
     )
@@ -159,9 +160,9 @@ describe('CampaignList', () => {
   it('does not merge pledges when unmounted mid-fill', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    let resolvePledge: ((value: bigint | undefined) => void) | undefined
+    let resolvePledge: ((value: bigint) => void) | undefined
     fetchMyPledgeMock.mockReturnValue(
-      new Promise<bigint | undefined>((resolve) => {
+      new Promise<bigint>((resolve) => {
         resolvePledge = resolve
       }),
     )

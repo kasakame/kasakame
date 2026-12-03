@@ -11,6 +11,7 @@ const contractsPackage: unknown = require('../../contracts/package.json')
 const PUBLIC_EXPORTS = [
   'CONTRACT_ERROR_CODES',
   'MAX_TREE_SIZE',
+  'READ_ABSENCE_CODES',
   'SPECS_VERSION',
   'SdkError',
   'appendLeaf',

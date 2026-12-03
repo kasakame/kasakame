@@ -1,5 +1,6 @@
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
 import * as constants from '@kasakame/constants'
+import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { setSdkLogger } from '../runtime/log.js'
@@ -40,10 +41,8 @@ describe('createCampaign', () => {
       confirmedRound: 99n,
       appId: 9n,
       appAddress: 'ESCROW',
-      registered: true,
-      registerTxIds: ['CLIENT'],
+      registration: { ok: true, txIds: ['CLIENT'] },
     })
-    expect(result).not.toHaveProperty('registerError')
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).toHaveBeenCalledOnce()
     expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
@@ -111,8 +110,7 @@ describe('createCampaign', () => {
       confirmedRound: 99n,
       appId: 9n,
       appAddress: 'ESCROW',
-      registered: true,
-      registerTxIds: ['CLIENT'],
+      registration: { ok: true, txIds: ['CLIENT'] },
     })
     expect(chainMocks.algodStatus).toHaveBeenCalledTimes(2)
   })
@@ -133,10 +131,10 @@ describe('createCampaign', () => {
       confirmedRound: 99n,
       appId: 9n,
       appAddress: 'ESCROW',
-      registered: false,
     })
-    expect(result.registerError).toBeInstanceOf(transactions.SdkError)
-    expect(result.registerError).toMatchObject({
+    assert(!result.registration.ok)
+    expect(result.registration.error).toBeInstanceOf(transactions.SdkError)
+    expect(result.registration.error).toMatchObject({
       type: 'chain-state',
       code: 'not-an-official-kasakame-campaign',
       message: 'not an official kasakame campaign',
@@ -170,7 +168,8 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result.registerError).toMatchObject({
+    assert(!result.registration.ok)
+    expect(result.registration.error).toMatchObject({
       type: 'chain-state',
       code: 'not-an-official-kasakame-campaign',
       txId: 'TX1',
@@ -189,8 +188,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toMatchObject({ registered: true })
-    expect(result.registerError).toBeUndefined()
+    expect(result.registration).toStrictEqual({ ok: true, skipped: true, reason: 'already-registered' })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'already-registered',
@@ -215,7 +213,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result).toMatchObject({ registered: true })
+    expect(result.registration).toStrictEqual({ ok: true, skipped: true, reason: 'already-registered' })
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'already-registered',
@@ -235,8 +233,8 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result.registered).toBe(false)
-    expect(result.registerError).toMatchObject({
+    assert(!result.registration.ok)
+    expect(result.registration.error).toMatchObject({
       type: 'chain-state',
       code: 'not-an-official-kasakame-campaign',
       message: 'not an official kasakame campaign',
@@ -253,7 +251,7 @@ describe('createCampaign', () => {
       BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
     )
 
-    expect(result.registered).toBe(true)
+    expect(result.registration).toStrictEqual({ ok: true, skipped: true, reason: 'no-registry' })
     expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
     expect(fixtures.sendRegisterMock).not.toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {

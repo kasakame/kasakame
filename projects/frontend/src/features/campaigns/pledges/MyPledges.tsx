@@ -58,7 +58,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
         [...ids].map(async (id) => {
           try {
             const [header, leaves] = await Promise.all([fetchCampaignHeader(id), fetchMyLeaves(id, activeAddress)])
-            if (header === undefined || leaves.length === 0) return
+            if (leaves.length === 0) return
             const campaign = campaignFromHeader(header, now)
             campaign.myPledgeMicroAlgos = leaves.reduce((total, leaf) => total + leaf.amount, 0n)
             found.push(campaign)

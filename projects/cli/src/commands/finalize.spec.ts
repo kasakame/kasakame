@@ -1,4 +1,5 @@
 import type * as Sdk from '@kasakame/sdk'
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -90,12 +91,18 @@ describe('runFinalize', () => {
   })
 
   it('rejects a campaign without a vault box', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(undefined)
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('not-found', 'missing', { code: 'vault-box-missing' }))
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
       'Campaign 1 has no vault box; it was already finalized or never funded',
     )
     expect(lastContext.session).not.toHaveBeenCalled()
+  })
+
+  it('propagates other vault box failures', async () => {
+    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('offline'))
+
+    await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow('offline')
   })
 
   it('rejects a box that is not failed', async () => {

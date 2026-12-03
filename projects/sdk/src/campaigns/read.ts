@@ -1,6 +1,7 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { read } from '../chain/reads.js'
+import { absenceError, read } from '../chain/reads.js'
+import type { VaultBoxView } from '../chain/vault.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
@@ -88,19 +89,18 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  * @param appId Campaign application id.
  * @param address Viewer's Algorand address.
  * @param options Vault fallback control.
- * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
+ * @returns Pledge in microAlgos; `0n` when the backer has no live leaves.
  */
-export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
+export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint> {
   const started = Date.now()
   const amount = await read({ operation: 'fetchMyPledge', appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
-    if (leaves.length === 0) return
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
   getSdkLogger().debug('pledge.read', {
     appId: appId.toString(),
-    hasPledge: amount !== undefined,
-    ...(amount === undefined ? {} : { amount: amount.toString() }),
+    hasPledge: amount > 0n,
+    amount: amount.toString(),
     durationMs: Date.now() - started,
   })
   return amount
@@ -115,9 +115,17 @@ export async function fetchMyPledgeTotal(appId: bigint, address: string, options
  */
 async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
   if (viewerAddress === undefined) return campaign
-  const vaultFallback = campaign.status === 'failed' && (await fetchVaultBox(campaign.id))?.status === VAULT_BOX_STATUS_FAILED
+  let box: VaultBoxView | undefined
+  if (campaign.status === 'failed') {
+    try {
+      box = await fetchVaultBox(campaign.id)
+    } catch (error) {
+      if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+    }
+  }
+  const vaultFallback = box?.status === VAULT_BOX_STATUS_FAILED
   const myPledge = await fetchMyPledgeTotal(campaign.id, viewerAddress, { vaultFallback })
-  if (myPledge === undefined) return campaign
+  if (myPledge === 0n) return campaign
   return { ...campaign, myPledgeMicroAlgos: myPledge }
 }
 
@@ -172,6 +180,7 @@ async function listRegistered(
       try {
         return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
       } catch (error) {
+        if (error instanceof SdkError && error.type === 'not-found') return { id, campaign: undefined }
         return { id, failure: readFailure(id, error) }
       }
     }),
@@ -212,38 +221,47 @@ export function listCampaigns(viewerAddress?: string): Promise<CampaignListResul
   })
 }
 
+/** A campaign read, or the expected absence that replaced it. */
+type CampaignLookup = { campaign: CampaignViewModel } | { absence: 'not-indexed' | 'not-a-campaign' }
+
 /**
  * Fetch a single campaign by app id.
  *
  * @param appId Campaign application id.
  * @param nowSeconds Current UNIX timestamp (seconds).
  * @param viewerAddress Connected wallet address, if any.
- * @returns The campaign, or undefined if not found or not a campaign app.
+ * @returns The campaign.
+ * @throws {SdkError} With `type: 'not-found'` and code `campaign-not-found`, `campaign-not-indexed`, or `not-a-campaign`.
  */
-export function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined> {
+export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const started = Date.now()
-  return read({ operation: 'getCampaign', appId, skip: 'not-found' }, async () => {
+  const lookup = await read({ operation: 'getCampaign', appId, skip: 'not-found' }, async (): Promise<CampaignLookup> => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
       getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-indexed' })
-      return
+      return { absence: 'not-indexed' }
     }
     if (app.deleted === true) {
       // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
       const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
       logCampaignRead(campaign, started)
-      return campaign
+      return { campaign }
     }
 
     const campaign = campaignFromApplication(app, nowSeconds)
     if (campaign === undefined) {
       getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
-      return
+      return { absence: 'not-a-campaign' }
     }
     const withPledge = await attachMyPledge(campaign, viewerAddress)
     logCampaignRead(withPledge, started)
-    return withPledge
+    return { campaign: withPledge }
   })
+  if (lookup === undefined) throw absenceError('getCampaign', 'campaign-not-found', appId)
+  if ('absence' in lookup) {
+    throw absenceError('getCampaign', lookup.absence === 'not-indexed' ? 'campaign-not-indexed' : 'not-a-campaign', appId)
+  }
+  return lookup.campaign
 }

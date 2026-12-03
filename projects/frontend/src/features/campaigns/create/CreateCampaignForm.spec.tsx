@@ -120,7 +120,7 @@ describe('CreateCampaignForm', () => {
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
     vi.stubGlobal('fetch', fetchMock)
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
@@ -172,9 +172,8 @@ describe('CreateCampaignForm', () => {
     createCampaignMock.mockResolvedValue({
       appId: 99n,
       appAddress: 'ESCROW',
-      registered: false,
       txIds: ['TX'],
-      registerError,
+      registration: { ok: false, error: registerError },
     })
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
@@ -204,9 +203,8 @@ describe('CreateCampaignForm', () => {
     createCampaignMock.mockResolvedValue({
       appId: 99n,
       appAddress: 'ESCROW',
-      registered: false,
       txIds: ['TX'],
-      registerError: new SdkError('unknown', 'offline'),
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
     })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
@@ -220,7 +218,12 @@ describe('CreateCampaignForm', () => {
 
   it('keeps the retry action when registration retry fails', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      txIds: ['TX'],
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
+    })
     registerCampaignMock.mockRejectedValue(new Error('boom'))
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
@@ -238,7 +241,12 @@ describe('CreateCampaignForm', () => {
 
   it('maps the retry failure code to the retry copy', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      txIds: ['TX'],
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
+    })
     registerCampaignMock.mockRejectedValue(
       new SdkError('chain-state', 'not an official kasakame campaign', { code: 'not-an-official-kasakame-campaign' }),
     )
@@ -257,7 +265,12 @@ describe('CreateCampaignForm', () => {
 
   it('resumes a failed registration after a reload', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      txIds: ['TX'],
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
+    })
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
@@ -280,7 +293,12 @@ describe('CreateCampaignForm', () => {
 
   it('scopes the pending registration to the connected wallet', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      txIds: ['TX'],
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
+    })
     const user = userEvent.setup()
     const { rerender } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -310,7 +328,12 @@ describe('CreateCampaignForm', () => {
 
   it('dismisses a pending registration and clears it from storage', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: false, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({
+      appId: 99n,
+      appAddress: 'ESCROW',
+      txIds: ['TX'],
+      registration: { ok: false, error: new SdkError('unknown', 'offline') },
+    })
     const user = userEvent.setup()
     const view = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -392,7 +415,7 @@ describe('CreateCampaignForm', () => {
 
   it('accepts a deadline at the picker minimum', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
@@ -455,7 +478,7 @@ describe('CreateCampaignForm', () => {
   it('uses the default deadline when the chain time failed on load', async () => {
     stubPinning()
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -542,7 +565,7 @@ describe('CreateCampaignForm', () => {
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
     )
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', registered: true, txIds: ['TX'] })
+    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 

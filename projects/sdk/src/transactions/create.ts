@@ -22,16 +22,15 @@ import { sendRegistration } from './register.js'
 import { send, submit } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
-/** Result of `createCampaign`: the campaign exists, and `registered` is false when the Registry step failed. */
+/** Outcome of the registration step that follows a successful create. */
+export type CampaignRegistrationResult =
+  { ok: true; txIds: string[] } | { ok: true; skipped: true; reason: 'already-registered' | 'no-registry' } | { ok: false; error: SdkError }
+
+/** Result of `createCampaign`: the campaign exists, and `registration` records the separate Registry step. */
 export interface CreateCampaignResult extends WriteConfirmation {
   appId: bigint
   appAddress: string
-  /** True when registration landed, or when no Registry is configured. */
-  registered: boolean
-  /** The classified Registry failure when `registered` is false. */
-  registerError?: SdkError
-  /** Base32 transaction ids for the registration group, when it landed. */
-  registerTxIds?: string[]
+  registration: CampaignRegistrationResult
 }
 
 interface CreateFields {
@@ -71,17 +70,10 @@ function validateCreateDeadline(deadlineSeconds: bigint, now: bigint, context: R
   }
 }
 
-interface RegistrationResult {
-  registered: boolean
-  registerError?: SdkError
-  registerTxIds?: string[]
-  skipped?: true
-}
-
-async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<RegistrationResult> {
+async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<CampaignRegistrationResult> {
   if (registryAppId === 0n) {
     logWriteSkipped('registerCampaign', appId, 'no-registry')
-    return { registered: true, skipped: true }
+    return { ok: true, skipped: true, reason: 'no-registry' }
   }
   const started = Date.now()
   const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
@@ -92,14 +84,14 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),
       })
-      return { registered: true, skipped: true }
+      return { ok: true, skipped: true, reason: 'already-registered' }
     }
     logFailure('registerCampaign', classified)
-    return { registered: false, registerError: classified }
+    return { ok: false, error: classified }
   }
   const confirmation = confirmationFromResult(outcome.value)
   logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
-  return { registered: true, registerTxIds: confirmation.txIds }
+  return { ok: true, txIds: confirmation.txIds }
 }
 
 /**
@@ -110,7 +102,7 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
  * @param metadataUri URI of the off-chain campaign metadata.
  * @param goalMicroAlgos Funding target in microAlgos.
  * @param deadlineSeconds Deadline as a UNIX timestamp (seconds).
- * @returns The new app id, escrow address, and whether registration completed.
+ * @returns The new app id, escrow address, and the nested registration result.
  */
 export async function createCampaign(
   session: WalletSession,
@@ -163,7 +155,7 @@ export async function createCampaign(
   const appAddress = sendResult.result.appAddress.toString()
   const confirmation = confirmationFromResult(sendResult.result)
   logWriteConfirmed('createCampaign', appId, confirmation, { sender: session.address, durationMs: createDurationMs }, { appAddress })
-  const { registered, registerError, registerTxIds } = await registerCreatedCampaign(appId, session, registryAppId)
+  const registration = await registerCreatedCampaign(appId, session, registryAppId)
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.
   await waitForIndexerCatchUpBestEffort()
@@ -171,9 +163,9 @@ export async function createCampaign(
     appId: appId.toString(),
     appAddress,
     ...createContext,
-    registered,
+    registered: registration.ok,
     createTxIds: confirmation.txIds,
-    ...(registerTxIds === undefined ? {} : { registerTxIds }),
+    ...(registration.ok && !('skipped' in registration) ? { registerTxIds: registration.txIds } : {}),
     durationMs: Date.now() - operationStarted,
   })
 
@@ -181,8 +173,6 @@ export async function createCampaign(
     ...confirmation,
     appId,
     appAddress,
-    registered,
-    ...(registerError === undefined ? {} : { registerError }),
-    ...(registerTxIds === undefined ? {} : { registerTxIds }),
+    registration,
   }
 }

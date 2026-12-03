@@ -105,8 +105,8 @@ describe('SDK multi-backer (localnet)', () => {
     expect(bAfterRefund.balance - bBeforeRefund.balance).toStrictEqual(refundB.amount - campaignCost(refundB.position))
     expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(c2 + c3)
     expect(await livePositions()).toStrictEqual({ a: [], b: [], c: [5, 6] })
-    expect(await fetchMyPledgeTotal(appId, backerA.address)).toBeUndefined()
-    expect(await fetchMyPledgeTotal(appId, backerB.address)).toBeUndefined()
+    expect(await fetchMyPledgeTotal(appId, backerA.address)).toStrictEqual(0n)
+    expect(await fetchMyPledgeTotal(appId, backerB.address)).toStrictEqual(0n)
     expect(await fetchMyPledgeTotal(appId, backerC.address)).toStrictEqual(c2 + c3)
 
     await deleteCampaign(appId, creator)
@@ -131,7 +131,7 @@ describe('SDK multi-backer (localnet)', () => {
     const cAfterVault2 = await accountInfo(stack.algorand, backerC.address)
     expect(cAfterVault2.balance - cBeforeVault2.balance).toStrictEqual(remainingC2.amount - vaultCost(remainingC2.position))
     expectLeaves(await fetchMyLeaves(appId, backerC.address), [])
-    expect(await fetchMyPledgeTotal(appId, backerC.address)).toBeUndefined()
+    expect(await fetchMyPledgeTotal(appId, backerC.address)).toStrictEqual(0n)
     expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
     expectVaultBox(await fetchVaultBox(appId), {
       paidIn: a1 + a2 + b1 + b2 + c1 + c2 + c3,

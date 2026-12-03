@@ -1,4 +1,5 @@
 import type * as Sdk from '@kasakame/sdk'
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -151,23 +152,21 @@ describe('runRefund', () => {
   })
 
   it('rejects an unknown campaign', async () => {
-    sdkMocks.fetchCampaignHeader.mockResolvedValue(undefined)
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('turns a missing campaign into a clear error', async () => {
-    sdkMocks.fetchCampaignHeader.mockRejectedValue(
-      new Error('Network request error. Received status 404 (Not Found): no application found for application-id: 999999999'),
-    )
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found on testnet')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
-  it('treats a non-Error 404 as not found', async () => {
-    sdkMocks.fetchCampaignHeader.mockRejectedValue('404')
+  it('uses the typed not-found code for a missing campaign', async () => {
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-indexed' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found on testnet')
   })

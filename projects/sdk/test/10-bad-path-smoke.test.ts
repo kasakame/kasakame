@@ -66,8 +66,8 @@ describe('SDK bad-path smoke (localnet)', () => {
     await pledge(appId, backer, amount)
     const leaf = leafAt(await fetchMyLeaves(appId, backer.address), 0)
     const boxBefore = await fetchVaultBox(appId)
-    expect(boxBefore?.status).toStrictEqual(1)
-    expect(boxBefore?.paidOut).toStrictEqual(0n)
+    expect(boxBefore.status).toStrictEqual(1)
+    expect(boxBefore.paidOut).toStrictEqual(0n)
     const snapshot = () => campaignSnapshot(appId, backer.address)
 
     await assertRejectedUnchanged(

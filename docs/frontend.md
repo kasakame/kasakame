@@ -244,12 +244,13 @@ await registryClient.send.register({ args: { app: appId, payment }, appReference
 Creation takes two wallet prompts: registration references the new app id, which exists
 only after the creation round confirms, so the steps cannot share an atomic group.
 
-`createCampaign` returns `{ appId, appAddress, registered }`. When `registered` is
-`false`, `registerError` carries the classified `SdkError` (type, code, tx id, and
-message), and the form keeps the app id and offers **Retry registration**, which
-calls `registerCampaign(appId, session)`; the campaign is not recreated. The form
-maps the error code to the retry copy and falls back to a generic message when the
-code has no dedicated copy. A stale Campaign hash cannot be repaired by retrying:
+`createCampaign` returns `{ appId, appAddress, registration }`. When
+`registration.ok` is `false`, its `error` carries the classified `SdkError` (type,
+code, tx id, and message), and the form keeps the app id and offers **Retry
+registration**, which calls `registerCampaign(appId, session)`; the campaign is not
+recreated. A skipped registration returns `{ ok: true, skipped: true, reason }`.
+The form maps the error code to the retry copy and falls back to a generic message
+when the code has no dedicated copy. A stale Campaign hash cannot be repaired by retrying:
 delete the pristine campaign with the same `[unregister, delete]` group and
 recreate it with the matching SDK, or register it against a Registry with the
 matching hash.
@@ -446,7 +447,7 @@ this campaign, and backers can still refund from the vault until the window clos
 
 ### Errors
 
-`src/lib/errors.ts` maps the SDK's `wallet-rejected`, `session`, and chain failure types to user copy. Wallet rejections show the rejection message, dead sessions trigger disconnect and reconnect, and common codes get short copy: closed campaign, goal reached, deadline or refund-window state, creator-only actions, full tree, registry mismatch, unregistered campaign, stale proof, not found, and network failure. Unknown failures fall back to an action-specific message. The SDK's `CONTRACT_ERROR_CODES` list gates the map: a code without copy must appear in the spec's deliberate fallback list, and the test names a new code that has neither. The raw chain message goes only to the development logger through `logError`, never to the visible status line.
+`src/lib/errors.ts` maps the SDK's `wallet-rejected`, `session`, and chain failure types to user copy. Wallet rejections show the rejection message, dead sessions trigger disconnect and reconnect, and common codes get short copy: closed campaign, goal reached, deadline or refund-window state, creator-only actions, full tree, registry mismatch, unregistered campaign, stale proof, not found, and network failure. Unknown failures fall back to an action-specific message. The SDK's `CONTRACT_ERROR_CODES` list gates the map: a code without copy must appear in the spec's deliberate fallback list, and the test names a new code that has neither. `fetchCampaign`, `fetchCampaignHeader`, and `fetchVaultBox` throw `SdkError('not-found')` with `READ_ABSENCE_CODES`; the detail and list views treat those as empty states, not failures. The raw chain message goes only to the development logger through `logError`, never to the visible status line.
 
 ### Profile and settings loads
 

@@ -1,11 +1,13 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
-import { logReadSkip, read } from '../chain/reads.js'
+import { absenceError, logReadSkip, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
+import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
+import { SdkError } from '../runtime/sdk-error.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
@@ -109,6 +111,22 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
 }
 
 /**
+ * Creation fields from a deleted campaign's create arguments.
+ *
+ * @param args The create call's application args, including the selector.
+ * @returns The decoded fields, or zero/empty values when the args are missing.
+ */
+function creationFields(
+  args: Uint8Array[] | undefined,
+): Pick<HeaderFields, 'title' | 'metadataUri' | 'goalMicroAlgos' | 'deadlineSeconds'> {
+  if (args === undefined || args.length < CREATE_ARGS) {
+    return { title: '', metadataUri: '', goalMicroAlgos: 0n, deadlineSeconds: 0n }
+  }
+  const { title, metadataUri, goal, deadline } = decodeCreateArgs(args.slice(1))
+  return { title, metadataUri, goalMicroAlgos: goal, deadlineSeconds: deadline }
+}
+
+/**
  * Header fields from a deleted campaign's creation history, vault box, and claim history.
  *
  * @param application Deleted indexer application.
@@ -116,31 +134,18 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
  * @returns The recovered fields.
  */
 async function deletedFields(application: algosdk.indexerModels.Application, indexer: algosdk.Indexer): Promise<HeaderFields> {
-  let title = ''
-  let metadataUri = ''
-  let goalMicroAlgos = 0n
-  let deadlineSeconds = 0n
   const { createdAtRound } = application
-  if (createdAtRound !== undefined) {
-    const block = await indexer.lookupBlock(createdAtRound).do()
-    const creation = (block.transactions ?? []).find((tx) => tx.createdApplicationIndex === application.id)
-    const args = creation?.applicationTransaction?.applicationArgs
-    // On-chain args carry the 4-byte ARC-4 method selector first; the decode helper takes the tuple without it.
-    if (args !== undefined && args.length >= CREATE_ARGS) {
-      const {
-        title: decodedTitle,
-        metadataUri: decodedMetadataUri,
-        goal: decodedGoal,
-        deadline: decodedDeadline,
-      } = decodeCreateArgs(args.slice(1))
-      title = decodedTitle
-      metadataUri = decodedMetadataUri
-      goalMicroAlgos = decodedGoal
-      deadlineSeconds = decodedDeadline
-    }
+  const creation =
+    createdAtRound === undefined
+      ? undefined
+      : (await indexer.lookupBlock(createdAtRound).do()).transactions?.find((tx) => tx.createdApplicationIndex === application.id)
+  const fields = creationFields(creation?.applicationTransaction?.applicationArgs)
+  let box: VaultBoxView | undefined
+  try {
+    box = await fetchVaultBox(application.id)
+  } catch (error) {
+    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
   }
-  const fields = { title, metadataUri, goalMicroAlgos, deadlineSeconds }
-  const box = await fetchVaultBox(application.id)
   if (box !== undefined) {
     const status = vaultStatus(box.status)
     const raisedMicroAlgos = box.paidIn - box.paidOut
@@ -152,7 +157,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     })
     return { ...fields, raisedMicroAlgos, status }
   }
-  const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
+  const claimedPayout = await claimedFromHistory(application, fields.deadlineSeconds)
   if (claimedPayout !== undefined) {
     getSdkLogger().debug('campaign.recovered', {
       appId: application.id.toString(),
@@ -163,7 +168,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
   }
   // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
-  const status = goalMicroAlgos === 0n ? 'failed' : 'open'
+  const status = fields.goalMicroAlgos === 0n ? 'failed' : 'open'
   getSdkLogger().debug('campaign.recovered', {
     appId: application.id.toString(),
     source: 'fallback',
@@ -188,24 +193,30 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
   return { id: application.id, creator, deleted, ...fields }
 }
 
+/** A header read, or the expected absence that replaced it. */
+type HeaderLookup = { header: CampaignHeader } | { absence: 'not-indexed' }
+
 /**
  * Fetch a campaign's header: the immutable creation metadata plus its live total and raw status (deleted campaigns are recovered from history).
  *
  * @param appId Campaign application id.
- * @returns The campaign header, or undefined when the application is not indexed.
+ * @returns The campaign header.
+ * @throws {SdkError} With `type: 'not-found'` and code `campaign-not-found` or `campaign-not-indexed` when the app is absent.
  */
-export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
+export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const started = Date.now()
-  const header = await read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
+  const lookup = await read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async (): Promise<HeaderLookup> => {
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const { application } = response
     if (!application) {
-      logReadSkip('fetchCampaignHeader', 'not-found', appId)
-      return
+      logReadSkip('fetchCampaignHeader', 'not-indexed', appId)
+      return { absence: 'not-indexed' }
     }
-    return headerFromApplication(application)
+    return { header: await headerFromApplication(application) }
   })
-  if (header === undefined) return
+  if (lookup === undefined) throw absenceError('fetchCampaignHeader', 'campaign-not-found', appId)
+  if ('absence' in lookup) throw absenceError('fetchCampaignHeader', 'campaign-not-indexed', appId)
+  const { header } = lookup
   getSdkLogger().debug('campaign.header', {
     appId: appId.toString(),
     deleted: header.deleted,

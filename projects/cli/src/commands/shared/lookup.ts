@@ -1,5 +1,5 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
-import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchChainTimestamp } from '@kasakame/sdk'
+import { SdkError, campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchChainTimestamp } from '@kasakame/sdk'
 import { isValidAddress } from 'algosdk'
 import { mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
@@ -16,12 +16,8 @@ export interface ResolvedAddress {
   walletName: string
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function isNotFound(error: unknown): boolean {
-  return /404|no application found/iu.test(messageOf(error))
+  return error instanceof SdkError && error.type === 'not-found'
 }
 
 /**
@@ -47,16 +43,12 @@ export function requireAppId(options: CliOptions, command: string): bigint {
  * @returns The campaign header.
  */
 export async function campaignHeader(appId: bigint, network: string): Promise<CampaignHeader> {
-  let header: CampaignHeader | undefined
   try {
-    header = await fetchCampaignHeader(appId)
+    return await fetchCampaignHeader(appId)
   } catch (error) {
     if (!isNotFound(error)) throw error
+    throw new Error(`Campaign ${appId.toString()} not found on ${network}`, { cause: error })
   }
-  if (header === undefined) {
-    throw new Error(`Campaign ${appId.toString()} not found on ${network}`)
-  }
-  return header
 }
 
 /**
@@ -114,15 +106,11 @@ export async function listCampaignEntries(): Promise<CampaignEntry[]> {
   const nowSeconds = await fetchChainTimestamp()
   const entries: CampaignEntry[] = []
   for (const appId of await fetchCampaignIds()) {
-    let header: CampaignHeader | undefined
     try {
-      header = await fetchCampaignHeader(appId)
+      const header = await fetchCampaignHeader(appId)
+      entries.push({ header, status: campaignStatus(header, nowSeconds) })
     } catch (error) {
       if (!isNotFound(error)) throw error
-      continue
-    }
-    if (header !== undefined) {
-      entries.push({ header, status: campaignStatus(header, nowSeconds) })
     }
   }
   return entries.sort((a, b) => Number(a.header.id - b.header.id))
