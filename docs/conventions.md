@@ -106,16 +106,16 @@ projects/backend/src/
 ```text
 projects/sdk/src/
 ├── index.ts
-├── error-code.ts      Shared error vocabulary: error types, operation names, SdkErrorCode, absence codes
+├── errors.ts          SdkError, error types, operation names, generated assert pairs, codes, absences, classifier
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, contract-errors.ts, error-codes.ts, bytes.ts, selectors.ts, clock.ts,
-│                      indexer.ts, reads.ts, errors.ts, events.ts, fees.ts, vault.ts, verify.ts
+├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, errors.ts,
+│                      events.ts, fees.ts, vault.ts, verify.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
 ├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
 │                      cleanup.ts, confirmation.ts, write-log.ts, index.ts
-├── runtime/           config.ts, log.ts, sdk-error.ts, specs-version.ts
-└── generated/         Gitignored codegen output; production imports go through the chain adapters
+├── runtime/           config.ts, log.ts, specs-version.ts
+└── generated/         Gitignored codegen output; production imports go through `chain/clients.ts` and `errors.ts`
 ```
 
 `projects/sdk/scripts/` holds `codegen.ts`.
@@ -169,11 +169,10 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
   `Home.tsx` composes feature barrels; a feature imports shared layers.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
-- SDK production code imports `src/generated` only through the chain adapters
-  (`chain/clients.ts` and `chain/contract-errors.ts`). The shared
-  `src/error-code.ts` imports only the generated `ContractErrorCode` type.
-- `src/error-code.ts` sits below `runtime` and `chain`; both import it for the
-  error types, operation names, `SdkErrorCode`, and absence codes.
+- SDK production code imports `src/generated` only through `chain/clients.ts`
+  and `src/errors.ts`. `src/errors.ts` imports only the generated contract data.
+- `src/errors.ts` sits below `runtime` and `chain`; both import it for the
+  error types, operation names, `SdkErrorCode`, absence codes, and classifier.
 - The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
   `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
   not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and

@@ -2,8 +2,8 @@ import { classifyChainError, fail } from '../chain/errors.js'
 import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
+import type { SdkError, SdkOperation } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { SdkError, SdkOperation } from '../runtime/sdk-error.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
 export type SubmissionResult<T> = { value: T } | { error: SdkError }

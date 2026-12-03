@@ -9,11 +9,10 @@ import {
   VAULT_BOX_STATUS_OFFSET,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
+import { absenceError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
-import { SdkError } from '../runtime/sdk-error.js'
 import { ClaimsVaultClient } from './clients.js'
-import { absenceError } from './error-codes.js'
 import { logAbsenceSkip, read } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.

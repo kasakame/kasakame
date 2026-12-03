@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SdkError } from '../runtime/sdk-error.js'
+import { levelForFailure } from './chain/errors.js'
 import {
   absenceError,
   CONTRACT_ERROR_CODES,
@@ -9,8 +9,8 @@ import {
   isMissingBoxFailure,
   READ_ABSENCE_CODES,
   READ_ABSENCES,
-} from './error-codes.js'
-import { levelForFailure } from './errors.js'
+  SdkError,
+} from './errors.js'
 
 describe('contract error registry', () => {
   it('keeps the generated codes unique and sorted', () => {

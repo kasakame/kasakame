@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { SdkError } from '../runtime/sdk-error.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
