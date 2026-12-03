@@ -9,17 +9,17 @@ import {
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { classifyChainError, isAlreadyRegisteredError, logSdkFailure, validationError } from '../chain/errors.js'
-import { minimumFee } from '../chain/fees.js'
+import { classifyChainError, failValidation, logFailure } from '../chain/errors.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { SdkError } from '../runtime/sdk-error.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
-import { sendRegister } from './register.js'
-import { classifySubmission, submitWithClassification } from './submit.js'
+import { confirmationFromResult } from './confirmation.js'
+import { sendRegistration } from './register.js'
+import { send, submit } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Result of `createCampaign`: the campaign exists, and `registered` is false when the Registry step failed. */
@@ -41,16 +41,16 @@ interface CreateFields {
 
 function validateCreateFields(title: string, metadataUri: string, goalMicroAlgos: bigint, context: Record<string, unknown>): CreateFields {
   const titleBytes = new TextEncoder().encode(title)
-  if (titleBytes.length === 0) validationError('title is required', 'createCampaign', context)
+  if (titleBytes.length === 0) failValidation('title is required', 'createCampaign', context)
   if (titleBytes.length > MAX_TITLE_BYTES) {
-    validationError(`title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign', context)
+    failValidation(`title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign', context)
   }
   const metadataUriBytes = new TextEncoder().encode(metadataUri)
   if (metadataUriBytes.length > MAX_METADATA_URI_BYTES) {
-    validationError(`metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign', context)
+    failValidation(`metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign', context)
   }
   if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS || goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) {
-    validationError(
+    failValidation(
       `goal must be between ${String(MIN_GOAL_MICRO_ALGOS)} and ${String(MAX_GOAL_MICRO_ALGOS)} microAlgos`,
       'createCampaign',
       context,
@@ -63,7 +63,7 @@ function validateCreateDeadline(deadlineSeconds: bigint, now: bigint, context: R
   const earliestDeadline = now + BigInt(MIN_CAMPAIGN_DURATION_SECONDS)
   const latestDeadline = now + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
   if (deadlineSeconds < earliestDeadline || deadlineSeconds > latestDeadline) {
-    validationError(
+    failValidation(
       `deadline must be between ${String(earliestDeadline)} and ${String(latestDeadline)} (chain time ${String(now)})`,
       'createCampaign',
       context,
@@ -85,20 +85,20 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
   }
   const started = Date.now()
   try {
-    const registerResult = await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId)
-    const confirmation = writeConfirmation(registerResult)
+    const registerResult = await send('registerCampaign', () => sendRegistration(appId, session), appId)
+    const confirmation = confirmationFromResult(registerResult)
     logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
     return { registered: true, registerTxIds: confirmation.txIds }
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
-    if (isAlreadyRegisteredError(classified)) {
+    if (classified.code === 'campaign-already-registered') {
       logWriteSkipped('registerCampaign', appId, 'already-registered', {
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),
       })
       return { registered: true, skipped: true }
     }
-    logSdkFailure('registerCampaign', classified)
+    logFailure('registerCampaign', classified)
     return { registered: false, registerError: classified }
   }
 }
@@ -140,9 +140,9 @@ export async function createCampaign(
   })
 
   const started = Date.now()
-  const minFee = await minimumFee(algorand)
-  sdkLogger().debug('campaign.create.requested', { ...createContext, minFee: minFee.toString(), extraFee: '0' })
-  const sendResult = await submitWithClassification(
+  const minFee = await fetchMinimumFee(algorand)
+  getSdkLogger().debug('campaign.create.requested', { ...createContext, minFee: minFee.toString(), extraFee: '0' })
+  const sendResult = await submit(
     'createCampaign',
     () =>
       campaignFactory.send.create.create({
@@ -162,13 +162,13 @@ export async function createCampaign(
 
   const { appId } = sendResult.result
   const appAddress = sendResult.result.appAddress.toString()
-  const confirmation = writeConfirmation(sendResult.result)
+  const confirmation = confirmationFromResult(sendResult.result)
   logWriteConfirmed('createCampaign', appId, confirmation, { sender: session.address, durationMs: createDurationMs }, { appAddress })
   const { registered, registerError, registerTxIds } = await registerCreatedCampaign(appId, session, registryAppId)
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.
   await waitForIndexerCatchUpBestEffort()
-  sdkLogger().info('campaign.create.completed', {
+  getSdkLogger().info('campaign.create.completed', {
     appId: appId.toString(),
     appAddress,
     ...createContext,

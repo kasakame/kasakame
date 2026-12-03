@@ -2,13 +2,13 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { APP_ID_BYTES, REGISTER_DEPOSIT_MICRO_ALGOS, REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { registryClientFor } from '../chain/clients.js'
-import { classifyChainError, isAlreadyRegisteredError, throwSdkError } from '../chain/errors.js'
-import { minimumFee } from '../chain/fees.js'
+import { classifyChainError, fail } from '../chain/errors.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
-import { classifySubmission } from './submit.js'
+import { confirmationFromResult } from './confirmation.js'
+import { send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
@@ -38,13 +38,13 @@ export function registrationBox(appId: bigint): { appId: bigint; name: Uint8Arra
  * @param session Wallet session holding the creator's signer and address.
  * @returns The confirmed registration group result.
  */
-export async function sendRegister(
+export async function sendRegistration(
   appId: bigint,
   session: WalletSession,
 ): Promise<{ txIds: string[]; confirmation?: { confirmedRound?: bigint } }> {
   const { algorand } = getSdkConfig()
   const registryClient = registryClientFor(session)
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   logWriteAttempt('registerCampaign', { appId, sender: session.address, minFee, extraFee: 0n })
   return registryClient.send.register({
     args: {
@@ -74,13 +74,13 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
   const started = Date.now()
   let confirmation: WriteConfirmation
   try {
-    confirmation = writeConfirmation(await classifySubmission('registerCampaign', () => sendRegister(appId, session), appId), {
+    confirmation = confirmationFromResult(await send('registerCampaign', () => sendRegistration(appId, session), appId), {
       appId,
     })
   } catch (error) {
     const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
     // A retry can race a registration that landed but whose confirmation was lost.
-    if (!isAlreadyRegisteredError(classified)) throwSdkError('registerCampaign', classified)
+    if (classified.code !== 'campaign-already-registered') fail('registerCampaign', classified)
     logWriteSkipped('registerCampaign', appId, 'already-registered', {
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),

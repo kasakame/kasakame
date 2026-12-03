@@ -66,7 +66,7 @@ export function setSdkLogger(logger?: SdkLogger): void {
  *
  * @returns The logger for an SDK event.
  */
-export function sdkLogger(): SdkLogger {
+export function getSdkLogger(): SdkLogger {
   return activeLogger ?? NOOP_LOGGER
 }
 

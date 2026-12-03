@@ -2,7 +2,7 @@ import { CAMPAIGN_STATUS_CLAIMED, CAMPAIGN_STATUS_FAILED, CAMPAIGN_STATUS_OPEN }
 import type algosdk from 'algosdk'
 import { bytesToHex, encodeAddress } from 'algosdk'
 import { u64beDecode } from '../chain/bytes.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 
 // Box name and ARC-4 prefix sizes.
 const BOX_NAME_BYTES = 9
@@ -20,7 +20,7 @@ const UINT16_BYTES = 2
  */
 export function decodeBoxAppId(name: Uint8Array, prefix: number): bigint | undefined {
   if (name.length !== BOX_NAME_BYTES || name[0] !== prefix) {
-    sdkLogger().debug('campaign.decode.invalid-box', { nameHex: bytesToHex(name), prefix })
+    getSdkLogger().debug('campaign.decode.invalid-box', { nameHex: bytesToHex(name), prefix })
     return undefined
   }
   let id = 0n
@@ -115,7 +115,7 @@ export function campaignStatusFromRaw(status: bigint | undefined, appId: bigint)
   if (status === CAMPAIGN_STATUS_OPEN) return 'open'
   if (status === CAMPAIGN_STATUS_FAILED) return 'failed'
   if (status === CAMPAIGN_STATUS_CLAIMED) return 'claimed'
-  sdkLogger().warn('campaign.decode.invalid-status', {
+  getSdkLogger().warn('campaign.decode.invalid-status', {
     appId: appId.toString(),
     rawStatus: status === undefined ? 'missing' : status.toString(),
   })

@@ -1,14 +1,14 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
-import { readWithClassification } from '../../chain/reads.js'
+import { read } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
 import { getSdkConfig } from '../../runtime/config.js'
-import { sdkLogger } from '../../runtime/log.js'
+import { getSdkLogger } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
 import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
-import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, cached, emptyReplayStats } from './cache.js'
+import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, emptyReplayStats, loadOnce } from './cache.js'
 
 const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
@@ -53,13 +53,13 @@ function selectorOf(args: Uint8Array[] | undefined): string | undefined {
  */
 function replayUint64(campaignId: bigint, selector: string, raw: Uint8Array | undefined): bigint {
   if (raw === undefined) {
-    sdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    getSdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
     throw new Error('spend call has short args')
   }
   try {
     return u64beDecode(raw)
   } catch (error) {
-    sdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    getSdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
     throw error
   }
 }
@@ -89,7 +89,7 @@ async function searchAppCalls(appId: bigint, stats: ReplayStats, minRound?: bigi
     return calls
   }
   if (minRound !== undefined) return load()
-  return cached(appCallCache, appId, load, 'calls', stats)
+  return loadOnce(appCallCache, appId, load, 'calls', stats)
 }
 
 /**
@@ -166,7 +166,7 @@ async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: 
         chunk.map(async ([round, roundCalls]) => ({
           round,
           roundCalls,
-          block: await cached(
+          block: await loadOnce(
             blockCache,
             round,
             () => {
@@ -251,10 +251,10 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  * @returns Pledge events in append (position) order.
  */
 export function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
-  return readWithClassification({ operation: 'fetchPledges', appId: campaignId }, async () => {
+  return read({ operation: 'fetchPledges', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const pledges = await loadPledges(campaignId, vaultAddress, stats)
-    sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return pledges
   })
 }
@@ -328,10 +328,10 @@ function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId:
  * @returns Spent positions.
  */
 export function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
-  return readWithClassification({ operation: 'fetchSpends', appId: campaignId }, async () => {
+  return read({ operation: 'fetchSpends', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const spends = await loadSpends(campaignId, vaultId, options, stats)
-    sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return spends
   })
 }

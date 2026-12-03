@@ -1,6 +1,6 @@
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { SdkError, SdkReadOperation } from '../runtime/sdk-error.js'
-import { classifyChainError, failureLevel, failureObject } from './errors.js'
+import { classifyChainError, errorObject, levelForFailure } from './errors.js'
 import { READ_FAILED, READ_SKIP_EVENTS } from './events.js'
 
 /** Why a read returned without data. */
@@ -23,10 +23,10 @@ export interface ReadOptions {
  * @param reason Why the read returned no data.
  * @param appId The application the read targeted, when known.
  */
-export function logReadSkipped(operation: SdkReadOperation, reason: ReadSkipReason, appId?: bigint): void {
+export function logReadSkip(operation: SdkReadOperation, reason: ReadSkipReason, appId?: bigint): void {
   const meta = READ_SKIP_EVENTS[operation]
   if (meta === undefined) return
-  sdkLogger().debug(meta.event, {
+  getSdkLogger().debug(meta.event, {
     ...(appId === undefined ? {} : { appId: appId.toString() }),
     ...(meta.reason ? { reason } : {}),
   })
@@ -39,7 +39,7 @@ export function logReadSkipped(operation: SdkReadOperation, reason: ReadSkipReas
  * @param skip The expected absence, when configured.
  * @returns The skip reason, or undefined when the failure is real.
  */
-function readSkipReason(error: SdkError, skip: ReadSkipReason | undefined): ReadSkipReason | undefined {
+function skipReason(error: SdkError, skip: ReadSkipReason | undefined): ReadSkipReason | undefined {
   if (skip === undefined) return undefined
   if (skip === 'missing-box' && /box not found/iu.test(error.message)) return skip
   if (skip === 'not-found' && error.type === 'not-found') return skip
@@ -53,9 +53,9 @@ function readSkipReason(error: SdkError, skip: ReadSkipReason | undefined): Read
  * @param run The read call.
  * @returns The read result, or undefined for an expected absence with `skip`.
  */
-export function readWithClassification<T>(options: ReadOptions & { skip: ReadSkipReason }, run: () => Promise<T>): Promise<T | undefined>
-export function readWithClassification<T>(options: ReadOptions, run: () => Promise<T>): Promise<T>
-export async function readWithClassification<T>(options: ReadOptions, run: () => Promise<T>): Promise<T | undefined> {
+export function read<T>(options: ReadOptions & { skip: ReadSkipReason }, run: () => Promise<T>): Promise<T | undefined>
+export function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T>
+export async function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T | undefined> {
   const started = Date.now()
   try {
     return await run()
@@ -64,15 +64,15 @@ export async function readWithClassification<T>(options: ReadOptions, run: () =>
       operation: options.operation,
       ...(options.appId === undefined ? {} : { appId: options.appId }),
     })
-    const reason = readSkipReason(classified, options.skip)
+    const reason = skipReason(classified, options.skip)
     if (reason !== undefined) {
-      logReadSkipped(options.operation, reason, options.appId)
+      logReadSkip(options.operation, reason, options.appId)
       return undefined
     }
-    sdkLogger()[failureLevel(classified.type)](READ_FAILED[options.operation], {
+    getSdkLogger()[levelForFailure(classified.type)](READ_FAILED[options.operation], {
       ...(options.appId === undefined ? {} : { appId: options.appId.toString() }),
       durationMs: Date.now() - started,
-      error: failureObject(classified),
+      error: errorObject(classified),
     })
     throw classified
   }

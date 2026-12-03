@@ -69,6 +69,12 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports them only through `src/chain/clients.ts` and `src/chain/contract-errors.ts`. The lint zone enforces it.
 
+### Naming
+
+A function name describes its result and the source that produces it. Use `fetch` for chain, indexer, or contract reads; `get` for a cache or a synchronous lookup; `list` for a collection read; `load` for a composite read assembled from several reads; `send` for one submitted group; `submit` for a send that logs its final failure; `retryOn` for a submission repeated on a named recoverable failure; `fail` for a typed failure that is logged and thrown; `build` for transaction assembly without sending; and `decode`/`encode` for pure byte transforms. Pure mappers and builders may name the result directly, such as `campaignFromHeader`, `campaignFromApplication`, `pledgeGroup`, and `refundGroup`.
+
+Do not put cross-cutting behavior in a name. Classification, logging, and caching happen inside the operation; they are not the reason a function exists. Return the data the caller needs instead of a boolean predicate: classify once with `classifyChainError` and inspect `SdkError.type` or `SdkError.code`. `is`-prefixed names are not used. Event names and operation keys are frozen by the logging catalog and keep their existing spelling when a function is renamed.
+
 ### Module map
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
@@ -539,7 +545,7 @@ class SdkError extends Error {
 
 `getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
-Public reads run through `readWithClassification`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
+Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
 
 `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
@@ -554,7 +560,7 @@ Public reads run through `readWithClassification`. A thrown read failure becomes
 | `network` | The node or indexer was unreachable. |
 | `unknown` | Anything the classifier does not recognize. |
 
-`code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `submitWithFreshProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success. `isStaleProofError` remains as a compatibility wrapper.
+`code` comes from one map in `errors.ts`. `scripts/codegen.ts` reads every ARC-56 `sourceInfo` map into `CONTRACT_ERROR_MESSAGES`, and each assert gets either an explicit code for a failure the SDK acts on (`stale-proof`, `routing` via `campaign-not-open`, `campaign-already-registered`, plus display codes such as `creator-self-pledge`, `pledging-closed`, `deadline-not-passed`, `refund-window-open`, and `campaign-max-size`) or a slug of its message, so a new contract assert is never unclassified. Only the classified `type`/`code` drives retries: stale proofs retry inside `retryOnStaleProof`, routing/not-found refunds re-route, and `registerCampaign` treats `campaign-already-registered` as success. `isStaleProofError` remains as a compatibility wrapper.
 
 `CONTRACT_ERROR_CODES` exports every resolved code as a sorted, deduplicated list. Consumer copy maps pin against it: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new assert fails the test with the missing code named.
 

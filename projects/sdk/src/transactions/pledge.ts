@@ -4,8 +4,8 @@ import type { TransactionWithSigner } from 'algosdk'
 import { hexToBytes } from 'algosdk'
 import type { TransactionComposer, WalletSession } from '../chain/clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clients.js'
-import { SdkError, classifyChainError, throwSdkError } from '../chain/errors.js'
-import { minimumFee } from '../chain/fees.js'
+import { SdkError, classifyChainError, fail } from '../chain/errors.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from '../chain/indexer.js'
 import { vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
@@ -13,9 +13,9 @@ import type { BackerLeaf } from '../claim-tree/index.js'
 import { MAX_TREE_SIZE, clearTreeCache, frontierForPledge, loadTree, pathBlobForRefund, pledgeOpUpIterations } from '../claim-tree/index.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
+import { confirmationFromResult } from './confirmation.js'
 import { registrationBox } from './register.js'
-import { submitWithFreshProof } from './submit.js'
+import { retryOnStaleProof } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -39,7 +39,7 @@ async function buildPledgeGroup(
       { operation: 'pledge', appId },
     )
   }
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)
   await waitForIndexerCatchUp()
@@ -113,14 +113,14 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
     const { composer, position, minFee, extraFee } = await buildPledgeGroup(appId, session, amountMicroAlgos)
     logWriteAttempt('pledge', { appId, sender: session.address, position, amount: amountMicroAlgos, minFee, extraFee })
     const result = await composer.send()
-    return writeConfirmation(result, { position, amount: amountMicroAlgos })
+    return confirmationFromResult(result, { position, amount: amountMicroAlgos })
   }
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'pledge', appId, { amount: amountMicroAlgos })
+    confirmation = await retryOnStaleProof(attempt, 'pledge', appId, { amount: amountMicroAlgos })
   } catch (error) {
-    throwSdkError('pledge', classifyChainError(error, { operation: 'pledge', appId }))
+    fail('pledge', classifyChainError(error, { operation: 'pledge', appId }))
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
@@ -142,7 +142,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
   const started = Date.now()
   // The AppClient drops defaultSigner when sender is passed explicitly (string vs Address identity check), so register globally like pledge/delete.
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   const attempt = async (): Promise<WriteConfirmation> => {
     await waitForIndexerCatchUp()
     const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
@@ -168,14 +168,14 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
       boxReferences: vaultBoxRef(appId),
       extraFee: microAlgos(extraFee),
     })
-    return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
+    return confirmationFromResult(result, { position: leaf.position, amount: leaf.amount })
   }
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'cancelPledge', appId, { position: leaf.position, amount: leaf.amount })
+    confirmation = await retryOnStaleProof(attempt, 'cancelPledge', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
-    throwSdkError('cancelPledge', classifyChainError(error, { operation: 'cancelPledge', appId }))
+    fail('cancelPledge', classifyChainError(error, { operation: 'cancelPledge', appId }))
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()

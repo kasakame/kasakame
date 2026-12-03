@@ -1,7 +1,7 @@
 import { getApplicationAddress } from 'algosdk'
-import { readWithClassification } from '../../chain/reads.js'
+import { read } from '../../chain/reads.js'
 import { getSdkConfig } from '../../runtime/config.js'
-import { sdkLogger } from '../../runtime/log.js'
+import { getSdkLogger } from '../../runtime/log.js'
 import type { TreeState } from '../tree.js'
 import { appendLeaf, emptyTree, nullLeaf } from '../tree.js'
 import { emptyReplayStats } from './cache.js'
@@ -28,9 +28,7 @@ export interface BackerLeaf {
  * @returns The live tree state.
  */
 export function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions = {}): Promise<TreeState> {
-  return readWithClassification({ operation: 'loadTree', appId: campaignId }, () =>
-    loadTreeState(campaignId, vaultId, vaultAddress, options),
-  )
+  return read({ operation: 'loadTree', appId: campaignId }, () => loadTreeState(campaignId, vaultId, vaultAddress, options))
 }
 
 async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions): Promise<TreeState> {
@@ -47,8 +45,8 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
     const amount = amounts.get(spend.position) ?? 0n
     state = nullLeaf(state, spend.position, amount)
   }
-  sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  sdkLogger().debug('tree.load', {
+  getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+  getSdkLogger().debug('tree.load', {
     campaignId: campaignId.toString(),
     pledges: pledges.length,
     spends: spends.length,
@@ -69,7 +67,7 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
  * @returns Live leaves owned by the viewer, with positions, amounts, and payment TxIDs for proofs.
  */
 export function fetchMyLeaves(campaignId: bigint, address: string, options: SpendOptions = {}): Promise<BackerLeaf[]> {
-  return readWithClassification({ operation: 'fetchMyLeaves', appId: campaignId }, () => loadMyLeaves(campaignId, address, options))
+  return read({ operation: 'fetchMyLeaves', appId: campaignId }, () => loadMyLeaves(campaignId, address, options))
 }
 
 /**
@@ -90,7 +88,7 @@ export async function loadMyLeaves(campaignId: bigint, address: string, options:
     .map((pledge, index) => ({ ...pledge, position: index }))
     .filter((pledge) => pledge.backer === address && !spent.has(pledge.position))
     .map(({ position, amount, txidHex }) => ({ position, amount, txidHex }))
-  sdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  sdkLogger().debug('leaves.read', { campaignId: campaignId.toString(), address, count: leaves.length })
+  getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+  getSdkLogger().debug('leaves.read', { campaignId: campaignId.toString(), address, count: leaves.length })
   return leaves
 }

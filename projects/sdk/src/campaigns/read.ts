@@ -1,11 +1,11 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { readWithClassification } from '../chain/reads.js'
+import { read } from '../chain/reads.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { SdkErrorType } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { setCachedCampaigns } from './cache.js'
@@ -57,7 +57,7 @@ function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignRead(campaign: CampaignViewModel, started: number): void {
-  sdkLogger().debug('campaign.read', {
+  getSdkLogger().debug('campaign.read', {
     appId: campaign.id.toString(),
     deleted: campaign.deleted === true,
     status: campaign.status,
@@ -74,7 +74,7 @@ function logCampaignRead(campaign: CampaignViewModel, started: number): void {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignList(registryAppId: bigint, registeredCount: number, result: CampaignListResult, started: number): void {
-  sdkLogger().debug('campaigns.list', {
+  getSdkLogger().debug('campaigns.list', {
     registryAppId: registryAppId.toString(),
     registeredCount,
     returnedCount: result.campaigns.length,
@@ -92,7 +92,7 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  * @returns Pledge in microAlgos, or undefined if the backer has no live leaves.
  */
 export function fetchMyPledge(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint | undefined> {
-  return readWithClassification({ operation: 'fetchMyPledge', appId }, async () => {
+  return read({ operation: 'fetchMyPledge', appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     if (leaves.length === 0) return
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
@@ -106,7 +106,7 @@ export function fetchMyPledge(appId: bigint, address: string, options: SpendOpti
  * @param viewerAddress Viewer's Algorand address, if any.
  * @returns The campaign with its pledge, when any.
  */
-async function withMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
+async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
   if (viewerAddress === undefined) return campaign
   const vaultFallback = campaign.status === 'failed' && (await fetchVaultBox(campaign.id))?.status === VAULT_BOX_STATUS_FAILED
   const myPledge = await fetchMyPledge(campaign.id, viewerAddress, { vaultFallback })
@@ -137,7 +137,7 @@ async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns:
   const campaigns: CampaignViewModel[] = []
   for (const app of applications) {
     if (!isCampaignApp(app)) continue
-    campaigns.push(await withMyPledge(toCampaignViewModel(app, now), viewerAddress))
+    campaigns.push(await attachMyPledge(toCampaignViewModel(app, now), viewerAddress))
   }
   return { campaigns, nowSeconds: now }
 }
@@ -170,11 +170,11 @@ async function listRegistered(
   )
   const campaigns: CampaignViewModel[] = []
   const failures: CampaignReadFailure[] = []
-  for (const read of reads) {
-    if ('failure' in read) {
-      failures.push(read.failure)
-    } else if (read.campaign !== undefined && read.campaign.deleted !== true) {
-      campaigns.push(read.campaign)
+  for (const entry of reads) {
+    if ('failure' in entry) {
+      failures.push(entry.failure)
+    } else if (entry.campaign !== undefined && entry.campaign.deleted !== true) {
+      campaigns.push(entry.campaign)
     }
   }
   return { result: { campaigns, nowSeconds: now, failures }, registeredCount: registered.size }
@@ -188,7 +188,7 @@ async function listRegistered(
  */
 export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult> {
   const started = Date.now()
-  return readWithClassification({ operation: 'listCampaigns' }, async () => {
+  return read({ operation: 'listCampaigns' }, async () => {
     const registryId = getSdkConfig().registryAppId
     if (registryId <= 0n) {
       const { campaigns, nowSeconds } = await listWithoutRegistry(viewerAddress)
@@ -214,12 +214,12 @@ export function listCampaigns(viewerAddress?: string): Promise<CampaignListResul
  */
 export function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel | undefined> {
   const started = Date.now()
-  return readWithClassification({ operation: 'getCampaign', appId, skip: 'not-found' }, async () => {
+  return read({ operation: 'getCampaign', appId, skip: 'not-found' }, async () => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
-      sdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-indexed' })
+      getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-indexed' })
       return
     }
     if (app.deleted === true) {
@@ -229,11 +229,11 @@ export function getCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: s
       return campaign
     }
     if (!isCampaignApp(app)) {
-      sdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
+      getSdkLogger().debug('campaign.read.skipped', { appId: appId.toString(), reason: 'not-a-campaign' })
       return
     }
 
-    const campaign = await withMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
+    const campaign = await attachMyPledge(toCampaignViewModel(app, nowSeconds), viewerAddress)
     logCampaignRead(campaign, started)
     return campaign
   })

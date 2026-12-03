@@ -28,7 +28,10 @@ interface WriteResult {
  * @param extra Operation-specific fields.
  * @returns The confirmation.
  */
-export function writeConfirmation(result: WriteResult, extra: Omit<WriteConfirmation, 'txIds' | 'confirmedRound'> = {}): WriteConfirmation {
+export function confirmationFromResult(
+  result: WriteResult,
+  extra: Omit<WriteConfirmation, 'txIds' | 'confirmedRound'> = {},
+): WriteConfirmation {
   const confirmedRound = result.confirmations?.[0]?.confirmedRound ?? result.confirmation?.confirmedRound
   return {
     txIds: result.txIds ?? [],

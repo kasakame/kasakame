@@ -1,5 +1,5 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 
 // Fee headroom per call: the outer call covers its inners via fee pooling, so every extra inner transaction costs one more current minimum fee.
 
@@ -9,9 +9,9 @@ import { sdkLogger } from '../runtime/log.js'
  * @param algorand The configured Algorand client.
  * @returns The minimum fee in microAlgos.
  */
-export async function minimumFee(algorand: AlgorandClient): Promise<bigint> {
+export async function fetchMinimumFee(algorand: AlgorandClient): Promise<bigint> {
   const { minFee } = await algorand.getSuggestedParams()
   const fee = BigInt(minFee)
-  sdkLogger().debug('fees.minimum', { minFee: fee.toString() })
+  getSdkLogger().debug('fees.minimum', { minFee: fee.toString() })
   return fee
 }

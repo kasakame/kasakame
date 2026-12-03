@@ -234,7 +234,7 @@ The stale-proof model below assumes each campaign write is independent and the c
 | 1 per 100 s | 5.8% | 0.34% | 2.0% |
 | 1 per 20 s | 25.9% | 6.7% | 9.5% |
 
-These are models, not production measurements. The protocol keeps the current root: the SDK clears its replay cache, rebuilds the proof, and retries once in `submitWithFreshProof`; a second failure surfaces as a retryable `stale-proof` error. A recent root for reads only does not change the send, and an epoch model adds the same spent-state cost plus settlement and refund changes.
+These are models, not production measurements. The protocol keeps the current root: the SDK clears its replay cache, rebuilds the proof, and retries once in `retryOnStaleProof`; a second failure surfaces as a retryable `stale-proof` error. A recent root for reads only does not change the send, and an epoch model adds the same spent-state cost plus settlement and refund changes.
 
 ## 8. Receipt design
 

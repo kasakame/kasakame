@@ -1,4 +1,4 @@
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { SdkErrorContext, SdkErrorOptions, SdkErrorType, SdkOperation, SdkReadOperation } from '../runtime/sdk-error.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { CONTRACT_ERROR_MESSAGES } from './contract-errors.js'
@@ -19,7 +19,7 @@ const TRACE_CONTEXT_LINES = 10
  * @param error The classified failure.
  * @returns The JSON-safe error context.
  */
-export function failureObject(error: SdkError): Record<string, unknown> {
+export function errorObject(error: SdkError): Record<string, unknown> {
   return {
     type: error.type,
     ...(error.code === undefined ? {} : { code: error.code }),
@@ -36,11 +36,11 @@ export function failureObject(error: SdkError): Record<string, unknown> {
  * @param extra Operation-specific fields to merge into the event.
  * @returns The JSON-safe failure context.
  */
-function failureContext(error: SdkError, extra: Record<string, unknown> = {}): Record<string, unknown> {
+function errorContext(error: SdkError, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     ...(error.appId === undefined ? {} : { appId: error.appId.toString() }),
     ...extra,
-    error: failureObject(error),
+    error: errorObject(error),
   }
 }
 
@@ -67,7 +67,7 @@ function diagnosticContext(error: SdkError, trace: string[] | undefined): Record
  * @param type The failure category.
  * @returns Warn for expected rejections, error for unexpected ones.
  */
-export function failureLevel(type: SdkErrorType): 'warn' | 'error' {
+export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
   return EXPECTED_FAILURE_TYPES.has(type) ? 'warn' : 'error'
 }
 
@@ -78,12 +78,12 @@ export function failureLevel(type: SdkErrorType): 'warn' | 'error' {
  * @param error The classified failure.
  * @param extra Operation-specific fields to merge into the event.
  */
-export function logSdkFailure(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
+export function logFailure(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
   const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
-    sdkLogger().debug('contract.diagnostic', diagnosticContext(error, trace))
+    getSdkLogger().debug('contract.diagnostic', diagnosticContext(error, trace))
   }
-  sdkLogger()[failureLevel(error.type)](failureEventFor(operation), failureContext(error, extra))
+  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation), errorContext(error, extra))
 }
 
 /**
@@ -94,8 +94,8 @@ export function logSdkFailure(operation: SdkOperation | SdkReadOperation, error:
  * @param extra Operation-specific fields to merge into the event.
  * @throws {SdkError} Always.
  */
-export function throwSdkError(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
-  logSdkFailure(operation, error, extra)
+export function fail(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
+  logFailure(operation, error, extra)
   throw error
 }
 
@@ -107,8 +107,8 @@ export function throwSdkError(operation: SdkOperation | SdkReadOperation, error:
  * @param extra Operation-specific fields to merge into the failure event.
  * @throws {SdkError} Always.
  */
-export function validationError(message: string, operation: SdkOperation, extra: Record<string, unknown> = {}): never {
-  throwSdkError(operation, new SdkError('validation', message, { operation }), extra)
+export function failValidation(message: string, operation: SdkOperation, extra: Record<string, unknown> = {}): never {
+  fail(operation, new SdkError('validation', message, { operation }), extra)
 }
 
 // Codes the SDK acts on, plus messages whose text differs from the contract assert but means the same failure.
@@ -143,7 +143,7 @@ const NOT_FOUND_PATTERN = /not found|does not exist/iu
  * @param message The contract assert text.
  * @returns A lowercase hyphenated code.
  */
-function slug(message: string): string {
+function slugify(message: string): string {
   return message
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, '-')
@@ -171,12 +171,12 @@ function errorCodeFor(text: string): string | undefined {
   if (explicit !== undefined) return explicit
   const contractMessage = contractMessageFor(text)
   if (contractMessage === undefined) return undefined
-  return MESSAGE_CODES[contractMessage] ?? slug(contractMessage)
+  return MESSAGE_CODES[contractMessage] ?? slugify(contractMessage)
 }
 
 /** Stable code for every generated contract assert, sorted and deduplicated. */
 export const CONTRACT_ERROR_CODES: readonly string[] = [
-  ...new Set(CONTRACT_ERROR_MESSAGES.map((message) => MESSAGE_CODES[message] ?? slug(message))),
+  ...new Set(CONTRACT_ERROR_MESSAGES.map((message) => MESSAGE_CODES[message] ?? slugify(message))),
 ].sort()
 
 /** The assert message and optional contract diagnostics from a logic error. */
@@ -193,7 +193,7 @@ interface LogicDetails {
  * @param value Value to check.
  * @returns True for non-null objects.
  */
-function isRecord(value: unknown): value is Record<string, unknown> {
+function recordLike(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -203,7 +203,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @param value Value to check.
  * @returns True for arrays.
  */
-function isUnknownArray(value: unknown): value is unknown[] {
+function arrayLike(value: unknown): value is unknown[] {
   return Array.isArray(value)
 }
 
@@ -215,7 +215,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
  */
 function traceFromProgram(error: Record<string, unknown>): string[] | undefined {
   const { program, teal_line: tealLine } = error
-  if (!isUnknownArray(program) || typeof tealLine !== 'number' || tealLine <= 0) return undefined
+  if (!arrayLike(program) || typeof tealLine !== 'number' || tealLine <= 0) return undefined
   const lines = program.filter((line): line is string => typeof line === 'string')
   if (lines.length === 0) return undefined
   const start = Math.max(0, tealLine - TRACE_CONTEXT_LINES)
@@ -233,10 +233,10 @@ function traceFromProgram(error: Record<string, unknown>): string[] | undefined 
  * @returns Up to 20 trace lines, or undefined when none are usable.
  */
 function traceFromLed(traces: unknown): string[] | undefined {
-  if (!isUnknownArray(traces)) return undefined
+  if (!arrayLike(traces)) return undefined
   const lines = traces.flatMap((trace): string[] => {
     if (typeof trace === 'string') return [trace]
-    if (!isRecord(trace)) return []
+    if (!recordLike(trace)) return []
     const { source, line, pc } = trace
     if (typeof source === 'string') {
       return [typeof line === 'number' ? `${String(line)}: ${source}` : source]
@@ -253,9 +253,9 @@ function traceFromLed(traces: unknown): string[] | undefined {
  * @returns The logic-error details, or undefined for another error shape.
  */
 function logicDetails(error: unknown): LogicDetails | undefined {
-  if (!isRecord(error)) return undefined
+  if (!recordLike(error)) return undefined
   const { led } = error
-  if (!isRecord(led)) return undefined
+  if (!recordLike(led)) return undefined
   const { msg: message, txId, pc, traces } = led
   if (typeof message !== 'string') return undefined
   const trace = traceFromProgram(error) ?? traceFromLed(traces)
@@ -268,24 +268,14 @@ function logicDetails(error: unknown): LogicDetails | undefined {
 }
 
 /**
- * Whether the failure text reports a missing resource.
- *
- * @param text The failure text.
- * @returns True for a 404, a missing application, or another not-found response.
- */
-function isNotFound(text: string): boolean {
-  return /\b404\b|no application found/iu.test(text) || NOT_FOUND_PATTERN.test(text)
-}
-
-/**
  * Infer the failure type from its text and code.
  *
  * @param text The failure text.
  * @param code The resolved assert code, if any.
  * @returns The failure category.
  */
-function typeFor(text: string, code: string | undefined): SdkErrorType {
-  if (isNotFound(text)) return 'not-found'
+function errorTypeFor(text: string, code: string | undefined): SdkErrorType {
+  if (/\b404\b|no application found/iu.test(text) || NOT_FOUND_PATTERN.test(text)) return 'not-found'
   if (NETWORK_PATTERN.test(text)) return 'network'
   if (code === undefined) return 'unknown'
   return TYPE_BY_CODE[code] ?? 'chain-state'
@@ -371,7 +361,7 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
   const text = led?.message ?? message
   const code = errorCodeFor(text)
   const txId = context.txId ?? led?.txId
-  return new SdkError(typeFor(text, code), message, classifyOptions(context, txId, code, led, error))
+  return new SdkError(errorTypeFor(text, code), message, classifyOptions(context, txId, code, led, error))
 }
 
 /**
@@ -382,25 +372,4 @@ export function classifyChainError(error: unknown, context: SdkErrorContext = {}
  */
 export function isStaleProofError(error: unknown): boolean {
   return classifyChainError(error).type === 'stale-proof'
-}
-
-/**
- * Whether a refund failed because the campaign path stopped being valid (vault box settled, or campaign deleted) between the box read and the send.
- *
- * @param error The failure from a chain submission.
- * @returns True when re-reading the vault box and rebuilding the refund once is correct.
- */
-export function isCampaignRoutingError(error: unknown): boolean {
-  const { type } = classifyChainError(error)
-  return type === 'routing' || type === 'not-found'
-}
-
-/**
- * Whether registration failed because the campaign is already registered.
- *
- * @param error The failure from the registration send.
- * @returns True when the registration already landed and the failure is a retry race.
- */
-export function isAlreadyRegisteredError(error: unknown): boolean {
-  return classifyChainError(error).code === 'campaign-already-registered'
 }

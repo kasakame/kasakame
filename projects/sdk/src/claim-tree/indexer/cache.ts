@@ -1,5 +1,5 @@
 import type algosdk from 'algosdk'
-import { sdkLogger } from '../../runtime/log.js'
+import { getSdkLogger } from '../../runtime/log.js'
 
 // Session memo for campaign app calls, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
@@ -36,10 +36,10 @@ export function emptyReplayStats(): ReplayStats {
  */
 export function clearTreeCache(): void {
   for (const key of appCallCache.keys()) {
-    sdkLogger().debug('tree.cache.evict', { kind: 'calls', key: key.toString(), reason: 'cleared' })
+    getSdkLogger().debug('tree.cache.evict', { kind: 'calls', key: key.toString(), reason: 'cleared' })
   }
   for (const key of blockCache.keys()) {
-    sdkLogger().debug('tree.cache.evict', { kind: 'block', key: key.toString(), reason: 'cleared' })
+    getSdkLogger().debug('tree.cache.evict', { kind: 'block', key: key.toString(), reason: 'cleared' })
   }
   appCallCache.clear()
   blockCache.clear()
@@ -55,7 +55,7 @@ export function clearTreeCache(): void {
  * @param stats Optional replay counters to update.
  * @returns The cached or freshly loaded value.
  */
-export function cached<T>(
+export function loadOnce<T>(
   cache: Map<bigint, Promise<T>>,
   key: bigint,
   load: () => Promise<T>,
@@ -68,7 +68,7 @@ export function cached<T>(
     cache.delete(key)
     cache.set(key, hit)
     if (stats !== undefined) stats.cacheHits += 1
-    sdkLogger().debug('tree.cache.hit', { kind, key: key.toString() })
+    getSdkLogger().debug('tree.cache.hit', { kind, key: key.toString() })
     return hit
   }
   const pending = load()
@@ -79,11 +79,11 @@ export function cached<T>(
     /* v8 ignore next - the size check guarantees a key */
     if (oldest.done === true) throw new Error('cache is empty')
     cache.delete(oldest.value)
-    sdkLogger().debug('tree.cache.evict', { kind, key: oldest.value.toString(), reason: 'evicted' })
+    getSdkLogger().debug('tree.cache.evict', { kind, key: oldest.value.toString(), reason: 'evicted' })
   }
   void pending.catch(() => {
     cache.delete(key)
-    sdkLogger().debug('tree.cache.evict', { kind, key: key.toString(), reason: 'load-failed' })
+    getSdkLogger().debug('tree.cache.evict', { kind, key: key.toString(), reason: 'load-failed' })
   })
   return pending
 }

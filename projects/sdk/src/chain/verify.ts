@@ -1,12 +1,12 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
 import { APP_SPEC, RegistryClient } from './clients.js'
 import { classifyChainError, SdkError } from './errors.js'
-import { readWithClassification } from './reads.js'
+import { read } from './reads.js'
 
 // Byte width of the program-length prefix.
 const UINT64_BYTES = 8
@@ -39,10 +39,10 @@ function campaignProgramHash(): Uint8Array {
 export function verifyDeployment(): Promise<void> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId === 0n) {
-    sdkLogger().debug('deployment.skipped', { reason: 'no-registry' })
+    getSdkLogger().debug('deployment.skipped', { reason: 'no-registry' })
     return Promise.resolve()
   }
-  return readWithClassification({ operation: 'verifyDeployment', appId: registryAppId }, async () => {
+  return read({ operation: 'verifyDeployment', appId: registryAppId }, async () => {
     let registryHash: Uint8Array | undefined
     try {
       const registry = new RegistryClient({ algorand, appId: registryAppId })
@@ -67,7 +67,7 @@ export function verifyDeployment(): Promise<void> {
         { operation: 'verifyDeployment', appId: registryAppId },
       )
     }
-    sdkLogger().debug('deployment.verified', {
+    getSdkLogger().debug('deployment.verified', {
       registryAppId: registryAppId.toString(),
       specsVersion: SPECS_VERSION,
       programHash: bytesToHex(expectedHash),
