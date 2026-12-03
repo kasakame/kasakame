@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
 import { getSdkConfig, resetSdkConfig } from './config.js'
-import { sdkLogger } from './log.js'
+import { getSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
 
 describe('configureSdk', () => {
@@ -35,11 +35,11 @@ describe('configureSdk', () => {
 
   it('installs the structured logger and resets it when omitted', () => {
     configureTestSdk({ logger: loggerMock })
-    sdkLogger().info('configured', { a: 1 })
+    getSdkLogger().info('configured', { a: 1 })
     expect(loggerMock.info).toHaveBeenCalledWith('configured', { a: 1 })
 
     configureTestSdk()
-    sdkLogger().info('reset', { a: 2 })
+    getSdkLogger().info('reset', { a: 2 })
     expect(loggerMock.info).not.toHaveBeenCalledWith('reset', { a: 2 })
   })
 

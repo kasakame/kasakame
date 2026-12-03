@@ -2,14 +2,14 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { DELETE_EXTRA_INNERS, UNREGISTER_EXTRA_INNERS } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { campaignClientFor, registryClientFor } from '../chain/clients.js'
-import { minimumFee } from '../chain/fees.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultConfig, vaultBoxRef } from '../chain/vault.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
-import { submitWithClassification } from './submit.js'
+import { confirmationFromResult } from './confirmation.js'
+import { submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
@@ -23,7 +23,7 @@ import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
  */
 async function buildUnregister(appId: bigint, session: WalletSession, registryAppId: bigint, extraFee: bigint) {
   if (registryAppId === 0n) {
-    sdkLogger().debug('campaign.unregister.skipped', { appId: appId.toString(), reason: 'no-registry' })
+    getSdkLogger().debug('campaign.unregister.skipped', { appId: appId.toString(), reason: 'no-registry' })
     return
   }
   const registryClient = registryClientFor(session, registryAppId)
@@ -33,7 +33,7 @@ async function buildUnregister(appId: bigint, session: WalletSession, registryAp
     appReferences: [appId],
     extraFee: microAlgos(extraFee),
   })
-  sdkLogger().debug('campaign.unregister.requested', {
+  getSdkLogger().debug('campaign.unregister.requested', {
     appId: appId.toString(),
     sender: session.address,
     registryAppId: registryAppId.toString(),
@@ -71,7 +71,7 @@ async function buildDelete(appId: bigint, session: WalletSession, vaultAppId: bi
 export async function deleteCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const started = Date.now()
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)
   const composer = algorand.send.newGroup()
@@ -91,12 +91,12 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
     },
     { unregister: hasUnregister },
   )
-  const result = await submitWithClassification('deleteCampaign', () => composer.send(), appId, { unregister: hasUnregister })
+  const result = await submit('deleteCampaign', () => composer.send(), appId, { unregister: hasUnregister })
   await waitForIndexerCatchUpBestEffort()
-  const confirmation = writeConfirmation(result, { appId })
+  const confirmation = confirmationFromResult(result, { appId })
   const durationMs = Date.now() - started
   if (hasUnregister) {
-    sdkLogger().info('campaign.unregister.confirmed', {
+    getSdkLogger().info('campaign.unregister.confirmed', {
       appId: appId.toString(),
       sender: session.address,
       registryAppId: effectiveRegistryId.toString(),

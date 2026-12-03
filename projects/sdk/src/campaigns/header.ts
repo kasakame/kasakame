@@ -1,11 +1,11 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
-import { logReadSkipped, readWithClassification } from '../chain/reads.js'
+import { logReadSkip, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import { fetchVaultBox } from '../chain/vault.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
@@ -144,7 +144,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   if (box !== undefined) {
     const status = vaultStatus(box.status)
     const raisedMicroAlgos = box.paidIn - box.paidOut
-    sdkLogger().debug('campaign.recovered', {
+    getSdkLogger().debug('campaign.recovered', {
       appId: application.id.toString(),
       source: 'vault-box',
       status,
@@ -154,7 +154,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   }
   const claimedPayout = await claimedFromHistory(application, deadlineSeconds)
   if (claimedPayout !== undefined) {
-    sdkLogger().debug('campaign.recovered', {
+    getSdkLogger().debug('campaign.recovered', {
       appId: application.id.toString(),
       source: 'claim-history',
       status: 'claimed',
@@ -164,7 +164,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   }
   // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
   const status = goalMicroAlgos === 0n ? 'failed' : 'open'
-  sdkLogger().debug('campaign.recovered', {
+  getSdkLogger().debug('campaign.recovered', {
     appId: application.id.toString(),
     source: 'fallback',
     status,
@@ -195,11 +195,11 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
  * @returns The campaign header, or undefined when the application is not indexed.
  */
 export function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader | undefined> {
-  return readWithClassification({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
+  return read({ operation: 'fetchCampaignHeader', appId, skip: 'not-found' }, async () => {
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const { application } = response
     if (!application) {
-      logReadSkipped('fetchCampaignHeader', 'not-found', appId)
+      logReadSkip('fetchCampaignHeader', 'not-found', appId)
       return
     }
     return headerFromApplication(application)

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { loggerMock } from '../test/logger.js'
-import { logReadSkipped, readWithClassification } from './reads.js'
+import { logReadSkip, read } from './reads.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -13,14 +13,14 @@ function rejectRead(error: Error): Promise<string> {
   return Promise.reject(error)
 }
 
-describe('readWithClassification', () => {
+describe('read', () => {
   it('returns the read result', async () => {
-    await expect(readWithClassification({ operation: 'getCampaign' }, () => Promise.resolve('ok'))).resolves.toBe('ok')
+    await expect(read({ operation: 'getCampaign' }, () => Promise.resolve('ok'))).resolves.toBe('ok')
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
   it('skips a missing box and logs the reason with the app id', async () => {
-    const result = await readWithClassification({ operation: 'fetchVaultBox', appId: 9n, skip: 'missing-box' }, () =>
+    const result = await read({ operation: 'fetchVaultBox', appId: 9n, skip: 'missing-box' }, () =>
       rejectRead(new SdkError('unknown', 'box not found')),
     )
 
@@ -31,7 +31,7 @@ describe('readWithClassification', () => {
   })
 
   it('skips a not-found read without an app id', async () => {
-    const result = await readWithClassification({ operation: 'getCampaign', skip: 'not-found' }, () =>
+    const result = await read({ operation: 'getCampaign', skip: 'not-found' }, () =>
       rejectRead(new SdkError('not-found', 'application 9 not found')),
     )
 
@@ -41,9 +41,7 @@ describe('readWithClassification', () => {
 
   it('logs an unexpected failure at error with the tx id', async () => {
     const failure = new SdkError('network', 'down', { txId: 'TX' })
-    const thrown = await readWithClassification({ operation: 'listCampaigns' }, () => Promise.reject(failure)).catch(
-      (error: unknown) => error,
-    )
+    const thrown = await read({ operation: 'listCampaigns' }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'network', operation: 'listCampaigns', txId: 'TX', message: 'down' })
     expect(thrown.cause).toBe(failure)
@@ -58,9 +56,7 @@ describe('readWithClassification', () => {
 
   it('logs an expected failure at warn without a tx id', async () => {
     const failure = new SdkError('routing', 'campaign is not open')
-    const thrown = await readWithClassification({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch(
-      (error: unknown) => error,
-    )
+    const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'routing', operation: 'getCampaign', appId: 9n, message: 'campaign is not open' })
     expect(thrown.cause).toBe(failure)
@@ -75,7 +71,7 @@ describe('readWithClassification', () => {
   })
 
   it('returns undefined without logging when the operation has no skip event', async () => {
-    const result = await readWithClassification({ operation: 'fetchChainTimestamp', skip: 'not-found' }, () =>
+    const result = await read({ operation: 'fetchChainTimestamp', skip: 'not-found' }, () =>
       rejectRead(new SdkError('not-found', 'application 9 not found')),
     )
 
@@ -85,7 +81,7 @@ describe('readWithClassification', () => {
 
   it('does not skip a different failure when a skip is configured', async () => {
     const failure = new SdkError('network', 'down')
-    const thrown = await readWithClassification({ operation: 'fetchVaultBox', skip: 'missing-box' }, () => Promise.reject(failure)).catch(
+    const thrown = await read({ operation: 'fetchVaultBox', skip: 'missing-box' }, () => Promise.reject(failure)).catch(
       (error: unknown) => error,
     )
     assert(thrown instanceof SdkError)
@@ -94,7 +90,7 @@ describe('readWithClassification', () => {
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkipped('getCampaign', 'not-a-campaign')
+    logReadSkip('getCampaign', 'not-a-campaign')
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
   })
 })

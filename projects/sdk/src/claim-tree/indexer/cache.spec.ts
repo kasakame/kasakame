@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
 import { loggerMock } from '../../test/logger.js'
 import { clearTreeCache, fetchPledges } from '../index.js'
-import { TREE_CACHE_MAX_ENTRIES, cached } from './cache.js'
+import { TREE_CACHE_MAX_ENTRIES, loadOnce } from './cache.js'
 import { BACKER_A, CAMPAIGN, VAULT, blockMock, indexerMock, payment, pledgeCall, searchMock, setupIndexer } from './test-fixtures.js'
 
 beforeEach(setupIndexer)
@@ -67,7 +67,7 @@ describe('tree cache', () => {
     setSdkLogger(loggerMock)
     const memo = new Map<bigint, Promise<number>>()
     for (let i = 0; i <= TREE_CACHE_MAX_ENTRIES; i += 1) {
-      void cached(memo, BigInt(i), () => Promise.resolve(i), 'calls')
+      void loadOnce(memo, BigInt(i), () => Promise.resolve(i), 'calls')
     }
 
     expect(memo.size).toBe(TREE_CACHE_MAX_ENTRIES)
@@ -78,12 +78,12 @@ describe('tree cache', () => {
 
   it('promotes a hit so the shared vault entry stays', () => {
     const memo = new Map<bigint, Promise<number>>()
-    void cached(memo, 0n, () => Promise.resolve(0), 'calls')
+    void loadOnce(memo, 0n, () => Promise.resolve(0), 'calls')
     for (let i = 1; i < TREE_CACHE_MAX_ENTRIES; i += 1) {
-      void cached(memo, BigInt(i), () => Promise.resolve(i), 'calls')
+      void loadOnce(memo, BigInt(i), () => Promise.resolve(i), 'calls')
     }
-    void cached(memo, 0n, () => Promise.reject(new Error('must not reload')), 'calls')
-    void cached(memo, BigInt(TREE_CACHE_MAX_ENTRIES), () => Promise.resolve(TREE_CACHE_MAX_ENTRIES), 'calls')
+    void loadOnce(memo, 0n, () => Promise.reject(new Error('must not reload')), 'calls')
+    void loadOnce(memo, BigInt(TREE_CACHE_MAX_ENTRIES), () => Promise.resolve(TREE_CACHE_MAX_ENTRIES), 'calls')
 
     expect(memo.has(0n)).toBe(true)
     expect(memo.has(1n)).toBe(false)
@@ -92,11 +92,11 @@ describe('tree cache', () => {
   it('refetches a key evicted by the bound', async () => {
     const memo = new Map<bigint, Promise<number>>()
     const load = vi.fn<() => Promise<number>>(() => Promise.resolve(1))
-    await cached(memo, 1n, load, 'calls')
+    await loadOnce(memo, 1n, load, 'calls')
     for (let i = 2; i <= TREE_CACHE_MAX_ENTRIES + 1; i += 1) {
-      void cached(memo, BigInt(i), () => Promise.resolve(i), 'calls')
+      void loadOnce(memo, BigInt(i), () => Promise.resolve(i), 'calls')
     }
-    await cached(memo, 1n, load, 'calls')
+    await loadOnce(memo, 1n, load, 'calls')
 
     expect(load).toHaveBeenCalledTimes(2)
   })

@@ -1,8 +1,8 @@
-import { classifyChainError, throwSdkError } from '../chain/errors.js'
+import { classifyChainError, fail } from '../chain/errors.js'
 import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { SdkOperation } from '../runtime/sdk-error.js'
 
 /**
@@ -13,7 +13,7 @@ import type { SdkOperation } from '../runtime/sdk-error.js'
  * @param appId The application the write targets, when known.
  * @returns The send result.
  */
-export async function classifySubmission<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<T> {
+export async function send<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<T> {
   try {
     return await run()
   } catch (error) {
@@ -30,16 +30,16 @@ export async function classifySubmission<T>(operation: SdkOperation, run: () => 
  * @param extra Operation-specific fields to merge into the failure event.
  * @returns The send result.
  */
-export async function submitWithClassification<T>(
+export async function submit<T>(
   operation: SdkOperation,
   run: () => Promise<T>,
   appId?: bigint,
   extra: Record<string, unknown> = {},
 ): Promise<T> {
   try {
-    return await classifySubmission(operation, run, appId)
+    return await send(operation, run, appId)
   } catch (error) {
-    throwSdkError(operation, classifyChainError(error), extra)
+    fail(operation, classifyChainError(error), extra)
   }
 }
 
@@ -60,22 +60,22 @@ export interface SdkWriteContext {
  * @param context Optional leaf position and amount for the retry event.
  * @returns The result of the successful run.
  */
-export async function submitWithFreshProof<T>(
+export async function retryOnStaleProof<T>(
   run: () => Promise<T>,
   operation: ProofRetryOperation,
   appId: bigint,
   context: SdkWriteContext = {},
 ): Promise<T> {
-  const submit = async (): Promise<T> => {
+  const attempt = async (): Promise<T> => {
     clearTreeCache()
     return await run()
   }
   try {
-    return await submit()
+    return await attempt()
   } catch (error) {
     const classified = classifyChainError(error, { operation, appId })
     if (classified.type !== 'stale-proof') throw classified
-    sdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
+    getSdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
       ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),
@@ -83,7 +83,7 @@ export async function submitWithFreshProof<T>(
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
     try {
-      return await submit()
+      return await attempt()
     } catch (retryError) {
       throw classifyChainError(retryError, { operation, appId })
     }

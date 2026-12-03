@@ -2,13 +2,13 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { CLAIM_EXTRA_INNERS } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { campaignClientFor } from '../chain/clients.js'
-import { minimumFee } from '../chain/fees.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerRound } from '../chain/indexer.js'
 import { vaultBoxRef } from '../chain/vault.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
-import { submitWithClassification } from './submit.js'
+import { confirmationFromResult } from './confirmation.js'
+import { submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
@@ -23,11 +23,11 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
   const started = Date.now()
   // Same signer registration as pledge (see cancelPledge): without it the send always throws "No signer found".
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   const extraFee = CLAIM_EXTRA_INNERS * minFee
   logWriteAttempt('claim', { appId, sender: session.address, minFee, extraFee })
   const client = campaignClientFor(appId, session)
-  const result = await submitWithClassification(
+  const result = await submit(
     'claim',
     () =>
       client.send.claim({
@@ -39,7 +39,7 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
     appId,
   )
 
-  const confirmation = writeConfirmation(result, { appId })
+  const confirmation = confirmationFromResult(result, { appId })
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { readWithClassification } from '../chain/reads.js'
+import { read } from '../chain/reads.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
-import { submitWithClassification } from '../transactions/submit.js'
-import { createLevelLogger, sdkLogger, setSdkLogger } from './log.js'
+import { submit } from '../transactions/submit.js'
+import { createLevelLogger, getSdkLogger, setSdkLogger } from './log.js'
 import { SdkError } from './sdk-error.js'
 
-describe('sdkLogger', () => {
+describe('getSdkLogger', () => {
   it('defaults to a no-op logger', () => {
-    const logger = sdkLogger()
+    const logger = getSdkLogger()
 
     expect(() => {
       logger.debug('event')
@@ -20,7 +20,7 @@ describe('sdkLogger', () => {
   it('forwards to the configured logger', () => {
     setSdkLogger(loggerMock)
 
-    sdkLogger().info('event', { a: 1 })
+    getSdkLogger().info('event', { a: 1 })
 
     expect(loggerMock.info).toHaveBeenCalledWith('event', { a: 1 })
   })
@@ -31,7 +31,7 @@ describe('setSdkLogger', () => {
     const { logger, debug, info, warn, error } = throwingLoggerMock()
     setSdkLogger(logger)
 
-    const active = sdkLogger()
+    const active = getSdkLogger()
     expect(() => {
       active.debug('debug.event')
       active.info('info.event')
@@ -49,9 +49,9 @@ describe('setSdkLogger', () => {
     const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
-    const failure = await readWithClassification({ operation: 'listCampaigns' }, () =>
-      Promise.reject(new Error('campaign is not open')),
-    ).catch((caught: unknown) => caught)
+    const failure = await read({ operation: 'listCampaigns' }, () => Promise.reject(new Error('campaign is not open'))).catch(
+      (caught: unknown) => caught,
+    )
 
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'routing', operation: 'listCampaigns' })
@@ -62,9 +62,7 @@ describe('setSdkLogger', () => {
     const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
-    const failure = await submitWithClassification('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch(
-      (caught: unknown) => caught,
-    )
+    const failure = await submit('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch((caught: unknown) => caught)
 
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'routing', operation: 'claim', appId: 9n })

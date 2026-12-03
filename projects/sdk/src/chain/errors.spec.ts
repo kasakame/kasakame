@@ -3,15 +3,7 @@ import { CONTRACT_ERROR_MESSAGES } from '../generated/contract-errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import {
-  classifyChainError,
-  CONTRACT_ERROR_CODES,
-  isAlreadyRegisteredError,
-  isCampaignRoutingError,
-  isStaleProofError,
-  SdkError,
-  throwSdkError,
-} from './errors.js'
+import { classifyChainError, CONTRACT_ERROR_CODES, fail, isStaleProofError, SdkError } from './errors.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -289,24 +281,13 @@ describe('compatibility predicates', () => {
     expect(isStaleProofError(new Error('boom'))).toBe(false)
     expect(isStaleProofError('boom')).toBe(false)
   })
-
-  it('isCampaignRoutingError matches routing and not-found failures', () => {
-    expect(isCampaignRoutingError(new Error('campaign is not open'))).toBe(true)
-    expect(isCampaignRoutingError(new Error('application 9 not found'))).toBe(true)
-    expect(isCampaignRoutingError(new Error('boom'))).toBe(false)
-  })
-
-  it('isAlreadyRegisteredError matches the registration assert only', () => {
-    expect(isAlreadyRegisteredError(new Error('campaign already registered'))).toBe(true)
-    expect(isAlreadyRegisteredError(new Error('boom'))).toBe(false)
-  })
 })
 
-describe('throwSdkError', () => {
+describe('fail', () => {
   it('logs a bare failure without optional context', () => {
     const error = new SdkError('unknown', 'boom')
 
-    expect(() => throwSdkError('pledge', error)).toThrow(error)
+    expect(() => fail('pledge', error)).toThrow(error)
     expect(loggerMock.error).toHaveBeenCalledWith('pledge.failed', {
       error: { type: 'unknown', message: 'boom', name: 'SdkError' },
     })
@@ -315,7 +296,7 @@ describe('throwSdkError', () => {
   it('uses the read failure event for a read operation', () => {
     const error = new SdkError('not-found', 'missing')
 
-    expect(() => throwSdkError('getCampaign', error)).toThrow(error)
+    expect(() => fail('getCampaign', error)).toThrow(error)
     expect(loggerMock.warn).toHaveBeenCalledWith('campaign.read.failed', {
       error: { type: 'not-found', message: 'missing', name: 'SdkError' },
     })
@@ -331,7 +312,7 @@ describe('throwSdkError', () => {
       trace: ['op 1'],
     })
 
-    expect(() => throwSdkError('claim', error)).toThrow(error)
+    expect(() => fail('claim', error)).toThrow(error)
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
       operation: 'claim',
       appId: '9',
@@ -348,17 +329,17 @@ describe('throwSdkError', () => {
   it('caps the diagnostic trace and skips an empty trace', () => {
     const trace = Array.from({ length: 30 }, (_, index) => `op ${String(index)}`)
     const error = new SdkError('chain-state', 'boom', { trace })
-    expect(() => throwSdkError('pledge', error)).toThrow(error)
+    expect(() => fail('pledge', error)).toThrow(error)
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { trace: trace.slice(0, 20) })
 
     vi.clearAllMocks()
     const pcOnly = new SdkError('chain-state', 'boom', { pc: 4 })
-    expect(() => throwSdkError('pledge', pcOnly)).toThrow(pcOnly)
+    expect(() => fail('pledge', pcOnly)).toThrow(pcOnly)
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { pc: 4 })
 
     vi.clearAllMocks()
     const emptyTrace = new SdkError('chain-state', 'boom', { trace: [] })
-    expect(() => throwSdkError('pledge', emptyTrace)).toThrow(emptyTrace)
+    expect(() => fail('pledge', emptyTrace)).toThrow(emptyTrace)
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 })

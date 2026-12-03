@@ -1,8 +1,8 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
-import { logReadSkipped, readWithClassification } from '../chain/reads.js'
+import { logReadSkip, read } from '../chain/reads.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import { decodeBoxAppId } from './decode.js'
 
 // Box name prefixes: a single byte plus an 8-byte big-endian campaign app id.
@@ -17,7 +17,7 @@ const INDEXER_PAGE_LIMIT = 1000
  * @returns The set of registered campaign app ids.
  */
 export function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
-  return readWithClassification({ operation: 'fetchRegisteredCampaignIds', appId: registryId }, () => loadRegisteredCampaignIds(registryId))
+  return read({ operation: 'fetchRegisteredCampaignIds', appId: registryId }, () => loadRegisteredCampaignIds(registryId))
 }
 
 async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
@@ -44,7 +44,7 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
     }
     nextToken = token
   } while (nextToken !== undefined)
-  sdkLogger().debug('registry.scan', {
+  getSdkLogger().debug('registry.scan', {
     registryAppId: registryId.toString(),
     pages,
     boxes: boxesRead,
@@ -64,21 +64,21 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
 export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId <= 0n) {
-    sdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: false })
+    getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: false })
     return false
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-  const result = await readWithClassification({ operation: 'isRegistered', appId, skip: 'missing-box' }, async () => {
+  const result = await read({ operation: 'isRegistered', appId, skip: 'missing-box' }, async () => {
     const value = await registryClient.state.box.registered.value(appId)
     if (value === undefined) {
-      logReadSkipped('isRegistered', 'missing-box', appId)
+      logReadSkip('isRegistered', 'missing-box', appId)
       return false
     }
     return true
   })
   const registered = result ?? false
-  sdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
+  getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
   return registered
 }
 
@@ -112,7 +112,7 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
     }
     nextToken = token
   } while (nextToken !== undefined)
-  sdkLogger().debug('vault.scan', {
+  getSdkLogger().debug('vault.scan', {
     vaultAppId: vaultId.toString(),
     pages,
     boxes: boxesRead,
@@ -128,7 +128,7 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
  * @returns The campaign app ids.
  */
 export function enumerateCampaigns(): Promise<Set<bigint>> {
-  return readWithClassification({ operation: 'enumerateCampaigns' }, async () => {
+  return read({ operation: 'enumerateCampaigns' }, async () => {
     const { registryAppId, vaultAppId } = getSdkConfig()
     const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
     const vaulted = await fetchVaultCampaignIds(vaultAppId)

@@ -3,18 +3,18 @@ import type { TransactionWithSigner } from 'algosdk'
 import { hexToBytes } from 'algosdk'
 import type { TransactionComposer, WalletSession } from '../chain/clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clients.js'
-import { classifyChainError, isCampaignRoutingError, throwSdkError } from '../chain/errors.js'
-import { minimumFee } from '../chain/fees.js'
+import { classifyChainError, fail } from '../chain/errors.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { sdkLogger } from '../runtime/log.js'
+import { getSdkLogger } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { writeConfirmation } from './confirmation.js'
-import { submitWithFreshProof } from './submit.js'
+import { confirmationFromResult } from './confirmation.js'
+import { retryOnStaleProof } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -33,7 +33,7 @@ async function buildRefundGroup(
   const { algorand, vaultAppId } = getSdkConfig()
   // Same signer registration as cancelPledge (see above): without it both the campaign and vault paths fail.
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await minimumFee(algorand)
+  const minFee = await fetchMinimumFee(algorand)
   await waitForIndexerCatchUp()
   const box = await fetchVaultBox(appId)
   const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
@@ -107,18 +107,16 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
       extraFee,
     })
     const result = await composer.send()
-    return writeConfirmation(result, { position: leaf.position, amount: leaf.amount })
+    return confirmationFromResult(result, { position: leaf.position, amount: leaf.amount })
   }
 
   let confirmation: WriteConfirmation
   try {
-    confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
+    confirmation = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
   } catch (error) {
-    if (!isCampaignRoutingError(error)) {
-      throwSdkError('refund', classifyChainError(error, { operation: 'refund', appId }))
-    }
-    const classified = classifyChainError(error)
-    sdkLogger().debug('refund.reroute', {
+    const classified = classifyChainError(error, { operation: 'refund', appId })
+    if (classified.type !== 'routing' && classified.type !== 'not-found') fail('refund', classified)
+    getSdkLogger().debug('refund.reroute', {
       appId: appId.toString(),
       type: classified.type,
       ...(classified.code === undefined ? {} : { code: classified.code }),
@@ -129,9 +127,9 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
     })
     // The box settled or the campaign vanished between our read and the send: re-read the box and route once more.
     try {
-      confirmation = await submitWithFreshProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
+      confirmation = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
     } catch (retryError) {
-      throwSdkError('refund', classifyChainError(retryError, { operation: 'refund', appId }))
+      fail('refund', classifyChainError(retryError, { operation: 'refund', appId }))
     }
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
