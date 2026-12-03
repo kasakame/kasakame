@@ -9,7 +9,7 @@ import {
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { classifyChainError, failValidation, logFailure } from '../chain/errors.js'
+import { failValidation, logFailure } from '../chain/errors.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
@@ -84,13 +84,9 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
     return { registered: true, skipped: true }
   }
   const started = Date.now()
-  try {
-    const registerResult = await send('registerCampaign', () => sendRegistration(appId, session), appId)
-    const confirmation = confirmationFromResult(registerResult)
-    logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
-    return { registered: true, registerTxIds: confirmation.txIds }
-  } catch (error) {
-    const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
+  const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
+  if ('error' in outcome) {
+    const classified = outcome.error
     if (classified.code === 'campaign-already-registered') {
       logWriteSkipped('registerCampaign', appId, 'already-registered', {
         message: classified.message,
@@ -101,6 +97,9 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
     logFailure('registerCampaign', classified)
     return { registered: false, registerError: classified }
   }
+  const confirmation = confirmationFromResult(outcome.value)
+  logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  return { registered: true, registerTxIds: confirmation.txIds }
 }
 
 /**

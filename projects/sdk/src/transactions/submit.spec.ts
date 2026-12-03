@@ -28,6 +28,10 @@ describe('submission wrappers', () => {
     })
   })
 
+  it('retryOnStaleProof returns the first successful value', async () => {
+    await expect(retryOnStaleProof(() => Promise.resolve('ok'), 'pledge', 9n)).resolves.toStrictEqual({ value: 'ok' })
+  })
+
   it('retryOnStaleProof retries a stale proof once', async () => {
     let calls = 0
     const run = (): Promise<string> => {
@@ -36,7 +40,7 @@ describe('submission wrappers', () => {
       return Promise.resolve('ok')
     }
 
-    await expect(retryOnStaleProof(run, 'pledge', 9n)).resolves.toBe('ok')
+    await expect(retryOnStaleProof(run, 'pledge', 9n)).resolves.toStrictEqual({ value: 'ok' })
     expect(calls).toBe(2)
     expect(loggerMock.debug).toHaveBeenCalledWith('pledge.proof-retry', {
       appId: '9',
@@ -54,7 +58,7 @@ describe('submission wrappers', () => {
       return Promise.resolve('ok')
     }
 
-    await expect(retryOnStaleProof(run, 'cancelPledge', 9n, { position: 3, amount: 1_000_000n })).resolves.toBe('ok')
+    await expect(retryOnStaleProof(run, 'cancelPledge', 9n, { position: 3, amount: 1_000_000n })).resolves.toStrictEqual({ value: 'ok' })
     expect(loggerMock.debug).toHaveBeenCalledWith('pledge.cancel.proof-retry', {
       appId: '9',
       position: 3,
@@ -64,26 +68,24 @@ describe('submission wrappers', () => {
     })
   })
 
-  it('retryOnStaleProof surfaces a second stale proof', async () => {
-    const failure = await retryOnStaleProof(() => Promise.reject(new Error('stale or forged frontier')), 'cancelPledge', 9n).catch(
-      (error: unknown) => error,
-    )
+  it('retryOnStaleProof returns a second stale proof failure', async () => {
+    const outcome = await retryOnStaleProof(() => Promise.reject(new Error('stale or forged frontier')), 'cancelPledge', 9n)
 
-    expect(failure).toMatchObject({ type: 'stale-proof', operation: 'cancelPledge', appId: 9n })
+    expect(outcome).toMatchObject({ error: { type: 'stale-proof', operation: 'cancelPledge', appId: 9n } })
   })
 
   it('retryOnStaleProof does not retry another failure', async () => {
     let calls = 0
-    const failure = await retryOnStaleProof(
+    const outcome = await retryOnStaleProof(
       () => {
         calls += 1
         return Promise.reject(new Error('boom'))
       },
       'refund',
       9n,
-    ).catch((error: unknown) => error)
+    )
 
-    expect(failure).toMatchObject({ type: 'unknown', operation: 'refund', appId: 9n })
+    expect(outcome).toMatchObject({ error: { type: 'unknown', operation: 'refund', appId: 9n } })
     expect(calls).toBe(1)
   })
 })
