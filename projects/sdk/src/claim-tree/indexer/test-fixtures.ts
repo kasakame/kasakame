@@ -1,9 +1,10 @@
 import { encodeAddress, getApplicationAddress, hexToBytes } from 'algosdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
+import { u64be } from '../../chain/bytes.js'
 import { fakeAlgorand } from '../../test/chain.js'
 import { configureTestSdk } from '../../test/sdk.js'
-import { clearTreeCache, u64be } from '../index.js'
+import { clearTreeCache } from '../index.js'
 
 function mock(): Mock {
   return vi.fn<(...args: unknown[]) => unknown>()

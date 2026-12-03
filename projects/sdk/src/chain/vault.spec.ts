@@ -11,7 +11,7 @@ import {
   resetMocks,
   sweepTargetMock,
   vaultRegistryMock,
-} from './test-fixtures.js'
+} from '../writes/test-fixtures.js'
 import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress } from './vault.js'
 
 beforeEach(() => {

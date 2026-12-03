@@ -1,5 +1,5 @@
-import { getSdkConfig } from './config.js'
-import { sdkLogger } from './log.js'
+import { getSdkConfig } from '../runtime/config.js'
+import { sdkLogger } from '../runtime/log.js'
 
 /**
  * Poll the indexer until it has indexed at least the given round; reads right after a confirmed write can race it and return stale state.

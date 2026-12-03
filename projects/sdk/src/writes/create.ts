@@ -6,26 +6,20 @@ import {
   MIN_CAMPAIGN_DURATION_SECONDS,
   MIN_GOAL_MICRO_ALGOS,
 } from '@kasakame/constants'
-import { fetchChainTimestamp } from '../runtime/clock.js'
+import type { WalletSession } from '../chain/clients.js'
+import { CampaignFactory } from '../chain/clients.js'
+import { fetchChainTimestamp } from '../chain/clock.js'
+import { classifyChainError, isAlreadyRegisteredError, logSdkFailure, validationError } from '../chain/errors.js'
+import { minimumFee } from '../chain/fees.js'
+import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
+import { verifyDeployment } from '../chain/verify.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { waitForIndexerCatchUpBestEffort } from '../runtime/indexer.js'
 import { sdkLogger } from '../runtime/log.js'
 import type { SdkError } from '../runtime/sdk-error.js'
-import type { WalletSession } from './clients.js'
-import { CampaignFactory } from './clients.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { writeConfirmation } from './confirmation.js'
-import {
-  classifyChainError,
-  classifySubmission,
-  isAlreadyRegisteredError,
-  logSdkFailure,
-  submitWithClassification,
-  validationError,
-} from './errors.js'
-import { minimumFee } from './fees.js'
 import { sendRegister } from './register.js'
-import { verifyDeployment } from './verify.js'
+import { classifySubmission, submitWithClassification } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Result of `createCampaign`: the campaign exists, and `registered` is false when the Registry step failed. */

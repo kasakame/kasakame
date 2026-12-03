@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
 import { SdkError } from '../runtime/sdk-error.js'
 import { loggerMock } from '../test/logger.js'
-import { logReadSkipped, readWithClassification } from './read.js'
+import { logReadSkipped, readWithClassification } from './reads.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)

@@ -7,17 +7,5 @@ export { clearTreeCache, fetchMyLeaves, fetchPledges, fetchSpends, loadTree } fr
 export type { BackerLeaf, PledgeEvent, SpendEvent, SpendOptions } from './indexer/index.js'
 export { base32ToBytes, concatHashes, frontierForPledge, pathBlobForRefund, pathShape, treePathFor } from './proof.js'
 export type { AuthPath } from './proof.js'
-export {
-  appendLeaf,
-  emptyTree,
-  foldPeaks,
-  hashPair,
-  leafFor,
-  nullLeaf,
-  treeFrontier,
-  treeRoot,
-  u64be,
-  u64beDecode,
-  zeroLeaf,
-} from './tree.js'
+export { appendLeaf, emptyTree, foldPeaks, hashPair, leafFor, nullLeaf, treeFrontier, treeRoot, zeroLeaf } from './tree.js'
 export type { PledgeRecord, TreeState } from './tree.js'

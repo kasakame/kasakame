@@ -1,12 +1,12 @@
 import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../claim-tree/selectors.js'
+import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { kv, tealBytes, tealUint } from '../test/campaigns.js'
 import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { campaignBoxValueMock, vaultBox as packedVaultBox } from '../transactions/test-fixtures.js'
+import { campaignBoxValueMock, vaultBox as packedVaultBox } from '../writes/test-fixtures.js'
 import { fetchCampaignHeader } from './index.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)

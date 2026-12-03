@@ -1,12 +1,11 @@
 import { LEAF_DOMAIN_HEX } from '@kasakame/constants'
 import { sha512_256 } from '@noble/hashes/sha2.js'
 import { decodeAddress, hexToBytes } from 'algosdk'
+import { u64be } from '../chain/bytes.js'
 
 // Tree node, leaf preimage, and uint64 widths.
 const HASH_BYTES = 32
 const UINT64_BYTES = 8
-const UINT64_BYTES_BIG = 8n
-const BYTE_MASK = 0xffn
 const TREE_FANOUT = 2
 const LEAF_DOMAIN_BYTES = 1
 
@@ -51,35 +50,6 @@ export function hashPair(left: Uint8Array, right: Uint8Array): Uint8Array {
   preimage.set(left, 0)
   preimage.set(right, left.length)
   return sha512_256(preimage)
-}
-
-/**
- * Encode an unsigned 64-bit integer big-endian.
- *
- * @param value The value (must fit in 64 bits).
- * @returns 8 bytes big-endian.
- */
-export function u64be(value: bigint): Uint8Array {
-  const out = new Uint8Array(UINT64_BYTES)
-  let v = value
-  for (let i = 7; i >= 0; i--) {
-    out[i] = Number(v & BYTE_MASK)
-    v >>= UINT64_BYTES_BIG
-  }
-  return out
-}
-
-/**
- * Decode 8 bytes big-endian.
- *
- * @param value Exactly 8 bytes.
- * @returns The decoded bigint.
- */
-export function u64beDecode(value: Uint8Array): bigint {
-  if (value.length !== UINT64_BYTES) throw new Error(`bad uint64 length: ${value.length.toString()}`)
-  let v = 0n
-  for (const byte of value) v = (v << UINT64_BYTES_BIG) | BigInt(byte)
-  return v
 }
 
 /**

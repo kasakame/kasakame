@@ -10,6 +10,7 @@ import {
   SPEND_TOP_UP_OVERHEAD,
 } from '@kasakame/constants'
 import { pathShape } from './proof.js'
+import type { TreeState } from './tree.js'
 
 /**
  * Maximum campaign tree size (2^19 - 1); must match `Campaign.MAX_TREE_SIZE` - the zero-headroom fee bound funds the worst-case OpUp takes with one spare.
@@ -64,4 +65,21 @@ function popcount(n: bigint): number {
     count += Number(value & 1n)
   }
   return count
+}
+
+/** Inner transactions a campaign-path spend pays for beyond the OpUp budget. */
+export const PAYOUT_INNERS = 2
+
+/**
+ * Extra fee for a spend: the payout inner transactions for this path plus one minimum fee per OpUp iteration the contract will request.
+ *
+ * @param tree Current tree (its length is N).
+ * @param position Leaf position.
+ * @param payoutInners 2 for the campaign path (`payBack` app call + payment), 1 for the vault path (payment).
+ * @param minFee Current minimum transaction fee in microAlgos.
+ * @returns The extra fee in microAlgos.
+ */
+export function spendExtraFee(tree: TreeState, position: number, payoutInners: 1 | typeof PAYOUT_INNERS, minFee: bigint): bigint {
+  const iterations = refundOpUpIterations(BigInt(tree.leaves.length), BigInt(position))
+  return (BigInt(payoutInners) + BigInt(iterations)) * minFee
 }

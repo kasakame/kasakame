@@ -39,7 +39,8 @@ export default createBaseConfig(import.meta.dirname, {
         'src/**/*.spec.ts',
         'src/**/test-fixtures.ts',
         'src/test/**',
-        'src/transactions/clients.ts',
+        'src/chain/clients.ts',
+        'src/chain/contract-errors.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {
@@ -47,7 +48,15 @@ export default createBaseConfig(import.meta.dirname, {
           'error',
           {
             basePath: import.meta.dirname,
-            zones: [{ target: './src', from: './src/generated' }],
+            zones: [
+              { target: './src', from: './src/generated' },
+              { target: './src/runtime', from: './src/chain' },
+              { target: './src/runtime', from: ['./src/claim-tree', './src/campaigns', './src/writes'] },
+              { target: './src/chain', from: ['./src/claim-tree', './src/campaigns', './src/writes'] },
+              { target: './src/claim-tree', from: './src/campaigns' },
+              { target: './src/claim-tree', from: './src/writes' },
+              { target: './src/campaigns', from: './src/writes' },
+            ],
           },
         ],
       },
