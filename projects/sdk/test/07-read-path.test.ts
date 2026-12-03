@@ -131,7 +131,7 @@ describe('SDK read path (localnet)', () => {
       claimed: true,
       deleted: true,
     })
-    await expect(fetchVaultBox(claimedId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(claimedId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
 
     const enumerated = await fetchCampaignIds()
     expect(enumerated.has(liveId)).toBe(true)
@@ -151,7 +151,7 @@ describe('SDK read path (localnet)', () => {
     await advanceTime(fixture, MIN_REFUND_WINDOW_SECONDS + 4_000)
     await finalize(failedId, backer)
     await waitForIndexerCatchUp()
-    await expect(fetchVaultBox(failedId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(failedId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
     const afterFinalize = await fetchCampaignIds()
     expect(afterFinalize.has(failedId)).toBe(false)
     expect(afterFinalize.has(liveId)).toBe(true)

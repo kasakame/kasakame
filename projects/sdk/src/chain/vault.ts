@@ -9,11 +9,11 @@ import {
   VAULT_BOX_STATUS_OFFSET,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
-import { absenceError, SdkError } from '../errors.js'
+import { lookupError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { ClaimsVaultClient } from './clients.js'
-import { logAbsenceSkip, read } from './reads.js'
+import { logLookupSkip, read } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -61,7 +61,7 @@ export function vaultAddress(): string {
  *
  * @param appId Campaign application id.
  * @returns The unpacked box.
- * @throws {SdkError} With `type: 'not-found'` and code `vault-box-missing` when no box exists yet.
+ * @throws {SdkError} With `type: 'lookup'` and code `vault-box-missing` when no box exists yet.
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
   const started = Date.now()
@@ -70,12 +70,12 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
     if (box === undefined) {
-      logAbsenceSkip('fetchVaultBox', 'vault-box-missing', appId)
+      logLookupSkip('fetchVaultBox', 'vault-box-missing', appId)
       return
     }
     if (box.length !== VAULT_BOX_BYTES) {
-      throw new SdkError(
-        'chain-state',
+      throw SdkError.fromCode(
+        'invalid-box',
         `vault box for campaign ${appId.toString()} has ${box.length.toString()} bytes, expected ${VAULT_BOX_BYTES.toString()}`,
         { operation: 'fetchVaultBox', appId },
       )
@@ -90,7 +90,7 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
       settledAt: boxView.getBigUint64(VAULT_BOX_SETTLED_AT_OFFSET),
     }
   })
-  if (view === undefined) throw absenceError('fetchVaultBox', 'vault-box-missing', appId)
+  if (view === undefined) throw lookupError('fetchVaultBox', 'vault-box-missing', appId)
   getSdkLogger().debug('vault.box', {
     appId: appId.toString(),
     boxStatus: view.status,
@@ -114,15 +114,19 @@ export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: big
     // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
     const registryAppId = await vaultClient.state.global.registry()
     if (registryAppId === undefined) {
-      throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing registry`, { appId: vaultAppId })
+      throw SdkError.fromCode('missing-registry', `vault ${vaultAppId.toString()} is missing registry`, { appId: vaultAppId })
     }
     const window = await vaultClient.state.global.refundWindow()
     if (window === undefined) {
-      throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing refundWindow`, { appId: vaultAppId })
+      throw SdkError.fromCode('missing-refund-window', `vault ${vaultAppId.toString()} is missing refundWindow`, {
+        appId: vaultAppId,
+      })
     }
     const sweepTarget = await vaultClient.state.global.sweepTarget()
     if (sweepTarget === undefined) {
-      throw new SdkError('chain-state', `vault ${vaultAppId.toString()} is missing sweepTarget`, { appId: vaultAppId })
+      throw SdkError.fromCode('missing-sweep-target', `vault ${vaultAppId.toString()} is missing sweepTarget`, {
+        appId: vaultAppId,
+      })
     }
     getSdkLogger().debug('vault.config', {
       registryAppId: registryAppId.toString(),

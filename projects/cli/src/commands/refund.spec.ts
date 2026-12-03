@@ -152,21 +152,21 @@ describe('runRefund', () => {
   })
 
   it('rejects an unknown campaign', async () => {
-    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('lookup', 'not found', { code: 'campaign-not-found' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('turns a missing campaign into a clear error', async () => {
-    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('lookup', 'not found', { code: 'campaign-not-found' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found on testnet')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('uses the typed not-found code for a missing campaign', async () => {
-    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('not-found', 'not found', { code: 'campaign-not-indexed' }))
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new SdkError('lookup', 'not found', { code: 'campaign-not-indexed' }))
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 not found on testnet')
   })

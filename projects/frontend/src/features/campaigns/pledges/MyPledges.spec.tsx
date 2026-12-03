@@ -71,7 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
-  fetchCampaignHeaderMock.mockRejectedValue(new SdkError('not-found', 'not indexed', { code: 'campaign-not-indexed' }))
+  fetchCampaignHeaderMock.mockRejectedValue(new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' }))
   fetchMyLeavesMock.mockResolvedValue([])
   fetchChainTimestampMock.mockResolvedValue(nowSeconds)
 })
@@ -162,7 +162,7 @@ describe('MyPledges', () => {
     enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 3n, 4n]))
     fetchCampaignHeaderMock.mockImplementation((id: bigint) => {
       if (id === 2n) return Promise.reject(new Error('offline'))
-      if (id === 3n) return Promise.reject(new SdkError('not-found', 'not indexed', { code: 'campaign-not-indexed' }))
+      if (id === 3n) return Promise.reject(new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' }))
       return Promise.resolve(header(id))
     })
     fetchMyLeavesMock.mockImplementation((id: bigint) => {

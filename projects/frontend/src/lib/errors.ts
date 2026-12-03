@@ -1,5 +1,5 @@
 /**
- * Error taxonomy: the SDK classifies wallet, session, and chain failures into one typed kind/code.
+ * Error taxonomy: the SDK classifies wallet, session, chain, and client failures into one typed category/code.
  */
 
 import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
@@ -27,6 +27,15 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   'not-an-official-kasakame-campaign': 'This campaign is not registered with the official registry.',
   'campaign-is-still-live': 'The campaign is still live.',
   'already-claimed': 'This campaign has already been claimed.',
+  'stale-or-forged-frontier': 'Another pledge or refund landed first. Please try again.',
+  'proof-does-not-match-root': 'Another pledge or refund landed first. Please try again.',
+  'invalid-title': 'Check the campaign title.',
+  'invalid-metadata': 'Check the campaign image and metadata.',
+  'invalid-goal': 'Enter a goal within the allowed range.',
+  'invalid-deadline': 'Choose a deadline within the allowed range.',
+  'invalid-amount': 'Enter a pledge within the allowed range.',
+  rejected: 'Transaction rejected in your wallet.',
+  dismissed: 'Transaction cancelled.',
 }
 
 /**
@@ -68,22 +77,19 @@ export function errorMessage(error: unknown, action: FailedAction): string {
 
 function typeMessage(type: SdkErrorType, action: FailedAction): string {
   switch (type) {
-    case 'wallet-rejected':
+    case 'wallet':
       return 'Transaction rejected in your wallet.'
     case 'session':
       return actionMessage(action)
-    case 'stale-proof':
-      return 'Another pledge or refund landed first. Please try again.'
-    case 'not-found':
+    case 'lookup':
       return 'This campaign could not be found. It may have been deleted.'
     case 'network':
       return 'Could not reach the chain. Check your connection and try again.'
-    case 'routing':
-      return 'This action is no longer available. Refresh and try again.'
-    case 'registry-mismatch':
+    case 'registry':
       return 'This app is out of date with the campaign registry. Refresh and try again.'
     case 'validation':
-    case 'chain-state':
+    case 'contract':
+    case 'state':
     case 'unknown':
       return actionMessage(action)
   }

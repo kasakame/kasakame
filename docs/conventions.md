@@ -106,7 +106,7 @@ projects/backend/src/
 ```text
 projects/sdk/src/
 ├── index.ts
-├── errors.ts          SdkError, error types, operation names, generated assert pairs, codes, absences, classifier
+├── errors.ts          SdkError, error types, operation names, generated assert pairs, code families, classifier
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
 ├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, errors.ts,
 │                      events.ts, fees.ts, vault.ts, verify.ts
@@ -172,7 +172,7 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - SDK production code imports `src/generated` only through `chain/clients.ts`
   and `src/errors.ts`. `src/errors.ts` imports only the generated contract data.
 - `src/errors.ts` sits below `runtime` and `chain`; both import it for the
-  error types, operation names, `SdkErrorCode`, absence codes, and classifier.
+  error types, operation names, `SdkErrorCode`, lookup codes, and classifier.
 - The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
   `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
   not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and

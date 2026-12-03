@@ -183,7 +183,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       if (!window.error) setWindowInfo(window.value)
     } catch (loadError) {
       setError(
-        loadError instanceof SdkError && loadError.type === 'not-found'
+        loadError instanceof SdkError && loadError.type === 'lookup'
           ? 'Campaign not found (or it is not a Campaign app).'
           : 'Failed to load campaign. Is the indexer reachable?',
       )
@@ -201,7 +201,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       applyLeaves(leafResult)
     } catch (refreshError) {
       setMessage(
-        refreshError instanceof SdkError && refreshError.type === 'not-found'
+        refreshError instanceof SdkError && refreshError.type === 'lookup'
           ? 'This campaign could not be found. It may have been deleted.'
           : 'Could not refresh data. It will update on your next action.',
       )

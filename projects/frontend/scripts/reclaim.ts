@@ -74,7 +74,7 @@ async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
   try {
     campaign = await fetchCampaign(appId, ctx.now)
   } catch (error) {
-    if (!(error instanceof SdkError && error.type === 'not-found')) throw error
+    if (!(error instanceof SdkError && error.type === 'lookup')) throw error
     ctx.leftover(`#${id}: not found or not a campaign app`)
     return
   }

@@ -95,7 +95,7 @@ describe('registerCampaign', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('campaign.register.failed', {
       appId: '9',
       error: {
-        type: 'chain-state',
+        type: 'contract',
         code: 'not-an-official-kasakame-campaign',
         message: 'not an official kasakame campaign',
         name: 'SdkError',

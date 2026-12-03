@@ -25,7 +25,7 @@ describe('SDK bad-path smoke (localnet)', () => {
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
         expect(error).toMatchObject({
-          type: 'chain-state',
+          type: 'contract',
           code: 'creator-cannot-pledge-to-their-own-campaign',
           operation: 'pledge',
           appId,
@@ -54,7 +54,7 @@ describe('SDK bad-path smoke (localnet)', () => {
       snapshot,
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
-        expect(error).toMatchObject({ type: 'chain-state', code: 'pledging-is-closed', operation: 'cancelPledge', appId })
+        expect(error).toMatchObject({ type: 'contract', code: 'pledging-is-closed', operation: 'cancelPledge', appId })
         assert(error instanceof Error)
         expect(error.message).toMatch(/pledging is closed/u)
         return true
@@ -80,7 +80,7 @@ describe('SDK bad-path smoke (localnet)', () => {
       snapshot,
       (error: unknown) => {
         expect(error).toBeInstanceOf(SdkError)
-        expect(error).toMatchObject({ type: 'chain-state', code: 'deadline-has-not-passed', operation: 'refund', appId })
+        expect(error).toMatchObject({ type: 'contract', code: 'deadline-has-not-passed', operation: 'refund', appId })
         assert(error instanceof Error)
         expect(error.message).toMatch(/deadline has not passed/u)
         return true
@@ -101,7 +101,7 @@ describe('SDK bad-path smoke (localnet)', () => {
 
     const error = await refund(appId, backer, leaf).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(SdkError)
-    expect(error).toMatchObject({ type: 'stale-proof', operation: 'refund', appId })
+    expect(error).toMatchObject({ type: 'contract', operation: 'refund', appId })
     assert(error instanceof SdkError)
     expect(['stale-or-forged-frontier', 'proof-does-not-match-root']).toContain(error.code)
     expect(error.message).toMatch(/proof does not match root|stale or forged frontier/u)

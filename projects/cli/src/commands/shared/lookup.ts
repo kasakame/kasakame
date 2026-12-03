@@ -17,7 +17,7 @@ export interface ResolvedAddress {
 }
 
 function isNotFound(error: unknown): boolean {
-  return error instanceof SdkError && error.type === 'not-found'
+  return error instanceof SdkError && error.type === 'lookup'
 }
 
 /**
@@ -36,7 +36,7 @@ export function requireAppId(options: CliOptions, command: string): bigint {
 }
 
 /**
- * Fetch a campaign header, mapping an unknown app to a not-found error.
+ * Fetch a campaign header, mapping an unknown app to a lookup error.
  *
  * @param appId Campaign application id.
  * @param network The active network for the error message.

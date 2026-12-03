@@ -11,7 +11,7 @@ beforeEach(() => {
 describe('SdkError', () => {
   it('carries the type, code, context, cause, and details', () => {
     const cause = new Error('boom')
-    const error = new SdkError('chain-state', 'boom', {
+    const error = new SdkError('contract', 'boom', {
       code: 'campaign-is-not-open',
       operation: 'claim',
       appId: 42n,
@@ -25,7 +25,7 @@ describe('SdkError', () => {
     expect(error).toMatchObject({
       name: 'SdkError',
       message: 'boom',
-      type: 'chain-state',
+      type: 'contract',
       code: 'campaign-is-not-open',
       operation: 'claim',
       appId: 42n,
@@ -58,7 +58,7 @@ describe('CONTRACT_ERROR_CODES', () => {
     expect(CONTRACT_ERROR_CODES).toContain('stale-or-forged-frontier')
     expect(CONTRACT_ERROR_CODES).toContain('proof-does-not-match-root')
     expect(CONTRACT_ERROR_CODES).not.toContain('campaign-not-open')
-    expect(CONTRACT_ERROR_CODES).not.toContain('stale-proof')
+    expect(CONTRACT_ERROR_CODES).not.toContain('contract')
     expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
     expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
   })
@@ -73,7 +73,7 @@ describe('classifyChainError', () => {
 
   it('fills missing context on an existing SdkError', () => {
     const raw = new Error('boom')
-    const original = new SdkError('chain-state', 'boom', {
+    const original = new SdkError('contract', 'boom', {
       code: 'campaign-is-not-open',
       pc: 3,
       trace: ['op 1'],
@@ -84,7 +84,7 @@ describe('classifyChainError', () => {
 
     expect(merged).not.toBe(original)
     expect(merged).toMatchObject({
-      type: 'chain-state',
+      type: 'contract',
       message: 'boom',
       code: 'campaign-is-not-open',
       operation: 'claim',
@@ -99,7 +99,7 @@ describe('classifyChainError', () => {
   })
 
   it('merges one missing context field at a time', () => {
-    const base = new SdkError('routing', 'bad')
+    const base = new SdkError('contract', 'bad')
 
     const withOperation = classifyChainError(base, { operation: 'claim' })
     expect(withOperation).toMatchObject({ operation: 'claim' })
@@ -118,10 +118,10 @@ describe('classifyChainError', () => {
   })
 
   it('keeps existing fields and skips the merge when nothing is missing', () => {
-    const complete = new SdkError('routing', 'bad', { operation: 'refund', appId: 1n, txId: 'TX' })
+    const complete = new SdkError('contract', 'bad', { operation: 'refund', appId: 1n, txId: 'TX' })
     expect(classifyChainError(complete, { operation: 'claim', appId: 9n, txId: 'OTHER' })).toBe(complete)
 
-    const partial = new SdkError('routing', 'bad', { operation: 'refund', appId: 1n })
+    const partial = new SdkError('contract', 'bad', { operation: 'refund', appId: 1n })
     const merged = classifyChainError(partial, { operation: 'claim', appId: 9n, txId: 'TX' })
 
     expect(merged).toMatchObject({ operation: 'refund', appId: 1n, txId: 'TX' })
@@ -138,7 +138,7 @@ describe('classifyChainError', () => {
 
     expect(classified).toBeInstanceOf(SdkError)
     expect(classified).toMatchObject({
-      type: 'stale-proof',
+      type: 'contract',
       code: 'proof-does-not-match-root',
       operation: 'refund',
       appId: 42n,
@@ -190,62 +190,71 @@ describe('classifyChainError', () => {
 
   it('falls back to the error message when the led details are unusable', () => {
     const numericTx = Object.assign(new Error('campaign is not open'), { led: { msg: 'campaign is not open', txId: 7 } })
-    expect(classifyChainError(numericTx)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
+    expect(classifyChainError(numericTx)).toMatchObject({ type: 'contract', code: 'campaign-is-not-open' })
     expect(classifyChainError(numericTx).txId).toBeUndefined()
 
     const noLed = Object.assign(new Error('campaign is not open'), { led: 'nope' })
-    expect(classifyChainError(noLed).type).toBe('routing')
+    expect(classifyChainError(noLed).type).toBe('contract')
 
     const noMessage = Object.assign(new Error('campaign is not open'), { led: { msg: 7 } })
-    expect(classifyChainError(noMessage).type).toBe('routing')
+    expect(classifyChainError(noMessage).type).toBe('contract')
   })
 
   it('classifies a generic simulate text by the contract message inside it', () => {
     const error = new Error('transaction ABC: logic eval error: campaign is not open. Details: pc=1')
-    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
+    expect(classifyChainError(error)).toMatchObject({ type: 'contract', code: 'campaign-is-not-open' })
   })
 
   it('uses the contract message code for the SDK max-size guard', () => {
     const error = new Error('campaign reached maximum size')
-    expect(classifyChainError(error)).toMatchObject({ type: 'chain-state', code: 'campaign-reached-maximum-size' })
+    expect(classifyChainError(error)).toMatchObject({ type: 'contract', code: 'campaign-reached-maximum-size' })
   })
 
   it('generates a stable code for a contract assert without an explicit mapping', () => {
     expect(classifyChainError(new Error('only the creator can claim'))).toMatchObject({
-      type: 'chain-state',
+      type: 'contract',
       code: 'only-the-creator-can-claim',
     })
   })
 
   it('classifies not-found and network failures', () => {
     const notFound = classifyChainError(new Error('application 123 not found'))
-    expect(notFound.type).toBe('not-found')
+    expect(notFound.type).toBe('lookup')
     expect(notFound.code).toBeUndefined()
-    expect(classifyChainError(new Error('application 123 does not exist')).type).toBe('not-found')
+    expect(classifyChainError(new Error('application 123 does not exist')).type).toBe('lookup')
     const network = classifyChainError(new Error('fetch failed'))
     expect(network.type).toBe('network')
-    expect(network.code).toBeUndefined()
+    expect(network.code).toBe('unreachable')
     expect(classifyChainError(new Error('socket hang up')).type).toBe('network')
   })
 
-  it('classifies wallet rejections and dead sessions', () => {
-    expect(classifyChainError(new Error('Transaction rejected by user')).type).toBe('wallet-rejected')
-    expect(classifyChainError(new Error('Sign denied')).type).toBe('wallet-rejected')
-    expect(classifyChainError(new Error('cancelled previous request')).type).toBe('wallet-rejected')
-    expect(classifyChainError(new Error('PeraWalletConnect was not initialized correctly.')).type).toBe('session')
-    expect(classifyChainError(new Error('Wallet session expired')).type).toBe('session')
-    expect(classifyChainError(new Error('No signer found for address SOMEADDRESS')).type).toBe('session')
+  it('classifies wallet rejections, dismissals, and session variants', () => {
+    expect(classifyChainError(new Error('Transaction rejected by user')).type).toBe('wallet')
+    expect(classifyChainError(new Error('Sign denied')).type).toBe('wallet')
+    expect(classifyChainError(new Error('cancelled previous request')).type).toBe('wallet')
+    expect(classifyChainError(new Error('User dismissed the request')).code).toBe('dismissed')
+    expect(classifyChainError(new Error('PeraWalletConnect was not initialized correctly.')).code).toBe('not-initialized')
+    expect(classifyChainError(new Error('Wallet session expired')).code).toBe('expired')
+    expect(classifyChainError(new Error('Wallet has disconnected')).code).toBe('disconnected')
+    expect(classifyChainError(new Error('No signer found for address SOMEADDRESS')).code).toBe('no-signer')
+  })
+
+  it('classifies lookup, timeout, rate-limit, and server failures', () => {
+    expect(classifyChainError(new Error('no application found')).type).toBe('lookup')
+    expect(classifyChainError(new Error('request timeout')).code).toBe('timeout')
+    expect(classifyChainError(new Error('HTTP 429 too many requests')).code).toBe('rate-limited')
+    expect(classifyChainError(new Error('HTTP 503 server error')).code).toBe('server-error')
   })
 
   it('keeps a contract code ahead of wallet and session text', () => {
     const error = new Error('logic eval error: campaign is not open; the wallet request was rejected')
-    expect(classifyChainError(error)).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
+    expect(classifyChainError(error)).toMatchObject({ type: 'contract', code: 'campaign-is-not-open' })
   })
 
   it('classifies a long not-found candidate without backtracking', () => {
     const text = 'application '.repeat(10_000)
     expect(classifyChainError(new Error(text)).type).toBe('unknown')
-    expect(classifyChainError(new Error(`application ${'a'.repeat(10_000)} not found`)).type).toBe('not-found')
+    expect(classifyChainError(new Error(`application ${'a'.repeat(10_000)} not found`)).type).toBe('lookup')
   })
 
   it('leaves a non-chain failure unknown and preserves a non-Error message', () => {
@@ -301,16 +310,16 @@ describe('fail', () => {
   })
 
   it('uses the read failure event for a read operation', () => {
-    const error = new SdkError('not-found', 'missing')
+    const error = new SdkError('lookup', 'missing')
 
     expect(() => fail('getCampaign', error)).toThrow(error)
     expect(loggerMock.warn).toHaveBeenCalledWith('campaign.read.failed', {
-      error: { type: 'not-found', message: 'missing', name: 'SdkError' },
+      error: { type: 'lookup', message: 'missing', name: 'SdkError' },
     })
   })
 
   it('logs wallet and session failures at warn', () => {
-    for (const type of ['wallet-rejected', 'session'] as const) {
+    for (const type of ['wallet', 'session'] as const) {
       vi.clearAllMocks()
       const error = new SdkError(type, type)
       expect(() => fail('pledge', error)).toThrow(error)
@@ -322,7 +331,7 @@ describe('fail', () => {
   })
 
   it('logs the full classified context and a debug diagnostic', () => {
-    const error = new SdkError('chain-state', 'down', {
+    const error = new SdkError('contract', 'down', {
       operation: 'claim',
       appId: 9n,
       code: 'campaign-is-not-refundable',
@@ -341,23 +350,23 @@ describe('fail', () => {
     })
     expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'chain-state', code: 'campaign-is-not-refundable', txId: 'TX', message: 'down', name: 'SdkError' },
+      error: { type: 'contract', code: 'campaign-is-not-refundable', txId: 'TX', message: 'down', name: 'SdkError' },
     })
   })
 
   it('caps the diagnostic trace and skips an empty trace', () => {
     const trace = Array.from({ length: 30 }, (_, index) => `op ${String(index)}`)
-    const error = new SdkError('chain-state', 'boom', { trace })
+    const error = new SdkError('contract', 'boom', { trace })
     expect(() => fail('pledge', error)).toThrow(error)
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { trace: trace.slice(0, 20) })
 
     vi.clearAllMocks()
-    const pcOnly = new SdkError('chain-state', 'boom', { pc: 4 })
+    const pcOnly = new SdkError('contract', 'boom', { pc: 4 })
     expect(() => fail('pledge', pcOnly)).toThrow(pcOnly)
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { pc: 4 })
 
     vi.clearAllMocks()
-    const emptyTrace = new SdkError('chain-state', 'boom', { trace: [] })
+    const emptyTrace = new SdkError('contract', 'boom', { trace: [] })
     expect(() => fail('pledge', emptyTrace)).toThrow(emptyTrace)
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })

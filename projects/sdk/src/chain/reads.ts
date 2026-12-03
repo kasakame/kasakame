@@ -1,5 +1,5 @@
-import type { ReadAbsenceCode, ReadSkipReason, SdkError, SdkReadOperation } from '../errors.js'
-import { READ_ABSENCES, isMissingBoxFailure } from '../errors.js'
+import type { LookupErrorCode, LookupSkipReason, SdkError, SdkReadOperation } from '../errors.js'
+import { LOOKUP_ERRORS, isMissingBoxFailure } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { classifyChainError, logFailure } from './errors.js'
 import { READ_SKIP_EVENTS } from './events.js'
@@ -10,8 +10,8 @@ export interface ReadOptions {
   operation: SdkReadOperation
   /** The application the read targets, when known. */
   appId?: bigint
-  /** Return undefined for this expected absence instead of throwing. */
-  skip?: ReadAbsenceCode
+  /** Return undefined for this expected lookup instead of throwing. */
+  skip?: LookupErrorCode
 }
 
 /**
@@ -21,7 +21,7 @@ export interface ReadOptions {
  * @param reason Why the read returned no data.
  * @param appId The application the read targeted, when known.
  */
-export function logReadSkip(operation: SdkReadOperation, reason: ReadSkipReason, appId?: bigint): void {
+export function logReadSkip(operation: SdkReadOperation, reason: LookupSkipReason, appId?: bigint): void {
   const meta = READ_SKIP_EVENTS[operation]
   if (meta === undefined) return
   getSdkLogger().debug(meta.event, {
@@ -31,38 +31,38 @@ export function logReadSkip(operation: SdkReadOperation, reason: ReadSkipReason,
 }
 
 /**
- * Log an expected absence using the skip reason from the absence table.
+ * Log an expected lookup using the skip reason from the lookup table.
  *
  * @param operation The public read operation.
- * @param code The stable absence code.
+ * @param code The stable lookup code.
  * @param appId The application the read targeted, when known.
  */
-export function logAbsenceSkip(operation: SdkReadOperation, code: ReadAbsenceCode, appId?: bigint): void {
-  logReadSkip(operation, READ_ABSENCES[code].skip, appId)
+export function logLookupSkip(operation: SdkReadOperation, code: LookupErrorCode, appId?: bigint): void {
+  logReadSkip(operation, LOOKUP_ERRORS[code].skip, appId)
 }
 
 /**
- * Whether a classified read failure is the expected absence the caller opted into.
+ * Whether a classified read failure is the expected lookup the caller opted into.
  *
  * @param error The classified failure.
- * @param skip The expected absence, when configured.
+ * @param skip The expected lookup, when configured.
  * @returns The skip reason, or undefined when the failure is real.
  */
-function skipReason(error: SdkError, skip: ReadAbsenceCode | undefined): ReadSkipReason | undefined {
+function skipReason(error: SdkError, skip: LookupErrorCode | undefined): LookupSkipReason | undefined {
   if (skip === undefined) return undefined
-  const reason = READ_ABSENCES[skip].skip
+  const reason = LOOKUP_ERRORS[skip].skip
   if (reason === 'missing-box') return isMissingBoxFailure(error) ? reason : undefined
-  return error.type === 'not-found' ? reason : undefined
+  return error.type === 'lookup' ? reason : undefined
 }
 
 /**
  * Run a public read, classify and log its failure, and throw a typed `SdkError`.
  *
- * @param options The read operation and optional expected absence.
+ * @param options The read operation and optional expected lookup.
  * @param run The read call.
- * @returns The read result, or undefined for an expected absence with `skip`.
+ * @returns The read result, or undefined for an expected lookup with `skip`.
  */
-export function read<T>(options: ReadOptions & { skip: ReadAbsenceCode }, run: () => Promise<T>): Promise<T | undefined>
+export function read<T>(options: ReadOptions & { skip: LookupErrorCode }, run: () => Promise<T>): Promise<T | undefined>
 export function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T>
 export async function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T | undefined> {
   const started = Date.now()

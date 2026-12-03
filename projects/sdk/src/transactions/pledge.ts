@@ -33,8 +33,8 @@ async function buildPledgeGroup(
 ): Promise<{ composer: TransactionComposer; position: number; minFee: bigint; extraFee: bigint }> {
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   if (amountMicroAlgos < MIN_PLEDGE_MICRO_ALGOS || amountMicroAlgos > MAX_PLEDGE_MICRO_ALGOS) {
-    throw new SdkError(
-      'validation',
+    throw SdkError.fromCode(
+      'invalid-amount',
       `pledge amount must be between ${String(MIN_PLEDGE_MICRO_ALGOS)} and ${String(MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
       { operation: 'pledge', appId },
     )
@@ -46,8 +46,7 @@ async function buildPledgeGroup(
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
-    throw new SdkError('chain-state', 'campaign reached maximum size', {
-      code: 'campaign-reached-maximum-size',
+    throw SdkError.fromCode('campaign-reached-maximum-size', 'campaign reached maximum size', {
       operation: 'pledge',
       appId,
     })

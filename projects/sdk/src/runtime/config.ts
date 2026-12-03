@@ -38,7 +38,7 @@ export function configureSdk(config: SdkConfig, logger?: SdkLogger): void {
  * @returns The session configuration.
  */
 export function getSdkConfig(): SdkConfig {
-  if (session === undefined) throw new SdkError('validation', 'SDK not configured: call configureSdk() first')
+  if (session === undefined) throw SdkError.fromCode('sdk-not-configured', 'SDK not configured: call configureSdk() first')
   return session
 }
 

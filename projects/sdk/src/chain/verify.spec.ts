@@ -36,7 +36,7 @@ describe('verifyDeployment', () => {
       'deployment.failed',
       expect.objectContaining({
         appId: '1001',
-        error: { type: 'registry-mismatch', message: failure.message, name: 'SdkError' },
+        error: { type: 'registry', code: 'hash-mismatch', message: failure.message, name: 'SdkError' },
       }),
     )
   })
@@ -57,7 +57,7 @@ describe('verifyDeployment', () => {
     fixtures.campaignProgramHashMock.mockRejectedValueOnce(new Error('campaign is not open'))
 
     const error = await verifyDeployment().catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ type: 'routing', code: 'campaign-is-not-open' })
+    expect(error).toMatchObject({ type: 'contract', code: 'campaign-is-not-open' })
     assert(error instanceof Error)
     expect(error.message).toContain('could not read the Registry campaign program hash:')
   })

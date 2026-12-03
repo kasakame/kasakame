@@ -101,6 +101,7 @@ describe('pledge and cancel', () => {
       appId: '9',
       error: {
         type: 'validation',
+        code: 'invalid-amount',
         message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
         name: 'SdkError',
       },
@@ -143,7 +144,7 @@ describe('pledge and cancel', () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: { length: Number(ClaimTree.MAX_TREE_SIZE) }, raised: 0n })
     const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(transactions.SdkError)
-    expect(error).toMatchObject({ type: 'chain-state', code: 'campaign-reached-maximum-size', operation: 'pledge', appId: 9n })
+    expect(error).toMatchObject({ type: 'contract', code: 'campaign-reached-maximum-size', operation: 'pledge', appId: 9n })
     assert(error instanceof Error)
     expect(error.message).toContain('maximum size')
   })
@@ -165,7 +166,7 @@ describe('pledge and cancel', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
       appId: '9',
       error: {
-        type: 'stale-proof',
+        type: 'contract',
         code: 'stale-or-forged-frontier',
         message: 'stale or forged frontier',
         name: 'SdkError',
@@ -216,7 +217,7 @@ describe('pledge and cancel', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.cancel.failed', {
       appId: '9',
       error: {
-        type: 'chain-state',
+        type: 'contract',
         code: 'pledging-is-closed',
         message: 'pledging is closed',
         name: 'SdkError',

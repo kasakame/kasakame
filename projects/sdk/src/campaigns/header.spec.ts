@@ -317,7 +317,7 @@ describe('fetchCampaignHeader', () => {
   it('throws campaign-not-indexed for an unknown app id', async () => {
     lookupApplicationsDoMock.mockResolvedValue({ application: undefined })
     await expect(fetchCampaignHeader(999n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'campaign-not-indexed',
       operation: 'fetchCampaignHeader',
       appId: 999n,
@@ -327,14 +327,14 @@ describe('fetchCampaignHeader', () => {
   it('throws campaign-not-found when the indexer reports not found', async () => {
     lookupApplicationsDoMock.mockRejectedValue(new Error('application 999 not found'))
     await expect(fetchCampaignHeader(999n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'campaign-not-found',
       operation: 'fetchCampaignHeader',
       appId: 999n,
     })
   })
 
-  it('propagates a non-absence vault box error for a deleted campaign', async () => {
+  it('propagates a non-lookup vault box error for a deleted campaign', async () => {
     lookupApplicationsDoMock.mockResolvedValue({ application: deletedApplication() })
     campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
     await expect(fetchCampaignHeader(CAMPAIGN_ID)).rejects.toThrow('socket hang up')

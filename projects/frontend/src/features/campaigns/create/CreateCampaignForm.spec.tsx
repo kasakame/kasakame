@@ -166,7 +166,7 @@ describe('CreateCampaignForm', () => {
 
   it('shows the app id and retries registration when registration fails', async () => {
     stubPinning()
-    const registerError = new SdkError('chain-state', 'not an official kasakame campaign', {
+    const registerError = new SdkError('contract', 'not an official kasakame campaign', {
       code: 'not-an-official-kasakame-campaign',
     })
     createCampaignMock.mockResolvedValue({
@@ -248,7 +248,7 @@ describe('CreateCampaignForm', () => {
       registration: { ok: false, error: new SdkError('unknown', 'offline') },
     })
     registerCampaignMock.mockRejectedValue(
-      new SdkError('chain-state', 'not an official kasakame campaign', { code: 'not-an-official-kasakame-campaign' }),
+      new SdkError('contract', 'not an official kasakame campaign', { code: 'not-an-official-kasakame-campaign' }),
     )
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)

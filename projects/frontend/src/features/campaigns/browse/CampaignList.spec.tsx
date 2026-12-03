@@ -43,7 +43,7 @@ beforeEach(() => {
   clearCachedCampaigns()
   useWalletMock.mockReturnValue({ activeAddress: null })
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
-  fetchCampaignHeaderMock.mockRejectedValue(new SdkError('not-found', 'not indexed', { code: 'campaign-not-indexed' }))
+  fetchCampaignHeaderMock.mockRejectedValue(new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' }))
 })
 
 function deletedHeader(id: bigint): CampaignHeader {

@@ -1,6 +1,30 @@
 export type { WalletSession } from '../chain/clients.js'
-export { CONTRACT_ERRORS, CONTRACT_ERROR_CODES, READ_ABSENCE_CODES, SdkError, classifyChainError } from '../chain/errors.js'
-export type { ContractErrorCode, ReadAbsenceCode, SdkErrorCode } from '../chain/errors.js'
+export {
+  CONTRACT_ERRORS,
+  CONTRACT_ERROR_CODES,
+  LOOKUP_ERROR_CODES,
+  NETWORK_ERROR_CODES,
+  REGISTRY_ERROR_CODES,
+  SDK_ERROR_CODES,
+  SESSION_ERROR_CODES,
+  STATE_ERROR_CODES,
+  SdkError,
+  VALIDATION_ERROR_CODES,
+  WALLET_ERROR_CODES,
+  classifyChainError,
+} from '../chain/errors.js'
+export type {
+  ClientErrorCode,
+  ContractErrorCode,
+  LookupErrorCode,
+  NetworkErrorCode,
+  RegistryErrorCode,
+  SdkErrorCode,
+  SessionErrorCode,
+  StateErrorCode,
+  ValidationErrorCode,
+  WalletErrorCode,
+} from '../chain/errors.js'
 export { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress } from '../chain/vault.js'
 export type { VaultBoxView } from '../chain/vault.js'
 export { verifyDeployment } from '../chain/verify.js'

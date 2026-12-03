@@ -131,7 +131,7 @@ describe('refund', () => {
     expect(chainMocks.indexerHealth).toHaveBeenCalled()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.reroute', {
       appId: '9',
-      type: 'routing',
+      type: 'contract',
       code: 'campaign-is-not-open',
       message: 'campaign is not open',
       position: 0,
@@ -153,7 +153,7 @@ describe('refund', () => {
 
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.reroute', {
       appId: '9',
-      type: 'routing',
+      type: 'contract',
       code: 'campaign-is-not-open',
       message: failure.message,
       txId: 'TX1',
@@ -187,7 +187,7 @@ describe('refund', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('refund.failed', {
       appId: '9',
       error: {
-        type: 'routing',
+        type: 'contract',
         code: 'campaign-is-not-open',
         message: 'campaign is not open',
         name: 'SdkError',

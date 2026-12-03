@@ -166,7 +166,7 @@ describe('listCampaigns', () => {
 
     const { campaigns } = await listCampaigns()
     expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([CAMPAIGN_ID])
-    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '43', reason: 'not-found' })
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '43', reason: 'lookup' })
     const list = debug.mock.calls.find(([event]) => event === 'campaigns.list')?.[1]
     expect(list).toMatchObject({ registryAppId: '1001', registeredCount: 2, returnedCount: 1, failedCount: 0 })
     expect(list?.durationMs).toStrictEqual(expect.any(Number))
@@ -199,7 +199,7 @@ describe('listCampaigns', () => {
     )
 
     const { failures } = await listCampaigns()
-    expect(failures).toStrictEqual([{ appId: 46n, type: 'chain-state', code: 'amount-must-be-greater-than-zero' }])
+    expect(failures).toStrictEqual([{ appId: 46n, type: 'contract', code: 'amount-must-be-greater-than-zero' }])
   })
 
   it('falls back to the full scan without a registry', async () => {
@@ -242,12 +242,12 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation(() => rejectingBuilder(new Error('application 44 not found')))
 
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'campaign-not-found',
       operation: 'getCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
-    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-found' })
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'lookup' })
   })
 
   it('throws campaign-not-indexed for a missing application and logs the skip', async () => {
@@ -256,7 +256,7 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({}))
 
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'campaign-not-indexed',
       operation: 'getCampaign',
       appId: OTHER_CAMPAIGN_ID,
@@ -308,7 +308,7 @@ describe('fetchCampaign', () => {
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('propagates a non-absence vault box error for a failed campaign', async () => {
+  it('propagates a non-lookup vault box error for a failed campaign', async () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
     campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
     await expect(fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')).rejects.toThrow('socket hang up')
@@ -412,7 +412,7 @@ describe('fetchCampaign', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: unrelated }))
 
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'not-a-campaign',
       operation: 'getCampaign',
       appId: OTHER_CAMPAIGN_ID,

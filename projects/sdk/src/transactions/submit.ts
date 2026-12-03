@@ -3,6 +3,7 @@ import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import type { SdkError, SdkOperation } from '../errors.js'
+import { isStaleProof } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
@@ -75,7 +76,7 @@ export async function retryOnStaleProof<T>(
     return { value: await attempt() }
   } catch (error) {
     const classified = classifyChainError(error, { operation, appId })
-    if (classified.type !== 'stale-proof') return { error: classified }
+    if (!isStaleProof(classified)) return { error: classified }
     getSdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),

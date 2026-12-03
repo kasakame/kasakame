@@ -11,6 +11,7 @@ import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } fro
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
+import { isReroutable } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -120,7 +121,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   let confirmation: WriteConfirmation
   if ('error' in outcome) {
     const classified = outcome.error
-    if (classified.type !== 'routing' && classified.type !== 'not-found') fail('refund', classified)
+    if (!isReroutable(classified)) fail('refund', classified)
     getSdkLogger().debug('refund.reroute', {
       appId: appId.toString(),
       type: classified.type,

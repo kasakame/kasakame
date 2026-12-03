@@ -19,11 +19,11 @@ const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const APP_ID = 42n
 
 function campaignNotFound(): SdkError {
-  return new SdkError('not-found', 'campaign not found', { code: 'campaign-not-found' })
+  return new SdkError('lookup', 'campaign not found', { code: 'campaign-not-found' })
 }
 
 function vaultBoxMissing(): SdkError {
-  return new SdkError('not-found', 'vault box missing', { code: 'vault-box-missing' })
+  return new SdkError('lookup', 'vault box missing', { code: 'vault-box-missing' })
 }
 
 vi.mock('../../../lib/campaign', async () => {
