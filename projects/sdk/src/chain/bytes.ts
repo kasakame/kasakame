@@ -1,7 +1,5 @@
-// Word and byte widths for big-endian uint64 encoding.
+// Byte width for big-endian uint64 encoding.
 const UINT64_BYTES = 8
-const UINT64_BYTES_BIG = 8n
-const BYTE_MASK = 0xffn
 
 /**
  * Encode an unsigned 64-bit integer big-endian.
@@ -11,11 +9,7 @@ const BYTE_MASK = 0xffn
  */
 export function u64be(value: bigint): Uint8Array {
   const out = new Uint8Array(UINT64_BYTES)
-  let v = value
-  for (let i = 7; i >= 0; i--) {
-    out[i] = Number(v & BYTE_MASK)
-    v >>= UINT64_BYTES_BIG
-  }
+  new DataView(out.buffer).setBigUint64(0, value)
   return out
 }
 
@@ -27,7 +21,5 @@ export function u64be(value: bigint): Uint8Array {
  */
 export function u64beDecode(value: Uint8Array): bigint {
   if (value.length !== UINT64_BYTES) throw new Error(`bad uint64 length: ${value.length.toString()}`)
-  let v = 0n
-  for (const byte of value) v = (v << UINT64_BYTES_BIG) | BigInt(byte)
-  return v
+  return new DataView(value.buffer, value.byteOffset, value.byteLength).getBigUint64(0)
 }
