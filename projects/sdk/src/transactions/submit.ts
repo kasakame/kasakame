@@ -3,26 +3,29 @@ import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { SdkOperation } from '../runtime/sdk-error.js'
+import type { SdkError, SdkOperation } from '../runtime/sdk-error.js'
+
+/** The outcome of a submission: the send result, or the classified failure. */
+export type SubmissionResult<T> = { value: T } | { error: SdkError }
 
 /**
- * Classify a submission failure without logging it, leaving the final-failure decision to the caller.
+ * Run a send, classify its failure, and return the result or the classified error.
  *
  * @param operation The write operation.
  * @param run The send call.
  * @param appId The application the write targets, when known.
- * @returns The send result.
+ * @returns The send result, or the classified failure.
  */
-export async function send<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<T> {
+export async function send<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<SubmissionResult<T>> {
   try {
-    return await run()
+    return { value: await run() }
   } catch (error) {
-    throw classifyChainError(error, { operation, ...(appId === undefined ? {} : { appId }) })
+    return { error: classifyChainError(error, { operation, ...(appId === undefined ? {} : { appId }) }) }
   }
 }
 
 /**
- * Run a submission, classify its failure, log it, and throw.
+ * Run a submission, log its final failure, and throw the classified error.
  *
  * @param operation The write operation.
  * @param run The send call.
@@ -36,11 +39,9 @@ export async function submit<T>(
   appId?: bigint,
   extra: Record<string, unknown> = {},
 ): Promise<T> {
-  try {
-    return await send(operation, run, appId)
-  } catch (error) {
-    fail(operation, classifyChainError(error), extra)
-  }
+  const outcome = await send(operation, run, appId)
+  if ('error' in outcome) fail(operation, outcome.error, extra)
+  return outcome.value
 }
 
 /** Operation facts attached to a retry or routing event. */
@@ -52,29 +53,29 @@ export interface SdkWriteContext {
 }
 
 /**
- * Run a proof-carrying submission, rebuilding proofs once when the tree moved under us (concurrent pledge/refund changed the root between read and submit); anything else throws immediately.
+ * Run a proof-carrying submission, rebuilding proofs once when a concurrent write moved the tree; other failures return their classified error.
  *
  * @param run Builds fresh proofs from a fresh tree, then submits. Called up to twice.
  * @param operation The write operation, attached to a classified failure.
  * @param appId The campaign application id.
  * @param context Optional leaf position and amount for the retry event.
- * @returns The result of the successful run.
+ * @returns The successful value, or the classified failure.
  */
 export async function retryOnStaleProof<T>(
   run: () => Promise<T>,
   operation: ProofRetryOperation,
   appId: bigint,
   context: SdkWriteContext = {},
-): Promise<T> {
+): Promise<SubmissionResult<T>> {
   const attempt = async (): Promise<T> => {
     clearTreeCache()
     return await run()
   }
   try {
-    return await attempt()
+    return { value: await attempt() }
   } catch (error) {
     const classified = classifyChainError(error, { operation, appId })
-    if (classified.type !== 'stale-proof') throw classified
+    if (classified.type !== 'stale-proof') return { error: classified }
     getSdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
@@ -83,9 +84,9 @@ export async function retryOnStaleProof<T>(
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
     try {
-      return await attempt()
+      return { value: await attempt() }
     } catch (retryError) {
-      throw classifyChainError(retryError, { operation, appId })
+      return { error: classifyChainError(retryError, { operation, appId }) }
     }
   }
 }

@@ -2,7 +2,7 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { APP_ID_BYTES, REGISTER_DEPOSIT_MICRO_ALGOS, REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { registryClientFor } from '../chain/clients.js'
-import { classifyChainError, fail } from '../chain/errors.js'
+import { fail } from '../chain/errors.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -72,13 +72,10 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
     return { txIds: [], appId, skipped: true }
   }
   const started = Date.now()
+  const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
   let confirmation: WriteConfirmation
-  try {
-    confirmation = confirmationFromResult(await send('registerCampaign', () => sendRegistration(appId, session), appId), {
-      appId,
-    })
-  } catch (error) {
-    const classified = classifyChainError(error, { operation: 'registerCampaign', appId })
+  if ('error' in outcome) {
+    const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
     if (classified.code !== 'campaign-already-registered') fail('registerCampaign', classified)
     logWriteSkipped('registerCampaign', appId, 'already-registered', {
@@ -86,6 +83,8 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
     confirmation = { txIds: [], appId, skipped: true }
+  } else {
+    confirmation = confirmationFromResult(outcome.value, { appId })
   }
   await waitForIndexerCatchUpBestEffort()
   logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })

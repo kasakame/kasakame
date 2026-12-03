@@ -543,6 +543,8 @@ class SdkError extends Error {
 
 `classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
+Submission wrappers return `{ value } | { error: SdkError }` internally. `send` and `retryOnStaleProof` return the classified error without throwing; `submit` logs it and throws, so public writes still throw one `SdkError`. Callers inspect `outcome.error` instead of classifying the same failure again.
+
 `getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
 Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.

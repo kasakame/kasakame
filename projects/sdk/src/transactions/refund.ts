@@ -3,7 +3,7 @@ import type { TransactionWithSigner } from 'algosdk'
 import { hexToBytes } from 'algosdk'
 import type { TransactionComposer, WalletSession } from '../chain/clients.js'
 import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clients.js'
-import { classifyChainError, fail } from '../chain/errors.js'
+import { fail } from '../chain/errors.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
 import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from '../chain/vault.js'
@@ -110,11 +110,10 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
     return confirmationFromResult(result, { position: leaf.position, amount: leaf.amount })
   }
 
+  const outcome = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
   let confirmation: WriteConfirmation
-  try {
-    confirmation = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
-  } catch (error) {
-    const classified = classifyChainError(error, { operation: 'refund', appId })
+  if ('error' in outcome) {
+    const classified = outcome.error
     if (classified.type !== 'routing' && classified.type !== 'not-found') fail('refund', classified)
     getSdkLogger().debug('refund.reroute', {
       appId: appId.toString(),
@@ -126,11 +125,11 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
       amount: leaf.amount.toString(),
     })
     // The box settled or the campaign vanished between our read and the send: re-read the box and route once more.
-    try {
-      confirmation = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
-    } catch (retryError) {
-      fail('refund', classifyChainError(retryError, { operation: 'refund', appId }))
-    }
+    const retry = await retryOnStaleProof(attempt, 'refund', appId, { position: leaf.position, amount: leaf.amount })
+    if ('error' in retry) fail('refund', retry.error)
+    confirmation = retry.value
+  } else {
+    confirmation = outcome.value
   }
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
