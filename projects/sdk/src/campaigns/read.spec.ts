@@ -103,17 +103,27 @@ describe('cached base list', () => {
 
 describe('fetchMyPledgeTotal', () => {
   it('sums the viewer’s live leaves', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     loadMyLeavesMock.mockResolvedValue([
       { position: 0, amount: 600_000n, txidHex: 'aa' },
       { position: 2, amount: 400_000n, txidHex: 'bb' },
     ])
     expect(await fetchMyPledgeTotal(CAMPAIGN_ID, 'ADDRESS')).toBe(1_000_000n)
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', {})
+    const readLog = debug.mock.calls.find(([event]) => event === 'pledge.read')?.[1]
+    expect(readLog).toMatchObject({ appId: '42', hasPledge: true, amount: '1000000' })
+    expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('returns undefined when the viewer has no live leaves', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     loadMyLeavesMock.mockResolvedValue([])
     expect(await fetchMyPledgeTotal(CAMPAIGN_ID, 'ADDRESS')).toBeUndefined()
+    const readLog = debug.mock.calls.find(([event]) => event === 'pledge.read')?.[1]
+    expect(readLog).toMatchObject({ appId: '42', hasPledge: false })
+    expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 })
 

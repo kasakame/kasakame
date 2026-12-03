@@ -182,9 +182,12 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | Event | Level | Context |
 | --- | --- | --- |
 | `campaigns.list` | `debug` | `registryAppId`, `registeredCount`, `returnedCount`, `failedCount`, `durationMs` |
+| `campaigns.enumerate` | `debug` | `count`, `durationMs` |
+| `campaign.header` | `debug` | `appId`, `deleted`, `status`, `durationMs` |
 | `campaign.read` | `debug` | `appId`, `deleted`, `status`, `durationMs` |
 | `campaign.read.skipped` | `debug` | `appId?`, `reason` |
 | `campaign.recovered` | `debug` | `appId`, `source`, `status`, `raisedMicroAlgos` |
+| `pledge.read` | `debug` | `appId`, `hasPledge`, `amount?`, `durationMs` |
 | `campaign.decode.invalid-status` | `warn` | `appId`, `rawStatus` |
 | `campaign.decode.invalid-box` | `debug` | `nameHex`, `prefix` |
 | `registry.scan` | `debug` | `registryAppId`, `pages`, `boxes`, `decoded`, `durationMs` |
@@ -207,6 +210,8 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | `tree.cache.hit` | `debug` | `kind`, `key` |
 | `tree.cache.evict` | `debug` | `kind`, `key`, `reason` |
 | `leaves.read` | `debug` | `campaignId`, `address`, `count` |
+| `pledges.read` | `debug` | `campaignId`, `count`, `durationMs` |
+| `spends.read` | `debug` | `campaignId`, `count`, `durationMs` |
 | `indexer.replay` | `debug` | `campaignId`, `pages`, `blocks` |
 | `replay.invalid` | `warn` | `campaignId`, `selector`, `reason` |
 
@@ -521,6 +526,26 @@ Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the 
 
 Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a non-skipped confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `skipped: true` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
 
+### Error and log model
+
+`SdkError` is the only public failure type. `classifyChainError` translates an unknown chain, indexer, network, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. The SDK constructs errors directly when it already knows the cause: `failValidation` for input failures and `verifyDeployment` for a Registry mismatch.
+
+The wrappers split by ownership:
+
+| Boundary | Returns | Logs |
+| --- | --- | --- |
+| `read` | value, or `undefined` for a configured skip | failure through `logFailure`, or skip at `debug` |
+| `send` | `{ value } \| { error }` | nothing for the final outcome |
+| `submit` | value, or throws | final failure, then throw |
+| `retryOnStaleProof` | `{ value } \| { error }` | retry event only |
+| `failValidation` | never | validation failure, then throw |
+
+`send` and `retryOnStaleProof` return the classified error because their callers decide: `createCampaign` treats `campaign-already-registered` as a skipped success, and `refund` re-routes on `routing` or `not-found`. `read` and `submit` are public boundaries, so they decide the final outcome and throw.
+
+Success is logged by the operation that owns the result (`campaign.read`, `pledge.read`, `campaign.create.created`, and so on), because only that function has the domain details. Failure and skip are logged by the wrapper that decides them. `logFailure` centralizes the failure policy: the operation's frozen failure event, the `warn`/`error` level from `SdkError.type`, the nested error shape, and the debug `contract.diagnostic` when a `pc` or `trace` exists.
+
+The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert, and `CONTRACT_ERROR_CODES` is the complete list. A new assert adds a code and a failure event, not a new event name per code.
+
 ### Errors
 
 Write helpers reject with `SdkError`, which preserves the original message and adds stable facts:
@@ -547,7 +572,7 @@ Submission wrappers return `{ value } | { error: SdkError }` internally. `send` 
 
 `getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a chain-state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
-Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
+Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; a `pc` or `trace` also emits `contract.diagnostic` at `debug`. A missing app or box that the caller treats as an empty result logs the read's skip event at `debug` and returns `undefined`; the per-domain reads add the `not-found`, `missing-box`, and `not-a-campaign` reasons.
 
 `classifyChainError` classifies at the send boundary. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 

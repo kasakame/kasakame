@@ -250,13 +250,20 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  * @param vaultAddress Vault app address (the payment receiver).
  * @returns Pledge events in append (position) order.
  */
-export function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
-  return read({ operation: 'fetchPledges', appId: campaignId }, async () => {
+export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
+  const started = Date.now()
+  const pledges = await read({ operation: 'fetchPledges', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
-    const pledges = await loadPledges(campaignId, vaultAddress, stats)
+    const loaded = await loadPledges(campaignId, vaultAddress, stats)
     getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-    return pledges
+    return loaded
   })
+  getSdkLogger().debug('pledges.read', {
+    campaignId: campaignId.toString(),
+    count: pledges.length,
+    durationMs: Date.now() - started,
+  })
+  return pledges
 }
 
 /**
@@ -327,13 +334,20 @@ function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId:
  * @param options Vault fallback control.
  * @returns Spent positions.
  */
-export function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
-  return read({ operation: 'fetchSpends', appId: campaignId }, async () => {
+export async function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
+  const started = Date.now()
+  const spends = await read({ operation: 'fetchSpends', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
-    const spends = await loadSpends(campaignId, vaultId, options, stats)
+    const loaded = await loadSpends(campaignId, vaultId, options, stats)
     getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-    return spends
+    return loaded
   })
+  getSdkLogger().debug('spends.read', {
+    campaignId: campaignId.toString(),
+    count: spends.length,
+    durationMs: Date.now() - started,
+  })
+  return spends
 }
 
 /**

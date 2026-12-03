@@ -124,7 +124,12 @@ describe('fetchCampaignHeader', () => {
   })
 
   it('reads a live campaign from global state', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    const headerLog = debug.mock.calls.find(([event]) => event === 'campaign.header')?.[1]
+    expect(headerLog).toMatchObject({ appId: '42', deleted: false, status: 'open' })
+    expect(headerLog?.durationMs).toStrictEqual(expect.any(Number))
     expect(header).toStrictEqual({
       id: CAMPAIGN_ID,
       creator: 'SENDER',

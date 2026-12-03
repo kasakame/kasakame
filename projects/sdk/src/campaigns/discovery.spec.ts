@@ -132,6 +132,9 @@ describe('fetchCampaignIds', () => {
     const vaultScan = debug.mock.calls.find(([event]) => event === 'vault.scan')?.[1]
     expect(vaultScan).toMatchObject({ vaultAppId: '2002', pages: 1, boxes: 1, decoded: 1 })
     expect(vaultScan?.durationMs).toStrictEqual(expect.any(Number))
+    const enumerate = debug.mock.calls.find(([event]) => event === 'campaigns.enumerate')?.[1]
+    expect(enumerate).toMatchObject({ count: 2 })
+    expect(enumerate?.durationMs).toStrictEqual(expect.any(Number))
   })
 
   it('includes vault-boxed campaigns not registered with the registry', async () => {
