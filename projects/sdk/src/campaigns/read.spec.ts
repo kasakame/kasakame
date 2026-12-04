@@ -244,7 +244,7 @@ describe('listCampaigns', () => {
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
       type: 'lookup',
       code: 'campaign-not-found',
-      operation: 'getCampaign',
+      operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'lookup' })
@@ -258,7 +258,7 @@ describe('listCampaigns', () => {
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
       type: 'lookup',
       code: 'campaign-not-indexed',
-      operation: 'getCampaign',
+      operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-indexed' })
@@ -414,7 +414,7 @@ describe('fetchCampaign', () => {
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
       type: 'lookup',
       code: 'not-a-campaign',
-      operation: 'getCampaign',
+      operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-a-campaign' })

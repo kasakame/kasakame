@@ -21,7 +21,7 @@ describe('fail', () => {
   it('uses the read failure event for a read operation', () => {
     const error = new SdkError('lookup', 'missing')
 
-    expect(() => fail('getCampaign', error)).toThrow(error)
+    expect(() => fail('fetchCampaign', error)).toThrow(error)
     expect(loggerMock.warn).toHaveBeenCalledWith('campaign.read.failed', {
       error: { type: 'lookup', message: 'missing', name: 'SdkError' },
     })

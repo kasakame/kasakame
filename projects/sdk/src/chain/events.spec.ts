@@ -65,18 +65,18 @@ describe('OPERATIONS', () => {
       .map(([operation]) => operation)
       .sort()
     expect(skips).toStrictEqual([
+      'fetchCampaign',
       'fetchCampaignHeader',
       'fetchVaultBox',
-      'getCampaign',
       'isRegistered',
       'registerCampaign',
       'verifyDeployment',
     ])
     expect(Object.keys(WRITE_SKIPPED).sort()).toStrictEqual(['registerCampaign'])
     expect(Object.keys(READ_SKIP_EVENTS).sort()).toStrictEqual([
+      'fetchCampaign',
       'fetchCampaignHeader',
       'fetchVaultBox',
-      'getCampaign',
       'isRegistered',
       'verifyDeployment',
     ])
@@ -92,8 +92,8 @@ describe('OPERATIONS', () => {
     expect(Object.keys(READ_FAILED)).toHaveLength(15)
     expect(Object.keys(PROOF_RETRY_EVENTS).sort()).toStrictEqual(['cancelPledge', 'pledge', 'refund'])
     expect(WRITE_REQUESTED.pledge).toBe('pledge.requested')
-    expect(READ_SUCCESS.getCampaign).toBe('campaign.read')
-    expect(failureEventFor('getCampaign')).toBe('campaign.read.failed')
+    expect(READ_SUCCESS.fetchCampaign).toBe('campaign.read')
+    expect(failureEventFor('fetchCampaign')).toBe('campaign.read.failed')
     expect(failureEventFor('pledge')).toBe('pledge.failed')
   })
 
