@@ -627,7 +627,7 @@ Every operation declares its operation-specific codes in `src/operations.ts`; th
 - Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
 - Every write can also fail with any `wallet` or `session` code.
 
-The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call.
+The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call. `createCampaign` composes the `verifyDeployment` contract because it verifies the Registry first. `failValidation` and the non-logging `validationFailure` accept only the validation codes declared for their operation, so a new validation throw cannot bypass the declaration.
 
 | Operation | Kind | Operation-specific families | Contract methods |
 | --- | --- | --- | --- |

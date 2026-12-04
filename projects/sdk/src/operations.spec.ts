@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type * as Sdk from './index.js'
 import * as sdk from './index.js'
+import type { OperationValidationCode } from './operations.js'
 import { OPERATIONS } from './operations.js'
 
 type PublicFunctionName = {
@@ -12,6 +13,15 @@ type UnclassifiedOperationFunction = Exclude<OperationFunction, PublicFunctionNa
 type AssertTrue<T extends true> = T
 
 export type OperationFunctionsArePublic = AssertTrue<UnclassifiedOperationFunction extends never ? true : false>
+
+export type CreateValidationAcceptsPreflight = AssertTrue<'invalid-title' extends OperationValidationCode<'createCampaign'> ? true : false>
+export type PledgeValidationRejectsPreflight = AssertTrue<'invalid-title' extends OperationValidationCode<'pledge'> ? false : true>
+export type DeploymentValidationAcceptsMissingBytecode = AssertTrue<
+  'missing-bytecode' extends OperationValidationCode<'verifyDeployment'> ? true : false
+>
+export type UniversalValidationAppliesEverywhere = AssertTrue<
+  'sdk-not-configured' extends OperationValidationCode<'fetchChainTimestamp'> ? true : false
+>
 
 const operationFunctions = Object.keys(OPERATIONS)
 // SdkError is the one exported class; every other function export is a callable helper or an operation.

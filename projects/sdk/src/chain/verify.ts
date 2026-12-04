@@ -5,6 +5,7 @@ import { getSdkConfig } from '../runtime/config.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
 import { APP_SPEC, RegistryClient } from './clients.js'
+import { validationFailure } from './failure-log.js'
 import { logReadSkip, logReadSuccess, read } from './reads.js'
 
 // Byte width of the program-length prefix.
@@ -18,7 +19,7 @@ const UINT64_BYTES = 8
 function campaignProgramHash(): Uint8Array {
   const { byteCode } = APP_SPEC
   if (byteCode === undefined) {
-    throw SdkError.fromCode('missing-bytecode', 'Campaign spec has no byteCode; run codegen first', { operation: 'verifyDeployment' })
+    throw validationFailure('missing-bytecode', 'Campaign spec has no byteCode; run codegen first', 'verifyDeployment')
   }
   const approval = base64ToBytes(byteCode.approval)
   const clear = base64ToBytes(byteCode.clear)

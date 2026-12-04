@@ -111,6 +111,13 @@ describe('operation error contract', () => {
     }
   })
 
+  it('composes the deployment error contract into createCampaign', () => {
+    const create = OPERATIONS.createCampaign.errors
+    const verify = OPERATIONS.verifyDeployment.errors
+    for (const code of verify.validation) expect(create.validation).toContain(code)
+    expect(create.registry).toStrictEqual(verify.registry)
+  })
+
   it('declares universal families once', () => {
     for (const operation of OPERATION_NAMES) {
       const { errors }: { errors: OperationErrors } = OPERATIONS[operation]

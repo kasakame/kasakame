@@ -121,13 +121,19 @@ export const CONTRACT_METHODS_BY_OPERATION = {
   isRegistered: [],
 } as const satisfies Record<string, readonly ContractMethodRef[]>
 
+/** Error families a deployment check can produce; create composes them because it verifies first. */
+const VERIFY_DEPLOYMENT_ERRORS = {
+  validation: ['missing-bytecode'],
+  registry: ['hash-mismatch'],
+} as const satisfies OperationErrors
+
 /** Every public operation and the events it logs. */
 export const OPERATIONS = {
   createCampaign: {
     kind: 'write',
     errors: {
-      validation: ['invalid-title', 'invalid-metadata', 'invalid-goal', 'invalid-deadline', 'missing-bytecode'],
-      registry: ['hash-mismatch'],
+      validation: ['invalid-title', 'invalid-metadata', 'invalid-goal', 'invalid-deadline', ...VERIFY_DEPLOYMENT_ERRORS.validation],
+      registry: VERIFY_DEPLOYMENT_ERRORS.registry,
       contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.createCampaign),
     },
     request: EVENTS.campaignCreateRequested,
@@ -144,7 +150,7 @@ export const OPERATIONS = {
   },
   verifyDeployment: {
     kind: 'deployment',
-    errors: { validation: ['missing-bytecode'], registry: ['hash-mismatch'] },
+    errors: VERIFY_DEPLOYMENT_ERRORS,
     success: EVENTS.deploymentVerified,
     failure: EVENTS.deploymentFailed,
     skip: { event: EVENTS.deploymentSkipped, reason: true },
@@ -278,6 +284,17 @@ export const OPERATIONS = {
 
 /** Every public SDK operation. */
 export type SdkOperation = keyof typeof OPERATIONS
+
+type DeclaredValidationCode<O extends SdkOperation> = (typeof OPERATIONS)[O] extends {
+  errors: { validation: readonly (infer C)[] }
+}
+  ? Extract<C, ValidationErrorCode>
+  : never
+
+/** Validation codes an operation declares, including the universal one. */
+export type OperationValidationCode<O extends SdkOperation> = O extends SdkOperation
+  ? 'sdk-not-configured' | DeclaredValidationCode<O>
+  : never
 
 /** SDK write operation that sends a transaction. */
 export type SdkWriteOperation = {
