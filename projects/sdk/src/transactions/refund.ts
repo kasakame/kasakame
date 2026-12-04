@@ -12,8 +12,9 @@ import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
 import { SdkError, isReroutable } from '../errors.js'
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { retryOnStaleProof } from './submit.js'
@@ -122,7 +123,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   if ('error' in outcome) {
     const classified = outcome.error
     if (!isReroutable(classified)) fail('refund', classified)
-    getSdkLogger().debug('refund.reroute', {
+    logEvent(EVENTS.refundReroute, {
       appId: appId.toString(),
       type: classified.type,
       ...(classified.code === undefined ? {} : { code: classified.code }),

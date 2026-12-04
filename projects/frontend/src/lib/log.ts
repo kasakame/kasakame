@@ -26,6 +26,21 @@ const NOOP_LOGGER: SdkLogger = {
 /** Development-only structured logger injected into the SDK; production keeps it silent. */
 export const frontendSdkLogger: SdkLogger = import.meta.env.DEV ? createLevelLogger(configuredLevel(), DEV_LOGGER) : NOOP_LOGGER
 
+/** Frontend action logger; host actions are not SDK events, so this keeps the free-form context. */
+interface HostLogger {
+  error: (event: string, context?: Readonly<Record<string, unknown>>) => void
+}
+
+const DEV_HOST_LOGGER: HostLogger = {
+  error: (event, context) => {
+    console.error(`[kasakame:${event}]`, context)
+  },
+}
+
+const NOOP_HOST_LOGGER: HostLogger = { error: () => undefined }
+
+const frontendHostLogger: HostLogger = import.meta.env.DEV ? DEV_HOST_LOGGER : NOOP_HOST_LOGGER
+
 function configuredLevel(): SdkLogLevel {
   const value = import.meta.env.VITE_LOG_LEVEL
   if (value === 'debug' || value === 'info' || value === 'warn' || value === 'error') return value
@@ -39,5 +54,5 @@ function configuredLevel(): SdkLogLevel {
  * @param error The caught failure.
  */
 export function logError(context: string, error: unknown): void {
-  frontendSdkLogger.error(context, { error })
+  frontendHostLogger.error(context, { error })
 }

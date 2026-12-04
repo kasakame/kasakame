@@ -33,7 +33,7 @@ export function logReadSkip(
     ...(appId === undefined ? {} : { appId: appId.toString() }),
     ...(meta.reason ? { reason } : {}),
   }
-  getSdkLogger().debug(meta.event, context)
+  getSdkLogger().debug(meta.event.name, context)
 }
 
 /**
@@ -43,7 +43,7 @@ export function logReadSkip(
  * @param context The read's domain fields.
  */
 export function logReadSuccess(operation: SdkReadOperation | SdkDeploymentOperation, context: Record<string, unknown>): void {
-  getSdkLogger().debug(READ_SUCCESS[operation], context)
+  getSdkLogger().debug(READ_SUCCESS[operation].name, context)
 }
 
 /**

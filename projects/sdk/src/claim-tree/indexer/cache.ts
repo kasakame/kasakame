@@ -1,5 +1,6 @@
 import type algosdk from 'algosdk'
-import { getSdkLogger } from '../../runtime/log.js'
+import { EVENTS } from '../../events.js'
+import { logEvent } from '../../runtime/log.js'
 
 // Session memo for campaign app calls, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
@@ -36,10 +37,10 @@ export function emptyReplayStats(): ReplayStats {
  */
 export function clearTreeCache(): void {
   for (const key of appCallCache.keys()) {
-    getSdkLogger().debug('tree.cache.evict', { kind: 'calls', key: key.toString(), reason: 'cleared' })
+    logEvent(EVENTS.treeCacheEvict, { kind: 'calls', key: key.toString(), reason: 'cleared' })
   }
   for (const key of blockCache.keys()) {
-    getSdkLogger().debug('tree.cache.evict', { kind: 'block', key: key.toString(), reason: 'cleared' })
+    logEvent(EVENTS.treeCacheEvict, { kind: 'block', key: key.toString(), reason: 'cleared' })
   }
   appCallCache.clear()
   blockCache.clear()
@@ -68,7 +69,7 @@ export function loadOnce<T>(
     cache.delete(key)
     cache.set(key, hit)
     if (stats !== undefined) stats.cacheHits += 1
-    getSdkLogger().debug('tree.cache.hit', { kind, key: key.toString() })
+    logEvent(EVENTS.treeCacheHit, { kind, key: key.toString() })
     return hit
   }
   const pending = load()
@@ -79,11 +80,11 @@ export function loadOnce<T>(
     /* v8 ignore next - the size check guarantees a key */
     if (oldest.done === true) throw new Error('cache is empty')
     cache.delete(oldest.value)
-    getSdkLogger().debug('tree.cache.evict', { kind, key: oldest.value.toString(), reason: 'evicted' })
+    logEvent(EVENTS.treeCacheEvict, { kind, key: oldest.value.toString(), reason: 'evicted' })
   }
   void pending.catch(() => {
     cache.delete(key)
-    getSdkLogger().debug('tree.cache.evict', { kind, key: key.toString(), reason: 'load-failed' })
+    logEvent(EVENTS.treeCacheEvict, { kind, key: key.toString(), reason: 'load-failed' })
   })
   return pending
 }

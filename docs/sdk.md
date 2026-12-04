@@ -73,7 +73,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry lists the events it logs. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
+The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry references the `src/events.ts` catalog entries it logs. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
 
 Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Only operations have lifecycle events and an operation error contract.
 
@@ -139,7 +139,8 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, and the events it logs. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
+- `src/events.ts` - the typed event catalog: every lifecycle, detail, and span event with its fixed level or `by-error-type`, and the derived `SdkEventName` union the logger accepts.
+- `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, and its catalog events. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
 - `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are the operation table keys.
 - `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types from `src/operations.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
@@ -191,7 +192,7 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 ### Logging
 
-The catalog below is the frozen contract for the SDK logger (#691). The operation table in `src/operations.ts` is the single source for these names and phases, and a test compares it to this catalog. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
+The catalog below is the frozen contract for the SDK logger (#691). The event catalog in `src/events.ts` is the single source for these names and levels; operations reference its entries, and a test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
 
 `debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 

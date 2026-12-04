@@ -1,8 +1,9 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
 import { logReadSuccess, read } from '../chain/reads.js'
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import { decodeBoxAppId } from './decode.js'
 
 // Box name prefixes: a single byte plus an 8-byte big-endian campaign app id.
@@ -106,7 +107,7 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
     }
     nextToken = token
   } while (nextToken !== undefined)
-  getSdkLogger().debug('vault.scan', {
+  logEvent(EVENTS.vaultScan, {
     vaultAppId: vaultId.toString(),
     pages,
     boxes: boxesRead,

@@ -172,12 +172,14 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - SDK production code imports `src/generated` only through `chain/clients.ts`
   and `src/errors.ts`. `src/errors.ts` imports only the generated contract data
   and the operation types from `src/operations.ts`.
+- `src/events.ts` sits below `operations`, `errors`, `runtime`, and `chain`; it
+  owns the event catalog and the `SdkEventName` union.
 - `src/operations.ts` sits below `errors`, `runtime`, and `chain`; it owns the
-  operation table and the operation names derived from its keys.
+  operation table and references the catalog events.
 - `src/errors.ts` sits below `runtime` and `chain`; both import it for the
   error types, `SdkErrorCode`, lookup codes, and classifier.
-- The SDK dependency direction is `operations <- errors <- runtime <- chain <-
-  claim-tree <- campaigns`; `transactions/` sits above `chain/` and
+- The SDK dependency direction is `events <- operations <- errors <- runtime <-
+  chain <- claim-tree <- campaigns`; `transactions/` sits above `chain/` and
   `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`,
   `campaigns/`, or `transactions/`; `claim-tree/` and `campaigns/` do not import
   `transactions/`.

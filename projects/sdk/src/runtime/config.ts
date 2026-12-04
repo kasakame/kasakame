@@ -1,7 +1,8 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { SdkError } from '../errors.js'
+import { EVENTS } from '../events.js'
 import type { SdkLogger } from './log.js'
-import { getSdkLogger, setSdkLogger } from './log.js'
+import { logEvent, setSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
 
 /** The session the SDK operates on: one configured `AlgorandClient` plus the app ids. */
@@ -25,7 +26,7 @@ let session: SdkConfig | undefined
 export function configureSdk(config: SdkConfig, logger?: SdkLogger): void {
   session = config
   setSdkLogger(logger)
-  getSdkLogger().info('sdk.configured', {
+  logEvent(EVENTS.sdkConfigured, {
     registryAppId: config.registryAppId.toString(),
     vaultAppId: config.vaultAppId.toString(),
     specsVersion: SPECS_VERSION,

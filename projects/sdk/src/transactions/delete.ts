@@ -5,8 +5,9 @@ import { campaignClientFor, registryClientFor } from '../chain/clients.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultConfig, vaultBoxRef } from '../chain/vault.js'
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { submit } from './submit.js'
@@ -23,7 +24,7 @@ import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
  */
 async function buildUnregister(appId: bigint, session: WalletSession, registryAppId: bigint, extraFee: bigint) {
   if (registryAppId === 0n) {
-    getSdkLogger().debug('campaign.unregister.skipped', { appId: appId.toString(), reason: 'no-registry' })
+    logEvent(EVENTS.campaignUnregisterSkipped, { appId: appId.toString(), reason: 'no-registry' })
     return
   }
   const registryClient = registryClientFor(session, registryAppId)
@@ -33,7 +34,7 @@ async function buildUnregister(appId: bigint, session: WalletSession, registryAp
     appReferences: [appId],
     extraFee: microAlgos(extraFee),
   })
-  getSdkLogger().debug('campaign.unregister.requested', {
+  logEvent(EVENTS.campaignUnregisterRequested, {
     appId: appId.toString(),
     sender: session.address,
     registryAppId: registryAppId.toString(),
@@ -96,7 +97,7 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
   const confirmation = confirmationFromResult(result, { appId })
   const durationMs = Date.now() - started
   if (hasUnregister) {
-    getSdkLogger().info('campaign.unregister.confirmed', {
+    logEvent(EVENTS.campaignUnregisterConfirmed, {
       appId: appId.toString(),
       sender: session.address,
       registryAppId: effectiveRegistryId.toString(),

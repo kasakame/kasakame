@@ -41,8 +41,9 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   so consumers can install the package without a build step. See
   [`projects/constants/README.md`](projects/constants/README.md).
 - `projects/sdk/` - `@kasakame/sdk`: claim-tree math, campaign reads, and
-  transaction assembly (the chain layer the frontend consumes). `src/operations.ts`
-  holds the operation table and the operation types derived from its keys;
+  transaction assembly (the chain layer the frontend consumes). `src/events.ts`
+  holds the typed log-event catalog; `src/operations.ts` holds the operation
+  table and the operation types derived from its keys;
   `src/public-api.ts` holds the role registry for every public function;
   `src/errors.ts` holds the error types, code families, generated assert pairs,
   lookup table, matcher, classifier, and predicates; `src/chain/` holds generated clients, the read wrapper,

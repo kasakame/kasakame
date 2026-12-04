@@ -3,8 +3,9 @@ import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
 import { logReadSuccess, read } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
+import { EVENTS } from '../../events.js'
 import { getSdkConfig } from '../../runtime/config.js'
-import { getSdkLogger } from '../../runtime/log.js'
+import { logEvent } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
 import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
@@ -53,13 +54,13 @@ function selectorOf(args: Uint8Array[] | undefined): string | undefined {
  */
 function replayUint64(campaignId: bigint, selector: string, raw: Uint8Array | undefined): bigint {
   if (raw === undefined) {
-    getSdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    logEvent(EVENTS.replayInvalid, { campaignId: campaignId.toString(), selector, reason: 'short-args' })
     throw new Error('spend call has short args')
   }
   try {
     return u64beDecode(raw)
   } catch (error) {
-    getSdkLogger().warn('replay.invalid', { campaignId: campaignId.toString(), selector, reason: 'short-args' })
+    logEvent(EVENTS.replayInvalid, { campaignId: campaignId.toString(), selector, reason: 'short-args' })
     throw error
   }
 }
@@ -255,7 +256,7 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
   const pledges = await read({ operation: 'fetchPledges', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const loaded = await loadPledges(campaignId, vaultAddress, stats)
-    getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
   logReadSuccess('fetchPledges', {
@@ -339,7 +340,7 @@ export async function fetchSpends(campaignId: bigint, vaultId: bigint, options: 
   const spends = await read({ operation: 'fetchSpends', appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const loaded = await loadSpends(campaignId, vaultId, options, stats)
-    getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
+    logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
   logReadSuccess('fetchSpends', {

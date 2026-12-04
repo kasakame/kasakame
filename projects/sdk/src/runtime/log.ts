@@ -1,13 +1,15 @@
+import type { FixedEventSpec, SdkEventName } from '../events.js'
+
 /** Structured SDK logger; every method takes a stable event name and JSON-friendly context. */
 export interface SdkLogger {
   /** Detailed diagnostics for routing and recovery decisions. */
-  debug: (event: string, context?: Readonly<Record<string, unknown>>) => void
+  debug: (event: SdkEventName, context?: Readonly<Record<string, unknown>>) => void
   /** Notable successful steps. */
-  info: (event: string, context?: Readonly<Record<string, unknown>>) => void
+  info: (event: SdkEventName, context?: Readonly<Record<string, unknown>>) => void
   /** Recoverable failures, such as an indexer wait timeout. */
-  warn: (event: string, context?: Readonly<Record<string, unknown>>) => void
+  warn: (event: SdkEventName, context?: Readonly<Record<string, unknown>>) => void
   /** Failures the caller will also see. */
-  error: (event: string, context?: Readonly<Record<string, unknown>>) => void
+  error: (event: SdkEventName, context?: Readonly<Record<string, unknown>>) => void
 }
 
 /** Minimum severity a logger prints; `debug` is the most verbose. */
@@ -36,7 +38,7 @@ let activeLogger: SdkLogger | undefined
  * @returns A logger that swallows sink failures.
  */
 function createGuardedLogger(logger: SdkLogger): SdkLogger {
-  const call = (level: SdkLogLevel) => (event: string, context?: Readonly<Record<string, unknown>>) => {
+  const call = (level: SdkLogLevel) => (event: SdkEventName, context?: Readonly<Record<string, unknown>>) => {
     try {
       logger[level](event, context)
       // eslint-disable-next-line no-restricted-syntax -- logging is best-effort and must not change behavior.
@@ -93,4 +95,14 @@ export function createLevelLogger(minLevel: SdkLogLevel, sink: SdkLogger): SdkLo
       sink.error(event, context)
     },
   }
+}
+
+/**
+ * Log an event at its catalog level.
+ *
+ * @param event The fixed-level event.
+ * @param context Optional JSON-friendly context.
+ */
+export function logEvent<Name extends SdkEventName>(event: FixedEventSpec<Name>, context?: Readonly<Record<string, unknown>>): void {
+  getSdkLogger()[event.level](event.name, context)
 }

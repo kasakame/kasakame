@@ -77,7 +77,7 @@ export async function retryOnStaleProof<T>(
   } catch (error) {
     const classified = classifyError(error, { operation, appId })
     if (!isStaleProof(classified)) return { error: classified }
-    getSdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
+    getSdkLogger().debug(PROOF_RETRY_EVENTS[operation].name, {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
       ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),

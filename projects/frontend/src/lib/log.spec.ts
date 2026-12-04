@@ -15,6 +15,15 @@ describe('logError', () => {
     logError('pledge', failure)
     expect(consoleMock).toHaveBeenCalledWith('[kasakame:pledge]', { error: failure })
   })
+
+  it('stays silent in a production build', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const production = await import('./log')
+    production.logError('pledge', new Error('boom'))
+    expect(consoleMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('frontendSdkLogger', () => {
@@ -29,15 +38,15 @@ describe('frontendSdkLogger', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    frontendSdkLogger.debug('sdk.event', { a: 1 })
-    frontendSdkLogger.info('sdk.event', { a: 1 })
-    frontendSdkLogger.warn('sdk.event', { a: 1 })
-    frontendSdkLogger.error('sdk.event', { a: 1 })
+    frontendSdkLogger.debug('campaign.read', { a: 1 })
+    frontendSdkLogger.info('campaign.read', { a: 1 })
+    frontendSdkLogger.warn('campaign.read', { a: 1 })
+    frontendSdkLogger.error('campaign.read', { a: 1 })
 
-    expect(debug).toHaveBeenCalledWith('[kasakame:sdk.event]', { a: 1 })
-    expect(info).toHaveBeenCalledWith('[kasakame:sdk.event]', { a: 1 })
-    expect(warn).toHaveBeenCalledWith('[kasakame:sdk.event]', { a: 1 })
-    expect(error).toHaveBeenCalledWith('[kasakame:sdk.event]', { a: 1 })
+    expect(debug).toHaveBeenCalledWith('[kasakame:campaign.read]', { a: 1 })
+    expect(info).toHaveBeenCalledWith('[kasakame:campaign.read]', { a: 1 })
+    expect(warn).toHaveBeenCalledWith('[kasakame:campaign.read]', { a: 1 })
+    expect(error).toHaveBeenCalledWith('[kasakame:campaign.read]', { a: 1 })
   })
 
   it('honors VITE_LOG_LEVEL in development', async () => {
@@ -48,13 +57,13 @@ describe('frontendSdkLogger', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const development = await import('./log')
-    development.frontendSdkLogger.debug('sdk.event')
-    development.frontendSdkLogger.info('sdk.event')
-    development.frontendSdkLogger.warn('sdk.event')
+    development.frontendSdkLogger.debug('campaign.read')
+    development.frontendSdkLogger.info('campaign.read')
+    development.frontendSdkLogger.warn('campaign.read')
 
     expect(debug).not.toHaveBeenCalled()
     expect(info).not.toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledWith('[kasakame:sdk.event]', undefined)
+    expect(warn).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
   })
 
   it('defaults an unknown VITE_LOG_LEVEL to debug', async () => {
@@ -63,9 +72,9 @@ describe('frontendSdkLogger', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
 
     const development = await import('./log')
-    development.frontendSdkLogger.debug('sdk.event')
+    development.frontendSdkLogger.debug('campaign.read')
 
-    expect(debug).toHaveBeenCalledWith('[kasakame:sdk.event]', undefined)
+    expect(debug).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
   })
 
   it('stays silent in a production build', async () => {
@@ -77,10 +86,10 @@ describe('frontendSdkLogger', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const production = await import('./log')
-    production.frontendSdkLogger.debug('sdk.event')
-    production.frontendSdkLogger.info('sdk.event')
-    production.frontendSdkLogger.warn('sdk.event')
-    production.frontendSdkLogger.error('sdk.event')
+    production.frontendSdkLogger.debug('campaign.read')
+    production.frontendSdkLogger.info('campaign.read')
+    production.frontendSdkLogger.warn('campaign.read')
+    production.frontendSdkLogger.error('campaign.read')
 
     expect(debug).not.toHaveBeenCalled()
     expect(info).not.toHaveBeenCalled()

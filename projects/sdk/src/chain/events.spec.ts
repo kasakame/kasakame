@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { EVENTS } from '../events.js'
 import type { OperationEvent } from './events.js'
 import {
   OPERATIONS,
@@ -22,7 +23,7 @@ function events(): string[] {
     const event: OperationEvent = entry
     const names = [event.request, event.success, event.failure, event.retry]
     if (event.skip !== undefined) names.push(event.skip.event)
-    return names.filter((name): name is string => name !== undefined)
+    return names.filter((name) => name !== undefined).map((name) => name.name)
   })
 }
 
@@ -53,8 +54,13 @@ describe('OPERATIONS', () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
+  it('sources every operation event from the catalog', () => {
+    const catalog = new Set<string>(Object.values(EVENTS).map((event) => event.name))
+    for (const name of events()) expect(catalog.has(name)).toBe(true)
+  })
+
   it('gives every operation one failure event', () => {
-    const failures = Object.values(OPERATIONS).map((event) => event.failure)
+    const failures = Object.values(OPERATIONS).map((event) => event.failure.name)
     expect(failures).toHaveLength(25)
     expect(new Set(failures).size).toBe(25)
   })
@@ -91,20 +97,31 @@ describe('OPERATIONS', () => {
     expect(Object.keys(READ_SUCCESS)).toHaveLength(15)
     expect(Object.keys(READ_FAILED)).toHaveLength(15)
     expect(Object.keys(PROOF_RETRY_EVENTS).sort()).toStrictEqual(['cancelPledge', 'pledge', 'refund'])
-    expect(WRITE_REQUESTED.pledge).toBe('pledge.requested')
-    expect(READ_SUCCESS.fetchCampaign).toBe('campaign.read')
-    expect(failureEventFor('fetchCampaign')).toBe('campaign.read.failed')
-    expect(failureEventFor('pledge')).toBe('pledge.failed')
+    expect(WRITE_REQUESTED.pledge.name).toBe('pledge.requested')
+    expect(READ_SUCCESS.fetchCampaign.name).toBe('campaign.read')
+    expect(failureEventFor('fetchCampaign').name).toBe('campaign.read.failed')
+    expect(failureEventFor('pledge').name).toBe('pledge.failed')
   })
 
   it('keeps the deployment check out of the write maps', () => {
     expect(WRITE_SUCCESS).not.toHaveProperty('verifyDeployment')
     expect(WRITE_FAILED).not.toHaveProperty('verifyDeployment')
     expect(WRITE_SKIPPED).not.toHaveProperty('verifyDeployment')
-    expect(READ_SUCCESS.verifyDeployment).toBe('deployment.verified')
-    expect(READ_FAILED.verifyDeployment).toBe('deployment.failed')
-    expect(READ_SKIP_EVENTS.verifyDeployment?.event).toBe('deployment.skipped')
-    expect(failureEventFor('verifyDeployment')).toBe('deployment.failed')
+    expect(READ_SUCCESS.verifyDeployment.name).toBe('deployment.verified')
+    expect(READ_FAILED.verifyDeployment.name).toBe('deployment.failed')
+    expect(READ_SKIP_EVENTS.verifyDeployment?.event.name).toBe('deployment.skipped')
+    expect(failureEventFor('verifyDeployment').name).toBe('deployment.failed')
+  })
+})
+
+describe('EVENTS', () => {
+  it('uses a unique event name', () => {
+    const names = Object.values(EVENTS).map((event) => event.name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('lists every catalog event in docs/sdk.md', () => {
+    for (const event of Object.values(EVENTS)) expect(DOCS).toContain(`\`${event.name}\``)
   })
 })
 
@@ -117,13 +134,14 @@ describe('docs/sdk.md', () => {
     const table = writesTable()
     for (const [operation, event] of Object.entries(OPERATIONS)) {
       if (event.kind === 'read') continue
+      const operationEvent: OperationEvent = event
       const row = table.get(operation)
       assert(row !== undefined, `docs/sdk.md writes table is missing ${operation}`)
       const [, requested, success, failed, skipped] = row
-      expect(requested).toBe('request' in event ? `\`${event.request}\`` : '—')
-      expect(success).toContain(event.success)
-      expect(failed).toContain(event.failure)
-      expect(skipped).toBe('skip' in event ? `\`${event.skip.event}\`` : '—')
+      expect(requested).toBe(operationEvent.request === undefined ? '—' : `\`${operationEvent.request.name}\``)
+      expect(success).toContain(operationEvent.success.name)
+      expect(failed).toContain(operationEvent.failure.name)
+      expect(skipped).toBe(operationEvent.skip === undefined ? '—' : `\`${operationEvent.skip.event.name}\``)
     }
   })
 })
