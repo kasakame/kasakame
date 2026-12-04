@@ -1,7 +1,7 @@
 import type { LookupErrorCode, LookupSkipReason, SdkError, SdkReadOperation } from '../errors.js'
-import { LOOKUP_ERRORS, isMissingBoxFailure } from '../errors.js'
+import { LOOKUP_ERRORS, classifyChainError, isMissingBoxFailure } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import { classifyChainError, logFailure } from './errors.js'
+import { logFailure } from './errors.js'
 import { READ_SKIP_EVENTS } from './events.js'
 
 /** Options for a classified public read. */

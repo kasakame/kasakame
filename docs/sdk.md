@@ -117,7 +117,7 @@ A lookup means the requested resource cannot be resolved. A public read throws `
 
 #### Codes and messages
 
-`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus the lookup, validation, wallet, session, network, registry, and state families. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; every code family exports a typed, closed list, and `SDK_ERROR_CODES` is their sorted union. Do not match message text.
+`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus the lookup, validation, wallet, session, network, registry, and state families. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; each code family is a typed, closed list, and `SDK_ERROR_CODES` is their sorted public union. Do not match message text.
 
 #### Result shapes
 
@@ -135,7 +135,7 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, operation names, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, and the stale/reroute predicates.
+- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, operation names, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `errors.ts` (failure logging and validation), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
@@ -650,7 +650,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | `state` | On-chain state is missing or malformed, such as a vault field or box length. | `error` |
 | `unknown` | Anything the classifier does not recognize. | `error` |
 
-`type` and `code` are defined in `src/errors.ts`; `chain/errors.ts` classifies an unknown failure and logs it. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family exports its typed code list, and `SDK_ERROR_CODES` is their sorted union.
+`src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/errors.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a typed, closed list, and `SDK_ERROR_CODES` is their sorted public union.
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 

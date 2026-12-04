@@ -83,5 +83,12 @@ export default createBaseConfig(import.meta.dirname, {
         'max-lines': 'off',
       },
     },
+    {
+      files: ['src/errors.ts'],
+      rules: {
+        // The taxonomy data and the classifier are one module; splitting them adds a re-export hop without a boundary.
+        'max-lines': 'off',
+      },
+    },
   ],
 })

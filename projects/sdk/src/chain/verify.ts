@@ -1,11 +1,11 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
+import { SdkError, classifyChainError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
 import { APP_SPEC, RegistryClient } from './clients.js'
-import { classifyChainError, SdkError } from './errors.js'
 import { read } from './reads.js'
 
 // Byte width of the program-length prefix.

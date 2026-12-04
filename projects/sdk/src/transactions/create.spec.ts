@@ -3,6 +3,7 @@ import * as constants from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -133,7 +134,7 @@ describe('createCampaign', () => {
       appAddress: 'ESCROW',
     })
     assert(!result.registration.ok)
-    expect(result.registration.error).toBeInstanceOf(transactions.SdkError)
+    expect(result.registration.error).toBeInstanceOf(SdkError)
     expect(result.registration.error).toMatchObject({
       type: 'contract',
       code: 'not-an-official-kasakame-campaign',

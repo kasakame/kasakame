@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { levelForFailure } from './chain/errors.js'
-import type { SdkErrorCode, SdkErrorType } from './errors.js'
+import type { ContractErrorCode, LookupErrorCode, SdkErrorCode, SdkErrorType } from './errors.js'
 import {
   CONTRACT_ERROR_CODES,
   CONTRACT_ERRORS,
@@ -33,6 +33,16 @@ const CODE_FAMILIES: readonly (readonly [SdkErrorType, readonly SdkErrorCode[]])
   ['state', STATE_ERROR_CODES],
 ]
 
+type Same<Left, Right> = [Left] extends [Right] ? ([Right] extends [Left] ? true : false) : false
+type FamilyCodes =
+  | (typeof VALIDATION_ERROR_CODES)[number]
+  | (typeof WALLET_ERROR_CODES)[number]
+  | (typeof SESSION_ERROR_CODES)[number]
+  | (typeof NETWORK_ERROR_CODES)[number]
+  | (typeof REGISTRY_ERROR_CODES)[number]
+  | (typeof STATE_ERROR_CODES)[number]
+const FAMILY_CODES_MATCH: Same<SdkErrorCode, ContractErrorCode | LookupErrorCode | FamilyCodes> = true
+
 describe('error code registry', () => {
   it('keeps the generated codes unique and sorted', () => {
     expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
@@ -63,6 +73,10 @@ describe('error code registry', () => {
     }
     // @ts-expect-error -- an unknown future code falls back to unknown.
     expect(typeForCode('future-code')).toBe('unknown')
+  })
+
+  it('keeps the public code union in sync with the family lists', () => {
+    expect(FAMILY_CODES_MATCH).toBe(true)
   })
 
   it('derives the type from the code and exposes the behavior predicates', () => {

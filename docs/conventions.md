@@ -499,11 +499,12 @@ modules.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
-  `chain/errors.ts` and `transactions/submit.ts` split classification from the
-  retry wrapper and fit under the line cap without an exception. The
-  tightening split `Profile` and `Settings` into hooks, extracted
-  `CampaignActions`, moved SDK create validation/registration into helpers, and
-  split the CLI leaf-spend loop and the work-tracking config checks.
+  `chain/errors.ts` and `transactions/submit.ts` keep logging and the retry
+  wrapper; `src/errors.ts` carries the taxonomy and classifier with a
+  `max-lines` exception. The tightening split `Profile` and `Settings` into
+  hooks, extracted `CampaignActions`, moved SDK create
+  validation/registration into helpers, and split the CLI leaf-spend loop and
+  the work-tracking config checks.
 - **Runtime code declares its boundaries and packages.** `sdk`, `cli`, and
   `constants` enforce `explicit-module-boundary-types` and
   `no-extraneous-dependencies` on `src`; `backend` enforces both, and `frontend`

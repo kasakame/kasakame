@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { classifyChainError, CONTRACT_ERROR_CODES, CONTRACT_ERRORS, SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { classifyChainError, CONTRACT_ERROR_CODES, CONTRACT_ERRORS, fail, SdkError } from './errors.js'
+import { fail } from './errors.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)

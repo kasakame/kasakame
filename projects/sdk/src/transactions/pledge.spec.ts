@@ -2,6 +2,7 @@ import * as constants from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -143,7 +144,7 @@ describe('pledge and cancel', () => {
   it('rejects a pledge at the maximum tree size', async () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: { length: Number(ClaimTree.MAX_TREE_SIZE) }, raised: 0n })
     const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
-    expect(error).toBeInstanceOf(transactions.SdkError)
+    expect(error).toBeInstanceOf(SdkError)
     expect(error).toMatchObject({ type: 'contract', code: 'campaign-reached-maximum-size', operation: 'pledge', appId: 9n })
     assert(error instanceof Error)
     expect(error.message).toContain('maximum size')
