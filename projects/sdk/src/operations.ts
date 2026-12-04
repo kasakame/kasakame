@@ -1,15 +1,16 @@
-import type { ContractMethodRef } from './contract-errors.js'
-import { contractErrorsForMethods } from './contract-errors.js'
 import type {
   ContractErrorCode,
+  ContractMethodRef,
   LookupErrorCode,
   NetworkErrorCode,
   RegistryErrorCode,
+  SdkErrorCode,
   SessionErrorCode,
   StateErrorCode,
   ValidationErrorCode,
   WalletErrorCode,
 } from './errors.js'
+import { contractErrorsForMethods, NETWORK_ERROR_CODES, SESSION_ERROR_CODES, WALLET_ERROR_CODES } from './errors.js'
 import type { FailureEventSpec, FixedEventSpec } from './events.js'
 import { EVENTS } from './events.js'
 
@@ -40,11 +41,32 @@ export const OPERATION_ERROR_FAMILIES = [
   'network',
 ] as const satisfies readonly (keyof OperationErrors)[]
 
+/** Codes every operation can produce, declared once. */
+export const UNIVERSAL_OPERATION_ERRORS = {
+  validation: ['sdk-not-configured'],
+  network: NETWORK_ERROR_CODES,
+} as const satisfies OperationErrors
+
+/** Codes every write operation can produce, declared once. */
+export const WRITE_OPERATION_ERRORS = {
+  wallet: WALLET_ERROR_CODES,
+  session: SESSION_ERROR_CODES,
+} as const satisfies OperationErrors
+
+/** Flat universal codes, in family order. */
+export const UNIVERSAL_OPERATION_ERROR_CODES: readonly SdkErrorCode[] = [
+  ...UNIVERSAL_OPERATION_ERRORS.validation,
+  ...UNIVERSAL_OPERATION_ERRORS.network,
+]
+
+/** Flat write-only codes, in family order. */
+export const WRITE_OPERATION_ERROR_CODES: readonly SdkErrorCode[] = [...WRITE_OPERATION_ERRORS.wallet, ...WRITE_OPERATION_ERRORS.session]
+
 /** The events one public operation can log; the operation key is the exported function name. */
 export interface OperationEvent {
   /** Which logging surface the operation belongs to. */
   kind: OperationKind
-  /** Operation-specific failures; universal families are declared once in `errors.ts`. */
+  /** Operation-specific failures; universal families are declared once below. */
   errors: OperationErrors
   /** Event logged before a send. */
   request?: FixedEventSpec
@@ -271,3 +293,20 @@ export type SdkReadOperation = {
 export type SdkDeploymentOperation = {
   [N in SdkOperation]: (typeof OPERATIONS)[N]['kind'] extends 'deployment' ? N : never
 }[SdkOperation]
+
+/**
+ * Every code an operation can produce, including the universal families.
+ *
+ * @param operation The public operation.
+ * @returns The sorted codes.
+ */
+export function operationErrorCodes(operation: SdkOperation): readonly SdkErrorCode[] {
+  const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
+  const { kind } = OPERATIONS[operation]
+  const codes: SdkErrorCode[] = [...UNIVERSAL_OPERATION_ERROR_CODES]
+  if (kind === 'write') codes.push(...WRITE_OPERATION_ERROR_CODES)
+  for (const family of OPERATION_ERROR_FAMILIES) {
+    for (const code of errors[family] ?? []) codes.push(code)
+  }
+  return [...new Set(codes)].sort((left, right) => left.localeCompare(right))
+}

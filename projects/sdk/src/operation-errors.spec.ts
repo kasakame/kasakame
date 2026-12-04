@@ -1,19 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { read } from './chain/reads.js'
-import { contractErrorsFor, contractErrorsForMethods } from './contract-errors.js'
 import type { SdkDeploymentOperation, SdkErrorCode, SdkOperation, SdkReadOperation, SdkWriteOperation } from './errors.js'
+import { CONTRACT_ERRORS, SDK_ERROR_CODES, SdkError, contractErrorsFor, contractErrorsForMethods, typeForCode } from './errors.js'
+import type { OperationErrors } from './operations.js'
 import {
-  CONTRACT_ERRORS,
-  SDK_ERROR_CODES,
-  SdkError,
+  CONTRACT_METHODS_BY_OPERATION,
+  OPERATIONS,
+  OPERATION_ERROR_FAMILIES,
   UNIVERSAL_OPERATION_ERROR_CODES,
   WRITE_OPERATION_ERROR_CODES,
   operationErrorCodes,
-  typeForCode,
-} from './errors.js'
-import type { OperationErrors } from './operations.js'
-import { CONTRACT_METHODS_BY_OPERATION, OPERATIONS, OPERATION_ERROR_FAMILIES } from './operations.js'
+} from './operations.js'
 import { send } from './transactions/submit.js'
 
 const DOCS = readFileSync(new URL('../../../docs/sdk.md', import.meta.url), 'utf8')
