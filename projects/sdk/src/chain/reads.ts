@@ -1,7 +1,8 @@
 import type { LookupErrorCode, LookupSkipReason, SdkError, SdkReadOperation } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import { READ_SKIP_EVENTS } from './events.js'
+import type { ReadSkipEventContext } from './events.js'
+import { READ_SKIP_EVENTS, READ_SUCCESS } from './events.js'
 import { logFailure } from './failure-log.js'
 
 /** Options for a classified public read. */
@@ -24,10 +25,21 @@ export interface ReadOptions {
 export function logReadSkip(operation: SdkReadOperation, reason: LookupSkipReason, appId?: bigint): void {
   const meta = READ_SKIP_EVENTS[operation]
   if (meta === undefined) return
-  getSdkLogger().debug(meta.event, {
+  const context: ReadSkipEventContext = {
     ...(appId === undefined ? {} : { appId: appId.toString() }),
     ...(meta.reason ? { reason } : {}),
-  })
+  }
+  getSdkLogger().debug(meta.event, context)
+}
+
+/**
+ * Log a read that completed.
+ *
+ * @param operation The public read operation.
+ * @param context The read's domain fields.
+ */
+export function logReadSuccess(operation: SdkReadOperation, context: Record<string, unknown>): void {
+  getSdkLogger().debug(READ_SUCCESS[operation], context)
 }
 
 /**

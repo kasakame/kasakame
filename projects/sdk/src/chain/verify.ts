@@ -6,7 +6,8 @@ import { getSdkLogger } from '../runtime/log.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
 import { APP_SPEC, RegistryClient } from './clients.js'
-import { read } from './reads.js'
+import { WRITE_SKIPPED } from './events.js'
+import { logReadSuccess, read } from './reads.js'
 
 // Byte width of the program-length prefix.
 const UINT64_BYTES = 8
@@ -39,7 +40,7 @@ function campaignProgramHash(): Uint8Array {
 export function verifyDeployment(): Promise<void> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId === 0n) {
-    getSdkLogger().debug('deployment.skipped', { reason: 'no-registry' })
+    getSdkLogger().debug(WRITE_SKIPPED.verifyDeployment, { reason: 'no-registry' })
     return Promise.resolve()
   }
   return read({ operation: 'verifyDeployment', appId: registryAppId }, async () => {
@@ -64,7 +65,7 @@ export function verifyDeployment(): Promise<void> {
         { operation: 'verifyDeployment', appId: registryAppId },
       )
     }
-    getSdkLogger().debug('deployment.verified', {
+    logReadSuccess('verifyDeployment', {
       registryAppId: registryAppId.toString(),
       specsVersion: SPECS_VERSION,
       programHash: bytesToHex(expectedHash),

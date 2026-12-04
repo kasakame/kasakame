@@ -1,7 +1,7 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
-import { logLookupSkip, read } from '../chain/reads.js'
+import { logLookupSkip, logReadSuccess, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
@@ -217,7 +217,7 @@ export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader
   if (lookup === undefined) throw lookupError('fetchCampaignHeader', 'campaign-not-found', appId)
   if ('missing' in lookup) throw lookupError('fetchCampaignHeader', 'campaign-not-indexed', appId)
   const { header } = lookup
-  getSdkLogger().debug('campaign.header', {
+  logReadSuccess('fetchCampaignHeader', {
     appId: appId.toString(),
     deleted: header.deleted,
     status: header.status,

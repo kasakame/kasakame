@@ -1,5 +1,5 @@
 import { getApplicationAddress } from 'algosdk'
-import { read } from '../../chain/reads.js'
+import { logReadSuccess, read } from '../../chain/reads.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { getSdkLogger } from '../../runtime/log.js'
 import type { TreeState } from '../tree.js'
@@ -46,7 +46,7 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
     state = nullLeaf(state, spend.position, amount)
   }
   getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  getSdkLogger().debug('tree.load', {
+  logReadSuccess('loadTree', {
     campaignId: campaignId.toString(),
     pledges: pledges.length,
     spends: spends.length,
@@ -89,6 +89,6 @@ export async function loadMyLeaves(campaignId: bigint, address: string, options:
     .filter((pledge) => pledge.backer === address && !spent.has(pledge.position))
     .map(({ position, amount, txidHex }) => ({ position, amount, txidHex }))
   getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  getSdkLogger().debug('leaves.read', { campaignId: campaignId.toString(), address, count: leaves.length })
+  logReadSuccess('fetchMyLeaves', { campaignId: campaignId.toString(), address, count: leaves.length })
   return leaves
 }

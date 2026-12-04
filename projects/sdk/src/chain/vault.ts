@@ -11,9 +11,8 @@ import {
 import { getApplicationAddress } from 'algosdk'
 import { lookupError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
 import { ClaimsVaultClient } from './clients.js'
-import { logLookupSkip, read } from './reads.js'
+import { logLookupSkip, logReadSuccess, read } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -91,7 +90,7 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
     }
   })
   if (view === undefined) throw lookupError('fetchVaultBox', 'vault-box-missing', appId)
-  getSdkLogger().debug('vault.box', {
+  logReadSuccess('fetchVaultBox', {
     appId: appId.toString(),
     boxStatus: view.status,
     paidIn: view.paidIn.toString(),
@@ -128,7 +127,7 @@ export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: big
         appId: vaultAppId,
       })
     }
-    getSdkLogger().debug('vault.config', {
+    logReadSuccess('fetchVaultConfig', {
       registryAppId: registryAppId.toString(),
       window: window.toString(),
       sweepTarget,
