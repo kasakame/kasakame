@@ -245,6 +245,9 @@ export type LookupErrorCode = (typeof LOOKUP_ERROR_CODES)[number];
 export { MAX_TREE_SIZE }
 
 // @public
+export type NetworkErrorCode = 'unreachable' | 'timeout' | 'rate-limited' | 'server-error';
+
+// @public
 export function nullLeaf(state: TreeState, position: number, amount: bigint): TreeState;
 
 // @public
@@ -299,6 +302,9 @@ export interface RegisterCampaignResult extends WriteConfirmation {
 }
 
 // @public
+export type RegistryErrorCode = 'hash-mismatch';
+
+// @public
 export function releaseClaimed(appId: bigint, session: WalletSession): Promise<WriteConfirmation>;
 
 // @public
@@ -337,7 +343,7 @@ export class SdkError extends Error {
 }
 
 // @public
-export type SdkErrorCode = ContractErrorCode | LookupErrorCode | 'sdk-not-configured' | 'missing-bytecode' | 'invalid-title' | 'invalid-metadata' | 'invalid-goal' | 'invalid-deadline' | 'invalid-amount' | 'rejected' | 'dismissed' | 'not-initialized' | 'expired' | 'disconnected' | 'no-signer' | 'unreachable' | 'timeout' | 'rate-limited' | 'server-error' | 'hash-mismatch' | 'missing-registry' | 'missing-refund-window' | 'missing-sweep-target' | 'invalid-box';
+export type SdkErrorCode = ContractErrorCode | LookupErrorCode | ValidationErrorCode | WalletErrorCode | SessionErrorCode | NetworkErrorCode | RegistryErrorCode | StateErrorCode;
 
 // @public
 export interface SdkErrorContext {
@@ -376,6 +382,9 @@ export type SdkOperation = 'createCampaign' | 'registerCampaign' | 'verifyDeploy
 export type SdkReadOperation = 'fetchChainTimestamp' | 'fetchCampaignHeader' | 'getCampaign' | 'listCampaigns' | 'fetchMyLeaves' | 'fetchMyPledge' | 'loadTree' | 'fetchPledges' | 'fetchSpends' | 'fetchVaultBox' | 'fetchVaultConfig' | 'fetchRegisteredCampaignIds' | 'enumerateCampaigns' | 'isRegistered' | 'verifyDeployment';
 
 // @public
+export type SessionErrorCode = 'not-initialized' | 'expired' | 'disconnected' | 'no-signer';
+
+// @public
 export function setCachedCampaigns(result: {
     campaigns: CampaignViewModel[];
     nowSeconds: bigint;
@@ -396,6 +405,9 @@ export interface SpendEvent {
 export interface SpendOptions {
     vaultFallback?: boolean;
 }
+
+// @public
+export type StateErrorCode = 'missing-registry' | 'missing-refund-window' | 'missing-sweep-target' | 'invalid-box';
 
 // @public
 export function treeFrontier(state: TreeState): Uint8Array[];
@@ -420,6 +432,9 @@ export function u64be(value: bigint): Uint8Array;
 export function u64beDecode(value: Uint8Array): bigint;
 
 // @public
+export type ValidationErrorCode = 'sdk-not-configured' | 'missing-bytecode' | 'invalid-title' | 'invalid-metadata' | 'invalid-goal' | 'invalid-deadline' | 'invalid-amount';
+
+// @public
 export function vaultAddress(): string;
 
 // @public
@@ -440,6 +455,9 @@ export function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Prom
 
 // @public
 export function waitForIndexerRound(round: bigint, timeoutMs?: number, pollMs?: number): Promise<void>;
+
+// @public
+export type WalletErrorCode = 'rejected' | 'dismissed';
 
 // @public (undocumented)
 export interface WalletSession {

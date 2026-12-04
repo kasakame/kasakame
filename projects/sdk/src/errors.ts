@@ -46,6 +46,9 @@ export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed',
 export type LookupErrorCode = (typeof LOOKUP_ERROR_CODES)[number]
 
 /** Validation codes for caller input and SDK configuration. */
+export type ValidationErrorCode =
+  'sdk-not-configured' | 'missing-bytecode' | 'invalid-title' | 'invalid-metadata' | 'invalid-goal' | 'invalid-deadline' | 'invalid-amount'
+
 export const VALIDATION_ERROR_CODES = [
   'sdk-not-configured',
   'missing-bytecode',
@@ -54,52 +57,58 @@ export const VALIDATION_ERROR_CODES = [
   'invalid-goal',
   'invalid-deadline',
   'invalid-amount',
-] as const
+] as const satisfies readonly ValidationErrorCode[]
 
-/** Stable code for caller input or SDK configuration. */
-export type ValidationErrorCode = (typeof VALIDATION_ERROR_CODES)[number]
+/** Stable code for a wallet failure. */
+export type WalletErrorCode = 'rejected' | 'dismissed'
 
 /** Wallet codes for rejection and dismissal. */
-export const WALLET_ERROR_CODES = ['rejected', 'dismissed'] as const
+export const WALLET_ERROR_CODES = ['rejected', 'dismissed'] as const satisfies readonly WalletErrorCode[]
+
+/** Stable code for a wallet session failure. */
+export type SessionErrorCode = 'not-initialized' | 'expired' | 'disconnected' | 'no-signer'
 
 /** Session codes for a missing or expired wallet session. */
-export const SESSION_ERROR_CODES = ['not-initialized', 'expired', 'disconnected', 'no-signer'] as const
+export const SESSION_ERROR_CODES = [
+  'not-initialized',
+  'expired',
+  'disconnected',
+  'no-signer',
+] as const satisfies readonly SessionErrorCode[]
+
+/** Stable code for a network failure. */
+export type NetworkErrorCode = 'unreachable' | 'timeout' | 'rate-limited' | 'server-error'
 
 /** Network codes for node and indexer transport failures. */
-export const NETWORK_ERROR_CODES = ['unreachable', 'timeout', 'rate-limited', 'server-error'] as const
+export const NETWORK_ERROR_CODES = ['unreachable', 'timeout', 'rate-limited', 'server-error'] as const satisfies readonly NetworkErrorCode[]
+
+/** Stable code for a registry failure. */
+export type RegistryErrorCode = 'hash-mismatch'
 
 /** Registry codes for deployment mismatch. */
-export const REGISTRY_ERROR_CODES = ['hash-mismatch'] as const
+export const REGISTRY_ERROR_CODES = ['hash-mismatch'] as const satisfies readonly RegistryErrorCode[]
+
+/** Stable code for an on-chain state failure. */
+export type StateErrorCode = 'missing-registry' | 'missing-refund-window' | 'missing-sweep-target' | 'invalid-box'
 
 /** State codes for missing on-chain fields. */
-export const STATE_ERROR_CODES = ['missing-registry', 'missing-refund-window', 'missing-sweep-target', 'invalid-box'] as const
+export const STATE_ERROR_CODES = [
+  'missing-registry',
+  'missing-refund-window',
+  'missing-sweep-target',
+  'invalid-box',
+] as const satisfies readonly StateErrorCode[]
 
 /** Every code a public `SdkError` can carry. */
 export type SdkErrorCode =
   | ContractErrorCode
   | LookupErrorCode
-  | 'sdk-not-configured'
-  | 'missing-bytecode'
-  | 'invalid-title'
-  | 'invalid-metadata'
-  | 'invalid-goal'
-  | 'invalid-deadline'
-  | 'invalid-amount'
-  | 'rejected'
-  | 'dismissed'
-  | 'not-initialized'
-  | 'expired'
-  | 'disconnected'
-  | 'no-signer'
-  | 'unreachable'
-  | 'timeout'
-  | 'rate-limited'
-  | 'server-error'
-  | 'hash-mismatch'
-  | 'missing-registry'
-  | 'missing-refund-window'
-  | 'missing-sweep-target'
-  | 'invalid-box'
+  | ValidationErrorCode
+  | WalletErrorCode
+  | SessionErrorCode
+  | NetworkErrorCode
+  | RegistryErrorCode
+  | StateErrorCode
 
 /** Every public code, sorted. */
 export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [

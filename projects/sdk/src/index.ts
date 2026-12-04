@@ -7,12 +7,18 @@ export { CONTRACT_ERRORS, CONTRACT_ERROR_CODES, LOOKUP_ERROR_CODES, SDK_ERROR_CO
 export type {
   ContractErrorCode,
   LookupErrorCode,
+  NetworkErrorCode,
+  RegistryErrorCode,
   SdkErrorCode,
   SdkErrorContext,
   SdkErrorOptions,
   SdkErrorType,
   SdkOperation,
   SdkReadOperation,
+  SessionErrorCode,
+  StateErrorCode,
+  ValidationErrorCode,
+  WalletErrorCode,
 } from './errors.js'
 export { configureSdk, getSdkConfig } from './runtime/config.js'
 export type { SdkConfig } from './runtime/config.js'
