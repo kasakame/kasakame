@@ -11,7 +11,9 @@ import { vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { MAX_TREE_SIZE, clearTreeCache, frontierForPledge, loadTree, pathBlobForRefund, pledgeOpUpIterations } from '../claim-tree/index.js'
-import { SdkError } from '../errors.js'
+import { CODES, SdkError } from '../errors.js'
+import { EVENTS } from '../events.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
@@ -40,8 +42,8 @@ async function buildPledgeGroup(
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
-    throw SdkError.fromCode('campaign-reached-maximum-size', 'campaign reached maximum size', {
-      operation: 'pledge',
+    throw SdkError.fromCode(CODES.campaignReachedMaximumSize, 'campaign reached maximum size', {
+      operation: OPERATIONS.pledge.name,
       appId,
     })
   }
@@ -88,7 +90,7 @@ async function buildPledgeGroup(
 export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]> {
   const { composer } = await buildPledgeGroup(appId, session, amountMicroAlgos)
   const { transactions } = await composer.build()
-  logWritePrepared('pledgeGroup', appId, transactions.length)
+  logWritePrepared(EVENTS.pledgePrepared, appId, transactions.length)
   return withoutGroupId(transactions)
 }
 
@@ -104,18 +106,18 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
   const started = Date.now()
   const attempt = async (): Promise<WriteConfirmation> => {
     const { composer, position, minFee, extraFee } = await buildPledgeGroup(appId, session, amountMicroAlgos)
-    logWriteAttempt('pledge', { appId, sender: session.address, position, amount: amountMicroAlgos, minFee, extraFee })
+    logWriteAttempt(OPERATIONS.pledge, { appId, sender: session.address, position, amount: amountMicroAlgos, minFee, extraFee })
     const result = await composer.send()
     return confirmationFromResult(result, { position, amount: amountMicroAlgos })
   }
 
-  const outcome = await retryOnStaleProof(attempt, 'pledge', appId, { amount: amountMicroAlgos })
-  if ('error' in outcome) fail('pledge', outcome.error)
+  const outcome = await retryOnStaleProof(attempt, OPERATIONS.pledge, appId, { amount: amountMicroAlgos })
+  if ('error' in outcome) fail(OPERATIONS.pledge, outcome.error)
   const confirmation = outcome.value
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
   await waitForIndexerCatchUpBestEffort()
-  logWriteConfirmed('pledge', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(OPERATIONS.pledge, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }
 
@@ -138,7 +140,7 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
     const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
     const client = campaignClientFor(appId, session)
     const extraFee = spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)
-    logWriteAttempt('cancelPledge', {
+    logWriteAttempt(OPERATIONS.cancelPledge, {
       appId,
       sender: session.address,
       position: leaf.position,
@@ -161,14 +163,14 @@ export async function cancelPledge(appId: bigint, session: WalletSession, leaf: 
     return confirmationFromResult(result, { position: leaf.position, amount: leaf.amount })
   }
 
-  const outcome = await retryOnStaleProof(attempt, 'cancelPledge', appId, { position: leaf.position, amount: leaf.amount })
-  if ('error' in outcome) fail('cancelPledge', outcome.error)
+  const outcome = await retryOnStaleProof(attempt, OPERATIONS.cancelPledge, appId, { position: leaf.position, amount: leaf.amount })
+  if ('error' in outcome) fail(OPERATIONS.cancelPledge, outcome.error)
   const confirmation = outcome.value
   // Our own write superseded the cache: drop it so the UI reload below refetches.
   clearTreeCache()
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed('cancelPledge', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(OPERATIONS.cancelPledge, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

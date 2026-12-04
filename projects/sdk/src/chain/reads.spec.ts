@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
+import { OPERATIONS } from '../operations.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
@@ -16,12 +17,12 @@ function rejectRead(error: Error): Promise<string> {
 
 describe('read', () => {
   it('returns the read result', async () => {
-    await expect(read({ operation: 'fetchCampaign' }, () => Promise.resolve('ok'))).resolves.toBe('ok')
+    await expect(read({ operation: OPERATIONS.fetchCampaign }, () => Promise.resolve('ok'))).resolves.toBe('ok')
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
   it('skips a missing box and logs the reason with the app id', async () => {
-    const result = await read({ operation: 'fetchVaultBox', appId: 9n, skip: 'vault-box-missing' }, () =>
+    const result = await read({ operation: OPERATIONS.fetchVaultBox, appId: 9n, skip: 'vault-box-missing' }, () =>
       rejectRead(new SdkError('unknown', 'box not found')),
     )
 
@@ -32,7 +33,7 @@ describe('read', () => {
   })
 
   it('skips a not-found read without an app id', async () => {
-    const result = await read({ operation: 'fetchCampaign', skip: 'campaign-not-found' }, () =>
+    const result = await read({ operation: OPERATIONS.fetchCampaign, skip: 'campaign-not-found' }, () =>
       rejectRead(new SdkError('lookup', 'application 9 not found')),
     )
 
@@ -42,9 +43,9 @@ describe('read', () => {
 
   it('logs an unexpected failure at error with the tx id', async () => {
     const failure = new SdkError('network', 'down', { txId: 'TX' })
-    const thrown = await read({ operation: 'listCampaigns' }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    const thrown = await read({ operation: OPERATIONS.listCampaigns }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'network', operation: 'listCampaigns', txId: 'TX', message: 'down' })
+    expect(thrown).toMatchObject({ type: 'network', operation: OPERATIONS.listCampaigns.name, txId: 'TX', message: 'down' })
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.error).toHaveBeenCalledWith(
@@ -60,12 +61,14 @@ describe('read', () => {
       program: ['line1', 'line2', 'line3'],
       tealLine: 2,
     })
-    const thrown = await read({ operation: 'fetchCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    const thrown = await read({ operation: OPERATIONS.fetchCampaign, appId: 9n }, () => Promise.reject(failure)).catch(
+      (error: unknown) => error,
+    )
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'contract', code: 'campaign-is-not-open', txId: 'TX1' })
 
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
-      operation: 'fetchCampaign',
+      operation: OPERATIONS.fetchCampaign.name,
       appId: '9',
       txId: 'TX1',
       pc: 1,
@@ -82,9 +85,16 @@ describe('read', () => {
 
   it('logs an expected failure at warn without a tx id', async () => {
     const failure = new SdkError('contract', 'campaign is not open')
-    const thrown = await read({ operation: 'fetchCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    const thrown = await read({ operation: OPERATIONS.fetchCampaign, appId: 9n }, () => Promise.reject(failure)).catch(
+      (error: unknown) => error,
+    )
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'contract', operation: 'fetchCampaign', appId: 9n, message: 'campaign is not open' })
+    expect(thrown).toMatchObject({
+      type: 'contract',
+      operation: OPERATIONS.fetchCampaign.name,
+      appId: 9n,
+      message: 'campaign is not open',
+    })
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
@@ -97,7 +107,7 @@ describe('read', () => {
   })
 
   it('returns undefined without logging when the operation has no skip event', async () => {
-    const result = await read({ operation: 'fetchChainTimestamp', skip: 'campaign-not-found' }, () =>
+    const result = await read({ operation: OPERATIONS.fetchChainTimestamp, skip: 'campaign-not-found' }, () =>
       rejectRead(new SdkError('lookup', 'application 9 not found')),
     )
 
@@ -107,21 +117,21 @@ describe('read', () => {
 
   it('does not skip a different failure when a skip is configured', async () => {
     const failure = new SdkError('network', 'down')
-    const thrown = await read({ operation: 'fetchVaultBox', skip: 'vault-box-missing' }, () => Promise.reject(failure)).catch(
+    const thrown = await read({ operation: OPERATIONS.fetchVaultBox, skip: 'vault-box-missing' }, () => Promise.reject(failure)).catch(
       (error: unknown) => error,
     )
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'network', operation: 'fetchVaultBox', message: 'down' })
+    expect(thrown).toMatchObject({ type: 'network', operation: OPERATIONS.fetchVaultBox.name, message: 'down' })
     expect(loggerMock.error).toHaveBeenCalledOnce()
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkip('fetchCampaign', 'not-a-campaign')
+    logReadSkip(OPERATIONS.fetchCampaign, 'not-a-campaign')
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
   })
 
   it('logs a lookup through the table skip reason', () => {
-    logLookupSkip('fetchCampaign', 'campaign-not-indexed', 9n)
+    logLookupSkip(OPERATIONS.fetchCampaign, 'campaign-not-indexed', 9n)
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '9', reason: 'not-indexed' })
   })
 })

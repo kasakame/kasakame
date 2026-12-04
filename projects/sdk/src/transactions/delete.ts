@@ -6,6 +6,7 @@ import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultConfig, vaultBoxRef } from '../chain/vault.js'
 import { EVENTS } from '../events.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -83,7 +84,7 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
   if (unregister !== undefined) composer.addAppCallMethodCall(unregister)
   composer.addAppCallMethodCall(await buildDelete(appId, session, vaultAppId, DELETE_EXTRA_INNERS * minFee))
   logWriteAttempt(
-    'deleteCampaign',
+    OPERATIONS.deleteCampaign,
     {
       appId,
       sender: session.address,
@@ -92,7 +93,7 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
     },
     { unregister: hasUnregister },
   )
-  const result = await submit('deleteCampaign', () => composer.send(), appId, { unregister: hasUnregister })
+  const result = await submit(OPERATIONS.deleteCampaign, () => composer.send(), appId, { unregister: hasUnregister })
   await waitForIndexerCatchUpBestEffort()
   const confirmation = confirmationFromResult(result, { appId })
   const durationMs = Date.now() - started
@@ -106,6 +107,6 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
       durationMs,
     })
   }
-  logWriteConfirmed('deleteCampaign', appId, confirmation, { sender: session.address, durationMs }, { unregister: hasUnregister })
+  logWriteConfirmed(OPERATIONS.deleteCampaign, appId, confirmation, { sender: session.address, durationMs }, { unregister: hasUnregister })
   return confirmation
 }

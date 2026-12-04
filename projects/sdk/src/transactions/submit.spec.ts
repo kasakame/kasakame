@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
+import { OPERATIONS } from '../operations.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
@@ -11,16 +12,18 @@ beforeEach(() => {
 
 describe('submission wrappers', () => {
   it('submit returns the result or throws a typed failure', async () => {
-    await expect(submit('claim', () => Promise.resolve('ok'), 9n)).resolves.toBe('ok')
+    await expect(submit(OPERATIONS.claim, () => Promise.resolve('ok'), 9n)).resolves.toBe('ok')
 
-    const withApp = await submit('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch((error: unknown) => error)
+    const withApp = await submit(OPERATIONS.claim, () => Promise.reject(new Error('campaign is not open')), 9n).catch(
+      (error: unknown) => error,
+    )
     expect(withApp).toMatchObject({ type: 'contract', operation: 'claim', appId: 9n })
     expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
       error: { type: 'contract', code: 'campaign-is-not-open', message: 'campaign is not open', name: 'SdkError' },
     })
 
-    const withoutApp = await submit('createCampaign', () => Promise.reject(new Error('boom'))).catch((error: unknown) => error)
+    const withoutApp = await submit(OPERATIONS.createCampaign, () => Promise.reject(new Error('boom'))).catch((error: unknown) => error)
     expect(withoutApp).toBeInstanceOf(SdkError)
     expect(withoutApp).toMatchObject({ type: 'unknown', operation: 'createCampaign' })
     expect(loggerMock.error).toHaveBeenCalledWith('campaign.create.failed', {
@@ -29,7 +32,7 @@ describe('submission wrappers', () => {
   })
 
   it('retryOnStaleProof returns the first successful value', async () => {
-    await expect(retryOnStaleProof(() => Promise.resolve('ok'), 'pledge', 9n)).resolves.toStrictEqual({ value: 'ok' })
+    await expect(retryOnStaleProof(() => Promise.resolve('ok'), OPERATIONS.pledge, 9n)).resolves.toStrictEqual({ value: 'ok' })
   })
 
   it('retryOnStaleProof retries a stale proof once', async () => {
@@ -40,7 +43,7 @@ describe('submission wrappers', () => {
       return Promise.resolve('ok')
     }
 
-    await expect(retryOnStaleProof(run, 'pledge', 9n)).resolves.toStrictEqual({ value: 'ok' })
+    await expect(retryOnStaleProof(run, OPERATIONS.pledge, 9n)).resolves.toStrictEqual({ value: 'ok' })
     expect(calls).toBe(2)
     expect(loggerMock.debug).toHaveBeenCalledWith('pledge.proof-retry', {
       appId: '9',
@@ -58,7 +61,9 @@ describe('submission wrappers', () => {
       return Promise.resolve('ok')
     }
 
-    await expect(retryOnStaleProof(run, 'cancelPledge', 9n, { position: 3, amount: 1_000_000n })).resolves.toStrictEqual({ value: 'ok' })
+    await expect(retryOnStaleProof(run, OPERATIONS.cancelPledge, 9n, { position: 3, amount: 1_000_000n })).resolves.toStrictEqual({
+      value: 'ok',
+    })
     expect(loggerMock.debug).toHaveBeenCalledWith('pledge.cancel.proof-retry', {
       appId: '9',
       position: 3,
@@ -69,7 +74,7 @@ describe('submission wrappers', () => {
   })
 
   it('retryOnStaleProof returns a second stale proof failure', async () => {
-    const outcome = await retryOnStaleProof(() => Promise.reject(new Error('stale or forged frontier')), 'cancelPledge', 9n)
+    const outcome = await retryOnStaleProof(() => Promise.reject(new Error('stale or forged frontier')), OPERATIONS.cancelPledge, 9n)
 
     expect(outcome).toMatchObject({ error: { type: 'contract', operation: 'cancelPledge', appId: 9n } })
   })
@@ -81,7 +86,7 @@ describe('submission wrappers', () => {
         calls += 1
         return Promise.reject(new Error('boom'))
       },
-      'refund',
+      OPERATIONS.refund,
       9n,
     )
 

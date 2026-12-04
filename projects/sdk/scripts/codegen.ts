@@ -112,6 +112,7 @@ if (specs.length === 0) throw new Error(`no *.arc56.json specs found under ${con
 
 const contractErrors = contractErrorsFromSpecs(specs)
 const contractErrorCodesByMethod = errorCodesByMethod(specs, contracts.specsDir, contractErrors)
+const contractCodes = contractCodesFromErrors([...new Set(contractErrors.map(([, code]) => code))].sort())
 
 /**
  * Collect every contract assert message from the ARC-56 source maps.
@@ -351,6 +352,35 @@ function codesForMethod(label: string, messages: ReadonlySet<string>, codeByMess
 }
 
 /**
+ * Turn a hyphenated contract code into a camelCase TypeScript symbol.
+ *
+ * @param code The stable contract code.
+ * @returns The camelCase symbol.
+ */
+function codeSymbol(code: string): string {
+  return code
+    .split('-')
+    .map((part, index) => (index === 0 ? part : `${part.charAt(0).toUpperCase()}${part.slice(1)}`))
+    .join('')
+}
+
+/**
+ * Build the contract code symbol map from the generated codes.
+ *
+ * @param codes The stable contract codes.
+ * @returns The codes keyed by camelCase symbol.
+ */
+function contractCodesFromErrors(codes: readonly string[]): Record<string, string> {
+  const symbols: Record<string, string> = {}
+  for (const code of codes) {
+    const symbol = codeSymbol(code)
+    if (symbols[symbol] !== undefined) throw new Error(`duplicate contract code symbol ${symbol}`)
+    symbols[symbol] = code
+  }
+  return symbols
+}
+
+/**
  * Build the per-contract method error-code map from the ARC-56 specs.
  *
  * @param specFiles The ARC-56 spec paths.
@@ -397,6 +427,9 @@ fs.writeFileSync(
     '',
     '/** Every stable contract code, sorted and deduplicated. */',
     'export const CONTRACT_ERROR_CODES: readonly ContractErrorCode[] = [...new Set(CONTRACT_ERRORS.map(([, code]) => code))].sort()',
+    '',
+    '/** Contract code symbols for direct references. */',
+    `export const CONTRACT_CODES = ${JSON.stringify(contractCodes, null, 2)} as const satisfies Record<string, ContractErrorCode>`,
     '',
     '/** Contract and ABI method to the codes its execution can raise. */',
     `export const CONTRACT_ERROR_CODES_BY_METHOD = ${JSON.stringify(contractErrorCodesByMethod, null, 2)} as const satisfies Record<string, Record<string, readonly ContractErrorCode[]>>`,

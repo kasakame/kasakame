@@ -1,7 +1,7 @@
-import type { SdkErrorOptions, SdkErrorType, SdkOperation } from '../errors.js'
+import type { SdkErrorOptions, SdkErrorType } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
-import type { OperationValidationCode } from '../operations.js'
+import type { OperationValidationCode, SdkOperationEntry } from '../operations.js'
 import { getSdkLogger, logEvent } from '../runtime/log.js'
 import type { FailureEventContext, FailureEventError } from './events.js'
 import { failureEventFor } from './events.js'
@@ -84,12 +84,12 @@ export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
  * @param error The classified failure.
  * @param extra Operation-specific fields to merge into the event.
  */
-export function logFailure(operation: SdkOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
+export function logFailure(operation: SdkOperationEntry, error: SdkError, extra: Record<string, unknown> = {}): void {
   const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
     logEvent(EVENTS.contractDiagnostic, diagnosticContext(error, trace))
   }
-  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation).name, errorContext(error, extra))
+  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation.name).name, errorContext(error, extra))
 }
 
 /**
@@ -100,7 +100,7 @@ export function logFailure(operation: SdkOperation, error: SdkError, extra: Reco
  * @param extra Operation-specific fields to merge into the event.
  * @throws {SdkError} Always.
  */
-export function fail(operation: SdkOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
+export function fail(operation: SdkOperationEntry, error: SdkError, extra: Record<string, unknown> = {}): never {
   logFailure(operation, error, extra)
   throw error
 }
@@ -114,11 +114,11 @@ export function fail(operation: SdkOperation, error: SdkError, extra: Record<str
  * @param options Optional context and diagnostics.
  * @returns The typed failure.
  */
-export function validationFailure<O extends SdkOperation>(
-  code: OperationValidationCode<O>,
+export function validationFailure<O extends SdkOperationEntry>(
+  code: OperationValidationCode<O['name']>,
   message: string,
   operation: O,
   options: Omit<SdkErrorOptions, 'code' | 'operation'> = {},
 ): SdkError {
-  return SdkError.fromCode(code, message, { ...options, operation })
+  return SdkError.fromCode(code, message, { ...options, operation: operation.name })
 }

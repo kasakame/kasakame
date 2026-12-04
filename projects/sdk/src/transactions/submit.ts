@@ -1,9 +1,8 @@
-import type { ProofRetryOperation } from '../chain/events.js'
-import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { fail } from '../chain/failure-log.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
-import type { SdkError, SdkWriteOperation } from '../errors.js'
+import type { SdkError } from '../errors.js'
 import { classifyError, isStaleProof } from '../errors.js'
+import type { SdkRetryEntry, SdkWriteEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
@@ -17,11 +16,11 @@ export type SubmissionResult<T> = { value: T } | { error: SdkError }
  * @param appId The application the write targets, when known.
  * @returns The send result, or the classified failure.
  */
-export async function send<T>(operation: SdkWriteOperation, run: () => Promise<T>, appId?: bigint): Promise<SubmissionResult<T>> {
+export async function send<T>(operation: SdkWriteEntry, run: () => Promise<T>, appId?: bigint): Promise<SubmissionResult<T>> {
   try {
     return { value: await run() }
   } catch (error) {
-    return { error: classifyError(error, { operation, ...(appId === undefined ? {} : { appId }) }) }
+    return { error: classifyError(error, { operation: operation.name, ...(appId === undefined ? {} : { appId }) }) }
   }
 }
 
@@ -35,7 +34,7 @@ export async function send<T>(operation: SdkWriteOperation, run: () => Promise<T
  * @returns The send result.
  */
 export async function submit<T>(
-  operation: SdkWriteOperation,
+  operation: SdkWriteEntry,
   run: () => Promise<T>,
   appId?: bigint,
   extra: Record<string, unknown> = {},
@@ -64,7 +63,7 @@ export interface SdkWriteContext {
  */
 export async function retryOnStaleProof<T>(
   run: () => Promise<T>,
-  operation: ProofRetryOperation,
+  operation: SdkRetryEntry,
   appId: bigint,
   context: SdkWriteContext = {},
 ): Promise<SubmissionResult<T>> {
@@ -75,9 +74,9 @@ export async function retryOnStaleProof<T>(
   try {
     return { value: await attempt() }
   } catch (error) {
-    const classified = classifyError(error, { operation, appId })
+    const classified = classifyError(error, { operation: operation.name, appId })
     if (!isStaleProof(classified)) return { error: classified }
-    getSdkLogger().debug(PROOF_RETRY_EVENTS[operation].name, {
+    getSdkLogger().debug(operation.retry.name, {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
       ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),
@@ -87,7 +86,7 @@ export async function retryOnStaleProof<T>(
     try {
       return { value: await attempt() }
     } catch (retryError) {
-      return { error: classifyError(retryError, { operation, appId }) }
+      return { error: classifyError(retryError, { operation: operation.name, appId }) }
     }
   }
 }

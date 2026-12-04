@@ -1,8 +1,19 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { read } from './chain/reads.js'
-import type { SdkDeploymentOperation, SdkErrorCode, SdkOperation, SdkReadOperation, SdkWriteOperation } from './errors.js'
-import { CONTRACT_ERRORS, SDK_ERROR_CODES, SdkError, contractErrorsFor, contractErrorsForMethods, typeForCode } from './errors.js'
+import type { SdkErrorCode, SdkOperation } from './errors.js'
+import {
+  CONTRACT_CODES,
+  CONTRACT_ERRORS,
+  SDK_CODES,
+  SDK_ERROR_CODES,
+  SdkError,
+  contractErrorsFor,
+  contractErrorsForMethods,
+  typeForCode,
+} from './errors.js'
+import { EVENTS } from './events.js'
 import type { OperationErrors } from './operations.js'
 import {
   CONTRACT_METHODS_BY_OPERATION,
@@ -18,14 +29,6 @@ const DOCS = readFileSync(new URL('../../../docs/sdk.md', import.meta.url), 'utf
 
 function isOperationName(name: string): name is SdkOperation {
   return name in OPERATIONS
-}
-
-function isWriteOperation(operation: SdkOperation): operation is SdkWriteOperation {
-  return OPERATIONS[operation].kind === 'write'
-}
-
-function isReadOperation(operation: SdkOperation): operation is SdkReadOperation | SdkDeploymentOperation {
-  return OPERATIONS[operation].kind !== 'write'
 }
 
 const OPERATION_NAMES = Object.keys(OPERATIONS).filter(isOperationName)
@@ -55,13 +58,13 @@ function failureFor(code: SdkErrorCode): Error {
 }
 
 async function observe(operation: SdkOperation, failure: Error): Promise<SdkError> {
-  if (isWriteOperation(operation)) {
-    const outcome = await send(operation, () => Promise.reject(failure))
+  const entry = OPERATIONS[operation]
+  if (entry.kind === 'write') {
+    const outcome = await send(entry, () => Promise.reject(failure))
     if (!('error' in outcome)) throw new Error('expected the write to fail')
     return outcome.error
   }
-  if (!isReadOperation(operation)) throw new Error('unknown operation kind')
-  const error = await read({ operation }, () => Promise.reject(failure)).catch((caught: unknown) => caught)
+  const error = await read({ operation: entry }, () => Promise.reject(failure)).catch((caught: unknown) => caught)
   if (!(error instanceof SdkError)) throw error
   return error
 }
@@ -82,6 +85,31 @@ function methodList(operation: SdkOperation): string {
   return refs.length === 0 ? '-' : refs.map(([contract, method]) => `\`${contract}.${method}\``).join(', ')
 }
 
+const SRC_DIR = new URL('./', import.meta.url)
+const SCHEMA_MODULES = new Set(['events.ts', 'errors.ts', 'operations.ts', 'public-api.ts'])
+
+function sourceFiles(directory: URL): { path: string; source: string }[] {
+  const files: { path: string; source: string }[] = []
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (entry.name === 'generated' || entry.name === 'test') continue
+      files.push(...sourceFiles(new URL(`${entry.name}/`, directory)))
+      continue
+    }
+    if (
+      !entry.name.endsWith('.ts') ||
+      entry.name.endsWith('.spec.ts') ||
+      entry.name === 'test-fixtures.ts' ||
+      SCHEMA_MODULES.has(entry.name)
+    ) {
+      continue
+    }
+    const url = new URL(entry.name, directory)
+    files.push({ path: fileURLToPath(url), source: readFileSync(url, 'utf8') })
+  }
+  return files
+}
+
 describe('contractErrorsFor', () => {
   it('returns the generated codes for one method', () => {
     expect(contractErrorsFor('Campaign', 'create')).toContain('goal-below-minimum')
@@ -96,6 +124,10 @@ describe('contractErrorsFor', () => {
     const expected = [...new Set([...contractErrorsFor('Campaign', 'cancelPledge'), ...contractErrorsFor('Campaign', 'refund')])]
     expect(codes).toStrictEqual(expected.sort())
     expect(codes.filter((code) => code === 'proof-does-not-match-root')).toHaveLength(1)
+  })
+
+  it('keeps SDK and contract code symbols distinct', () => {
+    expect(Object.keys(SDK_CODES).filter((symbol) => symbol in CONTRACT_CODES)).toStrictEqual([])
   })
 })
 
@@ -163,5 +195,18 @@ describe('operation error contract', () => {
       const row = `| \`${operation}\` | ${OPERATIONS[operation].kind} | ${familyList(operation)} | ${methodList(operation)} |`
       expect(DOCS).toContain(row)
     }
+  })
+
+  it('uses schema symbols instead of raw names in production code', () => {
+    const raw = [...Object.keys(OPERATIONS), ...Object.values(EVENTS).map((event) => event.name), ...SDK_ERROR_CODES]
+    const hits: string[] = []
+    for (const file of sourceFiles(SRC_DIR)) {
+      for (const name of raw) {
+        if (file.source.includes(`'${name}'`) || file.source.includes(`"${name}"`)) {
+          hits.push(`${file.path}: ${name}`)
+        }
+      }
+    }
+    expect(hits).toStrictEqual([])
   })
 })

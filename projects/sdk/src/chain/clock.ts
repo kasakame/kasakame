@@ -1,3 +1,4 @@
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logReadSuccess, read } from './reads.js'
 
@@ -8,11 +9,11 @@ import { logReadSuccess, read } from './reads.js'
  */
 export function fetchChainTimestamp(): Promise<bigint> {
   const started = Date.now()
-  return read({ operation: 'fetchChainTimestamp' }, async () => {
+  return read({ operation: OPERATIONS.fetchChainTimestamp }, async () => {
     const { algod } = getSdkConfig().algorand.client
     const status = await algod.status().do()
     const block = await algod.block(status.lastRound).headerOnly(true).do()
-    logReadSuccess('fetchChainTimestamp', {
+    logReadSuccess(OPERATIONS.fetchChainTimestamp, {
       round: status.lastRound.toString(),
       timestamp: block.block.header.timestamp.toString(),
       durationMs: Date.now() - started,

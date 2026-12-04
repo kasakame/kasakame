@@ -9,7 +9,8 @@ import {
   VAULT_BOX_STATUS_OFFSET,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
-import { lookupError, SdkError } from '../errors.js'
+import { CODES, lookupError, SdkError } from '../errors.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { ClaimsVaultClient } from './clients.js'
 import { logLookupSkip, logReadSuccess, read } from './reads.js'
@@ -64,19 +65,19 @@ export function vaultAddress(): string {
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
   const started = Date.now()
-  const view = await read({ operation: 'fetchVaultBox', appId, skip: 'vault-box-missing' }, async () => {
+  const view = await read({ operation: OPERATIONS.fetchVaultBox, appId, skip: CODES.vaultBoxMissing }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
     if (box === undefined) {
-      logLookupSkip('fetchVaultBox', 'vault-box-missing', appId)
+      logLookupSkip(OPERATIONS.fetchVaultBox, CODES.vaultBoxMissing, appId)
       return
     }
     if (box.length !== VAULT_BOX_BYTES) {
       throw SdkError.fromCode(
-        'invalid-box',
+        CODES.invalidBox,
         `vault box for campaign ${appId.toString()} has ${box.length.toString()} bytes, expected ${VAULT_BOX_BYTES.toString()}`,
-        { operation: 'fetchVaultBox', appId },
+        { operation: OPERATIONS.fetchVaultBox.name, appId },
       )
     }
     const boxView = new DataView(box.buffer, box.byteOffset, box.byteLength)
@@ -89,8 +90,8 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
       settledAt: boxView.getBigUint64(VAULT_BOX_SETTLED_AT_OFFSET),
     }
   })
-  if (view === undefined) throw lookupError('fetchVaultBox', 'vault-box-missing', appId)
-  logReadSuccess('fetchVaultBox', {
+  if (view === undefined) throw lookupError(OPERATIONS.fetchVaultBox, CODES.vaultBoxMissing, appId)
+  logReadSuccess(OPERATIONS.fetchVaultBox, {
     appId: appId.toString(),
     boxStatus: view.status,
     paidIn: view.paidIn.toString(),
@@ -108,26 +109,31 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
  */
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
   const { algorand, vaultAppId } = getSdkConfig()
-  return read({ operation: 'fetchVaultConfig', appId: vaultAppId }, async () => {
+  return read({ operation: OPERATIONS.fetchVaultConfig, appId: vaultAppId }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
     const registryAppId = await vaultClient.state.global.registry()
     if (registryAppId === undefined) {
-      throw SdkError.fromCode('missing-registry', `vault ${vaultAppId.toString()} is missing registry`, { appId: vaultAppId })
+      throw SdkError.fromCode(CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
+        operation: OPERATIONS.fetchVaultConfig.name,
+        appId: vaultAppId,
+      })
     }
     const window = await vaultClient.state.global.refundWindow()
     if (window === undefined) {
-      throw SdkError.fromCode('missing-refund-window', `vault ${vaultAppId.toString()} is missing refundWindow`, {
+      throw SdkError.fromCode(CODES.missingRefundWindow, `vault ${vaultAppId.toString()} is missing refundWindow`, {
+        operation: OPERATIONS.fetchVaultConfig.name,
         appId: vaultAppId,
       })
     }
     const sweepTarget = await vaultClient.state.global.sweepTarget()
     if (sweepTarget === undefined) {
-      throw SdkError.fromCode('missing-sweep-target', `vault ${vaultAppId.toString()} is missing sweepTarget`, {
+      throw SdkError.fromCode(CODES.missingSweepTarget, `vault ${vaultAppId.toString()} is missing sweepTarget`, {
+        operation: OPERATIONS.fetchVaultConfig.name,
         appId: vaultAppId,
       })
     }
-    logReadSuccess('fetchVaultConfig', {
+    logReadSuccess(OPERATIONS.fetchVaultConfig, {
       registryAppId: registryAppId.toString(),
       window: window.toString(),
       sweepTarget,

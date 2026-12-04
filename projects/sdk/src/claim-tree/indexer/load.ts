@@ -1,6 +1,7 @@
 import { getApplicationAddress } from 'algosdk'
 import { logReadSuccess, read } from '../../chain/reads.js'
 import { EVENTS } from '../../events.js'
+import { OPERATIONS } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { logEvent } from '../../runtime/log.js'
 import type { TreeState } from '../tree.js'
@@ -29,7 +30,7 @@ export interface BackerLeaf {
  * @returns The live tree state.
  */
 export function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions = {}): Promise<TreeState> {
-  return read({ operation: 'loadTree', appId: campaignId }, () => loadTreeState(campaignId, vaultId, vaultAddress, options))
+  return read({ operation: OPERATIONS.loadTree, appId: campaignId }, () => loadTreeState(campaignId, vaultId, vaultAddress, options))
 }
 
 async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions): Promise<TreeState> {
@@ -47,7 +48,7 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
     state = nullLeaf(state, spend.position, amount)
   }
   logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  logReadSuccess('loadTree', {
+  logReadSuccess(OPERATIONS.loadTree, {
     campaignId: campaignId.toString(),
     pledges: pledges.length,
     spends: spends.length,
@@ -68,7 +69,7 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
  * @returns Live leaves owned by the viewer, with positions, amounts, and payment TxIDs for proofs.
  */
 export function fetchMyLeaves(campaignId: bigint, address: string, options: SpendOptions = {}): Promise<BackerLeaf[]> {
-  return read({ operation: 'fetchMyLeaves', appId: campaignId }, () => loadMyLeaves(campaignId, address, options))
+  return read({ operation: OPERATIONS.fetchMyLeaves, appId: campaignId }, () => loadMyLeaves(campaignId, address, options))
 }
 
 /**
@@ -90,6 +91,6 @@ export async function loadMyLeaves(campaignId: bigint, address: string, options:
     .filter((pledge) => pledge.backer === address && !spent.has(pledge.position))
     .map(({ position, amount, txidHex }) => ({ position, amount, txidHex }))
   logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  logReadSuccess('fetchMyLeaves', { campaignId: campaignId.toString(), address, count: leaves.length })
+  logReadSuccess(OPERATIONS.fetchMyLeaves, { campaignId: campaignId.toString(), address, count: leaves.length })
   return leaves
 }
