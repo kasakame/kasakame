@@ -7,7 +7,7 @@ import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import type { SdkErrorCode, SdkErrorType } from '../errors.js'
 import { CODES, lookupError, SdkError } from '../errors.js'
-import { OPERATIONS } from '../operations.js'
+import { FETCH_CAMPAIGN, FETCH_MY_PLEDGE_TOTAL, LIST_CAMPAIGNS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { setCachedCampaigns } from './cache.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
@@ -57,7 +57,7 @@ function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignRead(campaign: CampaignViewModel, started: number): void {
-  logReadSuccess(OPERATIONS.fetchCampaign, {
+  logReadSuccess(FETCH_CAMPAIGN, {
     appId: campaign.id.toString(),
     deleted: campaign.deleted === true,
     status: campaign.status,
@@ -74,7 +74,7 @@ function logCampaignRead(campaign: CampaignViewModel, started: number): void {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignList(registryAppId: bigint, registeredCount: number, result: CampaignListResult, started: number): void {
-  logReadSuccess(OPERATIONS.listCampaigns, {
+  logReadSuccess(LIST_CAMPAIGNS, {
     registryAppId: registryAppId.toString(),
     registeredCount,
     returnedCount: result.campaigns.length,
@@ -93,11 +93,11 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  */
 export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint> {
   const started = Date.now()
-  const amount = await read({ operation: OPERATIONS.fetchMyPledgeTotal, appId }, async () => {
+  const amount = await read({ operation: FETCH_MY_PLEDGE_TOTAL, appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
-  logReadSuccess(OPERATIONS.fetchMyPledgeTotal, {
+  logReadSuccess(FETCH_MY_PLEDGE_TOTAL, {
     appId: appId.toString(),
     hasPledge: amount > 0n,
     amount: amount.toString(),
@@ -205,7 +205,7 @@ async function listRegistered(
  */
 export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult> {
   const started = Date.now()
-  return read({ operation: OPERATIONS.listCampaigns }, async () => {
+  return read({ operation: LIST_CAMPAIGNS }, async () => {
     const registryId = getSdkConfig().registryAppId
     if (registryId <= 0n) {
       const { campaigns, nowSeconds } = await listWithoutRegistry(viewerAddress)
@@ -235,36 +235,33 @@ type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed'
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const started = Date.now()
-  const lookup = await read(
-    { operation: OPERATIONS.fetchCampaign, appId, skip: CODES.campaignNotFound },
-    async (): Promise<CampaignLookup> => {
-      // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
-      const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-      const app = response.application
-      if (!app) {
-        logLookupSkip(OPERATIONS.fetchCampaign, CODES.campaignNotIndexed, appId)
-        return { missing: 'not-indexed' }
-      }
-      if (app.deleted === true) {
-        // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
-        const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
-        logCampaignRead(campaign, started)
-        return { campaign }
-      }
+  const lookup = await read({ operation: FETCH_CAMPAIGN, appId, skip: CODES.campaignNotFound }, async (): Promise<CampaignLookup> => {
+    // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
+    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+    const app = response.application
+    if (!app) {
+      logLookupSkip(FETCH_CAMPAIGN, CODES.campaignNotIndexed, appId)
+      return { missing: 'not-indexed' }
+    }
+    if (app.deleted === true) {
+      // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
+      const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      logCampaignRead(campaign, started)
+      return { campaign }
+    }
 
-      const campaign = campaignFromApplication(app, nowSeconds)
-      if (campaign === undefined) {
-        logLookupSkip(OPERATIONS.fetchCampaign, CODES.notACampaign, appId)
-        return { missing: CODES.notACampaign }
-      }
-      const withPledge = await attachMyPledge(campaign, viewerAddress)
-      logCampaignRead(withPledge, started)
-      return { campaign: withPledge }
-    },
-  )
-  if (lookup === undefined) throw lookupError(OPERATIONS.fetchCampaign, CODES.campaignNotFound, appId)
+    const campaign = campaignFromApplication(app, nowSeconds)
+    if (campaign === undefined) {
+      logLookupSkip(FETCH_CAMPAIGN, CODES.notACampaign, appId)
+      return { missing: CODES.notACampaign }
+    }
+    const withPledge = await attachMyPledge(campaign, viewerAddress)
+    logCampaignRead(withPledge, started)
+    return { campaign: withPledge }
+  })
+  if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN, CODES.campaignNotFound, appId)
   if ('missing' in lookup) {
-    throw lookupError(OPERATIONS.fetchCampaign, lookup.missing === 'not-indexed' ? CODES.campaignNotIndexed : CODES.notACampaign, appId)
+    throw lookupError(FETCH_CAMPAIGN, lookup.missing === 'not-indexed' ? CODES.campaignNotIndexed : CODES.notACampaign, appId)
   }
   return lookup.campaign
 }

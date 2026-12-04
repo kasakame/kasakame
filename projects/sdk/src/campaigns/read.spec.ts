@@ -417,6 +417,6 @@ describe('fetchCampaign', () => {
       operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
-    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-a-campaign' })
+    expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-campaign' })
   })
 })

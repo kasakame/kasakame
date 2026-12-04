@@ -7,7 +7,7 @@ import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
 import { CODES, lookupError, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
-import { OPERATIONS } from '../operations.js'
+import { FETCH_CAMPAIGN_HEADER } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
@@ -207,22 +207,19 @@ type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const started = Date.now()
-  const lookup = await read(
-    { operation: OPERATIONS.fetchCampaignHeader, appId, skip: CODES.campaignNotFound },
-    async (): Promise<HeaderLookup> => {
-      const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-      const { application } = response
-      if (!application) {
-        logLookupSkip(OPERATIONS.fetchCampaignHeader, CODES.campaignNotIndexed, appId)
-        return { missing: 'not-indexed' }
-      }
-      return { header: await headerFromApplication(application) }
-    },
-  )
-  if (lookup === undefined) throw lookupError(OPERATIONS.fetchCampaignHeader, CODES.campaignNotFound, appId)
-  if ('missing' in lookup) throw lookupError(OPERATIONS.fetchCampaignHeader, CODES.campaignNotIndexed, appId)
+  const lookup = await read({ operation: FETCH_CAMPAIGN_HEADER, appId, skip: CODES.campaignNotFound }, async (): Promise<HeaderLookup> => {
+    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+    const { application } = response
+    if (!application) {
+      logLookupSkip(FETCH_CAMPAIGN_HEADER, CODES.campaignNotIndexed, appId)
+      return { missing: 'not-indexed' }
+    }
+    return { header: await headerFromApplication(application) }
+  })
+  if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN_HEADER, CODES.campaignNotFound, appId)
+  if ('missing' in lookup) throw lookupError(FETCH_CAMPAIGN_HEADER, CODES.campaignNotIndexed, appId)
   const { header } = lookup
-  logReadSuccess(OPERATIONS.fetchCampaignHeader, {
+  logReadSuccess(FETCH_CAMPAIGN_HEADER, {
     appId: appId.toString(),
     deleted: header.deleted,
     status: header.status,

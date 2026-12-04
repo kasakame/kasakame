@@ -7,7 +7,7 @@ import { verifyDeployment } from '../chain/verify.js'
 import type { SdkError } from '../errors.js'
 import { CODES } from '../errors.js'
 import { EVENTS } from '../events.js'
-import { OPERATIONS } from '../operations.js'
+import { CREATE_CAMPAIGN, REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
@@ -28,25 +28,25 @@ export interface CreateCampaignResult extends WriteConfirmation {
 
 async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<CampaignRegistrationResult> {
   if (registryAppId === 0n) {
-    logWriteSkipped(OPERATIONS.registerCampaign, appId, 'no-registry')
+    logWriteSkipped(REGISTER_CAMPAIGN, appId, 'no-registry')
     return { ok: true, skipped: true, reason: 'no-registry' }
   }
   const started = Date.now()
-  const outcome = await send(OPERATIONS.registerCampaign, () => sendRegistration(appId, session), appId)
+  const outcome = await send(REGISTER_CAMPAIGN, () => sendRegistration(appId, session), appId)
   if ('error' in outcome) {
     const classified = outcome.error
     if (classified.code === CODES.campaignAlreadyRegistered) {
-      logWriteSkipped(OPERATIONS.registerCampaign, appId, 'already-registered', {
+      logWriteSkipped(REGISTER_CAMPAIGN, appId, 'already-registered', {
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),
       })
       return { ok: true, skipped: true, reason: 'already-registered' }
     }
-    logFailure(OPERATIONS.registerCampaign, classified)
+    logFailure(REGISTER_CAMPAIGN, classified)
     return { ok: false, error: classified }
   }
   const confirmation = confirmationFromResult(outcome.value)
-  logWriteConfirmed(OPERATIONS.registerCampaign, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(REGISTER_CAMPAIGN, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return { ok: true, txIds: confirmation.txIds }
 }
 
@@ -87,9 +87,9 @@ export async function createCampaign(
 
   const started = Date.now()
   const minFee = await fetchMinimumFee(algorand)
-  logEvent(EVENTS.campaignCreateRequested, { ...createContext, minFee: minFee.toString(), extraFee: '0' })
+  logEvent(CREATE_CAMPAIGN.events.request, { ...createContext, minFee: minFee.toString(), extraFee: '0' })
   const sendResult = await submit(
-    OPERATIONS.createCampaign,
+    CREATE_CAMPAIGN,
     () =>
       campaignFactory.send.create.create({
         args: {
@@ -109,13 +109,7 @@ export async function createCampaign(
   const { appId } = sendResult.result
   const appAddress = sendResult.result.appAddress.toString()
   const confirmation = confirmationFromResult(sendResult.result)
-  logWriteConfirmed(
-    OPERATIONS.createCampaign,
-    appId,
-    confirmation,
-    { sender: session.address, durationMs: createDurationMs },
-    { appAddress },
-  )
+  logWriteConfirmed(CREATE_CAMPAIGN, appId, confirmation, { sender: session.address, durationMs: createDurationMs }, { appAddress })
   const registration = await registerCreatedCampaign(appId, session, registryAppId)
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.

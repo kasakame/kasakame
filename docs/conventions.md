@@ -51,6 +51,8 @@ zones and naming were introduced in #504 and recorded here for #508.
 | `frontend`  | UI, view model, wallet flow, and the optional backend client                   | `src/Home.tsx`; feature barrels under `src/features/*/index.ts`          |
 | `cli`       | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID      | `src/index.ts`                                                           |
 | `backend`   | Optional Fastify + Postgres auth, profiles, settings, and uploads              | `src/index.ts`; `app.ts` composes the service                            |
+
+SDK metadata imports go through `events.ts`, `operations.ts`, and `public-api.ts`.
 | `utils`     | Private repo-local and test helpers; never published                           | `.` (`program-hash.ts`) and `./testing`                                  |
 | `docs`      | Technical docs and this layout contract                                        | `docs/`                                                                  |
 
@@ -104,22 +106,27 @@ projects/backend/src/
 #### SDK
 
 ```text
-projects/sdk/src/
-├── index.ts
-├── errors.ts          SdkError, error types, code families, lookup table, generated per-method adapter, classifier
-├── operations.ts      Operation table, error contracts, universal families, operationErrorCodes, and derived types
-├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, failure-log.ts,
-│                      events.ts, fees.ts, vault.ts, verify.ts
-├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
-│   └── indexer/       events.ts, load.ts, cache.ts, index.ts
-├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
-│                      cleanup.ts, confirmation.ts, write-log.ts, index.ts
-├── runtime/           config.ts, log.ts, specs-version.ts
-└── generated/         Gitignored codegen output; production imports go through `chain/clients.ts` and `errors.ts`
+projects/sdk/
+└── src/
+    ├── index.ts
+    ├── metadata.ts     Editable vocabulary: events, codes, operations, roles, entry types
+    ├── errors.ts       SdkError, lookup table, matcher, classifier; re-exports metadata codes
+    ├── events.ts       Re-exports the metadata event catalog and SdkEventName
+    ├── operations.ts   Re-exports metadata operation constants, table, types, and operationErrorCodes
+    ├── public-api.ts   Public role registry; operation roles come from metadata
+    ├── campaigns/      decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
+    ├── chain/          clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts,
+    │                   failure-log.ts, fees.ts, vault.ts, verify.ts
+    ├── claim-tree/     tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
+    │   └── indexer/    events.ts, load.ts, cache.ts, index.ts
+    ├── transactions/   submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
+    │                   cleanup.ts, confirmation.ts, write-log.ts, index.ts
+    ├── runtime/        config.ts, log.ts, specs-version.ts
+    └── generated/      Gitignored codegen output; production imports go through `chain/clients.ts`,
+                        `errors.ts`, and `metadata.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data.
 
 #### CLI
 
@@ -170,21 +177,27 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
   `Home.tsx` composes feature barrels; a feature imports shared layers.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
-- SDK production code imports `src/generated` only through `chain/clients.ts`
-  and `src/errors.ts`. `src/errors.ts` imports only the generated contract data
-  and the operation types, as types.
+- SDK production code imports generated clients only through `chain/clients.ts`
+  and generated contract error data only through `src/errors.ts` and
+  `src/metadata.ts`.
+- `src/metadata.ts` is the vocabulary module: events, codes, universal families,
+  operation constants, the table, roles, and entry types. It imports only the
+  generated contract error data and sits below `errors`, `operations`, `runtime`,
+  and `chain`.
 - `src/events.ts` sits below `errors`, `operations`, `runtime`, and `chain`; it
-  owns the event catalog and the `SdkEventName` union.
+  re-exports the metadata event catalog and the `SdkEventName` union.
 - `src/errors.ts` sits below `operations`, `runtime`, and `chain`; it owns the
-  error types, generated per-method adapter, lookup table, and classifier.
-- `src/operations.ts` sits below `runtime` and `chain`; it owns the operation
-  table, its error contracts, the universal families, `operationErrorCodes`, and
-  references the catalog events.
-- `events` and `errors` are the lowest SDK modules: `operations` imports both,
-  `runtime` imports `errors`, and `chain` imports `errors`, `operations`, and
-  `runtime`. `transactions/` sits above `chain/` and `claim-tree/`. `runtime/`
-  and `chain/` do not import `claim-tree/`, `campaigns/`, or `transactions/`;
-  `claim-tree/` and `campaigns/` do not import `transactions/`.
+  error behavior, lookup table, and classifier and re-exports the metadata code
+  maps.
+- `src/operations.ts` sits below `runtime` and `chain`; it re-exports the
+  metadata operation constants, table, entry types, universal families, and
+  `operationErrorCodes`.
+- `metadata` and `errors` are the lowest SDK modules: `operations` imports
+  metadata, `runtime` imports `errors`, and `chain` imports `errors`,
+  `operations`, and `runtime`. `transactions/` sits above `chain/` and
+  `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`, `campaigns/`,
+  or `transactions/`; `claim-tree/` and `campaigns/` do not import
+  `transactions/`.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.

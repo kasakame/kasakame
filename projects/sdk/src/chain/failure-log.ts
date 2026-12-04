@@ -1,10 +1,24 @@
-import type { SdkErrorOptions, SdkErrorType } from '../errors.js'
+import type { SdkErrorCode, SdkErrorOptions, SdkErrorType } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
 import type { OperationValidationCode, SdkOperationEntry } from '../operations.js'
 import { getSdkLogger, logEvent } from '../runtime/log.js'
-import type { FailureEventContext, FailureEventError } from './events.js'
-import { failureEventFor } from './events.js'
+
+/** Nested error object every failure event carries. */
+export interface FailureEventError {
+  type: SdkErrorType
+  code?: SdkErrorCode
+  txId?: string
+  message: string
+  name: string
+}
+
+/** Context every failure event carries. */
+export interface FailureEventContext extends Record<string, unknown> {
+  appId?: string
+  durationMs?: number
+  error: FailureEventError
+}
 
 /** Log level for each failure category. */
 export const LOG_LEVEL_BY_TYPE: Readonly<Record<SdkErrorType, 'warn' | 'error'>> = {
@@ -89,7 +103,7 @@ export function logFailure(operation: SdkOperationEntry, error: SdkError, extra:
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
     logEvent(EVENTS.contractDiagnostic, diagnosticContext(error, trace))
   }
-  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation.name).name, errorContext(error, extra))
+  getSdkLogger()[levelForFailure(error.type)](operation.events.failure.name, errorContext(error, extra))
 }
 
 /**

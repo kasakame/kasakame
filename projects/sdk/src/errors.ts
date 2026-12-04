@@ -1,193 +1,65 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
-import { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
+import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
 import type {
+  DerivedErrorFamily,
+  LookupErrorCode,
+  SdkCodeFamily,
   SdkDeploymentEntry,
-  SdkDeploymentOperation,
+  SdkErrorCode,
   SdkOperation,
   SdkReadEntry,
-  SdkReadOperation,
-  SdkWriteOperation,
-} from './operations.js'
+} from './metadata.js'
+import {
+  CODES,
+  LOOKUP_CODES,
+  LOOKUP_ERROR_CODES,
+  NETWORK_CODES,
+  NETWORK_ERROR_CODES,
+  REGISTRY_ERROR_CODES,
+  SESSION_CODES,
+  SESSION_ERROR_CODES,
+  STATE_ERROR_CODES,
+  VALIDATION_ERROR_CODES,
+  WALLET_CODES,
+  WALLET_ERROR_CODES,
+} from './metadata.js'
 
 export { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
-export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
-
-const CODES_BY_METHOD: Record<string, Record<string, readonly ContractErrorCode[]>> = CONTRACT_ERROR_CODES_BY_METHOD
-
-/** Contract names in the generated per-method error map. */
-export type ContractName = keyof typeof CONTRACT_ERROR_CODES_BY_METHOD
-
-/** ABI method names for one contract. */
-export type ContractMethod<C extends ContractName> = keyof (typeof CONTRACT_ERROR_CODES_BY_METHOD)[C]
-
-/** One contract and ABI method pair. */
-export type ContractMethodRef = { [C in ContractName]: readonly [C, ContractMethod<C>] }[ContractName]
-
-/* v8 ignore next -- typed contract and method names always exist in the generated map */
-function codesFor(contract: string, method: string): readonly ContractErrorCode[] {
-  return CODES_BY_METHOD[contract]?.[method] ?? []
-}
-
-/**
- * The generated codes for one ABI method.
- *
- * @param contract The contract name.
- * @param method The ABI method.
- * @returns The sorted contract codes.
- */
-export function contractErrorsFor<C extends ContractName>(contract: C, method: ContractMethod<C>): readonly ContractErrorCode[] {
-  return codesFor(contract, String(method))
-}
-
-/**
- * The union of the generated codes for several ABI methods, without duplicates.
- *
- * @param refs The contract and method pairs.
- * @returns The sorted contract codes.
- */
-export function contractErrorsForMethods(refs: readonly ContractMethodRef[]): readonly ContractErrorCode[] {
-  return [...new Set(refs.flatMap(([contract, method]) => codesFor(contract, method)))].sort()
-}
+export {
+  CODES,
+  contractErrorsFor,
+  contractErrorsForMethods,
+  LOOKUP_ERROR_CODES,
+  NETWORK_ERROR_CODES,
+  REGISTRY_ERROR_CODES,
+  SDK_CODES,
+  SDK_ERROR_CODES,
+  SESSION_ERROR_CODES,
+  STATE_ERROR_CODES,
+  VALIDATION_ERROR_CODES,
+  WALLET_ERROR_CODES,
+} from './metadata.js'
+export type {
+  ContractMethod,
+  ContractMethodRef,
+  ContractName,
+  LookupErrorCode,
+  NetworkErrorCode,
+  RegistryErrorCode,
+  SdkDeploymentOperation,
+  SdkErrorCode,
+  SdkOperation,
+  SdkReadOperation,
+  SdkWriteOperation,
+  SessionErrorCode,
+  StateErrorCode,
+  ValidationErrorCode,
+  WalletErrorCode,
+} from './metadata.js'
 
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
-export type SdkErrorType = 'contract' | 'lookup' | 'validation' | 'wallet' | 'session' | 'network' | 'registry' | 'state' | 'unknown'
-
-const LOOKUP_CODES = {
-  campaignNotFound: 'campaign-not-found',
-  campaignNotIndexed: 'campaign-not-indexed',
-  notACampaign: 'not-a-campaign',
-  vaultBoxMissing: 'vault-box-missing',
-} as const
-
-const VALIDATION_CODES = {
-  sdkNotConfigured: 'sdk-not-configured',
-  missingBytecode: 'missing-bytecode',
-} as const
-
-const WALLET_CODES = { rejected: 'rejected', dismissed: 'dismissed' } as const
-
-const SESSION_CODES = {
-  notInitialized: 'not-initialized',
-  expired: 'expired',
-  disconnected: 'disconnected',
-  noSigner: 'no-signer',
-} as const
-
-const NETWORK_CODES = {
-  unreachable: 'unreachable',
-  timeout: 'timeout',
-  rateLimited: 'rate-limited',
-  serverError: 'server-error',
-} as const
-
-const REGISTRY_CODES = { hashMismatch: 'hash-mismatch' } as const
-
-const STATE_CODES = {
-  missingRegistry: 'missing-registry',
-  missingRefundWindow: 'missing-refund-window',
-  missingSweepTarget: 'missing-sweep-target',
-  invalidBox: 'invalid-box',
-} as const
-
-/** SDK-owned code symbols. */
-export const SDK_CODES = {
-  ...LOOKUP_CODES,
-  ...VALIDATION_CODES,
-  ...WALLET_CODES,
-  ...SESSION_CODES,
-  ...NETWORK_CODES,
-  ...REGISTRY_CODES,
-  ...STATE_CODES,
-} as const
-
-/** Every code symbol, including the generated contract codes. */
-export const CODES = { ...SDK_CODES, ...CONTRACT_CODES } as const
-
-/** Stable code for a read that could not resolve its resource. */
-export type LookupErrorCode = (typeof LOOKUP_CODES)[keyof typeof LOOKUP_CODES]
-
-/** Every lookup code a public read can throw. */
-export const LOOKUP_ERROR_CODES = [
-  LOOKUP_CODES.campaignNotFound,
-  LOOKUP_CODES.campaignNotIndexed,
-  LOOKUP_CODES.notACampaign,
-  LOOKUP_CODES.vaultBoxMissing,
-] as const
-
-/** Stable code for SDK configuration or package integrity. */
-export type ValidationErrorCode = (typeof VALIDATION_CODES)[keyof typeof VALIDATION_CODES]
-
-/** Every validation code. */
-export const VALIDATION_ERROR_CODES = [VALIDATION_CODES.sdkNotConfigured, VALIDATION_CODES.missingBytecode] as const
-
-/** Stable code for a wallet failure. */
-export type WalletErrorCode = (typeof WALLET_CODES)[keyof typeof WALLET_CODES]
-
-/** Wallet codes for rejection and dismissal. */
-export const WALLET_ERROR_CODES = [WALLET_CODES.rejected, WALLET_CODES.dismissed] as const
-
-/** Stable code for a wallet session failure. */
-export type SessionErrorCode = (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
-
-/** Session codes for a missing or expired wallet session. */
-export const SESSION_ERROR_CODES = [
-  SESSION_CODES.notInitialized,
-  SESSION_CODES.expired,
-  SESSION_CODES.disconnected,
-  SESSION_CODES.noSigner,
-] as const
-
-/** Stable code for a network failure. */
-export type NetworkErrorCode = (typeof NETWORK_CODES)[keyof typeof NETWORK_CODES]
-
-/** Network codes for node and indexer transport failures. */
-export const NETWORK_ERROR_CODES = [
-  NETWORK_CODES.unreachable,
-  NETWORK_CODES.timeout,
-  NETWORK_CODES.rateLimited,
-  NETWORK_CODES.serverError,
-] as const
-
-/** Stable code for a registry failure. */
-export type RegistryErrorCode = (typeof REGISTRY_CODES)[keyof typeof REGISTRY_CODES]
-
-/** Registry codes for deployment mismatch. */
-export const REGISTRY_ERROR_CODES = [REGISTRY_CODES.hashMismatch] as const
-
-/** Stable code for an on-chain state failure. */
-export type StateErrorCode = (typeof STATE_CODES)[keyof typeof STATE_CODES]
-
-/** State codes for missing on-chain fields. */
-export const STATE_ERROR_CODES = [
-  STATE_CODES.missingRegistry,
-  STATE_CODES.missingRefundWindow,
-  STATE_CODES.missingSweepTarget,
-  STATE_CODES.invalidBox,
-] as const
-
-/** Every code a public `SdkError` can carry. */
-export type SdkErrorCode =
-  | ContractErrorCode
-  | LookupErrorCode
-  | ValidationErrorCode
-  | WalletErrorCode
-  | SessionErrorCode
-  | NetworkErrorCode
-  | RegistryErrorCode
-  | StateErrorCode
-
-/** Every public code, sorted. */
-export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
-  ...CONTRACT_ERROR_CODES,
-  ...LOOKUP_ERROR_CODES,
-  ...VALIDATION_ERROR_CODES,
-  ...WALLET_ERROR_CODES,
-  ...SESSION_ERROR_CODES,
-  ...NETWORK_ERROR_CODES,
-  ...REGISTRY_ERROR_CODES,
-  ...STATE_ERROR_CODES,
-].sort()
+export type SdkErrorType = DerivedErrorFamily | SdkCodeFamily | 'unknown'
 
 const TYPE_BY_CODE = new Map<SdkErrorCode, SdkErrorType>()
 for (const code of CONTRACT_ERROR_CODES) TYPE_BY_CODE.set(code, 'contract')
@@ -292,7 +164,7 @@ export class SdkError extends Error {
 }
 
 /** Why a lookup returned without data. */
-export type LookupSkipReason = 'lookup' | 'not-indexed' | 'missing-box' | 'not-a-campaign'
+export type LookupSkipReason = 'lookup' | 'not-indexed' | 'missing-box' | 'not-campaign'
 
 interface LookupError {
   skip: LookupSkipReason
@@ -310,7 +182,7 @@ export const LOOKUP_ERRORS: Readonly<Record<LookupErrorCode, LookupError>> = {
     message: (appId) => `campaign ${appId.toString()} is not indexed`,
   },
   [LOOKUP_CODES.notACampaign]: {
-    skip: 'not-a-campaign',
+    skip: 'not-campaign',
     message: (appId) => `application ${appId.toString()} is not a campaign`,
   },
   [LOOKUP_CODES.vaultBoxMissing]: {
@@ -499,17 +371,17 @@ function logicDetails(error: unknown): LogicDetails | undefined {
  */
 function classifyText(text: string, contractCode: ContractErrorCode | undefined): ClassifiedText {
   if (contractCode !== undefined) return { type: 'contract', code: contractCode }
-  if (WALLET_DISMISSAL_PATTERN.test(text)) return { type: 'wallet', code: 'dismissed' }
-  if (WALLET_REJECTION_PATTERN.test(text)) return { type: 'wallet', code: 'rejected' }
-  if (SESSION_NOT_INITIALIZED_PATTERN.test(text)) return { type: 'session', code: 'not-initialized' }
-  if (SESSION_EXPIRED_PATTERN.test(text)) return { type: 'session', code: 'expired' }
-  if (SESSION_DISCONNECTED_PATTERN.test(text)) return { type: 'session', code: 'disconnected' }
-  if (SESSION_NO_SIGNER_PATTERN.test(text)) return { type: 'session', code: 'no-signer' }
+  if (WALLET_DISMISSAL_PATTERN.test(text)) return { type: 'wallet', code: WALLET_CODES.dismissed }
+  if (WALLET_REJECTION_PATTERN.test(text)) return { type: 'wallet', code: WALLET_CODES.rejected }
+  if (SESSION_NOT_INITIALIZED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.notInitialized }
+  if (SESSION_EXPIRED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.expired }
+  if (SESSION_DISCONNECTED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.disconnected }
+  if (SESSION_NO_SIGNER_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.noSigner }
   if (HTTP_NOT_FOUND_PATTERN.test(text) || NOT_FOUND_PATTERN.test(text)) return { type: 'lookup' }
-  if (NETWORK_TIMEOUT_PATTERN.test(text)) return { type: 'network', code: 'timeout' }
-  if (NETWORK_RATE_LIMIT_PATTERN.test(text)) return { type: 'network', code: 'rate-limited' }
-  if (NETWORK_SERVER_ERROR_PATTERN.test(text)) return { type: 'network', code: 'server-error' }
-  if (NETWORK_PATTERN.test(text)) return { type: 'network', code: 'unreachable' }
+  if (NETWORK_TIMEOUT_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.timeout }
+  if (NETWORK_RATE_LIMIT_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.rateLimited }
+  if (NETWORK_SERVER_ERROR_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.serverError }
+  if (NETWORK_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.unreachable }
   return { type: 'unknown' }
 }
 

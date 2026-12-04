@@ -126,8 +126,8 @@ describe('read', () => {
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkip(OPERATIONS.fetchCampaign, 'not-a-campaign')
-    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
+    logReadSkip(OPERATIONS.fetchCampaign, 'not-campaign')
+    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-campaign' })
   })
 
   it('logs a lookup through the table skip reason', () => {

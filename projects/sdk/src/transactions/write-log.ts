@@ -1,8 +1,13 @@
-import type { RegistrationSkipReason, WriteSkipEventContext } from '../chain/events.js'
 import type { FixedEventSpec } from '../events.js'
 import type { SdkRequestEntry, SdkSkipEntry, SdkWriteEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { WriteConfirmation } from './confirmation.js'
+import type { RegistrationSkipReason, WriteConfirmation } from './confirmation.js'
+
+/** Context a write skip event carries. */
+interface WriteSkipEventContext extends Record<string, unknown> {
+  appId: string
+  reason: RegistrationSkipReason
+}
 
 /**
  * Sender and elapsed time for a completed write.
@@ -42,7 +47,7 @@ export interface WriteAttempt {
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWriteAttempt(operation: SdkRequestEntry, attempt: WriteAttempt, extra: Record<string, unknown> = {}): void {
-  getSdkLogger().debug(operation.request.name, {
+  getSdkLogger().debug(operation.events.request.name, {
     appId: attempt.appId.toString(),
     sender: attempt.sender,
     ...(attempt.position === undefined ? {} : { position: attempt.position }),
@@ -81,7 +86,7 @@ export function logWriteSkipped(
   extra: Record<string, unknown> = {},
 ): void {
   const context: WriteSkipEventContext = { appId: appId.toString(), reason, ...extra }
-  getSdkLogger().debug(operation.skip.event.name, context)
+  getSdkLogger().debug(operation.events.skip.event.name, context)
 }
 
 /**
@@ -100,7 +105,7 @@ export function logWriteConfirmed(
   outcome: WriteOutcome,
   extra: Record<string, unknown> = {},
 ): void {
-  const event = operation.success.name
+  const event = operation.events.success.name
   const context = {
     appId: appId.toString(),
     sender: outcome.sender,

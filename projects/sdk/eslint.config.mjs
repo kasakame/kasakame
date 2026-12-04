@@ -41,6 +41,7 @@ export default createBaseConfig(import.meta.dirname, {
         'src/test/**',
         'src/chain/clients.ts',
         'src/errors.ts',
+        'src/metadata.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {
@@ -80,6 +81,13 @@ export default createBaseConfig(import.meta.dirname, {
       files: ['src/claim-tree/claim-tree.vectors.ts'],
       rules: {
         // Committed differential vectors are one data table, not logic to split.
+        'max-lines': 'off',
+      },
+    },
+    {
+      files: ['src/metadata.ts'],
+      rules: {
+        // One vocabulary table; splitting it would reintroduce the import hop this file removes.
         'max-lines': 'off',
       },
     },

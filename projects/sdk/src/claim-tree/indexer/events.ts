@@ -4,7 +4,7 @@ import { u64beDecode } from '../../chain/bytes.js'
 import { logReadSuccess, read } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
 import { EVENTS } from '../../events.js'
-import { OPERATIONS } from '../../operations.js'
+import { FETCH_PLEDGES, FETCH_SPENDS } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { logEvent } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
@@ -254,13 +254,13 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
  */
 export async function fetchPledges(campaignId: bigint, vaultAddress: string): Promise<PledgeEvent[]> {
   const started = Date.now()
-  const pledges = await read({ operation: OPERATIONS.fetchPledges, appId: campaignId }, async () => {
+  const pledges = await read({ operation: FETCH_PLEDGES, appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const loaded = await loadPledges(campaignId, vaultAddress, stats)
     logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
-  logReadSuccess(OPERATIONS.fetchPledges, {
+  logReadSuccess(FETCH_PLEDGES, {
     campaignId: campaignId.toString(),
     count: pledges.length,
     durationMs: Date.now() - started,
@@ -338,13 +338,13 @@ function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId:
  */
 export async function fetchSpends(campaignId: bigint, vaultId: bigint, options: SpendOptions = {}): Promise<SpendEvent[]> {
   const started = Date.now()
-  const spends = await read({ operation: OPERATIONS.fetchSpends, appId: campaignId }, async () => {
+  const spends = await read({ operation: FETCH_SPENDS, appId: campaignId }, async () => {
     const stats = emptyReplayStats()
     const loaded = await loadSpends(campaignId, vaultId, options, stats)
     logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
-  logReadSuccess(OPERATIONS.fetchSpends, {
+  logReadSuccess(FETCH_SPENDS, {
     campaignId: campaignId.toString(),
     count: spends.length,
     durationMs: Date.now() - started,

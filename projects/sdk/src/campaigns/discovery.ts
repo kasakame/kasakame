@@ -3,7 +3,7 @@ import { RegistryClient } from '../chain/clients.js'
 import { logReadSuccess, read } from '../chain/reads.js'
 import { CODES } from '../errors.js'
 import { EVENTS } from '../events.js'
-import { OPERATIONS } from '../operations.js'
+import { FETCH_CAMPAIGN_IDS, FETCH_REGISTERED_CAMPAIGN_IDS, IS_REGISTERED } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import { decodeBoxAppId } from './decode.js'
@@ -20,7 +20,7 @@ const INDEXER_PAGE_LIMIT = 1000
  * @returns The set of registered campaign app ids.
  */
 export function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
-  return read({ operation: OPERATIONS.fetchRegisteredCampaignIds, appId: registryId }, () => loadRegisteredCampaignIds(registryId))
+  return read({ operation: FETCH_REGISTERED_CAMPAIGN_IDS, appId: registryId }, () => loadRegisteredCampaignIds(registryId))
 }
 
 async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
@@ -47,7 +47,7 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
     }
     nextToken = token
   } while (nextToken !== undefined)
-  logReadSuccess(OPERATIONS.fetchRegisteredCampaignIds, {
+  logReadSuccess(FETCH_REGISTERED_CAMPAIGN_IDS, {
     registryAppId: registryId.toString(),
     pages,
     boxes: boxesRead,
@@ -66,16 +66,16 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
 export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId <= 0n) {
-    logReadSuccess(OPERATIONS.isRegistered, { appId: appId.toString(), registered: false })
+    logReadSuccess(IS_REGISTERED, { appId: appId.toString(), registered: false })
     return false
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-  const registrant = await read({ operation: OPERATIONS.isRegistered, appId, skip: CODES.vaultBoxMissing }, () =>
+  const registrant = await read({ operation: IS_REGISTERED, appId, skip: CODES.vaultBoxMissing }, () =>
     registryClient.state.box.registered.value(appId),
   )
   const registered = registrant !== undefined
-  logReadSuccess(OPERATIONS.isRegistered, { appId: appId.toString(), registered })
+  logReadSuccess(IS_REGISTERED, { appId: appId.toString(), registered })
   return registered
 }
 
@@ -126,14 +126,14 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
  */
 export async function fetchCampaignIds(): Promise<Set<bigint>> {
   const started = Date.now()
-  const ids = await read({ operation: OPERATIONS.fetchCampaignIds }, async () => {
+  const ids = await read({ operation: FETCH_CAMPAIGN_IDS }, async () => {
     const { registryAppId, vaultAppId } = getSdkConfig()
     const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
     const vaulted = await fetchVaultCampaignIds(vaultAppId)
     for (const id of vaulted) registered.add(id)
     return registered
   })
-  logReadSuccess(OPERATIONS.fetchCampaignIds, {
+  logReadSuccess(FETCH_CAMPAIGN_IDS, {
     count: ids.size,
     durationMs: Date.now() - started,
   })
