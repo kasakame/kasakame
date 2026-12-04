@@ -42,11 +42,13 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   [`projects/constants/README.md`](projects/constants/README.md).
 - `projects/sdk/` - `@kasakame/sdk`: claim-tree math, campaign reads, and
   transaction assembly (the chain layer the frontend consumes). `src/events.ts`
-  holds the typed log-event catalog; `src/operations.ts` holds the operation
-  table and the operation types derived from its keys;
-  `src/public-api.ts` holds the role registry for every public function;
-  `src/errors.ts` holds the error types, code families, generated assert pairs,
-  lookup table, matcher, classifier, and predicates; `src/chain/` holds generated clients, the read wrapper,
+  holds the typed log-event catalog; `src/contract-errors.ts` adapts the
+  generated per-method codes and the `contractErrorsFor` accessor;
+  `src/operations.ts` holds the operation table with its error contracts and the
+  operation types derived from its keys; `src/public-api.ts` holds the role
+  registry for every public function; `src/errors.ts` holds the error types, code
+  families, generated assert pairs, lookup table, matcher, classifier, and
+  predicates; `src/chain/` holds generated clients, the read wrapper,
   logging, event maps, fees, vault reads, clock, and indexers;
   `src/runtime/` holds config and logging;
   `src/transactions/` holds submission, retry, and transaction assembly; domain folders
@@ -85,7 +87,8 @@ move/split playbook are in
 - Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
 - Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
 - SDK generated clients are reached only through `chain/clients.ts`, and the
-  generated assert data only through `src/errors.ts`.
+  generated assert data only through `src/contract-errors.ts` (re-exported by
+  `src/errors.ts`).
 - CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
 - Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
 

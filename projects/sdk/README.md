@@ -75,9 +75,10 @@ ids, the confirmed round, and the operation's app id, position, or amount.
 Failures reject with `SdkError`, which preserves the original message and adds
 a stable `type`, `code`, `operation`, and `appId`; `code` is the typed
 `SdkErrorCode` union and `classifyError` applies the same classification to
-an arbitrary failure. Missing campaign and vault-box reads reject with
-`type: 'lookup'` and a code from `LOOKUP_ERROR_CODES`; expected lookups are
-logged as skips, not failures.
+an arbitrary failure. Each operation declares the error families and codes it
+can produce; contract codes come from the generated per-method map.
+Missing campaign and vault-box reads reject with `type: 'lookup'` and a code
+from `LOOKUP_ERROR_CODES`; expected lookups are logged as skips, not failures.
 
 Pass a logger to `configureSdk` to receive structured events, and wrap a sink
 with `createLevelLogger` to filter by severity. The event names, levels, context

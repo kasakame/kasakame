@@ -1,7 +1,10 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
 import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
-import type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
+import type { OperationErrors, SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
+import { OPERATION_ERROR_FAMILIES, OPERATIONS } from './operations.js'
 
+export { contractErrorsFor, contractErrorsForMethods } from './contract-errors.js'
+export type { ContractMethod, ContractMethodRef, ContractName } from './contract-errors.js'
 export { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
 export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
@@ -92,6 +95,27 @@ export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
   ...STATE_ERROR_CODES,
 ].sort()
 
+/** Codes every operation can produce, declared once. */
+export const UNIVERSAL_OPERATION_ERRORS = {
+  validation: ['sdk-not-configured'],
+  network: NETWORK_ERROR_CODES,
+} as const satisfies OperationErrors
+
+/** Codes every write operation can produce, declared once. */
+export const WRITE_OPERATION_ERRORS = {
+  wallet: WALLET_ERROR_CODES,
+  session: SESSION_ERROR_CODES,
+} as const satisfies OperationErrors
+
+/** Flat universal codes, in family order. */
+export const UNIVERSAL_OPERATION_ERROR_CODES: readonly SdkErrorCode[] = [
+  ...UNIVERSAL_OPERATION_ERRORS.validation,
+  ...UNIVERSAL_OPERATION_ERRORS.network,
+]
+
+/** Flat write-only codes, in family order. */
+export const WRITE_OPERATION_ERROR_CODES: readonly SdkErrorCode[] = [...WRITE_OPERATION_ERRORS.wallet, ...WRITE_OPERATION_ERRORS.session]
+
 const TYPE_BY_CODE = new Map<SdkErrorCode, SdkErrorType>()
 for (const code of CONTRACT_ERROR_CODES) TYPE_BY_CODE.set(code, 'contract')
 for (const code of LOOKUP_ERROR_CODES) TYPE_BY_CODE.set(code, 'lookup')
@@ -110,6 +134,23 @@ for (const code of STATE_ERROR_CODES) TYPE_BY_CODE.set(code, 'state')
  */
 export function typeForCode(code: SdkErrorCode): SdkErrorType {
   return TYPE_BY_CODE.get(code) ?? 'unknown'
+}
+
+/**
+ * Every code an operation can produce, including the universal families.
+ *
+ * @param operation The public operation.
+ * @returns The sorted codes.
+ */
+export function operationErrorCodes(operation: SdkOperation): readonly SdkErrorCode[] {
+  const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
+  const { kind } = OPERATIONS[operation]
+  const codes: SdkErrorCode[] = [...UNIVERSAL_OPERATION_ERROR_CODES]
+  if (kind === 'write') codes.push(...WRITE_OPERATION_ERROR_CODES)
+  for (const family of OPERATION_ERROR_FAMILIES) {
+    for (const code of errors[family] ?? []) codes.push(code)
+  }
+  return [...new Set(codes)].sort((left, right) => left.localeCompare(right))
 }
 
 /** Optional context attached to a classified failure. */
