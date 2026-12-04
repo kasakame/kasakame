@@ -57,6 +57,7 @@ describe('registerCampaign', () => {
       reason: 'already-registered',
     })
     expect(fixtures.sendRegisterMock).toHaveBeenCalledTimes(2)
+    expect(chainMocks.indexerHealth).toHaveBeenCalledOnce()
     expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('campaign.register.skipped', {
       appId: '9',
       reason: 'already-registered',

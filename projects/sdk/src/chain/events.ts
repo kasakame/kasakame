@@ -11,11 +11,11 @@ import type {
 /** Which read and write maps an operation belongs to. */
 export type OperationKind = 'read' | 'write' | 'deployment'
 
-/** Why an operation skipped because no Registry is configured. */
-export type NoRegistrySkipReason = 'no-registry'
+/** Why a registration skipped. */
+export type RegistrationSkipReason = 'no-registry' | 'already-registered'
 
-/** Why a write sent nothing. */
-export type WriteSkipReason = NoRegistrySkipReason | 'already-registered'
+/** Why an operation skipped because no Registry is configured. */
+export type NoRegistrySkipReason = Extract<RegistrationSkipReason, 'no-registry'>
 
 /** Why the deployment check ran without reading the Registry. */
 export type DeploymentSkipReason = NoRegistrySkipReason
@@ -45,7 +45,7 @@ export interface ReadSkipEventContext extends Record<string, unknown> {
 /** Context a write skip event carries. */
 export interface WriteSkipEventContext extends Record<string, unknown> {
   appId: string
-  reason: WriteSkipReason
+  reason: RegistrationSkipReason
 }
 
 /** The events one public operation can log. */

@@ -1,3 +1,5 @@
+import type { RegistrationSkipReason } from '../chain/events.js'
+
 /** Result of a confirmed write: transaction ids, round, and the operation-specific facts. */
 export interface WriteConfirmation {
   /** Base32 transaction ids for the confirmed group (the primary transaction first). */
@@ -10,8 +12,14 @@ export interface WriteConfirmation {
   position?: number
   /** Amount in microAlgos for a pledge, cancel, or refund; the residual for finalize. */
   amount?: bigint
-  /** True when the helper intentionally sent nothing (no Registry or already registered). */
-  skipped?: true
+}
+
+/** Result of a write that intentionally sent nothing. */
+export interface SkippedResult {
+  /** True when the operation skipped. */
+  skipped: true
+  /** Why nothing was sent. */
+  reason: RegistrationSkipReason
 }
 
 /** The confirmation fields a generated-client or composer send result exposes. */

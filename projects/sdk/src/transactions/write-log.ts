@@ -1,4 +1,4 @@
-import type { SendOperation, SkipOperation, WriteSkipEventContext, WriteSkipReason } from '../chain/events.js'
+import type { RegistrationSkipReason, SendOperation, SkipOperation, WriteSkipEventContext } from '../chain/events.js'
 import { WRITE_REQUESTED, WRITE_SKIPPED, WRITE_SUCCESS } from '../chain/events.js'
 import type { SdkWriteOperation } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
@@ -83,7 +83,7 @@ export function logWritePrepared(
 export function logWriteSkipped(
   operation: SkipOperation,
   appId: bigint,
-  reason: WriteSkipReason,
+  reason: RegistrationSkipReason,
   extra: Record<string, unknown> = {},
 ): void {
   const context: WriteSkipEventContext = { appId: appId.toString(), reason, ...extra }
@@ -91,7 +91,7 @@ export function logWriteSkipped(
 }
 
 /**
- * Log a confirmed write at info; a skipped confirmation is left to `logWriteSkipped`, and a non-skipped one with no tx ids warns.
+ * Log a confirmed write at info; a confirmation with no tx ids warns. A skipped write is left to `logWriteSkipped`.
  *
  * @param operation The write operation.
  * @param appId The application the write touched.
@@ -106,7 +106,6 @@ export function logWriteConfirmed(
   outcome: WriteOutcome,
   extra: Record<string, unknown> = {},
 ): void {
-  if (confirmation.skipped === true) return
   const event = WRITE_SUCCESS[operation]
   const context = {
     appId: appId.toString(),
