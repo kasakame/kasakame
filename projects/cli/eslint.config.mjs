@@ -57,6 +57,17 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
+      files: ['src/**/*.ts', 'test/**/*.ts'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [{ group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
+          },
+        ],
+      },
+    },
+    {
       files: ['src/**/*.ts', 'test/*.test.ts'],
       plugins: { 'check-file': checkFile },
       rules: {

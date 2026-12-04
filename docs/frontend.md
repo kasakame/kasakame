@@ -208,8 +208,7 @@ All reads use `algosdk.Indexer` configured from the same env as algod:
 - **Vault box / window** - fresh reads (algod, not the indexer) drive refund
   routing (campaign vs vault path) and the refund-window banner.
 - **Read caching** - replay downloads (`searchAppCalls`, block lookups) are
-  memoized per session (`clearTreeCache` in `@kasakame/sdk`, re-exported
-  through `lib/claimtree.ts`); independent
+  memoized per session; independent
   reads fan out over `Promise.all` instead of sequential awaits. Mutating calls
   (`pledge`, `cancelPledge`, `refund`) drop the cache before each proof build
   and after success, so submissions and post-write reloads always refetch.

@@ -1,4 +1,4 @@
-import { pledgeOpUpIterations, refundOpUpIterations } from '../../src/index.js'
+import { pledgeOpUpIterations, refundOpUpIterations } from '../../src/claim-tree/fees.js'
 
 /**
  * The SDK's pledge debit: pay + pledge + credit + the first-touch Registry check, plus OpUp takes.

@@ -38,14 +38,12 @@ describe('PUBLIC_API', () => {
     expect(overlaps).toStrictEqual([])
   })
 
-  it('assigns the span, build, config, and helper roles', () => {
-    expect(PUBLIC_API.pledgeGroup).toBe('build')
-    expect(PUBLIC_API.refundGroup).toBe('build')
+  it('assigns the span, config, and helper roles', () => {
     expect(PUBLIC_API.waitForIndexerCatchUp).toBe('span')
     expect(PUBLIC_API.waitForIndexerRound).toBe('span')
     expect(PUBLIC_API.configureSdk).toBe('config')
-    expect(PUBLIC_API.getSdkConfig).toBe('config')
     expect(PUBLIC_API.createLevelLogger).toBe('config')
-    expect(PUBLIC_API.hashPair).toBe('helper')
+    expect(PUBLIC_API.campaignFromHeader).toBe('helper')
+    expect(PUBLIC_API.refundWindowEndsAt).toBe('helper')
   })
 })
