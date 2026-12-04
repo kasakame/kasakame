@@ -1,5 +1,6 @@
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 
 /**
  * Poll the indexer until it has indexed at least the given round; reads right after a confirmed write can race it and return stale state.
@@ -17,14 +18,14 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
   let healthFailures = 0
   let lastIndexedRound: bigint | undefined
   let lastError: string | undefined
-  getSdkLogger().debug('indexer.wait.start', { round: round.toString(), timeoutMs })
+  logEvent(EVENTS.indexerWaitStart, { round: round.toString(), timeoutMs })
   while (Date.now() < deadline) {
     attempts += 1
     try {
       const health = await indexer.makeHealthCheck().do()
       lastIndexedRound = health.round
       if (health.round >= round) {
-        getSdkLogger().debug('indexer.wait.caught-up', {
+        logEvent(EVENTS.indexerWaitCaughtUp, {
           round: round.toString(),
           indexedRound: health.round.toString(),
           waitedMs: Date.now() - started,
@@ -34,13 +35,13 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
     } catch (error) {
       healthFailures += 1
       lastError = error instanceof Error ? error.message : String(error)
-      if (healthFailures === 1) getSdkLogger().debug('indexer.health-failed', { attempt: attempts, message: lastError })
+      if (healthFailures === 1) logEvent(EVENTS.indexerHealthFailed, { attempt: attempts, message: lastError })
     }
     await new Promise((resolve) => {
       setTimeout(resolve, pollMs)
     })
   }
-  getSdkLogger().warn('indexer.timeout', {
+  logEvent(EVENTS.indexerTimeout, {
     round: round.toString(),
     ...(lastIndexedRound === undefined ? {} : { lastIndexedRound: lastIndexedRound.toString() }),
     timeoutMs,
@@ -72,6 +73,6 @@ export async function waitForIndexerCatchUpBestEffort(timeoutMs = 10_000, pollMs
     await waitForIndexerCatchUp(timeoutMs, pollMs)
   } catch (error) {
     // The write is confirmed; the next read retries.
-    getSdkLogger().warn('indexer.wait-failed', { message: error instanceof Error ? error.message : String(error) })
+    logEvent(EVENTS.indexerWaitFailed, { message: error instanceof Error ? error.message : String(error) })
   }
 }

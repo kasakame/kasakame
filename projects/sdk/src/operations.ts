@@ -1,3 +1,6 @@
+import type { FailureEventSpec, FixedEventSpec } from './events.js'
+import { EVENTS } from './events.js'
+
 /** Public operation table; the key is the exported function name and SdkError.operation uses it. */
 
 /** Which logging surface an operation belongs to. */
@@ -8,126 +11,126 @@ export interface OperationEvent {
   /** Which logging surface the operation belongs to. */
   kind: OperationKind
   /** Event logged before a send. */
-  request?: string
+  request?: FixedEventSpec
   /** Event logged when the operation succeeds. */
-  success?: string
+  success: FixedEventSpec
   /** Event logged when the operation fails. */
-  failure: string
+  failure: FailureEventSpec
   /** Event logged when the operation performs no work; `reason` says whether its context carries the reason. */
-  skip?: { event: string; reason: boolean }
+  skip?: { event: FixedEventSpec; reason: boolean }
   /** Event logged when a proof-carrying write rebuilds its proof after a concurrent write. */
-  retry?: string
+  retry?: FixedEventSpec
 }
 
 /** Every public operation and the events it logs. */
 export const OPERATIONS = {
   createCampaign: {
     kind: 'write',
-    request: 'campaign.create.requested',
-    success: 'campaign.create.created',
-    failure: 'campaign.create.failed',
+    request: EVENTS.campaignCreateRequested,
+    success: EVENTS.campaignCreateCreated,
+    failure: EVENTS.campaignCreateFailed,
   },
   registerCampaign: {
     kind: 'write',
-    request: 'campaign.register.requested',
-    success: 'campaign.register.registered',
-    failure: 'campaign.register.failed',
-    skip: { event: 'campaign.register.skipped', reason: true },
+    request: EVENTS.campaignRegisterRequested,
+    success: EVENTS.campaignRegisterRegistered,
+    failure: EVENTS.campaignRegisterFailed,
+    skip: { event: EVENTS.campaignRegisterSkipped, reason: true },
   },
   verifyDeployment: {
     kind: 'deployment',
-    success: 'deployment.verified',
-    failure: 'deployment.failed',
-    skip: { event: 'deployment.skipped', reason: true },
+    success: EVENTS.deploymentVerified,
+    failure: EVENTS.deploymentFailed,
+    skip: { event: EVENTS.deploymentSkipped, reason: true },
   },
   pledge: {
     kind: 'write',
-    request: 'pledge.requested',
-    success: 'pledge.confirmed',
-    failure: 'pledge.failed',
-    retry: 'pledge.proof-retry',
+    request: EVENTS.pledgeRequested,
+    success: EVENTS.pledgeConfirmed,
+    failure: EVENTS.pledgeFailed,
+    retry: EVENTS.pledgeProofRetry,
   },
   cancelPledge: {
     kind: 'write',
-    request: 'pledge.cancel.requested',
-    success: 'pledge.cancel.confirmed',
-    failure: 'pledge.cancel.failed',
-    retry: 'pledge.cancel.proof-retry',
+    request: EVENTS.pledgeCancelRequested,
+    success: EVENTS.pledgeCancelConfirmed,
+    failure: EVENTS.pledgeCancelFailed,
+    retry: EVENTS.pledgeCancelProofRetry,
   },
   refund: {
     kind: 'write',
-    request: 'refund.requested',
-    success: 'refund.confirmed',
-    failure: 'refund.failed',
-    retry: 'refund.proof-retry',
+    request: EVENTS.refundRequested,
+    success: EVENTS.refundConfirmed,
+    failure: EVENTS.refundFailed,
+    retry: EVENTS.refundProofRetry,
   },
   claim: {
     kind: 'write',
-    request: 'claim.requested',
-    success: 'claim.confirmed',
-    failure: 'claim.failed',
+    request: EVENTS.claimRequested,
+    success: EVENTS.claimConfirmed,
+    failure: EVENTS.claimFailed,
   },
   deleteCampaign: {
     kind: 'write',
-    request: 'campaign.delete.requested',
-    success: 'campaign.delete.confirmed',
-    failure: 'campaign.delete.failed',
+    request: EVENTS.campaignDeleteRequested,
+    success: EVENTS.campaignDeleteConfirmed,
+    failure: EVENTS.campaignDeleteFailed,
   },
   settleOpen: {
     kind: 'write',
-    request: 'vault.settle-open.requested',
-    success: 'vault.settle-open.confirmed',
-    failure: 'vault.settle-open.failed',
+    request: EVENTS.vaultSettleOpenRequested,
+    success: EVENTS.vaultSettleOpenConfirmed,
+    failure: EVENTS.vaultSettleOpenFailed,
   },
   releaseClaimed: {
     kind: 'write',
-    request: 'vault.release-claimed.requested',
-    success: 'vault.release-claimed.confirmed',
-    failure: 'vault.release-claimed.failed',
+    request: EVENTS.vaultReleaseClaimedRequested,
+    success: EVENTS.vaultReleaseClaimedConfirmed,
+    failure: EVENTS.vaultReleaseClaimedFailed,
   },
   finalize: {
     kind: 'write',
-    request: 'vault.finalize.requested',
-    success: 'vault.finalize.confirmed',
-    failure: 'vault.finalize.failed',
+    request: EVENTS.vaultFinalizeRequested,
+    success: EVENTS.vaultFinalizeConfirmed,
+    failure: EVENTS.vaultFinalizeFailed,
   },
-  fetchChainTimestamp: { kind: 'read', success: 'chain.timestamp', failure: 'chain.timestamp.failed' },
+  fetchChainTimestamp: { kind: 'read', success: EVENTS.chainTimestamp, failure: EVENTS.chainTimestampFailed },
   fetchCampaignHeader: {
     kind: 'read',
-    success: 'campaign.header',
-    failure: 'campaign.header.failed',
-    skip: { event: 'campaign.header.skipped', reason: true },
+    success: EVENTS.campaignHeader,
+    failure: EVENTS.campaignHeaderFailed,
+    skip: { event: EVENTS.campaignHeaderSkipped, reason: true },
   },
   fetchCampaign: {
     kind: 'read',
-    success: 'campaign.read',
-    failure: 'campaign.read.failed',
-    skip: { event: 'campaign.read.skipped', reason: true },
+    success: EVENTS.campaignRead,
+    failure: EVENTS.campaignReadFailed,
+    skip: { event: EVENTS.campaignReadSkipped, reason: true },
   },
-  listCampaigns: { kind: 'read', success: 'campaigns.list', failure: 'campaigns.list.failed' },
-  fetchMyLeaves: { kind: 'read', success: 'leaves.read', failure: 'leaves.read.failed' },
-  fetchMyPledgeTotal: { kind: 'read', success: 'pledge.read', failure: 'pledge.read.failed' },
-  loadTree: { kind: 'read', success: 'tree.load', failure: 'tree.load.failed' },
-  fetchPledges: { kind: 'read', success: 'pledges.read', failure: 'pledges.read.failed' },
-  fetchSpends: { kind: 'read', success: 'spends.read', failure: 'spends.read.failed' },
+  listCampaigns: { kind: 'read', success: EVENTS.campaignsList, failure: EVENTS.campaignsListFailed },
+  fetchMyLeaves: { kind: 'read', success: EVENTS.leavesRead, failure: EVENTS.leavesReadFailed },
+  fetchMyPledgeTotal: { kind: 'read', success: EVENTS.pledgeRead, failure: EVENTS.pledgeReadFailed },
+  loadTree: { kind: 'read', success: EVENTS.treeLoad, failure: EVENTS.treeLoadFailed },
+  fetchPledges: { kind: 'read', success: EVENTS.pledgesRead, failure: EVENTS.pledgesReadFailed },
+  fetchSpends: { kind: 'read', success: EVENTS.spendsRead, failure: EVENTS.spendsReadFailed },
   fetchVaultBox: {
     kind: 'read',
-    success: 'vault.box',
-    failure: 'vault.box.failed',
-    skip: { event: 'vault.box.missing', reason: false },
+    success: EVENTS.vaultBox,
+    failure: EVENTS.vaultBoxFailed,
+    skip: { event: EVENTS.vaultBoxMissing, reason: false },
   },
-  fetchVaultConfig: { kind: 'read', success: 'vault.config', failure: 'vault.config.failed' },
+  fetchVaultConfig: { kind: 'read', success: EVENTS.vaultConfig, failure: EVENTS.vaultConfigFailed },
   fetchRegisteredCampaignIds: {
     kind: 'read',
-    success: 'registry.scan',
-    failure: 'registry.scan.failed',
+    success: EVENTS.registryScan,
+    failure: EVENTS.registryScanFailed,
   },
-  fetchCampaignIds: { kind: 'read', success: 'campaigns.enumerate', failure: 'campaigns.enumerate.failed' },
+  fetchCampaignIds: { kind: 'read', success: EVENTS.campaignsEnumerate, failure: EVENTS.campaignsEnumerateFailed },
   isRegistered: {
     kind: 'read',
-    success: 'registry.is-registered',
-    failure: 'registry.is-registered.failed',
-    skip: { event: 'registry.is-registered.skipped', reason: true },
+    success: EVENTS.registryIsRegistered,
+    failure: EVENTS.registryIsRegisteredFailed,
+    skip: { event: EVENTS.registryIsRegisteredSkipped, reason: true },
   },
 } as const satisfies Record<string, OperationEvent>
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
 import { getSdkConfig, resetSdkConfig } from './config.js'
@@ -35,12 +36,12 @@ describe('configureSdk', () => {
 
   it('installs the structured logger and resets it when omitted', () => {
     configureTestSdk({ logger: loggerMock })
-    getSdkLogger().info('configured', { a: 1 })
-    expect(loggerMock.info).toHaveBeenCalledWith('configured', { a: 1 })
+    getSdkLogger().info(EVENTS.sdkConfigured.name, { a: 1 })
+    expect(loggerMock.info).toHaveBeenCalledWith(EVENTS.sdkConfigured.name, { a: 1 })
 
     configureTestSdk()
-    getSdkLogger().info('reset', { a: 2 })
-    expect(loggerMock.info).not.toHaveBeenCalledWith('reset', { a: 2 })
+    getSdkLogger().info(EVENTS.campaignRead.name, { a: 2 })
+    expect(loggerMock.info).not.toHaveBeenCalledWith(EVENTS.campaignRead.name, { a: 2 })
   })
 
   it('resets the configured session', () => {

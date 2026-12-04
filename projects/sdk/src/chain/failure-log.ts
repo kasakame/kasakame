@@ -1,6 +1,7 @@
 import type { SdkErrorType, SdkOperation, SdkWriteOperation, ValidationErrorCode } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { EVENTS } from '../events.js'
+import { getSdkLogger, logEvent } from '../runtime/log.js'
 import type { FailureEventContext, FailureEventError } from './events.js'
 import { failureEventFor } from './events.js'
 
@@ -85,9 +86,9 @@ export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
 export function logFailure(operation: SdkOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
   const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
-    getSdkLogger().debug('contract.diagnostic', diagnosticContext(error, trace))
+    logEvent(EVENTS.contractDiagnostic, diagnosticContext(error, trace))
   }
-  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation), errorContext(error, extra))
+  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation).name, errorContext(error, extra))
 }
 
 /**

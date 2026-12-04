@@ -1,4 +1,5 @@
 import type { LookupSkipReason, SdkDeploymentOperation, SdkErrorCode, SdkErrorType, SdkReadOperation } from '../errors.js'
+import type { EventLevel, EventSpec, FailureEventSpec, FixedEventSpec, SdkEventName } from '../events.js'
 import type { OperationEvent, OperationKind, SdkOperation, SdkWriteOperation } from '../operations.js'
 import { OPERATIONS } from '../operations.js'
 
@@ -74,11 +75,11 @@ function namesOf(...kinds: readonly OperationKind[]): SdkOperation[] {
  * @param pick The event to pick from each entry.
  * @returns The event names keyed by operation.
  */
-function pickEvents(
+function pickEvents<Level extends EventLevel>(
   names: readonly SdkOperation[],
-  pick: (event: OperationEvent) => string | undefined,
-): Readonly<Record<SdkOperation, string>> {
-  const events: Record<string, string> = {}
+  pick: (event: OperationEvent) => EventSpec<SdkEventName, Level> | undefined,
+): Readonly<Record<SdkOperation, EventSpec<SdkEventName, Level>>> {
+  const events: Record<string, EventSpec<SdkEventName, Level>> = {}
   for (const name of names) {
     const event = pick(OPERATIONS[name])
     /* v8 ignore next 2 */
@@ -87,7 +88,7 @@ function pickEvents(
   }
   // Every requested key is filled above; the loop cannot express that to the type system.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- every key is filled or the loop throws.
-  return events as Readonly<Record<SdkOperation, string>>
+  return events as Readonly<Record<SdkOperation, EventSpec<SdkEventName, Level>>>
 }
 
 /**
@@ -122,8 +123,8 @@ function retrying(names: readonly SdkOperation[]): SdkOperation[] {
  * @param names The operations to read.
  * @returns The skip events keyed by operation.
  */
-function pickSkips(names: readonly SdkOperation[]): Readonly<Partial<Record<SdkOperation, { event: string; reason: boolean }>>> {
-  const skips: Partial<Record<SdkOperation, { event: string; reason: boolean }>> = {}
+function pickSkips(names: readonly SdkOperation[]): Readonly<Partial<Record<SdkOperation, { event: FixedEventSpec; reason: boolean }>>> {
+  const skips: Partial<Record<SdkOperation, { event: FixedEventSpec; reason: boolean }>> = {}
   for (const name of names) {
     const event: OperationEvent = OPERATIONS[name]
     const { skip } = event
@@ -133,35 +134,39 @@ function pickSkips(names: readonly SdkOperation[]): Readonly<Partial<Record<SdkO
 }
 
 /** The send operations that emit a request event. */
-export const WRITE_REQUESTED: Readonly<Record<SendOperation, string>> = pickEvents(namesOf('write'), (event) => event.request)
+export const WRITE_REQUESTED: Readonly<Record<SendOperation, FixedEventSpec>> = pickEvents(namesOf('write'), (event) => event.request)
 
 /** The success event for every write. */
-export const WRITE_SUCCESS: Readonly<Record<SdkWriteOperation, string>> = pickEvents(namesOf('write'), (event) => event.success)
+export const WRITE_SUCCESS: Readonly<Record<SdkWriteOperation, FixedEventSpec>> = pickEvents(namesOf('write'), (event) => event.success)
 
 /** The failure event for every write. */
-export const WRITE_FAILED: Readonly<Record<SdkWriteOperation, string>> = pickEvents(namesOf('write'), (event) => event.failure)
+export const WRITE_FAILED: Readonly<Record<SdkWriteOperation, FailureEventSpec>> = pickEvents(namesOf('write'), (event) => event.failure)
 
 /** The skip event for writes that can intentionally send nothing. */
-export const WRITE_SKIPPED: Readonly<Record<SkipOperation, string>> = pickEvents(skipping(namesOf('write')), (event) => event.skip?.event)
+export const WRITE_SKIPPED: Readonly<Record<SkipOperation, FixedEventSpec>> = pickEvents(
+  skipping(namesOf('write')),
+  (event) => event.skip?.event,
+)
 
 /** The success event for every public read and the deployment check. */
-export const READ_SUCCESS: Readonly<Record<SdkReadOperation | SdkDeploymentOperation, string>> = pickEvents(
+export const READ_SUCCESS: Readonly<Record<SdkReadOperation | SdkDeploymentOperation, FixedEventSpec>> = pickEvents(
   namesOf('read', 'deployment'),
   (event) => event.success,
 )
 
 /** The failure event for every public read and the deployment check. */
-export const READ_FAILED: Readonly<Record<SdkReadOperation | SdkDeploymentOperation, string>> = pickEvents(
+export const READ_FAILED: Readonly<Record<SdkReadOperation | SdkDeploymentOperation, FailureEventSpec>> = pickEvents(
   namesOf('read', 'deployment'),
   (event) => event.failure,
 )
 
 /** The skip event for reads and the deployment check. `reason` adds the skip reason to the context. */
-export const READ_SKIP_EVENTS: Readonly<Partial<Record<SdkReadOperation | SdkDeploymentOperation, { event: string; reason: boolean }>>> =
-  pickSkips(namesOf('read', 'deployment'))
+export const READ_SKIP_EVENTS: Readonly<
+  Partial<Record<SdkReadOperation | SdkDeploymentOperation, { event: FixedEventSpec; reason: boolean }>>
+> = pickSkips(namesOf('read', 'deployment'))
 
 /** The retry a proof-carrying write logs when a concurrent write moved the tree. */
-export const PROOF_RETRY_EVENTS: Readonly<Record<ProofRetryOperation, string>> = pickEvents(
+export const PROOF_RETRY_EVENTS: Readonly<Record<ProofRetryOperation, FixedEventSpec>> = pickEvents(
   retrying(namesOf('write')),
   (event) => event.retry,
 )
@@ -170,8 +175,8 @@ export const PROOF_RETRY_EVENTS: Readonly<Record<ProofRetryOperation, string>> =
  * The failure event for a classified error.
  *
  * @param operation The operation.
- * @returns The frozen failure event name.
+ * @returns The frozen failure event.
  */
-export function failureEventFor(operation: SdkOperation): string {
+export function failureEventFor(operation: SdkOperation): FailureEventSpec {
   return OPERATIONS[operation].failure
 }

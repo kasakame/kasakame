@@ -14,8 +14,9 @@ import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
 import type { SdkError } from '../errors.js'
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { sendRegistration } from './register.js'
@@ -133,7 +134,7 @@ export async function createCampaign(
 
   const started = Date.now()
   const minFee = await fetchMinimumFee(algorand)
-  getSdkLogger().debug('campaign.create.requested', { ...createContext, minFee: minFee.toString(), extraFee: '0' })
+  logEvent(EVENTS.campaignCreateRequested, { ...createContext, minFee: minFee.toString(), extraFee: '0' })
   const sendResult = await submit(
     'createCampaign',
     () =>
@@ -160,7 +161,7 @@ export async function createCampaign(
 
   // Best-effort: both writes are confirmed; the next read retries if the indexer is briefly behind.
   await waitForIndexerCatchUpBestEffort()
-  getSdkLogger().info('campaign.create.completed', {
+  logEvent(EVENTS.campaignCreateCompleted, {
     appId: appId.toString(),
     appAddress,
     ...createContext,

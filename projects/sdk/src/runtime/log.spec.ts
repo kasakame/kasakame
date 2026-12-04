@@ -1,28 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { read } from '../chain/reads.js'
 import { SdkError } from '../errors.js'
+import { EVENTS } from '../events.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
 import { submit } from '../transactions/submit.js'
 import { createLevelLogger, getSdkLogger, setSdkLogger } from './log.js'
+
+const debugEvent = EVENTS.campaignRead.name
+const infoEvent = EVENTS.sdkConfigured.name
+const warnEvent = EVENTS.campaignCreateFailed.name
+const errorEvent = EVENTS.campaignReadFailed.name
 
 describe('getSdkLogger', () => {
   it('defaults to a no-op logger', () => {
     const logger = getSdkLogger()
 
     expect(() => {
-      logger.debug('event')
-      logger.info('event')
-      logger.warn('event')
-      logger.error('event')
+      logger.debug(debugEvent)
+      logger.info(infoEvent)
+      logger.warn(warnEvent)
+      logger.error(errorEvent)
     }).not.toThrow()
   })
 
   it('forwards to the configured logger', () => {
     setSdkLogger(loggerMock)
 
-    getSdkLogger().info('event', { a: 1 })
+    getSdkLogger().info(infoEvent, { a: 1 })
 
-    expect(loggerMock.info).toHaveBeenCalledWith('event', { a: 1 })
+    expect(loggerMock.info).toHaveBeenCalledWith(infoEvent, { a: 1 })
   })
 })
 
@@ -33,10 +39,10 @@ describe('setSdkLogger', () => {
 
     const active = getSdkLogger()
     expect(() => {
-      active.debug('debug.event')
-      active.info('info.event')
-      active.warn('warn.event')
-      active.error('error.event')
+      active.debug(debugEvent)
+      active.info(infoEvent)
+      active.warn(warnEvent)
+      active.error(errorEvent)
     }).not.toThrow()
 
     expect(debug).toHaveBeenCalledOnce()
@@ -74,24 +80,24 @@ describe('createLevelLogger', () => {
   it('drops events below the minimum level', () => {
     const logger = createLevelLogger('warn', loggerMock)
 
-    logger.debug('event', { a: 1 })
-    logger.info('event', { a: 1 })
-    logger.warn('event', { a: 1 })
-    logger.error('event', { a: 1 })
+    logger.debug(debugEvent, { a: 1 })
+    logger.info(infoEvent, { a: 1 })
+    logger.warn(warnEvent, { a: 1 })
+    logger.error(errorEvent, { a: 1 })
 
     expect(loggerMock.debug).not.toHaveBeenCalled()
     expect(loggerMock.info).not.toHaveBeenCalled()
-    expect(loggerMock.warn).toHaveBeenCalledWith('event', { a: 1 })
-    expect(loggerMock.error).toHaveBeenCalledWith('event', { a: 1 })
+    expect(loggerMock.warn).toHaveBeenCalledWith(warnEvent, { a: 1 })
+    expect(loggerMock.error).toHaveBeenCalledWith(errorEvent, { a: 1 })
   })
 
   it('passes every level at debug', () => {
     const logger = createLevelLogger('debug', loggerMock)
 
-    logger.debug('event')
-    logger.info('event')
-    logger.warn('event')
-    logger.error('event')
+    logger.debug(debugEvent)
+    logger.info(infoEvent)
+    logger.warn(warnEvent)
+    logger.error(errorEvent)
 
     expect(loggerMock.debug).toHaveBeenCalledOnce()
     expect(loggerMock.info).toHaveBeenCalledOnce()
@@ -102,8 +108,8 @@ describe('createLevelLogger', () => {
   it('prints only errors at the error level', () => {
     const logger = createLevelLogger('error', loggerMock)
 
-    logger.warn('event')
-    logger.error('event')
+    logger.warn(warnEvent)
+    logger.error(errorEvent)
 
     expect(loggerMock.warn).not.toHaveBeenCalled()
     expect(loggerMock.error).toHaveBeenCalledOnce()

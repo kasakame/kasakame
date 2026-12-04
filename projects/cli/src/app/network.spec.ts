@@ -67,13 +67,13 @@ describe('configureNetwork', () => {
 
     const logger = configureSdkMock.mock.calls[0]?.[1]
     assert(logger !== undefined)
-    logger.debug('refund.route', { appId: '9', route: 'vault' })
-    logger.info('plain')
+    logger.debug('refund.reroute', { appId: '9', route: 'vault' })
+    logger.info('sdk.configured')
     logger.warn('indexer.timeout', { round: '8' })
     logger.error('refund.reroute', { type: 'contract' })
 
-    expect(errorSpy).toHaveBeenCalledWith('[sdk:debug] refund.route {"appId":"9","route":"vault"}')
-    expect(errorSpy).toHaveBeenCalledWith('[sdk:info] plain')
+    expect(errorSpy).toHaveBeenCalledWith('[sdk:debug] refund.reroute {"appId":"9","route":"vault"}')
+    expect(errorSpy).toHaveBeenCalledWith('[sdk:info] sdk.configured')
     expect(errorSpy).toHaveBeenCalledWith('[sdk:warn] indexer.timeout {"round":"8"}')
     expect(errorSpy).toHaveBeenCalledWith('[sdk:error] refund.reroute {"type":"contract"}')
   })
@@ -84,12 +84,12 @@ describe('configureNetwork', () => {
 
     const logger = configureSdkMock.mock.calls[0]?.[1]
     assert(logger !== undefined)
-    logger.debug('refund.route', { appId: '9', route: 'vault' })
-    logger.info('plain')
+    logger.debug('refund.reroute', { appId: '9', route: 'vault' })
+    logger.info('sdk.configured')
     logger.warn('indexer.timeout', { round: '8' })
 
-    expect(errorSpy).not.toHaveBeenCalledWith('[sdk:debug] refund.route {"appId":"9","route":"vault"}')
-    expect(errorSpy).not.toHaveBeenCalledWith('[sdk:info] plain')
+    expect(errorSpy).not.toHaveBeenCalledWith('[sdk:debug] refund.reroute {"appId":"9","route":"vault"}')
+    expect(errorSpy).not.toHaveBeenCalledWith('[sdk:info] sdk.configured')
     expect(errorSpy).toHaveBeenCalledWith('[sdk:warn] indexer.timeout {"round":"8"}')
   })
 

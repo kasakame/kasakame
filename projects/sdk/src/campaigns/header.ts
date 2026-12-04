@@ -6,8 +6,9 @@ import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_P
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
 import { lookupError, SdkError } from '../errors.js'
+import { EVENTS } from '../events.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
@@ -149,7 +150,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   if (box !== undefined) {
     const status = vaultStatus(box.status)
     const raisedMicroAlgos = box.paidIn - box.paidOut
-    getSdkLogger().debug('campaign.recovered', {
+    logEvent(EVENTS.campaignRecovered, {
       appId: application.id.toString(),
       source: 'vault-box',
       status,
@@ -159,7 +160,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   }
   const claimedPayout = await claimedFromHistory(application, fields.deadlineSeconds)
   if (claimedPayout !== undefined) {
-    getSdkLogger().debug('campaign.recovered', {
+    logEvent(EVENTS.campaignRecovered, {
       appId: application.id.toString(),
       source: 'claim-history',
       status: 'claimed',
@@ -169,7 +170,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   }
   // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
   const status = fields.goalMicroAlgos === 0n ? 'failed' : 'open'
-  getSdkLogger().debug('campaign.recovered', {
+  logEvent(EVENTS.campaignRecovered, {
     appId: application.id.toString(),
     source: 'fallback',
     status,
