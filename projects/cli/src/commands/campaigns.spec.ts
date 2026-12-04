@@ -18,7 +18,7 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return {
     ...sdkMocks,
     SdkError: actual.SdkError,
-    classifyChainError: actual.classifyChainError,
+    classifyError: actual.classifyError,
   }
 })
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
@@ -66,7 +66,7 @@ describe('runCampaigns', () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n, 6n, 7n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
       const entry = headers.get(id)
-      if (entry === undefined) return Promise.reject(new SdkError('not-found', 'not found', { code: 'campaign-not-found' }))
+      if (entry === undefined) return Promise.reject(new SdkError('lookup', 'not found', { code: 'campaign-not-found' }))
       return Promise.resolve(entry)
     })
     sdkMocks.campaignStatus.mockImplementation((entry: { id: bigint }) => statuses.get(entry.id))
@@ -114,7 +114,7 @@ describe('runCampaigns', () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
       if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
-      return Promise.reject(new SdkError('not-found', `campaign ${id.toString()} not found`, { code: 'campaign-not-found' }))
+      return Promise.reject(new SdkError('lookup', `campaign ${id.toString()} not found`, { code: 'campaign-not-found' }))
     })
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)

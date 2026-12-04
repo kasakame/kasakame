@@ -7,7 +7,7 @@ import {
   SECONDS_PER_DAY,
 } from '@kasakame/constants'
 import type { SdkError } from '@kasakame/sdk'
-import { classifyChainError } from '@kasakame/sdk'
+import { classifyError } from '@kasakame/sdk'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
@@ -51,7 +51,7 @@ function registrationFailureMessage(error: SdkError): string {
  * @returns The user-facing copy.
  */
 function retryRegistrationMessage(appId: bigint, error: unknown): string {
-  const reason = codeMessage(classifyChainError(error).code)
+  const reason = codeMessage(classifyError(error).code)
   return reason === undefined
     ? `Registration for app #${appId.toString()} still failed. Please try again.`
     : `Registration for app #${appId.toString()} still failed: ${reason} Please try again.`
@@ -175,7 +175,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
 
   const handleCreateError = (error: unknown, fallback?: string) => {
     logError('create', error)
-    const kind = classifyChainError(error).type
+    const kind = classifyError(error).type
     if (kind === 'session') {
       if (activeWallet) {
         void disconnectQuietly(activeWallet)

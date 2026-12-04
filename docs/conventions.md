@@ -106,9 +106,9 @@ projects/backend/src/
 ```text
 projects/sdk/src/
 ├── index.ts
-├── errors.ts          SdkError, error types, operation names, generated assert pairs, codes, absences, classifier
+├── errors.ts          SdkError, error types, operation names, generated assert pairs, code families, classifier
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, errors.ts,
+├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, failure-log.ts,
 │                      events.ts, fees.ts, vault.ts, verify.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
@@ -172,7 +172,7 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - SDK production code imports `src/generated` only through `chain/clients.ts`
   and `src/errors.ts`. `src/errors.ts` imports only the generated contract data.
 - `src/errors.ts` sits below `runtime` and `chain`; both import it for the
-  error types, operation names, `SdkErrorCode`, absence codes, and classifier.
+  error types, operation names, `SdkErrorCode`, lookup codes, and classifier.
 - The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
   `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
   not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and
@@ -499,11 +499,12 @@ modules.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
-  `chain/errors.ts` and `transactions/submit.ts` split classification from the
-  retry wrapper and fit under the line cap without an exception. The
-  tightening split `Profile` and `Settings` into hooks, extracted
-  `CampaignActions`, moved SDK create validation/registration into helpers, and
-  split the CLI leaf-spend loop and the work-tracking config checks.
+  `chain/failure-log.ts` and `transactions/submit.ts` keep logging and the retry
+  wrapper; `src/errors.ts` carries the taxonomy and classifier with a
+  `max-lines` exception. The tightening split `Profile` and `Settings` into
+  hooks, extracted `CampaignActions`, moved SDK create
+  validation/registration into helpers, and split the CLI leaf-spend loop and
+  the work-tracking config checks.
 - **Runtime code declares its boundaries and packages.** `sdk`, `cli`, and
   `constants` enforce `explicit-module-boundary-types` and
   `no-extraneous-dependencies` on `src`; `backend` enforces both, and `frontend`

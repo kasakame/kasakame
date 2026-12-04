@@ -1,31 +1,20 @@
-import type { SdkErrorType, SdkOperation, SdkReadOperation } from '../errors.js'
+import type { SdkErrorType, SdkOperation, SdkReadOperation, ValidationErrorCode } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { failureEventFor } from './events.js'
 
-export { classifyChainError, CONTRACT_ERROR_CODES, CONTRACT_ERRORS, READ_ABSENCE_CODES } from '../errors.js'
-export type {
-  ContractErrorCode,
-  ReadAbsenceCode,
-  SdkErrorCode,
-  SdkErrorContext,
-  SdkErrorOptions,
-  SdkErrorType,
-  SdkOperation,
-  SdkReadOperation,
-} from '../errors.js'
-export { SdkError }
-
-// Protocol and user failures are expected; network, deployment-mismatch, and unknown failures are not.
-const EXPECTED_FAILURE_TYPES: ReadonlySet<SdkErrorType> = new Set([
-  'validation',
-  'wallet-rejected',
-  'session',
-  'routing',
-  'not-found',
-  'chain-state',
-  'stale-proof',
-])
+/** Log level for each failure category. */
+export const LOG_LEVEL_BY_TYPE: Readonly<Record<SdkErrorType, 'warn' | 'error'>> = {
+  contract: 'warn',
+  lookup: 'warn',
+  validation: 'warn',
+  wallet: 'warn',
+  session: 'warn',
+  network: 'error',
+  registry: 'error',
+  state: 'error',
+  unknown: 'error',
+}
 
 /**
  * Build the nested failure object.
@@ -82,7 +71,7 @@ function diagnosticContext(error: SdkError, trace: string[] | undefined): Record
  * @returns Warn for expected rejections, error for unexpected ones.
  */
 export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
-  return EXPECTED_FAILURE_TYPES.has(type) ? 'warn' : 'error'
+  return LOG_LEVEL_BY_TYPE[type]
 }
 
 /**
@@ -116,11 +105,17 @@ export function fail(operation: SdkOperation | SdkReadOperation, error: SdkError
 /**
  * Log and throw a validation failure.
  *
+ * @param code The stable validation code.
  * @param message The original failure message.
  * @param operation The operation that failed.
  * @param extra Operation-specific fields to merge into the failure event.
  * @throws {SdkError} Always.
  */
-export function failValidation(message: string, operation: SdkOperation, extra: Record<string, unknown> = {}): never {
-  fail(operation, new SdkError('validation', message, { operation }), extra)
+export function failValidation(
+  code: ValidationErrorCode,
+  message: string,
+  operation: SdkOperation,
+  extra: Record<string, unknown> = {},
+): never {
+  fail(operation, SdkError.fromCode(code, message, { operation }), extra)
 }

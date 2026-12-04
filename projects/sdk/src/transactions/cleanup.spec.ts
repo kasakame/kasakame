@@ -109,7 +109,7 @@ describe('permissionless cleanup', () => {
     const failure = await transactions.finalize(9n, fixtures.session).catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', operation: 'fetchVaultBox', appId: 9n })
+    expect(failure).toMatchObject({ type: 'state', code: 'invalid-box', operation: 'fetchVaultBox', appId: 9n })
     expect(fixtures.sendFinalizeMock).not.toHaveBeenCalled()
   })
 
@@ -121,7 +121,7 @@ describe('permissionless cleanup', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('vault.finalize.failed', {
       appId: '9',
       error: {
-        type: 'chain-state',
+        type: 'contract',
         code: 'refund-window-still-open',
         message: 'refund window still open',
         name: 'SdkError',

@@ -70,12 +70,12 @@ describe('configureNetwork', () => {
     logger.debug('refund.route', { appId: '9', route: 'vault' })
     logger.info('plain')
     logger.warn('indexer.timeout', { round: '8' })
-    logger.error('refund.reroute', { type: 'routing' })
+    logger.error('refund.reroute', { type: 'contract' })
 
     expect(errorSpy).toHaveBeenCalledWith('[sdk:debug] refund.route {"appId":"9","route":"vault"}')
     expect(errorSpy).toHaveBeenCalledWith('[sdk:info] plain')
     expect(errorSpy).toHaveBeenCalledWith('[sdk:warn] indexer.timeout {"round":"8"}')
-    expect(errorSpy).toHaveBeenCalledWith('[sdk:error] refund.reroute {"type":"routing"}')
+    expect(errorSpy).toHaveBeenCalledWith('[sdk:error] refund.reroute {"type":"contract"}')
   })
 
   it('filters diagnostics at the CLI boundary', () => {

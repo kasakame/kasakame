@@ -108,7 +108,7 @@ describe('SDK permissionless cleanup (localnet)', () => {
     assertAccountDelta('sweeper', sweeperBefore, sweeperAfter, { balance: residualAmount, minBalance: 0n })
     assertAccountDelta('stranger', strangerBeforeFinalize, strangerAfterFinalize, { balance: -2n * stack.minFee })
     assertAccountDelta('vault', vaultBeforeFinalize, vaultAfterFinalize, { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS })
-    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
 
     // releaseClaimed: a stranger frees a fully paid-out Claimed box; the creator can still delete afterwards.
     const { appId: successId } = await createTestCampaign(creator, MICRO_ALGOS_PER_ALGO)
@@ -128,7 +128,7 @@ describe('SDK permissionless cleanup (localnet)', () => {
     const strangerAfterRelease = await accountInfo(stack.algorand, stranger.address)
     assertAccountDelta('stranger', strangerBeforeRelease, strangerAfterRelease, { balance: -stack.minFee })
     assertAccountDelta('vault', vaultBeforeRelease, vaultAfterRelease, { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS })
-    await expect(fetchVaultBox(successId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(successId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
 
     await deleteCampaign(successId, creator)
     expect(await isRegistered(successId)).toBe(false)

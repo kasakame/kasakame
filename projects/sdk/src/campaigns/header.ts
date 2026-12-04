@@ -1,11 +1,11 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
-import { logAbsenceSkip, read } from '../chain/reads.js'
+import { logLookupSkip, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
-import { absenceError, SdkError } from '../errors.js'
+import { lookupError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
@@ -193,15 +193,15 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
   return { id: application.id, creator, deleted, ...fields }
 }
 
-/** A header read, or the expected absence that replaced it. */
-type HeaderLookup = { header: CampaignHeader } | { absence: 'not-indexed' }
+/** A header read, or the expected lookup outcome that replaced it. */
+type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
 
 /**
  * Fetch a campaign's header: the immutable creation metadata plus its live total and raw status (deleted campaigns are recovered from history).
  *
  * @param appId Campaign application id.
  * @returns The campaign header.
- * @throws {SdkError} With `type: 'not-found'` and code `campaign-not-found` or `campaign-not-indexed` when the app is absent.
+ * @throws {SdkError} With `type: 'lookup'` and code `campaign-not-found` or `campaign-not-indexed` when the app is absent.
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const started = Date.now()
@@ -209,13 +209,13 @@ export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const { application } = response
     if (!application) {
-      logAbsenceSkip('fetchCampaignHeader', 'campaign-not-indexed', appId)
-      return { absence: 'not-indexed' }
+      logLookupSkip('fetchCampaignHeader', 'campaign-not-indexed', appId)
+      return { missing: 'not-indexed' }
     }
     return { header: await headerFromApplication(application) }
   })
-  if (lookup === undefined) throw absenceError('fetchCampaignHeader', 'campaign-not-found', appId)
-  if ('absence' in lookup) throw absenceError('fetchCampaignHeader', 'campaign-not-indexed', appId)
+  if (lookup === undefined) throw lookupError('fetchCampaignHeader', 'campaign-not-found', appId)
+  if ('missing' in lookup) throw lookupError('fetchCampaignHeader', 'campaign-not-indexed', appId)
   const { header } = lookup
   getSdkLogger().debug('campaign.header', {
     appId: appId.toString(),

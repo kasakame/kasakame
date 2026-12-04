@@ -76,7 +76,7 @@ describe('deleteCampaign', () => {
     const failure = await transactions.deleteCampaign(9n, fixtures.session).catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing registry' })
+    expect(failure).toMatchObject({ type: 'state', code: 'missing-registry', appId: 2002n, message: 'vault 2002 is missing registry' })
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
   })
 

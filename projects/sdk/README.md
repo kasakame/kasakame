@@ -75,9 +75,9 @@ Every write resolves with a `WriteConfirmation` that carries the transaction
 ids, the confirmed round, and the operation's app id, position, or amount.
 Failures reject with `SdkError`, which preserves the original message and adds
 a stable `type`, `code`, `operation`, and `appId`; `code` is the typed
-`SdkErrorCode` union and `classifyChainError` applies the same classification to
-an arbitrary chain error. Missing campaign and vault-box reads reject with
-`type: 'not-found'` and a code from `READ_ABSENCE_CODES`; expected absences are
+`SdkErrorCode` union and `classifyError` applies the same classification to
+an arbitrary failure. Missing campaign and vault-box reads reject with
+`type: 'lookup'` and a code from `LOOKUP_ERROR_CODES`; expected lookups are
 logged as skips, not failures.
 
 Pass a logger to `configureSdk` to receive structured events, and wrap a sink

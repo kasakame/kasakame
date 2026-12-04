@@ -26,7 +26,7 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return {
     ...sdkMocks,
     SdkError: actual.SdkError,
-    classifyChainError: actual.classifyChainError,
+    classifyError: actual.classifyError,
     refundWindowEndsAt: actual.refundWindowEndsAt,
   }
 })
@@ -91,7 +91,7 @@ describe('runFinalize', () => {
   })
 
   it('rejects a campaign without a vault box', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('not-found', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
       'Campaign 1 has no vault box; it was already finalized or never funded',

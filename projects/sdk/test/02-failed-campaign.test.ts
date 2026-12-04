@@ -90,6 +90,6 @@ describe('SDK failed campaign (localnet)', () => {
     const vaultAfterFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
     expect(creatorBeforeFinalize.balance - creatorAfterFinalize.balance).toStrictEqual(stack.minFee)
     expect(vaultAfterFinalize.minBalance).toStrictEqual(vaultBefore.minBalance)
-    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
   })
 })

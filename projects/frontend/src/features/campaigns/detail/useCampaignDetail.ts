@@ -1,5 +1,5 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { classifyChainError, SdkError } from '@kasakame/sdk'
+import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
@@ -183,7 +183,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       if (!window.error) setWindowInfo(window.value)
     } catch (loadError) {
       setError(
-        loadError instanceof SdkError && loadError.type === 'not-found'
+        loadError instanceof SdkError && loadError.type === 'lookup'
           ? 'Campaign not found (or it is not a Campaign app).'
           : 'Failed to load campaign. Is the indexer reachable?',
       )
@@ -201,7 +201,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       applyLeaves(leafResult)
     } catch (refreshError) {
       setMessage(
-        refreshError instanceof SdkError && refreshError.type === 'not-found'
+        refreshError instanceof SdkError && refreshError.type === 'lookup'
           ? 'This campaign could not be found. It may have been deleted.'
           : 'Could not refresh data. It will update on your next action.',
       )
@@ -254,7 +254,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       return true
     } catch (actionError) {
       logError('transaction', actionError)
-      const kind = classifyChainError(actionError).type
+      const kind = classifyError(actionError).type
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
         void disconnectQuietly(activeWallet)

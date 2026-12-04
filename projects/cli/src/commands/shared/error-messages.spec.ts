@@ -1,4 +1,4 @@
-import { CONTRACT_ERROR_CODES, READ_ABSENCE_CODES, SdkError } from '@kasakame/sdk'
+import { SDK_ERROR_CODES, SdkError } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { CommandName } from '../../options.js'
 import { cliErrorMessage, codeMessage } from './error-messages.js'
@@ -14,6 +14,8 @@ const FALLBACK_CODES: readonly string[] = [
   'bad-txid-length',
   'box-must-have-value',
   'campaign-already-claimed',
+  'campaign-not-found',
+  'campaign-not-indexed',
   'campaign-program-hash-must-be-32-bytes',
   'campaign-state-missing',
   'campaign-vault-is-not-the-official-vault',
@@ -43,9 +45,13 @@ const FALLBACK_CODES: readonly string[] = [
   'delete-must-follow-unregister',
   'delete-must-target-the-campaign',
   'delete-selector-mismatch',
+  'disconnected',
+  'expired',
   'goal-below-minimum',
   'goal-too-large',
+  'hash-mismatch',
   'invalid-array-length-header',
+  'invalid-box',
   'invalid-campaign-status',
   'invalid-number-of-bytes-for-arc4-dynamic-array-arc4-uint8',
   'invalid-number-of-bytes-for-arc4-static-array-arc4-uint8-32',
@@ -53,10 +59,17 @@ const FALLBACK_CODES: readonly string[] = [
   'leaf-must-not-be-zero',
   'matching-payment-not-found-in-group',
   'metadata-uri-must-be-117-bytes-or-fewer',
+  'missing-bytecode',
+  'missing-refund-window',
+  'missing-registry',
+  'missing-sweep-target',
   'must-be-called-from-the-top-level',
   'must-be-called-on-app-creation',
   'n-above-maximum',
   'no-peaks',
+  'no-signer',
+  'not-a-campaign',
+  'not-initialized',
   'not-the-campaign-app',
   'not-the-official-vault-program',
   'nothing-to-claim',
@@ -77,23 +90,26 @@ const FALLBACK_CODES: readonly string[] = [
   'pledge-below-minimum',
   'pledge-must-be-greater-than-zero',
   'pledge-too-large',
-  'proof-does-not-match-root',
   'raised-overflow',
+  'rate-limited',
   'refund-must-be-greater-than-zero',
   'refund-window-too-long',
   'refund-window-too-short',
   'register-must-be-the-final-transaction-in-the-group',
   'registration-deposit-must-be-exact',
   'registry-required',
-  'stale-or-forged-frontier',
+  'sdk-not-configured',
+  'server-error',
   'sweep-target-must-not-be-the-registry',
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
+  'timeout',
   'title-must-be-123-bytes-or-fewer',
   'title-must-not-be-empty',
   'transaction-type-is-appl',
   'transaction-type-is-pay',
   'unknown-position',
+  'unreachable',
   'unregister-app-mismatch',
   'unregister-args-mismatch',
   'unregister-must-be-a-noop-call',
@@ -102,86 +118,79 @@ const FALLBACK_CODES: readonly string[] = [
   'unregister-must-precede-delete',
   'unregister-selector-mismatch',
   'vault-already-bound',
+  'vault-box-missing',
   'vault-is-not-bound-to-this-registry',
   'vault-program-hash-must-be-32-bytes',
   'vault-program-hash-not-configured',
   'vault-refund-window-mismatch',
   'vault-required',
   'vault-sweep-target-mismatch',
-  'campaign-not-found',
-  'campaign-not-indexed',
-  'not-a-campaign',
-  'vault-box-missing',
 ]
 
 describe('cliErrorMessage', () => {
   it('maps known SDK codes', () => {
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-is-not-open' }), 'withdraw')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-is-not-open' }), 'withdraw')).toBe(
       'The campaign is no longer open.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'goal-was-reached-no-refunds' }), 'refund')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'goal-was-reached-no-refunds' }), 'refund')).toBe(
       'The campaign reached its goal; there is nothing to refund.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'refund-window-closed' }), 'refund')).toBe(
-      'The refund window has closed.',
-    )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-reached-maximum-size' }), 'withdraw')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'refund-window-closed' }), 'refund')).toBe('The refund window has closed.')
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-reached-maximum-size' }), 'withdraw')).toBe(
       'The campaign is full and cannot accept more pledges.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-not-claimed' }), 'release-claimed')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-not-claimed' }), 'release-claimed')).toBe(
       'The campaign vault box is not claimed.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-balance-outstanding' }), 'release-claimed')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-balance-outstanding' }), 'release-claimed')).toBe(
       'The campaign balance is still outstanding.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-is-not-failed' }), 'finalize')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-is-not-failed' }), 'finalize')).toBe(
       'The campaign is not settled as failed.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-vault-mismatch' }), 'settle-open')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-vault-mismatch' }), 'settle-open')).toBe(
       'The campaign belongs to a different vault.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'unknown-campaign' }), 'finalize')).toBe(
-      'The campaign has no vault box.',
-    )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'only-the-creator-can-delete' }), 'delete')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'unknown-campaign' }), 'finalize')).toBe('The campaign has no vault box.')
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'only-the-creator-can-delete' }), 'delete')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'only-the-campaign-creator-can-register' }), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'only-the-campaign-creator-can-register' }), 'claim')).toBe(
       'Only the campaign creator can do that.',
     )
-    expect(cliErrorMessage(new SdkError('chain-state', 'x', { code: 'campaign-already-claimed' }), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-already-claimed' }), 'claim')).toBe(
       'Could not claim the campaign. Please try again.',
     )
   })
 
   it('maps every SDK contract code or lists it as a deliberate fallback', () => {
-    const unmapped = [...CONTRACT_ERROR_CODES, ...READ_ABSENCE_CODES].filter((code) => codeMessage(code) === undefined)
+    const unmapped = SDK_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
     expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 
   it('maps SDK kinds', () => {
-    expect(cliErrorMessage(new SdkError('stale-proof', 'logic eval error'), 'refund')).toBe(
+    expect(cliErrorMessage(SdkError.fromCode('proof-does-not-match-root', 'logic eval error'), 'refund')).toBe(
       'Another pledge or refund landed first. Retry the command.',
     )
-    expect(cliErrorMessage(new SdkError('not-found', 'application 1 not found'), 'claim', 1n)).toBe(
+    expect(cliErrorMessage(new SdkError('lookup', 'application 1 not found'), 'claim', 1n)).toBe(
       'Campaign 1 was not found. It may have been deleted.',
     )
-    expect(cliErrorMessage(new SdkError('not-found', 'application 1 not found'), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('lookup', 'application 1 not found'), 'claim')).toBe(
       'The campaign was not found. It may have been deleted.',
     )
     expect(cliErrorMessage(new SdkError('network', 'fetch failed'), 'refund')).toBe(
       'Could not reach the chain. Check your connection and try again.',
     )
-    expect(cliErrorMessage(new SdkError('routing', 'campaign is not open'), 'refund')).toBe(
-      'This action is no longer available. Retry the command.',
+    expect(cliErrorMessage(SdkError.fromCode('campaign-is-not-open', 'campaign is not open'), 'refund')).toBe(
+      'The campaign is no longer open.',
     )
-    expect(cliErrorMessage(new SdkError('registry-mismatch', 'hash mismatch'), 'claim')).toBe(
+    expect(cliErrorMessage(new SdkError('registry', 'hash mismatch'), 'claim')).toBe(
       'This CLI does not match the campaign registry. Update kasakame and retry.',
     )
     expect(cliErrorMessage(new SdkError('validation', 'goal too large'), 'claim')).toBe('goal too large')
   })
 
-  it('falls back per command for unknown and chain-state failures', () => {
+  it('falls back per command for unknown and contract failures', () => {
     const expected: [CommandName, string][] = [
       ['refund', 'Could not refund the pledges. Please try again.'],
       ['withdraw', 'Could not withdraw the pledges. Please try again.'],
@@ -198,7 +207,7 @@ describe('cliErrorMessage', () => {
     ]
     for (const [command, message] of expected) {
       expect(cliErrorMessage(new SdkError('unknown', 'logic eval error'), command)).toBe(message)
-      expect(cliErrorMessage(new SdkError('chain-state', 'some assert'), command)).toBe(message)
+      expect(cliErrorMessage(new SdkError('contract', 'some assert'), command)).toBe(message)
     }
     expect(cliErrorMessage(new SdkError('unknown', 'boom'))).toBe('Command failed. Please try again.')
   })
@@ -216,7 +225,7 @@ describe('cliErrorMessage', () => {
     expect(cliErrorMessage(new Error('PeraWalletConnect was not initialized correctly.'), 'refund')).toBe(
       'Wallet session expired. Run `kasakame login` again.',
     )
-    expect(cliErrorMessage(new SdkError('wallet-rejected', 'x'), 'refund')).toBe('Transaction rejected in the wallet.')
+    expect(cliErrorMessage(new SdkError('wallet', 'x'), 'refund')).toBe('Transaction rejected in the wallet.')
     expect(cliErrorMessage(new SdkError('session', 'x'), 'refund')).toBe('Wallet session expired. Run `kasakame login` again.')
   })
 })

@@ -24,7 +24,7 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return {
     ...sdkMocks,
     SdkError: actual.SdkError,
-    classifyChainError: actual.classifyChainError,
+    classifyError: actual.classifyError,
   }
 })
 
@@ -62,7 +62,7 @@ describe('runReleaseClaimed', () => {
   })
 
   it('reports a missing box without opening the wallet', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('not-found', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
 
     expect(await runReleaseClaimed(ctx({ command: 'release-claimed' }))).toBe(0)
 

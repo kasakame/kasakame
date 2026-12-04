@@ -1,12 +1,12 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { logAbsenceSkip, read } from '../chain/reads.js'
+import { logLookupSkip, read } from '../chain/reads.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import type { SdkErrorCode, SdkErrorType } from '../errors.js'
-import { absenceError, SdkError } from '../errors.js'
+import { lookupError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { setCachedCampaigns } from './cache.js'
@@ -23,7 +23,7 @@ export interface CampaignReadFailure {
   appId: bigint
   /** Classified failure type. */
   type: SdkErrorType
-  /** Contract assert or read absence code, when known. */
+  /** Contract assert or lookup code, when known. */
   code?: SdkErrorCode
 }
 
@@ -180,7 +180,7 @@ async function listRegistered(
       try {
         return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
       } catch (error) {
-        if (error instanceof SdkError && error.type === 'not-found') return { id, campaign: undefined }
+        if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
         return { id, failure: readFailure(id, error) }
       }
     }),
@@ -221,8 +221,8 @@ export function listCampaigns(viewerAddress?: string): Promise<CampaignListResul
   })
 }
 
-/** A campaign read, or the expected absence that replaced it. */
-type CampaignLookup = { campaign: CampaignViewModel } | { absence: 'not-indexed' | 'not-a-campaign' }
+/** A campaign read, or the expected lookup outcome that replaced it. */
+type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed' | 'not-a-campaign' }
 
 /**
  * Fetch a single campaign by app id.
@@ -231,7 +231,7 @@ type CampaignLookup = { campaign: CampaignViewModel } | { absence: 'not-indexed'
  * @param nowSeconds Current UNIX timestamp (seconds).
  * @param viewerAddress Connected wallet address, if any.
  * @returns The campaign.
- * @throws {SdkError} With `type: 'not-found'` and code `campaign-not-found`, `campaign-not-indexed`, or `not-a-campaign`.
+ * @throws {SdkError} With `type: 'lookup'` and code `campaign-not-found`, `campaign-not-indexed`, or `not-a-campaign`.
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const started = Date.now()
@@ -240,8 +240,8 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
-      logAbsenceSkip('getCampaign', 'campaign-not-indexed', appId)
-      return { absence: 'not-indexed' }
+      logLookupSkip('getCampaign', 'campaign-not-indexed', appId)
+      return { missing: 'not-indexed' }
     }
     if (app.deleted === true) {
       // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
@@ -252,16 +252,16 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
 
     const campaign = campaignFromApplication(app, nowSeconds)
     if (campaign === undefined) {
-      logAbsenceSkip('getCampaign', 'not-a-campaign', appId)
-      return { absence: 'not-a-campaign' }
+      logLookupSkip('getCampaign', 'not-a-campaign', appId)
+      return { missing: 'not-a-campaign' }
     }
     const withPledge = await attachMyPledge(campaign, viewerAddress)
     logCampaignRead(withPledge, started)
     return { campaign: withPledge }
   })
-  if (lookup === undefined) throw absenceError('getCampaign', 'campaign-not-found', appId)
-  if ('absence' in lookup) {
-    throw absenceError('getCampaign', lookup.absence === 'not-indexed' ? 'campaign-not-indexed' : 'not-a-campaign', appId)
+  if (lookup === undefined) throw lookupError('getCampaign', 'campaign-not-found', appId)
+  if ('missing' in lookup) {
+    throw lookupError('getCampaign', lookup.missing === 'not-indexed' ? 'campaign-not-indexed' : 'not-a-campaign', appId)
   }
   return lookup.campaign
 }

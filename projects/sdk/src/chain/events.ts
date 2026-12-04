@@ -69,7 +69,7 @@ export const READ_FAILED = {
   verifyDeployment: 'deployment.failed',
 } as const
 
-/** The skip event for reads that return an expected absence. `reason` adds the skip reason to the context. */
+/** The skip event for reads that return an expected lookup. `reason` adds the skip reason to the context. */
 export const READ_SKIP_EVENTS: Readonly<Partial<Record<SdkReadOperation, { event: string; reason: boolean }>>> = {
   getCampaign: { event: 'campaign.read.skipped', reason: true },
   fetchCampaignHeader: { event: 'campaign.header.skipped', reason: true },

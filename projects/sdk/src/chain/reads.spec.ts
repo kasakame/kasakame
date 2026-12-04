@@ -4,7 +4,7 @@ import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { logAbsenceSkip, logReadSkip, read } from './reads.js'
+import { logLookupSkip, logReadSkip, read } from './reads.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -33,11 +33,11 @@ describe('read', () => {
 
   it('skips a not-found read without an app id', async () => {
     const result = await read({ operation: 'getCampaign', skip: 'campaign-not-found' }, () =>
-      rejectRead(new SdkError('not-found', 'application 9 not found')),
+      rejectRead(new SdkError('lookup', 'application 9 not found')),
     )
 
     expect(result).toBeUndefined()
-    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-found' })
+    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'lookup' })
   })
 
   it('logs an unexpected failure at error with the tx id', async () => {
@@ -62,7 +62,7 @@ describe('read', () => {
     })
     const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'routing', code: 'campaign-is-not-open', txId: 'TX1' })
+    expect(thrown).toMatchObject({ type: 'contract', code: 'campaign-is-not-open', txId: 'TX1' })
 
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
       operation: 'getCampaign',
@@ -75,30 +75,30 @@ describe('read', () => {
       'campaign.read.failed',
       expect.objectContaining({
         appId: '9',
-        error: { type: 'routing', code: 'campaign-is-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
+        error: { type: 'contract', code: 'campaign-is-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
       }),
     )
   })
 
   it('logs an expected failure at warn without a tx id', async () => {
-    const failure = new SdkError('routing', 'campaign is not open')
+    const failure = new SdkError('contract', 'campaign is not open')
     const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'routing', operation: 'getCampaign', appId: 9n, message: 'campaign is not open' })
+    expect(thrown).toMatchObject({ type: 'contract', operation: 'getCampaign', appId: 9n, message: 'campaign is not open' })
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
       'campaign.read.failed',
       expect.objectContaining({
         appId: '9',
-        error: { type: 'routing', message: 'campaign is not open', name: 'SdkError' },
+        error: { type: 'contract', message: 'campaign is not open', name: 'SdkError' },
       }),
     )
   })
 
   it('returns undefined without logging when the operation has no skip event', async () => {
     const result = await read({ operation: 'fetchChainTimestamp', skip: 'campaign-not-found' }, () =>
-      rejectRead(new SdkError('not-found', 'application 9 not found')),
+      rejectRead(new SdkError('lookup', 'application 9 not found')),
     )
 
     expect(result).toBeUndefined()
@@ -120,8 +120,8 @@ describe('read', () => {
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
   })
 
-  it('logs an absence through the table skip reason', () => {
-    logAbsenceSkip('getCampaign', 'campaign-not-indexed', 9n)
+  it('logs a lookup through the table skip reason', () => {
+    logLookupSkip('getCampaign', 'campaign-not-indexed', 9n)
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '9', reason: 'not-indexed' })
   })
 })

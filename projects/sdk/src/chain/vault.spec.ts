@@ -47,19 +47,19 @@ describe('vault helpers', () => {
     expect(event?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('fetchVaultBox throws a typed absence and logs a missing box', async () => {
+  it('fetchVaultBox throws a typed lookup and logs a missing box', async () => {
     const debug = captureDebug()
 
     campaignBoxValueMock.mockResolvedValue(undefined)
     await expect(fetchVaultBox(9n)).rejects.toMatchObject({
-      type: 'not-found',
+      type: 'lookup',
       code: 'vault-box-missing',
       operation: 'fetchVaultBox',
       appId: 9n,
     })
 
     campaignBoxValueMock.mockRejectedValue(new Error('box not found'))
-    await expect(fetchVaultBox(9n)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(9n)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
 
     expect(debug).toHaveBeenCalledWith('vault.box.missing', { appId: '9' })
   })
@@ -76,7 +76,8 @@ describe('vault helpers', () => {
 
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({
-      type: 'chain-state',
+      type: 'state',
+      code: 'invalid-box',
       operation: 'fetchVaultBox',
       appId: 9n,
       message: 'vault box for campaign 9 has 3 bytes, expected 65',
@@ -102,7 +103,7 @@ describe('vault helpers', () => {
     const failure = await fetchVaultConfig().catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing registry' })
+    expect(failure).toMatchObject({ type: 'state', code: 'missing-registry', appId: 2002n, message: 'vault 2002 is missing registry' })
   })
 
   it('fetchVaultConfig throws a typed error when the refund window is missing', async () => {
@@ -110,7 +111,12 @@ describe('vault helpers', () => {
     const failure = await fetchVaultConfig().catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing refundWindow' })
+    expect(failure).toMatchObject({
+      type: 'state',
+      code: 'missing-refund-window',
+      appId: 2002n,
+      message: 'vault 2002 is missing refundWindow',
+    })
   })
 
   it('fetchVaultConfig throws a typed error when the sweep target is missing', async () => {
@@ -118,7 +124,12 @@ describe('vault helpers', () => {
     const failure = await fetchVaultConfig().catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'chain-state', appId: 2002n, message: 'vault 2002 is missing sweepTarget' })
+    expect(failure).toMatchObject({
+      type: 'state',
+      code: 'missing-sweep-target',
+      appId: 2002n,
+      message: 'vault 2002 is missing sweepTarget',
+    })
   })
 
   it('refundWindowEndsAt is settlement plus the configured window', () => {

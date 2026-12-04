@@ -9,7 +9,7 @@ import {
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { failValidation, logFailure } from '../chain/errors.js'
+import { failValidation, logFailure } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
@@ -40,16 +40,17 @@ interface CreateFields {
 
 function validateCreateFields(title: string, metadataUri: string, goalMicroAlgos: bigint, context: Record<string, unknown>): CreateFields {
   const titleBytes = new TextEncoder().encode(title)
-  if (titleBytes.length === 0) failValidation('title is required', 'createCampaign', context)
+  if (titleBytes.length === 0) failValidation('invalid-title', 'title is required', 'createCampaign', context)
   if (titleBytes.length > MAX_TITLE_BYTES) {
-    failValidation(`title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign', context)
+    failValidation('invalid-title', `title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign', context)
   }
   const metadataUriBytes = new TextEncoder().encode(metadataUri)
   if (metadataUriBytes.length > MAX_METADATA_URI_BYTES) {
-    failValidation(`metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign', context)
+    failValidation('invalid-metadata', `metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign', context)
   }
   if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS || goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) {
     failValidation(
+      'invalid-goal',
       `goal must be between ${String(MIN_GOAL_MICRO_ALGOS)} and ${String(MAX_GOAL_MICRO_ALGOS)} microAlgos`,
       'createCampaign',
       context,
@@ -63,6 +64,7 @@ function validateCreateDeadline(deadlineSeconds: bigint, now: bigint, context: R
   const latestDeadline = now + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
   if (deadlineSeconds < earliestDeadline || deadlineSeconds > latestDeadline) {
     failValidation(
+      'invalid-deadline',
       `deadline must be between ${String(earliestDeadline)} and ${String(latestDeadline)} (chain time ${String(now)})`,
       'createCampaign',
       context,

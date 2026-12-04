@@ -1,5 +1,5 @@
 import type { SdkErrorCode } from '@kasakame/sdk'
-import { classifyChainError, SdkError } from '@kasakame/sdk'
+import { classifyError, SdkError } from '@kasakame/sdk'
 import type { CommandName } from '../../options.js'
 
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
@@ -25,6 +25,15 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   'campaign-vault-mismatch': 'The campaign belongs to a different vault.',
   'unknown-campaign': 'The campaign has no vault box.',
   'insufficient-campaign-balance': 'The campaign balance is too low for that action.',
+  'stale-or-forged-frontier': 'Another pledge or refund landed first. Retry the command.',
+  'proof-does-not-match-root': 'Another pledge or refund landed first. Retry the command.',
+  'invalid-title': 'Check the campaign title.',
+  'invalid-metadata': 'Check the campaign image and metadata.',
+  'invalid-goal': 'Enter a goal within the allowed range.',
+  'invalid-deadline': 'Choose a deadline within the allowed range.',
+  'invalid-amount': 'Enter a pledge within the allowed range.',
+  rejected: 'Transaction rejected in the wallet.',
+  dismissed: 'Transaction cancelled.',
 }
 
 const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/iu
@@ -50,8 +59,8 @@ export function codeMessage(code: SdkErrorCode | undefined): string | undefined 
 export function cliErrorMessage(error: unknown, command?: CommandName, appId?: bigint): string {
   if (error instanceof SdkError) return sdkMessage(error, command, appId)
   if (!(error instanceof Error)) return fallback(command)
-  const classified = classifyChainError(error)
-  const walletFailure = classified.type === 'wallet-rejected' || classified.type === 'session'
+  const classified = classifyError(error)
+  const walletFailure = classified.type === 'wallet' || classified.type === 'session'
   if (!walletFailure && !CHAIN_DETAIL_PATTERN.test(error.message)) return error.message
   return sdkMessage(classified, command, appId)
 }
@@ -67,25 +76,22 @@ function sdkMessage(error: SdkError, command: CommandName | undefined, appId: bi
 
 function typeMessage(error: SdkError, command: CommandName | undefined, appId: bigint | undefined): string {
   switch (error.type) {
-    case 'wallet-rejected':
+    case 'wallet':
       return 'Transaction rejected in the wallet.'
     case 'session':
       return 'Wallet session expired. Run `kasakame login` again.'
-    case 'stale-proof':
-      return 'Another pledge or refund landed first. Retry the command.'
-    case 'not-found':
+    case 'lookup':
       return appId === undefined
         ? 'The campaign was not found. It may have been deleted.'
         : `Campaign ${appId.toString()} was not found. It may have been deleted.`
     case 'network':
       return 'Could not reach the chain. Check your connection and try again.'
-    case 'routing':
-      return 'This action is no longer available. Retry the command.'
-    case 'registry-mismatch':
+    case 'registry':
       return 'This CLI does not match the campaign registry. Update kasakame and retry.'
     case 'validation':
       return error.message
-    case 'chain-state':
+    case 'contract':
+    case 'state':
     case 'unknown':
       return fallback(command)
   }

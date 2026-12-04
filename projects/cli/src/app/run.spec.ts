@@ -195,7 +195,9 @@ describe('run', () => {
   })
 
   it('maps SDK failures and hides the raw chain message by default', async () => {
-    runClaimMock.mockRejectedValue(new SdkError('stale-proof', 'transaction ABC: logic eval error: proof does not match root'))
+    runClaimMock.mockRejectedValue(
+      SdkError.fromCode('proof-does-not-match-root', 'transaction ABC: logic eval error: proof does not match root'),
+    )
 
     expect(await run(['claim', '1'])).toBe(1)
     expect(console.error).toHaveBeenCalledWith('Error: Another pledge or refund landed first. Retry the command.')

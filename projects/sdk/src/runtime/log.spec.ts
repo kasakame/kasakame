@@ -54,7 +54,7 @@ describe('setSdkLogger', () => {
     )
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'routing', operation: 'listCampaigns' })
+    expect(failure).toMatchObject({ type: 'contract', operation: 'listCampaigns' })
     expect(warn).toHaveBeenCalledOnce()
   })
 
@@ -65,7 +65,7 @@ describe('setSdkLogger', () => {
     const failure = await submit('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch((caught: unknown) => caught)
 
     expect(failure).toBeInstanceOf(SdkError)
-    expect(failure).toMatchObject({ type: 'routing', operation: 'claim', appId: 9n })
+    expect(failure).toMatchObject({ type: 'contract', operation: 'claim', appId: 9n })
     expect(warn).toHaveBeenCalledOnce()
   })
 })

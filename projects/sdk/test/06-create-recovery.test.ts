@@ -21,10 +21,10 @@ describe('SDK create recovery (localnet)', () => {
       uri: 'ipfs://sdk-create-recovery',
     })
     assert(!registration.ok)
-    expect(registration.error.type).toBe('chain-state')
+    expect(registration.error.type).toBe('contract')
     expect(registration.error.message).toMatch(/official vault not configured/u)
     expect(await isRegistered(appId)).toBe(false)
-    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'not-found', code: 'vault-box-missing' })
+    await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
     expect((await headerOf(appId)).title).toStrictEqual('SDK create recovery')
     const creatorAfterCreate = await accountInfo(stack.algorand, creator.address)
     const campaignMbr = creatorAfterCreate.minBalance - creatorBeforeCreate.minBalance

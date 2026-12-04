@@ -2,6 +2,7 @@ import * as constants from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
+import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -101,6 +102,7 @@ describe('pledge and cancel', () => {
       appId: '9',
       error: {
         type: 'validation',
+        code: 'invalid-amount',
         message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
         name: 'SdkError',
       },
@@ -142,8 +144,8 @@ describe('pledge and cancel', () => {
   it('rejects a pledge at the maximum tree size', async () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: { length: Number(ClaimTree.MAX_TREE_SIZE) }, raised: 0n })
     const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
-    expect(error).toBeInstanceOf(transactions.SdkError)
-    expect(error).toMatchObject({ type: 'chain-state', code: 'campaign-reached-maximum-size', operation: 'pledge', appId: 9n })
+    expect(error).toBeInstanceOf(SdkError)
+    expect(error).toMatchObject({ type: 'contract', code: 'campaign-reached-maximum-size', operation: 'pledge', appId: 9n })
     assert(error instanceof Error)
     expect(error.message).toContain('maximum size')
   })
@@ -165,7 +167,7 @@ describe('pledge and cancel', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
       appId: '9',
       error: {
-        type: 'stale-proof',
+        type: 'contract',
         code: 'stale-or-forged-frontier',
         message: 'stale or forged frontier',
         name: 'SdkError',
@@ -216,7 +218,7 @@ describe('pledge and cancel', () => {
     expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.cancel.failed', {
       appId: '9',
       error: {
-        type: 'chain-state',
+        type: 'contract',
         code: 'pledging-is-closed',
         message: 'pledging is closed',
         name: 'SdkError',
