@@ -1,4 +1,5 @@
-import type { RegistrationSkipReason } from '../chain/events.js'
+/** Why a registration skipped. */
+export type RegistrationSkipReason = 'no-registry' | 'already-registered'
 
 /** Result of a confirmed write: transaction ids, round, and the operation-specific facts. */
 export interface WriteConfirmation {

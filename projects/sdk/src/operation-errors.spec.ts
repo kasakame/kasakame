@@ -16,7 +16,6 @@ import {
 import { EVENTS } from './events.js'
 import type { OperationErrors } from './operations.js'
 import {
-  CONTRACT_METHODS_BY_OPERATION,
   OPERATIONS,
   OPERATION_ERROR_FAMILIES,
   UNIVERSAL_OPERATION_ERROR_CODES,
@@ -81,12 +80,11 @@ function familyList(operation: SdkOperation): string {
 }
 
 function methodList(operation: SdkOperation): string {
-  const refs = CONTRACT_METHODS_BY_OPERATION[operation]
+  const refs = OPERATIONS[operation].contract
   return refs.length === 0 ? '-' : refs.map(([contract, method]) => `\`${contract}.${method}\``).join(', ')
 }
 
 const SRC_DIR = new URL('./', import.meta.url)
-const SCHEMA_MODULES = new Set(['events.ts', 'errors.ts', 'operations.ts', 'public-api.ts'])
 
 function sourceFiles(directory: URL): { path: string; source: string }[] {
   const files: { path: string; source: string }[] = []
@@ -96,14 +94,7 @@ function sourceFiles(directory: URL): { path: string; source: string }[] {
       files.push(...sourceFiles(new URL(`${entry.name}/`, directory)))
       continue
     }
-    if (
-      !entry.name.endsWith('.ts') ||
-      entry.name.endsWith('.spec.ts') ||
-      entry.name === 'test-fixtures.ts' ||
-      SCHEMA_MODULES.has(entry.name)
-    ) {
-      continue
-    }
+    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.spec.ts') || entry.name === 'test-fixtures.ts') continue
     const url = new URL(entry.name, directory)
     files.push({ path: fileURLToPath(url), source: readFileSync(url, 'utf8') })
   }
@@ -132,14 +123,10 @@ describe('contractErrorsFor', () => {
 })
 
 describe('operation error contract', () => {
-  it('covers every operation with a contract-method entry', () => {
-    expect(Object.keys(CONTRACT_METHODS_BY_OPERATION).sort()).toStrictEqual(OPERATION_NAMES.sort())
-  })
-
   it('derives contract codes only from the generated methods', () => {
     for (const operation of OPERATION_NAMES) {
       const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
-      expect(errors.contract ?? []).toStrictEqual(contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION[operation]))
+      expect(errors.contract ?? []).toStrictEqual(contractErrorsForMethods(OPERATIONS[operation].contract))
     }
   })
 

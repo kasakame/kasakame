@@ -41,6 +41,9 @@ export default createBaseConfig(import.meta.dirname, {
         'src/test/**',
         'src/chain/clients.ts',
         'src/errors.ts',
+        'src/events.ts',
+        'src/operations.ts',
+        'src/public-api.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {
