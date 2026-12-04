@@ -6,16 +6,13 @@ import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { getSdkConfig } from '../runtime/config.js'
-import type { WriteConfirmation } from './confirmation.js'
+import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
-/** Result of `registerCampaign`; a skipped result carries the reason nothing was sent. */
-export interface RegisterCampaignResult extends WriteConfirmation {
-  /** Why no registration group was sent, when skipped. */
-  reason?: 'already-registered' | 'no-registry'
-}
+/** Result of `registerCampaign`: a confirmation, or a skipped result with its reason. */
+export type RegisterCampaignResult = (WriteConfirmation & { skipped?: false }) | (WriteConfirmation & SkippedResult)
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -79,7 +76,6 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
   }
   const started = Date.now()
   const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
-  let confirmation: RegisterCampaignResult
   if ('error' in outcome) {
     const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
@@ -88,10 +84,9 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
-    confirmation = { txIds: [], appId, skipped: true, reason: 'already-registered' }
-  } else {
-    confirmation = confirmationFromResult(outcome.value, { appId })
+    return { txIds: [], appId, skipped: true, reason: 'already-registered' }
   }
+  const confirmation = confirmationFromResult(outcome.value, { appId })
   await waitForIndexerCatchUpBestEffort()
   logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation

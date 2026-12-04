@@ -101,8 +101,8 @@ Operations throw `SdkError` on a classified failure, except where the table name
 
 | Operation | Returns | Skip or partial outcome | Events |
 | --- | --- | --- | --- |
-| `createCampaign` | `CreateCampaignResult` | registration failure is nested and does not throw; a skipped registration carries a reason | `campaign.create*`, `campaign.register*` |
-| `registerCampaign` | `RegisterCampaignResult` | `skipped: true` with `reason` when already registered or no Registry | `campaign.register*` |
+| `createCampaign` | `CreateCampaignResult` | registration failure is nested and does not throw; a skipped registration carries a `RegistrationSkipReason` | `campaign.create*`, `campaign.register*` |
+| `registerCampaign` | `RegisterCampaignResult` | a `SkippedResult` when already registered or no Registry | `campaign.register*` |
 | `pledge`, `cancelPledge` | `WriteConfirmation` | none | `pledge*`, `pledge.cancel*` |
 | `refund` | `WriteConfirmation` | none | `refund*` |
 | `claim` | `WriteConfirmation` | none | `claim*` |
@@ -113,7 +113,7 @@ Operations throw `SdkError` on a classified failure, except where the table name
 
 #### Lookups and skips
 
-A lookup means the requested resource cannot be resolved. A public read throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and logs the read's skip event once at `debug`. A skip means the operation intentionally performs no work. It returns a success result with `skipped: true` and a `reason`, and logs the operation's skip event at `debug`. Chain operations never return `undefined` to signal either.
+A lookup means the requested resource cannot be resolved. A public read throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and logs the read's skip event once at `debug`. A skip means the operation intentionally performs no work. It returns a success result composed with `SkippedResult` (`skipped: true` and a `RegistrationSkipReason`), and logs the operation's skip event at `debug`. Chain operations never return `undefined` to signal either.
 
 #### Codes and messages
 
@@ -121,7 +121,7 @@ A lookup means the requested resource cannot be resolved. A public read throws `
 
 #### Result shapes
 
-`WriteConfirmation` is the default write result. An operation gets a named result only when it adds fields or a non-throwing partial outcome. `CreateCampaignResult` adds `appId`, `appAddress`, and the nested `registration` outcome. `RegisterCampaignResult` adds the skip `reason`. The nested result has three arms: success with transaction ids, skipped with a reason, or failure with the classified `SdkError`. A failed registration does not throw because the campaign already exists.
+`WriteConfirmation` is the default write result. An operation gets a named result only when it adds fields or a non-throwing partial outcome. `SkippedResult` is the one skip shape: `skipped: true` plus a `RegistrationSkipReason`; `WriteConfirmation` carries neither field. `CreateCampaignResult` adds `appId`, `appAddress`, and the nested `registration` outcome. `RegisterCampaignResult` composes `WriteConfirmation` with `SkippedResult`, so a confirmation and a skipped result are its two arms. The nested `CampaignRegistrationResult` has three arms: success with transaction ids, skipped through `SkippedResult`, or failure with the classified `SdkError`. Its success arm carries only `txIds`; the top-level result already carries the campaign id and confirmation round, and no caller needs the nested round. `CreateCampaignResult` names the top-level create outcome; `CampaignRegistrationResult` names the registration step nested inside it. A failed registration does not throw because the campaign already exists.
 
 ### Naming
 
@@ -140,7 +140,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the operation/event table and typed contexts), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
-- `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
+- `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations and skipped results), `index.ts` (barrel).
 
 ### Specs version
 
@@ -526,7 +526,13 @@ interface WriteConfirmation {
   appId?: bigint
   position?: number
   amount?: bigint
-  skipped?: true
+}
+
+type RegistrationSkipReason = 'no-registry' | 'already-registered'
+
+interface SkippedResult {
+  skipped: true
+  reason: RegistrationSkipReason
 }
 
 function classifyError(error: unknown): SdkError
@@ -536,16 +542,16 @@ function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sw
 function refundWindowEndsAt(settledAt: bigint, window: bigint): bigint
 type CampaignRegistrationResult =
   | { ok: true; txIds: string[] }
-  | { ok: true; skipped: true; reason: 'already-registered' | 'no-registry' }
+  | ({ ok: true } & SkippedResult)
   | { ok: false; error: SdkError }
 interface CreateCampaignResult extends WriteConfirmation {
   appId: bigint
   appAddress: string
   registration: CampaignRegistrationResult
 }
-interface RegisterCampaignResult extends WriteConfirmation {
-  reason?: 'already-registered' | 'no-registry'
-}
+type RegisterCampaignResult =
+  | (WriteConfirmation & { skipped?: false })
+  | (WriteConfirmation & SkippedResult)
 
 function createCampaign(
   session: WalletSession,
@@ -574,7 +580,7 @@ function finalize(appId: bigint, session: WalletSession): Promise<WriteConfirmat
 
 The Registry fixes the Campaign program hash at `create`, so an SDK built from another contracts bundle would create a campaign that `register` rejects. `verifyDeployment` compares the hash embedded in the generated Campaign spec (`sha256(itob(approval.length) ‖ approval ‖ clear)`) with the Registry's `campaignProgramHash`; `createCampaign` runs it before building `create`, and callers can also run it at startup. A mismatch throws before any transaction, naming the Registry hash and the contracts version (`SPECS_VERSION`); a Registry read failure throws too, and no Registry configured is a no-op.
 
-Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registration: { ok: false, error }` and the classified `SdkError` (type, code, tx id, and message); the SDK logs one `campaign.register.failed` for that step. A landed registration returns `{ ok: true, txIds }`; a skipped one returns `{ ok: true, skipped: true, reason }`. `registerCampaign` retries without recreating the campaign, and treats an already-registered or no-Registry result as a skipped success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
+Creation sends `create`, then registers with the Registry in a second group because registration references the app id from the creation round. If registration fails, `createCampaign` returns the app id with `registration: { ok: false, error }` and the classified `SdkError` (type, code, tx id, and message); the SDK logs one `campaign.register.failed` for that step. A landed registration returns `{ ok: true, txIds }`; a skipped one returns `{ ok: true, skipped: true, reason }` with a `RegistrationSkipReason`. `registerCampaign` retries without recreating the campaign, and treats an already-registered or no-Registry result as a skipped success. A stale Campaign program hash cannot be repaired by retrying: register against a Registry with the matching hash, or delete the pristine campaign with the same `[unregister, delete]` group and recreate it with the matching SDK. Pledges are one atomic group `[pay, campaign.pledge, vault.credit]` with a freshly rebuilt frontier and one stale-proof retry. The order is load-bearing: the payment must immediately precede `pledge`, the matching `credit` must immediately follow it and be last, and the vault requires that pledge immediately before the credit (both NoOp; no standalone credits/donations). Refunds route by vault box state: an open box goes through the campaign, a failed box goes straight to `vault.refund` and declares the campaign as a foreign app so campaign-scoped indexer reads see it. If the box settles or the campaign app disappears between the read and the send, the SDK re-reads the box and retries the route once; `campaign is not refundable` is a real state failure, not a routing retry. Delete groups `[unregister, delete]` atomically: the Registry requires the delete immediately after unregister, and the campaign requires the unregister immediately before it (both NoOp). An unregistered campaign's unregister no-ops, so the same group cleans up a registration that never landed. Delete settles in O(1) on every path.
 
 `fetchVaultBox` throws `SdkError('lookup')` with code `vault-box-missing` when the box is missing, logging `vault.box.missing` at `debug`; a present box logs `vault.box` with the decoded state and read duration. A box with the wrong byte length throws `SdkError('state')` naming the app id and actual length, so `finalize` cannot underfund the sweep or route a refund on corrupted data. Network, auth, and server errors propagate.
 
@@ -582,9 +588,9 @@ Creation sends `create`, then registers with the Registry in a second group beca
 
 The wait after a confirmed write is best-effort: if the indexer or algod read is briefly unavailable, the SDK returns the confirmed result instead of reporting the write as failed, and the next read retries. Waits before a write still fail loudly, because a fresh tree cannot be built without the indexer.
 
-Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the `confirmedRound` when the node returned it, and the operation-specific fields (`appId`, `position`, `amount`). `createCampaign` also returns the nested `registration` result. The frontend uses the round and first tx id for the success message and Lora link; the CLI prints both.
+Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the `confirmedRound` when the node returned it, and the operation-specific fields (`appId`, `position`, `amount`). `registerCampaign` composes a `SkippedResult` instead when it sends nothing, and `createCampaign` also returns the nested `registration` result. The frontend uses the round and first tx id for the success message and Lora link; the CLI prints both.
 
-Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a non-skipped confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `{ skipped: true, reason }` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
+Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `{ skipped: true, reason }` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
 
 ### Error and log model
 

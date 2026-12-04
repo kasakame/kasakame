@@ -16,15 +16,14 @@ import { verifyDeployment } from '../chain/verify.js'
 import type { SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { WriteConfirmation } from './confirmation.js'
+import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { sendRegistration } from './register.js'
 import { send, submit } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Outcome of the registration step that follows a successful create. */
-export type CampaignRegistrationResult =
-  { ok: true; txIds: string[] } | { ok: true; skipped: true; reason: 'already-registered' | 'no-registry' } | { ok: false; error: SdkError }
+export type CampaignRegistrationResult = { ok: true; txIds: string[] } | ({ ok: true } & SkippedResult) | { ok: false; error: SdkError }
 
 /** Result of `createCampaign`: the campaign exists, and `registration` records the separate Registry step. */
 export interface CreateCampaignResult extends WriteConfirmation {

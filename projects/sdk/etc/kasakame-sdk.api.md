@@ -71,11 +71,9 @@ export interface CampaignReadFailure {
 export type CampaignRegistrationResult = {
     ok: true;
     txIds: string[];
-} | {
+} | ({
     ok: true;
-    skipped: true;
-    reason: 'already-registered' | 'no-registry';
-} | {
+} & SkippedResult) | {
     ok: false;
     error: SdkError;
 };
@@ -297,9 +295,12 @@ export function refundWindowEndsAt(settledAt: bigint, window: bigint): bigint;
 export function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult>;
 
 // @public
-export interface RegisterCampaignResult extends WriteConfirmation {
-    reason?: 'already-registered' | 'no-registry';
-}
+export type RegisterCampaignResult = (WriteConfirmation & {
+    skipped?: false;
+}) | (WriteConfirmation & SkippedResult);
+
+// @public
+export type RegistrationSkipReason = 'no-registry' | 'already-registered';
 
 // @public
 export type RegistryErrorCode = 'hash-mismatch';
@@ -399,6 +400,12 @@ export function setCachedCampaigns(result: {
 // @public
 export function settleOpen(appId: bigint, session: WalletSession): Promise<WriteConfirmation>;
 
+// @public
+export interface SkippedResult {
+    reason: RegistrationSkipReason;
+    skipped: true;
+}
+
 // @public (undocumented)
 export const SPECS_VERSION = "0.3.0";
 
@@ -479,7 +486,6 @@ export interface WriteConfirmation {
     appId?: bigint;
     confirmedRound?: bigint;
     position?: number;
-    skipped?: true;
     txIds: string[];
 }
 
