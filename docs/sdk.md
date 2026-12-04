@@ -135,7 +135,7 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, operation names, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates.
+- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, the write, read, deployment, and combined operation names, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the operation/event table and typed contexts), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
@@ -293,7 +293,7 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 
 A `429` or a malformed box is a failure; a lookup is a skip. The per-domain tables list `campaign.read.skipped`, `vault.box.missing`, and `deployment.skipped`; `campaign.read.skipped` also covers an indexer `not found` response.
 
-#### Writes
+#### Writes and deployment
 
 | SDK call | requested (debug) | success (info) | failed (warn or error) | skipped (debug) |
 | --- | --- | --- | --- | --- |
@@ -610,13 +610,13 @@ The operation key selects the failure event; the event names the operation and p
 
 ### Errors
 
-Write helpers reject with `SdkError`, which preserves the original message and adds stable facts:
+Operations reject with `SdkError`, which preserves the original message and adds stable facts:
 
 ```ts
 class SdkError extends Error {
   type: SdkErrorType
   code?: SdkErrorCode
-  operation?: SdkOperation | SdkReadOperation
+  operation?: SdkOperation
   appId?: bigint
   txId?: string
   pc?: number
@@ -626,7 +626,9 @@ class SdkError extends Error {
 }
 ```
 
-`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
+`SdkWriteOperation` lists the transaction senders, `SdkReadOperation` the public reads, and `SdkDeploymentOperation` is `verifyDeployment`; the deployment check reads the Registry program hash and sends nothing. `SdkOperation` is the union of all three and is what `SdkError.operation` carries.
+
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkWriteOperation`.
 
 `classifyError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 

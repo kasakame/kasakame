@@ -1,4 +1,4 @@
-import type { SdkErrorType, SdkOperation, SdkReadOperation, ValidationErrorCode } from '../errors.js'
+import type { SdkErrorType, SdkOperation, SdkWriteOperation, ValidationErrorCode } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 import type { FailureEventContext, FailureEventError } from './events.js'
@@ -82,7 +82,7 @@ export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
  * @param error The classified failure.
  * @param extra Operation-specific fields to merge into the event.
  */
-export function logFailure(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
+export function logFailure(operation: SdkOperation, error: SdkError, extra: Record<string, unknown> = {}): void {
   const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
     getSdkLogger().debug('contract.diagnostic', diagnosticContext(error, trace))
@@ -98,7 +98,7 @@ export function logFailure(operation: SdkOperation | SdkReadOperation, error: Sd
  * @param extra Operation-specific fields to merge into the event.
  * @throws {SdkError} Always.
  */
-export function fail(operation: SdkOperation | SdkReadOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
+export function fail(operation: SdkOperation, error: SdkError, extra: Record<string, unknown> = {}): never {
   logFailure(operation, error, extra)
   throw error
 }
@@ -115,7 +115,7 @@ export function fail(operation: SdkOperation | SdkReadOperation, error: SdkError
 export function failValidation(
   code: ValidationErrorCode,
   message: string,
-  operation: SdkOperation,
+  operation: SdkWriteOperation,
   extra: Record<string, unknown> = {},
 ): never {
   fail(operation, SdkError.fromCode(code, message, { operation }), extra)
