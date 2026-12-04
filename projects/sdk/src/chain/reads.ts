@@ -1,14 +1,14 @@
-import type { LookupErrorCode, LookupSkipReason, SdkDeploymentOperation, SdkError, SdkReadOperation } from '../errors.js'
+import type { LookupErrorCode, LookupSkipReason, SdkError } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
+import type { SdkDeploymentEntry, SdkReadEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'
 import type { DeploymentSkipReason, ReadSkipEventContext } from './events.js'
-import { READ_SKIP_EVENTS, READ_SUCCESS } from './events.js'
 import { logFailure } from './failure-log.js'
 
 /** Options for a classified public read. */
 export interface ReadOptions {
   /** The public read or deployment operation. */
-  operation: SdkReadOperation | SdkDeploymentOperation
+  operation: SdkReadEntry | SdkDeploymentEntry
   /** The application the read targets, when known. */
   appId?: bigint
   /** Return undefined for this expected lookup instead of throwing. */
@@ -23,17 +23,17 @@ export interface ReadOptions {
  * @param appId The application the read targeted, when known.
  */
 export function logReadSkip(
-  operation: SdkReadOperation | SdkDeploymentOperation,
+  operation: SdkReadEntry | SdkDeploymentEntry,
   reason: LookupSkipReason | DeploymentSkipReason,
   appId?: bigint,
 ): void {
-  const meta = READ_SKIP_EVENTS[operation]
-  if (meta === undefined) return
+  const skip = 'skip' in operation ? operation.skip : undefined
+  if (skip === undefined) return
   const context: ReadSkipEventContext = {
     ...(appId === undefined ? {} : { appId: appId.toString() }),
-    ...(meta.reason ? { reason } : {}),
+    ...(skip.reason ? { reason } : {}),
   }
-  getSdkLogger().debug(meta.event.name, context)
+  getSdkLogger().debug(skip.event.name, context)
 }
 
 /**
@@ -42,8 +42,8 @@ export function logReadSkip(
  * @param operation The public read operation.
  * @param context The read's domain fields.
  */
-export function logReadSuccess(operation: SdkReadOperation | SdkDeploymentOperation, context: Record<string, unknown>): void {
-  getSdkLogger().debug(READ_SUCCESS[operation].name, context)
+export function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
+  getSdkLogger().debug(operation.success.name, context)
 }
 
 /**
@@ -53,7 +53,7 @@ export function logReadSuccess(operation: SdkReadOperation | SdkDeploymentOperat
  * @param code The stable lookup code.
  * @param appId The application the read targeted, when known.
  */
-export function logLookupSkip(operation: SdkReadOperation, code: LookupErrorCode, appId?: bigint): void {
+export function logLookupSkip(operation: SdkReadEntry, code: LookupErrorCode, appId?: bigint): void {
   logReadSkip(operation, LOOKUP_ERRORS[code].skip, appId)
 }
 
@@ -86,7 +86,7 @@ export async function read<T>(options: ReadOptions, run: () => Promise<T>): Prom
     return await run()
   } catch (error) {
     const classified = classifyError(error, {
-      operation: options.operation,
+      operation: options.operation.name,
       ...(options.appId === undefined ? {} : { appId: options.appId }),
     })
     const reason = skipReason(classified, options.skip)

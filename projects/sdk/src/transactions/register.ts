@@ -5,6 +5,8 @@ import { registryClientFor } from '../chain/clients.js'
 import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
+import { CODES } from '../errors.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
@@ -48,7 +50,7 @@ export async function sendRegistration(
   const { algorand } = getSdkConfig()
   const registryClient = registryClientFor(session)
   const minFee = await fetchMinimumFee(algorand)
-  logWriteAttempt('registerCampaign', { appId, sender: session.address, minFee, extraFee: 0n })
+  logWriteAttempt(OPERATIONS.registerCampaign, { appId, sender: session.address, minFee, extraFee: 0n })
   return registryClient.send.register({
     args: {
       app: appId,
@@ -71,16 +73,16 @@ export async function sendRegistration(
  */
 export async function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult> {
   if (getSdkConfig().registryAppId === 0n) {
-    logWriteSkipped('registerCampaign', appId, 'no-registry')
+    logWriteSkipped(OPERATIONS.registerCampaign, appId, 'no-registry')
     return { txIds: [], appId, skipped: true, reason: 'no-registry' }
   }
   const started = Date.now()
-  const outcome = await send('registerCampaign', () => sendRegistration(appId, session), appId)
+  const outcome = await send(OPERATIONS.registerCampaign, () => sendRegistration(appId, session), appId)
   if ('error' in outcome) {
     const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
-    if (classified.code !== 'campaign-already-registered') fail('registerCampaign', classified)
-    logWriteSkipped('registerCampaign', appId, 'already-registered', {
+    if (classified.code !== CODES.campaignAlreadyRegistered) fail(OPERATIONS.registerCampaign, classified)
+    logWriteSkipped(OPERATIONS.registerCampaign, appId, 'already-registered', {
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
@@ -88,6 +90,6 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
   }
   const confirmation = confirmationFromResult(outcome.value, { appId })
   await waitForIndexerCatchUpBestEffort()
-  logWriteConfirmed('registerCampaign', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(OPERATIONS.registerCampaign, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

@@ -1,8 +1,15 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
-import { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
-import type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
+import { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
+import type {
+  SdkDeploymentEntry,
+  SdkDeploymentOperation,
+  SdkOperation,
+  SdkReadEntry,
+  SdkReadOperation,
+  SdkWriteOperation,
+} from './operations.js'
 
-export { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
+export { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
 export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
 
@@ -46,56 +53,118 @@ export function contractErrorsForMethods(refs: readonly ContractMethodRef[]): re
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = 'contract' | 'lookup' | 'validation' | 'wallet' | 'session' | 'network' | 'registry' | 'state' | 'unknown'
 
-/** Every lookup code a public read can throw. */
-export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed', 'not-a-campaign', 'vault-box-missing'] as const
+const LOOKUP_CODES = {
+  campaignNotFound: 'campaign-not-found',
+  campaignNotIndexed: 'campaign-not-indexed',
+  notACampaign: 'not-a-campaign',
+  vaultBoxMissing: 'vault-box-missing',
+} as const
+
+const VALIDATION_CODES = {
+  sdkNotConfigured: 'sdk-not-configured',
+  missingBytecode: 'missing-bytecode',
+} as const
+
+const WALLET_CODES = { rejected: 'rejected', dismissed: 'dismissed' } as const
+
+const SESSION_CODES = {
+  notInitialized: 'not-initialized',
+  expired: 'expired',
+  disconnected: 'disconnected',
+  noSigner: 'no-signer',
+} as const
+
+const NETWORK_CODES = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  rateLimited: 'rate-limited',
+  serverError: 'server-error',
+} as const
+
+const REGISTRY_CODES = { hashMismatch: 'hash-mismatch' } as const
+
+const STATE_CODES = {
+  missingRegistry: 'missing-registry',
+  missingRefundWindow: 'missing-refund-window',
+  missingSweepTarget: 'missing-sweep-target',
+  invalidBox: 'invalid-box',
+} as const
+
+/** SDK-owned code symbols. */
+export const SDK_CODES = {
+  ...LOOKUP_CODES,
+  ...VALIDATION_CODES,
+  ...WALLET_CODES,
+  ...SESSION_CODES,
+  ...NETWORK_CODES,
+  ...REGISTRY_CODES,
+  ...STATE_CODES,
+} as const
+
+/** Every code symbol, including the generated contract codes. */
+export const CODES = { ...SDK_CODES, ...CONTRACT_CODES } as const
 
 /** Stable code for a read that could not resolve its resource. */
-export type LookupErrorCode = (typeof LOOKUP_ERROR_CODES)[number]
+export type LookupErrorCode = (typeof LOOKUP_CODES)[keyof typeof LOOKUP_CODES]
 
-/** Validation codes for SDK configuration and package integrity. */
-export type ValidationErrorCode = 'sdk-not-configured' | 'missing-bytecode'
+/** Every lookup code a public read can throw. */
+export const LOOKUP_ERROR_CODES = [
+  LOOKUP_CODES.campaignNotFound,
+  LOOKUP_CODES.campaignNotIndexed,
+  LOOKUP_CODES.notACampaign,
+  LOOKUP_CODES.vaultBoxMissing,
+] as const
 
-export const VALIDATION_ERROR_CODES = ['sdk-not-configured', 'missing-bytecode'] as const satisfies readonly ValidationErrorCode[]
+/** Stable code for SDK configuration or package integrity. */
+export type ValidationErrorCode = (typeof VALIDATION_CODES)[keyof typeof VALIDATION_CODES]
+
+/** Every validation code. */
+export const VALIDATION_ERROR_CODES = [VALIDATION_CODES.sdkNotConfigured, VALIDATION_CODES.missingBytecode] as const
 
 /** Stable code for a wallet failure. */
-export type WalletErrorCode = 'rejected' | 'dismissed'
+export type WalletErrorCode = (typeof WALLET_CODES)[keyof typeof WALLET_CODES]
 
 /** Wallet codes for rejection and dismissal. */
-export const WALLET_ERROR_CODES = ['rejected', 'dismissed'] as const satisfies readonly WalletErrorCode[]
+export const WALLET_ERROR_CODES = [WALLET_CODES.rejected, WALLET_CODES.dismissed] as const
 
 /** Stable code for a wallet session failure. */
-export type SessionErrorCode = 'not-initialized' | 'expired' | 'disconnected' | 'no-signer'
+export type SessionErrorCode = (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
 
 /** Session codes for a missing or expired wallet session. */
 export const SESSION_ERROR_CODES = [
-  'not-initialized',
-  'expired',
-  'disconnected',
-  'no-signer',
-] as const satisfies readonly SessionErrorCode[]
+  SESSION_CODES.notInitialized,
+  SESSION_CODES.expired,
+  SESSION_CODES.disconnected,
+  SESSION_CODES.noSigner,
+] as const
 
 /** Stable code for a network failure. */
-export type NetworkErrorCode = 'unreachable' | 'timeout' | 'rate-limited' | 'server-error'
+export type NetworkErrorCode = (typeof NETWORK_CODES)[keyof typeof NETWORK_CODES]
 
 /** Network codes for node and indexer transport failures. */
-export const NETWORK_ERROR_CODES = ['unreachable', 'timeout', 'rate-limited', 'server-error'] as const satisfies readonly NetworkErrorCode[]
+export const NETWORK_ERROR_CODES = [
+  NETWORK_CODES.unreachable,
+  NETWORK_CODES.timeout,
+  NETWORK_CODES.rateLimited,
+  NETWORK_CODES.serverError,
+] as const
 
 /** Stable code for a registry failure. */
-export type RegistryErrorCode = 'hash-mismatch'
+export type RegistryErrorCode = (typeof REGISTRY_CODES)[keyof typeof REGISTRY_CODES]
 
 /** Registry codes for deployment mismatch. */
-export const REGISTRY_ERROR_CODES = ['hash-mismatch'] as const satisfies readonly RegistryErrorCode[]
+export const REGISTRY_ERROR_CODES = [REGISTRY_CODES.hashMismatch] as const
 
 /** Stable code for an on-chain state failure. */
-export type StateErrorCode = 'missing-registry' | 'missing-refund-window' | 'missing-sweep-target' | 'invalid-box'
+export type StateErrorCode = (typeof STATE_CODES)[keyof typeof STATE_CODES]
 
 /** State codes for missing on-chain fields. */
 export const STATE_ERROR_CODES = [
-  'missing-registry',
-  'missing-refund-window',
-  'missing-sweep-target',
-  'invalid-box',
-] as const satisfies readonly StateErrorCode[]
+  STATE_CODES.missingRegistry,
+  STATE_CODES.missingRefundWindow,
+  STATE_CODES.missingSweepTarget,
+  STATE_CODES.invalidBox,
+] as const
 
 /** Every code a public `SdkError` can carry. */
 export type SdkErrorCode =
@@ -232,19 +301,19 @@ interface LookupError {
 
 /** Public lookup code to its internal skip reason and developer message. */
 export const LOOKUP_ERRORS: Readonly<Record<LookupErrorCode, LookupError>> = {
-  'campaign-not-found': {
+  [LOOKUP_CODES.campaignNotFound]: {
     skip: 'lookup',
     message: (appId) => `campaign ${appId.toString()} was not found`,
   },
-  'campaign-not-indexed': {
+  [LOOKUP_CODES.campaignNotIndexed]: {
     skip: 'not-indexed',
     message: (appId) => `campaign ${appId.toString()} is not indexed`,
   },
-  'not-a-campaign': {
+  [LOOKUP_CODES.notACampaign]: {
     skip: 'not-a-campaign',
     message: (appId) => `application ${appId.toString()} is not a campaign`,
   },
-  'vault-box-missing': {
+  [LOOKUP_CODES.vaultBoxMissing]: {
     skip: 'missing-box',
     message: (appId) => `campaign ${appId.toString()} has no vault box`,
   },
@@ -258,11 +327,11 @@ export const LOOKUP_ERRORS: Readonly<Record<LookupErrorCode, LookupError>> = {
  * @param appId The application the read targeted.
  * @returns The typed lookup failure.
  */
-export function lookupError(operation: SdkReadOperation | SdkDeploymentOperation, code: LookupErrorCode, appId: bigint): SdkError {
-  return SdkError.fromCode(code, LOOKUP_ERRORS[code].message(appId), { operation, appId })
+export function lookupError(operation: SdkReadEntry | SdkDeploymentEntry, code: LookupErrorCode, appId: bigint): SdkError {
+  return SdkError.fromCode(code, LOOKUP_ERRORS[code].message(appId), { operation: operation.name, appId })
 }
 
-const STALE_PROOF_CODES: ReadonlySet<SdkErrorCode> = new Set(['stale-or-forged-frontier', 'proof-does-not-match-root'])
+const STALE_PROOF_CODES: ReadonlySet<SdkErrorCode> = new Set([CODES.staleOrForgedFrontier, CODES.proofDoesNotMatchRoot])
 
 /**
  * Whether the failure is a stale proof that can be retried.
@@ -281,7 +350,7 @@ export function isStaleProof(error: SdkError): boolean {
  * @returns True for a lookup failure or a closed campaign.
  */
 export function isReroutable(error: SdkError): boolean {
-  return error.type === 'lookup' || error.code === 'campaign-is-not-open'
+  return error.type === 'lookup' || error.code === CODES.campaignIsNotOpen
 }
 
 // Longest text first so a generic assert cannot win over a more specific one.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { read } from '../chain/reads.js'
 import { SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
+import { OPERATIONS } from '../operations.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
 import { submit } from '../transactions/submit.js'
 import { createLevelLogger, getSdkLogger, setSdkLogger } from './log.js'
@@ -55,7 +56,7 @@ describe('setSdkLogger', () => {
     const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
-    const failure = await read({ operation: 'listCampaigns' }, () => Promise.reject(new Error('campaign is not open'))).catch(
+    const failure = await read({ operation: OPERATIONS.listCampaigns }, () => Promise.reject(new Error('campaign is not open'))).catch(
       (caught: unknown) => caught,
     )
 
@@ -68,7 +69,9 @@ describe('setSdkLogger', () => {
     const { logger, warn } = throwingLoggerMock()
     setSdkLogger(logger)
 
-    const failure = await submit('claim', () => Promise.reject(new Error('campaign is not open')), 9n).catch((caught: unknown) => caught)
+    const failure = await submit(OPERATIONS.claim, () => Promise.reject(new Error('campaign is not open')), 9n).catch(
+      (caught: unknown) => caught,
+    )
 
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'contract', operation: 'claim', appId: 9n })

@@ -22,6 +22,7 @@ import {
   VALIDATION_ERROR_CODES,
   WALLET_ERROR_CODES,
 } from './errors.js'
+import { OPERATIONS } from './operations.js'
 
 const CODE_FAMILIES: readonly (readonly [SdkErrorType, readonly SdkErrorCode[]])[] = [
   ['contract', CONTRACT_ERROR_CODES],
@@ -156,7 +157,7 @@ describe('lookup error registry', () => {
     expect(new Set(LOOKUP_ERROR_CODES).size).toBe(LOOKUP_ERROR_CODES.length)
     for (const code of LOOKUP_ERROR_CODES) {
       expect(LOOKUP_ERRORS[code].skip.length).toBeGreaterThan(0)
-      const error = lookupError('fetchVaultBox', code, 7n)
+      const error = lookupError(OPERATIONS.fetchVaultBox, code, 7n)
       expect(error.code).toBe(code)
       expect(['warn', 'error']).toContain(levelForFailure(error.type))
       expect(LOOKUP_ERRORS[code].message(7n)).toContain('7')
@@ -164,7 +165,7 @@ describe('lookup error registry', () => {
   })
 
   it('builds a typed lookup failure', () => {
-    expect(lookupError('fetchVaultBox', 'vault-box-missing', 7n)).toMatchObject({
+    expect(lookupError(OPERATIONS.fetchVaultBox, 'vault-box-missing', 7n)).toMatchObject({
       type: 'lookup',
       code: 'vault-box-missing',
       operation: 'fetchVaultBox',

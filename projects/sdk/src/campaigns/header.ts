@@ -5,8 +5,9 @@ import { logLookupSkip, logReadSuccess, read } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
-import { lookupError, SdkError } from '../errors.js'
+import { CODES, lookupError, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
@@ -145,7 +146,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   try {
     box = await fetchVaultBox(application.id)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+    if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
   }
   if (box !== undefined) {
     const status = vaultStatus(box.status)
@@ -206,19 +207,22 @@ type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const started = Date.now()
-  const lookup = await read({ operation: 'fetchCampaignHeader', appId, skip: 'campaign-not-found' }, async (): Promise<HeaderLookup> => {
-    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-    const { application } = response
-    if (!application) {
-      logLookupSkip('fetchCampaignHeader', 'campaign-not-indexed', appId)
-      return { missing: 'not-indexed' }
-    }
-    return { header: await headerFromApplication(application) }
-  })
-  if (lookup === undefined) throw lookupError('fetchCampaignHeader', 'campaign-not-found', appId)
-  if ('missing' in lookup) throw lookupError('fetchCampaignHeader', 'campaign-not-indexed', appId)
+  const lookup = await read(
+    { operation: OPERATIONS.fetchCampaignHeader, appId, skip: CODES.campaignNotFound },
+    async (): Promise<HeaderLookup> => {
+      const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+      const { application } = response
+      if (!application) {
+        logLookupSkip(OPERATIONS.fetchCampaignHeader, CODES.campaignNotIndexed, appId)
+        return { missing: 'not-indexed' }
+      }
+      return { header: await headerFromApplication(application) }
+    },
+  )
+  if (lookup === undefined) throw lookupError(OPERATIONS.fetchCampaignHeader, CODES.campaignNotFound, appId)
+  if ('missing' in lookup) throw lookupError(OPERATIONS.fetchCampaignHeader, CODES.campaignNotIndexed, appId)
   const { header } = lookup
-  logReadSuccess('fetchCampaignHeader', {
+  logReadSuccess(OPERATIONS.fetchCampaignHeader, {
     appId: appId.toString(),
     deleted: header.deleted,
     status: header.status,

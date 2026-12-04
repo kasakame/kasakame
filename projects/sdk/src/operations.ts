@@ -10,7 +10,7 @@ import type {
   ValidationErrorCode,
   WalletErrorCode,
 } from './errors.js'
-import { contractErrorsForMethods, NETWORK_ERROR_CODES, SESSION_ERROR_CODES, WALLET_ERROR_CODES } from './errors.js'
+import { CODES, contractErrorsForMethods, NETWORK_ERROR_CODES, SESSION_ERROR_CODES, WALLET_ERROR_CODES } from './errors.js'
 import type { FailureEventSpec, FixedEventSpec } from './events.js'
 import { EVENTS } from './events.js'
 
@@ -43,7 +43,7 @@ export const OPERATION_ERROR_FAMILIES = [
 
 /** Codes every operation can produce, declared once. */
 export const UNIVERSAL_OPERATION_ERRORS = {
-  validation: ['sdk-not-configured'],
+  validation: [CODES.sdkNotConfigured],
   network: NETWORK_ERROR_CODES,
 } as const satisfies OperationErrors
 
@@ -123,12 +123,28 @@ export const CONTRACT_METHODS_BY_OPERATION = {
 
 /** Error families a deployment check can produce; create composes them because it verifies first. */
 const VERIFY_DEPLOYMENT_ERRORS = {
-  validation: ['missing-bytecode'],
-  registry: ['hash-mismatch'],
+  validation: [CODES.missingBytecode],
+  registry: [CODES.hashMismatch],
 } as const satisfies OperationErrors
 
+type OperationTable = Record<string, OperationEvent>
+type NamedOperationTable<T extends OperationTable> = { [K in keyof T]: T[K] & { readonly name: K } }
+
+/**
+ * Add the operation key to each entry, so call sites pass the entry instead of its name.
+ *
+ * @param table The operation definitions.
+ * @returns The same entries with their key as `name`.
+ */
+function defineOperations<T extends OperationTable>(table: T): NamedOperationTable<T> {
+  const named: Record<string, OperationEvent & { name: string }> = {}
+  for (const [name, operation] of Object.entries(table)) named[name] = { ...operation, name }
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the loop adds each key as the entry name.
+  return named as NamedOperationTable<T>
+}
+
 /** Every public operation and the events it logs. */
-export const OPERATIONS = {
+export const OPERATIONS = defineOperations({
   createCampaign: {
     kind: 'write',
     errors: {
@@ -175,7 +191,7 @@ export const OPERATIONS = {
     kind: 'write',
     errors: {
       contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.refund),
-      state: ['invalid-box'],
+      state: [CODES.invalidBox],
     },
     request: EVENTS.refundRequested,
     success: EVENTS.refundConfirmed,
@@ -193,7 +209,7 @@ export const OPERATIONS = {
     kind: 'write',
     errors: {
       contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.deleteCampaign),
-      state: ['missing-registry', 'missing-refund-window', 'missing-sweep-target'],
+      state: [CODES.missingRegistry, CODES.missingRefundWindow, CODES.missingSweepTarget],
     },
     request: EVENTS.campaignDeleteRequested,
     success: EVENTS.campaignDeleteConfirmed,
@@ -217,7 +233,7 @@ export const OPERATIONS = {
     kind: 'write',
     errors: {
       contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.finalize),
-      state: ['invalid-box'],
+      state: [CODES.invalidBox],
     },
     request: EVENTS.vaultFinalizeRequested,
     success: EVENTS.vaultFinalizeConfirmed,
@@ -227,8 +243,8 @@ export const OPERATIONS = {
   fetchCampaignHeader: {
     kind: 'read',
     errors: {
-      lookup: ['campaign-not-found', 'campaign-not-indexed'],
-      state: ['invalid-box'],
+      lookup: [CODES.campaignNotFound, CODES.campaignNotIndexed],
+      state: [CODES.invalidBox],
     },
     success: EVENTS.campaignHeader,
     failure: EVENTS.campaignHeaderFailed,
@@ -237,14 +253,19 @@ export const OPERATIONS = {
   fetchCampaign: {
     kind: 'read',
     errors: {
-      lookup: ['campaign-not-found', 'campaign-not-indexed', 'not-a-campaign'],
-      state: ['invalid-box'],
+      lookup: [CODES.campaignNotFound, CODES.campaignNotIndexed, CODES.notACampaign],
+      state: [CODES.invalidBox],
     },
     success: EVENTS.campaignRead,
     failure: EVENTS.campaignReadFailed,
     skip: { event: EVENTS.campaignReadSkipped, reason: true },
   },
-  listCampaigns: { kind: 'read', errors: { state: ['invalid-box'] }, success: EVENTS.campaignsList, failure: EVENTS.campaignsListFailed },
+  listCampaigns: {
+    kind: 'read',
+    errors: { state: [CODES.invalidBox] },
+    success: EVENTS.campaignsList,
+    failure: EVENTS.campaignsListFailed,
+  },
   fetchMyLeaves: { kind: 'read', errors: {}, success: EVENTS.leavesRead, failure: EVENTS.leavesReadFailed },
   fetchMyPledgeTotal: { kind: 'read', errors: {}, success: EVENTS.pledgeRead, failure: EVENTS.pledgeReadFailed },
   loadTree: { kind: 'read', errors: {}, success: EVENTS.treeLoad, failure: EVENTS.treeLoadFailed },
@@ -252,14 +273,14 @@ export const OPERATIONS = {
   fetchSpends: { kind: 'read', errors: {}, success: EVENTS.spendsRead, failure: EVENTS.spendsReadFailed },
   fetchVaultBox: {
     kind: 'read',
-    errors: { lookup: ['vault-box-missing'], state: ['invalid-box'] },
+    errors: { lookup: [CODES.vaultBoxMissing], state: [CODES.invalidBox] },
     success: EVENTS.vaultBox,
     failure: EVENTS.vaultBoxFailed,
     skip: { event: EVENTS.vaultBoxMissing, reason: false },
   },
   fetchVaultConfig: {
     kind: 'read',
-    errors: { state: ['missing-registry', 'missing-refund-window', 'missing-sweep-target'] },
+    errors: { state: [CODES.missingRegistry, CODES.missingRefundWindow, CODES.missingSweepTarget] },
     success: EVENTS.vaultConfig,
     failure: EVENTS.vaultConfigFailed,
   },
@@ -277,7 +298,7 @@ export const OPERATIONS = {
     failure: EVENTS.registryIsRegisteredFailed,
     skip: { event: EVENTS.registryIsRegisteredSkipped, reason: true },
   },
-} as const satisfies Record<string, OperationEvent>
+} as const)
 
 /** Every public SDK operation. */
 export type SdkOperation = keyof typeof OPERATIONS
@@ -290,7 +311,7 @@ type DeclaredValidationCode<O extends SdkOperation> = (typeof OPERATIONS)[O] ext
 
 /** Validation codes an operation declares, including the universal one. */
 export type OperationValidationCode<O extends SdkOperation> = O extends SdkOperation
-  ? 'sdk-not-configured' | DeclaredValidationCode<O>
+  ? typeof CODES.sdkNotConfigured | DeclaredValidationCode<O>
   : never
 
 /** SDK write operation that sends a transaction. */
@@ -307,6 +328,27 @@ export type SdkReadOperation = {
 export type SdkDeploymentOperation = {
   [N in SdkOperation]: (typeof OPERATIONS)[N]['kind'] extends 'deployment' ? N : never
 }[SdkOperation]
+
+/** One operation definition. */
+export type SdkOperationEntry = (typeof OPERATIONS)[SdkOperation]
+
+/** A write operation definition. */
+export type SdkWriteEntry = Extract<SdkOperationEntry, { kind: 'write' }>
+
+/** A read operation definition. */
+export type SdkReadEntry = Extract<SdkOperationEntry, { kind: 'read' }>
+
+/** A deployment operation definition. */
+export type SdkDeploymentEntry = Extract<SdkOperationEntry, { kind: 'deployment' }>
+
+/** A write that logs a request event. */
+export type SdkRequestEntry = Extract<SdkWriteEntry, { request: FixedEventSpec }>
+
+/** A write that logs a skip event. */
+export type SdkSkipEntry = Extract<SdkWriteEntry, { skip: { event: FixedEventSpec; reason: boolean } }>
+
+/** A write that logs a proof-retry event. */
+export type SdkRetryEntry = Extract<SdkWriteEntry, { retry: FixedEventSpec }>
 
 /**
  * Every code an operation can produce, including the universal families.

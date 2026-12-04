@@ -5,6 +5,7 @@ import { campaignClientFor } from '../chain/clients.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerRound } from '../chain/indexer.js'
 import { vaultBoxRef } from '../chain/vault.js'
+import { OPERATIONS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
@@ -25,10 +26,10 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await fetchMinimumFee(algorand)
   const extraFee = CLAIM_EXTRA_INNERS * minFee
-  logWriteAttempt('claim', { appId, sender: session.address, minFee, extraFee })
+  logWriteAttempt(OPERATIONS.claim, { appId, sender: session.address, minFee, extraFee })
   const client = campaignClientFor(appId, session)
   const result = await submit(
-    'claim',
+    OPERATIONS.claim,
     () =>
       client.send.claim({
         args: [],
@@ -43,6 +44,6 @@ export async function claim(appId: bigint, session: WalletSession): Promise<Writ
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed('claim', appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(OPERATIONS.claim, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

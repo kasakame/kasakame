@@ -73,7 +73,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry references the `src/events.ts` catalog entries it logs and declares its operation-specific error codes. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
+The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry carries its name, references the `src/events.ts` catalog entries it logs, and declares its operation-specific error codes. Internal helpers take the operation entry, so call sites do not repeat the name. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
 
 Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Only operations have lifecycle events and an operation error contract.
 
@@ -140,9 +140,9 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
 - `src/events.ts` - the typed event catalog: every lifecycle, detail, and span event with its fixed level or `by-error-type`, and the derived `SdkEventName` union the logger accepts.
-- `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, its catalog events, its contract method references, and its operation-specific error codes. It also owns the universal families and `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
+- `src/operations.ts` - the public operation table: every operation key (the exported function name), its name, its kind, its catalog events, its contract method references, and its operation-specific error codes. It also owns the universal families and `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds, and the entry types are used by internal helpers.
 - `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are the operation table keys.
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, per-method adapter, and `contractErrorsFor`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
+- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, `CONTRACT_CODES`, per-method adapter, and `contractErrorsFor`, the SDK `CODES` map, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the phase maps and typed contexts derived from the operation table), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
@@ -161,8 +161,8 @@ import { SPECS_VERSION } from '@kasakame/sdk'
 
 It records the contracts package version the generated clients were built
 against. The same run emits `src/generated/contract-errors.ts` with each assert
-message paired with its code and the codes grouped by contract and ABI method;
-`src/errors.ts` consumes that data.
+message paired with its code, the codes grouped by contract and ABI method, and
+one `CONTRACT_CODES` symbol per code; `src/errors.ts` consumes that data.
 
 ### Chain plumbing (`runtime/` and `chain/`)
 

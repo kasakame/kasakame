@@ -1,7 +1,6 @@
-import type { RegistrationSkipReason, SendOperation, SkipOperation, WriteSkipEventContext } from '../chain/events.js'
-import { WRITE_REQUESTED, WRITE_SKIPPED, WRITE_SUCCESS } from '../chain/events.js'
-import type { SdkWriteOperation } from '../errors.js'
-import { EVENTS } from '../events.js'
+import type { RegistrationSkipReason, WriteSkipEventContext } from '../chain/events.js'
+import type { FixedEventSpec } from '../events.js'
+import type { SdkRequestEntry, SdkSkipEntry, SdkWriteEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 
@@ -42,8 +41,8 @@ export interface WriteAttempt {
  * @param attempt The attempt context.
  * @param extra Operation-specific fields to merge into the event.
  */
-export function logWriteAttempt(operation: SendOperation, attempt: WriteAttempt, extra: Record<string, unknown> = {}): void {
-  getSdkLogger().debug(WRITE_REQUESTED[operation].name, {
+export function logWriteAttempt(operation: SdkRequestEntry, attempt: WriteAttempt, extra: Record<string, unknown> = {}): void {
+  getSdkLogger().debug(operation.request.name, {
     appId: attempt.appId.toString(),
     sender: attempt.sender,
     ...(attempt.position === undefined ? {} : { position: attempt.position }),
@@ -58,18 +57,12 @@ export function logWriteAttempt(operation: SendOperation, attempt: WriteAttempt,
 /**
  * Log a built group that has not been sent.
  *
- * @param operation The group builder.
+ * @param event The prepared-group event.
  * @param appId Campaign application id.
  * @param txCount Transaction count in the built group.
  * @param extra Operation-specific fields to merge into the event.
  */
-export function logWritePrepared(
-  operation: 'pledgeGroup' | 'refundGroup',
-  appId: bigint,
-  txCount: number,
-  extra: Record<string, unknown> = {},
-): void {
-  const event = operation === 'pledgeGroup' ? EVENTS.pledgePrepared : EVENTS.refundPrepared
+export function logWritePrepared(event: FixedEventSpec, appId: bigint, txCount: number, extra: Record<string, unknown> = {}): void {
   getSdkLogger().debug(event.name, { appId: appId.toString(), txCount, ...extra })
 }
 
@@ -82,13 +75,13 @@ export function logWritePrepared(
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWriteSkipped(
-  operation: SkipOperation,
+  operation: SdkSkipEntry,
   appId: bigint,
   reason: RegistrationSkipReason,
   extra: Record<string, unknown> = {},
 ): void {
   const context: WriteSkipEventContext = { appId: appId.toString(), reason, ...extra }
-  getSdkLogger().debug(WRITE_SKIPPED[operation].name, context)
+  getSdkLogger().debug(operation.skip.event.name, context)
 }
 
 /**
@@ -101,13 +94,13 @@ export function logWriteSkipped(
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWriteConfirmed(
-  operation: SdkWriteOperation,
+  operation: SdkWriteEntry,
   appId: bigint,
   confirmation: WriteConfirmation,
   outcome: WriteOutcome,
   extra: Record<string, unknown> = {},
 ): void {
-  const event = WRITE_SUCCESS[operation].name
+  const event = operation.success.name
   const context = {
     appId: appId.toString(),
     sender: outcome.sender,
