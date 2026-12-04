@@ -29,11 +29,6 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   'already-claimed': 'This campaign has already been claimed.',
   'stale-or-forged-frontier': 'Another pledge or refund landed first. Please try again.',
   'proof-does-not-match-root': 'Another pledge or refund landed first. Please try again.',
-  'invalid-title': 'Check the campaign title.',
-  'invalid-metadata': 'Check the campaign image and metadata.',
-  'invalid-goal': 'Enter a goal within the allowed range.',
-  'invalid-deadline': 'Choose a deadline within the allowed range.',
-  'invalid-amount': 'Enter a pledge within the allowed range.',
   rejected: 'Transaction rejected in your wallet.',
   dismissed: 'Transaction cancelled.',
 }

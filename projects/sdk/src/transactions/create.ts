@@ -1,15 +1,6 @@
-import {
-  MAX_CAMPAIGN_DURATION_SECONDS,
-  MAX_GOAL_MICRO_ALGOS,
-  MAX_METADATA_URI_BYTES,
-  MAX_TITLE_BYTES,
-  MIN_CAMPAIGN_DURATION_SECONDS,
-  MIN_GOAL_MICRO_ALGOS,
-} from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
-import { fetchChainTimestamp } from '../chain/clock.js'
-import { failValidation, logFailure } from '../chain/failure-log.js'
+import { logFailure } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
@@ -31,45 +22,6 @@ export interface CreateCampaignResult extends WriteConfirmation {
   appId: bigint
   appAddress: string
   registration: CampaignRegistrationResult
-}
-
-interface CreateFields {
-  titleBytes: Uint8Array
-  metadataUriBytes: Uint8Array
-}
-
-function validateCreateFields(title: string, metadataUri: string, goalMicroAlgos: bigint, context: Record<string, unknown>): CreateFields {
-  const titleBytes = new TextEncoder().encode(title)
-  if (titleBytes.length === 0) failValidation('invalid-title', 'title is required', 'createCampaign', context)
-  if (titleBytes.length > MAX_TITLE_BYTES) {
-    failValidation('invalid-title', `title must be at most ${String(MAX_TITLE_BYTES)} bytes`, 'createCampaign', context)
-  }
-  const metadataUriBytes = new TextEncoder().encode(metadataUri)
-  if (metadataUriBytes.length > MAX_METADATA_URI_BYTES) {
-    failValidation('invalid-metadata', `metadata URI must be at most ${String(MAX_METADATA_URI_BYTES)} bytes`, 'createCampaign', context)
-  }
-  if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS || goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) {
-    failValidation(
-      'invalid-goal',
-      `goal must be between ${String(MIN_GOAL_MICRO_ALGOS)} and ${String(MAX_GOAL_MICRO_ALGOS)} microAlgos`,
-      'createCampaign',
-      context,
-    )
-  }
-  return { titleBytes, metadataUriBytes }
-}
-
-function validateCreateDeadline(deadlineSeconds: bigint, now: bigint, context: Record<string, unknown>): void {
-  const earliestDeadline = now + BigInt(MIN_CAMPAIGN_DURATION_SECONDS)
-  const latestDeadline = now + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
-  if (deadlineSeconds < earliestDeadline || deadlineSeconds > latestDeadline) {
-    failValidation(
-      'invalid-deadline',
-      `deadline must be between ${String(earliestDeadline)} and ${String(latestDeadline)} (chain time ${String(now)})`,
-      'createCampaign',
-      context,
-    )
-  }
 }
 
 async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<CampaignRegistrationResult> {
@@ -122,9 +74,8 @@ export async function createCampaign(
     deadlineSeconds: deadlineSeconds.toString(),
     metadataUri,
   }
-  const { titleBytes, metadataUriBytes } = validateCreateFields(title, metadataUri, goalMicroAlgos, createContext)
-  const now = await fetchChainTimestamp()
-  validateCreateDeadline(deadlineSeconds, now, createContext)
+  const titleBytes = new TextEncoder().encode(title)
+  const metadataUriBytes = new TextEncoder().encode(metadataUri)
   await verifyDeployment()
   const campaignFactory = new CampaignFactory({
     algorand,

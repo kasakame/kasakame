@@ -52,19 +52,10 @@ export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed',
 /** Stable code for a read that could not resolve its resource. */
 export type LookupErrorCode = (typeof LOOKUP_ERROR_CODES)[number]
 
-/** Validation codes for caller input and SDK configuration. */
-export type ValidationErrorCode =
-  'sdk-not-configured' | 'missing-bytecode' | 'invalid-title' | 'invalid-metadata' | 'invalid-goal' | 'invalid-deadline' | 'invalid-amount'
+/** Validation codes for SDK configuration and package integrity. */
+export type ValidationErrorCode = 'sdk-not-configured' | 'missing-bytecode'
 
-export const VALIDATION_ERROR_CODES = [
-  'sdk-not-configured',
-  'missing-bytecode',
-  'invalid-title',
-  'invalid-metadata',
-  'invalid-goal',
-  'invalid-deadline',
-  'invalid-amount',
-] as const satisfies readonly ValidationErrorCode[]
+export const VALIDATION_ERROR_CODES = ['sdk-not-configured', 'missing-bytecode'] as const satisfies readonly ValidationErrorCode[]
 
 /** Stable code for a wallet failure. */
 export type WalletErrorCode = 'rejected' | 'dismissed'

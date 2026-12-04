@@ -71,9 +71,10 @@ A product cumulative-flow cap is deliberately not added: a lifetime cap would
 be cheaper for a funded attacker to reach than the uint64 guard. The residual
 griefing class is the one accepted in #208.
 
-The SDK preflights the same title, metadata URI, goal, deadline, and pledge
-bounds before building a transaction. The contract remains the source of truth;
-the SDK check fails before a wallet approval and fees are spent.
+The contracts enforce the title, metadata URI, goal, deadline, and pledge
+bounds. Consumers such as the frontend validate input before calling the SDK;
+the SDK forwards caller values unchanged. The contract remains the source of
+truth, and an invalid value surfaces its contract code.
 
 ## Current compiled footprint
 

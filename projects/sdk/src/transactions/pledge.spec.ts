@@ -1,4 +1,3 @@
-import * as constants from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
@@ -88,32 +87,10 @@ describe('pledge and cancel', () => {
     expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('pledge rejects amounts outside the contract bounds before building', async () => {
-    await expect(transactions.pledge(9n, fixtures.session, constants.MIN_PLEDGE_MICRO_ALGOS - 1n)).rejects.toThrow(
-      /pledge amount must be between/u,
-    )
-    await expect(transactions.pledge(9n, fixtures.session, constants.MAX_PLEDGE_MICRO_ALGOS + 1n)).rejects.toThrow(
-      /pledge amount must be between/u,
-    )
-    expect(fixtures.loadTreeMock).not.toHaveBeenCalled()
-    expect(fixtures.paramsPledgeMock).not.toHaveBeenCalled()
-    expect(fixtures.paymentMock).not.toHaveBeenCalled()
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
-      appId: '9',
-      error: {
-        type: 'validation',
-        code: 'invalid-amount',
-        message: `pledge amount must be between ${String(constants.MIN_PLEDGE_MICRO_ALGOS)} and ${String(constants.MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
-        name: 'SdkError',
-      },
-    })
-    expect(fixtures.loggerMock.warn).toHaveBeenCalledTimes(2)
-  })
-
-  it('pledge accepts the inclusive amount bounds', async () => {
-    await transactions.pledge(9n, fixtures.session, constants.MIN_PLEDGE_MICRO_ALGOS)
-    await transactions.pledge(9n, fixtures.session, constants.MAX_PLEDGE_MICRO_ALGOS)
-    expect(fixtures.composerSendMock).toHaveBeenCalledTimes(2)
+  it('pledge forwards the amount to the contract without SDK preflight', async () => {
+    await transactions.pledge(9n, fixtures.session, 0n)
+    expect(fixtures.loadTreeMock).toHaveBeenCalledOnce()
+    expect(fixtures.paramsPledgeMock).toHaveBeenCalledOnce()
   })
 
   it('pledgeGroup returns the built transactions without a group id and without sending', async () => {

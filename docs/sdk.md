@@ -556,7 +556,7 @@ Each send logs its operation request event (`<operation>.requested`) with the ap
 
 ### Error and log model
 
-`SdkError` is the only public failure type. `classifyError` turns an unknown chain, indexer, network, wallet, session, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites, `failValidation` for input failures, and `verifyDeployment` for a Registry mismatch.
+`SdkError` is the only public failure type. `classifyError` turns an unknown chain, indexer, network, wallet, session, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites and `validationFailure` for a missing bytecode spec.
 
 The wrappers split by ownership:
 
@@ -566,7 +566,6 @@ The wrappers split by ownership:
 | `send` | `{ value } \| { error }` | nothing for the final outcome |
 | `submit` | value, or throws | final failure, then throw |
 | `retryOnStaleProof` | `{ value } \| { error }` | retry event only |
-| `failValidation` | never | validation failure, then throw |
 
 `send` and `retryOnStaleProof` return the classified error because their callers decide: `createCampaign` treats `campaign-already-registered` as a skipped success, and `refund` re-routes when `isReroutable` matches. `read` and `submit` are public boundaries, so they decide the final outcome and throw.
 
@@ -612,7 +611,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | --- | --- | --- |
 | `contract` | A contract assert rejected the write. | `warn` |
 | `lookup` | A read could not resolve the resource: not found, not indexed, not a campaign, or vault box missing. | `warn` |
-| `validation` | Input or configuration was rejected before submission (bounds, spec missing, SDK not configured). | `warn` |
+| `validation` | The SDK configuration or package integrity was rejected before submission (spec missing, SDK not configured). | `warn` |
 | `wallet` | The wallet rejected or dismissed the signing request. | `warn` |
 | `session` | The wallet session is missing, expired, or disconnected. | `warn` |
 | `network` | The node or indexer was unreachable, timed out, was rate-limited, or returned a server error. | `error` |
@@ -627,14 +626,14 @@ Every operation declares its operation-specific codes in `src/operations.ts`; th
 - Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
 - Every write can also fail with any `wallet` or `session` code.
 
-The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call. `createCampaign` composes the `verifyDeployment` contract because it verifies the Registry first. `failValidation` and the non-logging `validationFailure` accept only the validation codes declared for their operation, so a new validation throw cannot bypass the declaration.
+The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call. `createCampaign` composes the `verifyDeployment` contract because it verifies the Registry first. `validationFailure` accepts only the validation codes declared for its operation, so a new SDK validation throw cannot bypass the declaration.
 
 | Operation | Kind | Operation-specific families | Contract methods |
 | --- | --- | --- | --- |
-| `createCampaign` | write | validation: invalid-title, invalid-metadata, invalid-goal, invalid-deadline, missing-bytecode; contract; registry: hash-mismatch | `Campaign.create`, `Registry.register` |
+| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch | `Campaign.create`, `Registry.register` |
 | `registerCampaign` | write | contract | `Registry.register` |
 | `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch | - |
-| `pledge` | write | validation: invalid-amount; contract | `Campaign.pledge`, `ClaimsVault.credit` |
+| `pledge` | write | contract | `Campaign.pledge`, `ClaimsVault.credit` |
 | `cancelPledge` | write | contract | `Campaign.cancelPledge` |
 | `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
 | `claim` | write | contract | `Campaign.claim` |
@@ -663,7 +662,7 @@ The `contract` family comes from the generated per-method map through `contractE
 
 `CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The map stays internal and feeds the operation error declaration. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
 
-The SDK preflights the contract's title, metadata URI, goal, deadline, and pledge bounds before building a group, so CLI and third-party callers fail before a wallet approval. The contract remains the source of truth.
+The contracts enforce the title, metadata URI, goal, deadline, and pledge bounds. The SDK forwards caller values unchanged; consumers such as the frontend validate input before calling it. The contract remains the source of truth.
 
 `settleOpen`, `releaseClaimed`, and `finalize` are the permissionless cleanup helpers. `settleOpen` settles a failed campaign whose creator is gone while the campaign app still exists, after which refunds go through the vault. `releaseClaimed` releases a claimed campaign's vault box, recovering its minimum balance; a missing box is a no-op. `finalize` sweeps a settled-failed campaign's residual to the sweep target and releases its box once the refund window closes or the box is fully paid out; it funds the residual payment's inner fee from the vault box.
 

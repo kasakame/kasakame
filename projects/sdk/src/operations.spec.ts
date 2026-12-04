@@ -14,8 +14,10 @@ type AssertTrue<T extends true> = T
 
 export type OperationFunctionsArePublic = AssertTrue<UnclassifiedOperationFunction extends never ? true : false>
 
-export type CreateValidationAcceptsPreflight = AssertTrue<'invalid-title' extends OperationValidationCode<'createCampaign'> ? true : false>
-export type PledgeValidationRejectsPreflight = AssertTrue<'invalid-title' extends OperationValidationCode<'pledge'> ? false : true>
+export type CreateValidationAcceptsDeployment = AssertTrue<
+  'missing-bytecode' extends OperationValidationCode<'createCampaign'> ? true : false
+>
+export type PledgeValidationExcludesPreflight = AssertTrue<'invalid-amount' extends OperationValidationCode<'pledge'> ? false : true>
 export type DeploymentValidationAcceptsMissingBytecode = AssertTrue<
   'missing-bytecode' extends OperationValidationCode<'verifyDeployment'> ? true : false
 >

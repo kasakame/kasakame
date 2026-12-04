@@ -113,7 +113,7 @@ describe('createCampaign', () => {
       appAddress: 'ESCROW',
       registration: { ok: true, txIds: ['CLIENT'] },
     })
-    expect(chainMocks.algodStatus).toHaveBeenCalledTimes(2)
+    expect(chainMocks.algodStatus).toHaveBeenCalledOnce()
   })
 
   it('returns the app id when registration fails', async () => {
@@ -271,50 +271,8 @@ describe('createCampaign', () => {
     expect(fixtures.paymentMock).not.toHaveBeenCalled()
   })
 
-  it('createCampaign rejects inputs outside the contract bounds', async () => {
-    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 1_000n } } })
-    const minDeadline = 1_000n + BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS)
-    const maxDeadline = 1_000n + BigInt(constants.MAX_CAMPAIGN_DURATION_SECONDS)
-    const cases: [string, string, bigint, bigint, RegExp][] = [
-      ['', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title is required/u],
-      ['a'.repeat(constants.MAX_TITLE_BYTES + 1), 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline, /title must be at most/u],
-      [
-        'Title',
-        'a'.repeat(constants.MAX_METADATA_URI_BYTES + 1),
-        constants.MIN_GOAL_MICRO_ALGOS,
-        minDeadline,
-        /metadata URI must be at most/u,
-      ],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS - 1n, minDeadline, /goal must be between/u],
-      ['Title', 'ipfs://meta', constants.MAX_GOAL_MICRO_ALGOS + 1n, minDeadline, /goal must be between/u],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, minDeadline - 1n, /deadline must be between/u],
-      ['Title', 'ipfs://meta', constants.MIN_GOAL_MICRO_ALGOS, maxDeadline + 1n, /deadline must be between/u],
-    ]
-    for (const [title, uri, goal, deadline, error] of cases) {
-      await expect(transactions.createCampaign(fixtures.session, title, uri, goal, deadline)).rejects.toThrow(error)
-    }
-    expect(fixtures.sendCreateMock).not.toHaveBeenCalled()
-    expect(fixtures.paymentMock).not.toHaveBeenCalled()
-  })
-
-  it('createCampaign accepts the inclusive contract bounds', async () => {
-    chainMocks.algodBlock.mockResolvedValue({ block: { header: { timestamp: 1_000n } } })
-    const title = 'a'.repeat(constants.MAX_TITLE_BYTES)
-    const uri = 'a'.repeat(constants.MAX_METADATA_URI_BYTES)
-    await transactions.createCampaign(
-      fixtures.session,
-      title,
-      uri,
-      constants.MIN_GOAL_MICRO_ALGOS,
-      1_000n + BigInt(constants.MIN_CAMPAIGN_DURATION_SECONDS),
-    )
-    await transactions.createCampaign(
-      fixtures.session,
-      title,
-      uri,
-      constants.MAX_GOAL_MICRO_ALGOS,
-      1_000n + BigInt(constants.MAX_CAMPAIGN_DURATION_SECONDS),
-    )
-    expect(fixtures.sendCreateMock).toHaveBeenCalledTimes(2)
+  it('createCampaign forwards values to the contract without SDK preflight', async () => {
+    await transactions.createCampaign(fixtures.session, '', 'ipfs://meta', 0n, 0n)
+    expect(fixtures.sendCreateMock).toHaveBeenCalledOnce()
   })
 })

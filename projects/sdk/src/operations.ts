@@ -132,7 +132,7 @@ export const OPERATIONS = {
   createCampaign: {
     kind: 'write',
     errors: {
-      validation: ['invalid-title', 'invalid-metadata', 'invalid-goal', 'invalid-deadline', ...VERIFY_DEPLOYMENT_ERRORS.validation],
+      validation: VERIFY_DEPLOYMENT_ERRORS.validation,
       registry: VERIFY_DEPLOYMENT_ERRORS.registry,
       contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.createCampaign),
     },
@@ -157,10 +157,7 @@ export const OPERATIONS = {
   },
   pledge: {
     kind: 'write',
-    errors: {
-      validation: ['invalid-amount'],
-      contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.pledge),
-    },
+    errors: { contract: contractErrorsForMethods(CONTRACT_METHODS_BY_OPERATION.pledge) },
     request: EVENTS.pledgeRequested,
     success: EVENTS.pledgeConfirmed,
     failure: EVENTS.pledgeFailed,
