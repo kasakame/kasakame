@@ -1,14 +1,14 @@
-import type { LookupErrorCode, LookupSkipReason, SdkError, SdkReadOperation } from '../errors.js'
+import type { LookupErrorCode, LookupSkipReason, SdkDeploymentOperation, SdkError, SdkReadOperation } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { ReadSkipEventContext } from './events.js'
+import type { DeploymentSkipReason, ReadSkipEventContext } from './events.js'
 import { READ_SKIP_EVENTS, READ_SUCCESS } from './events.js'
 import { logFailure } from './failure-log.js'
 
 /** Options for a classified public read. */
 export interface ReadOptions {
-  /** The public read operation. */
-  operation: SdkReadOperation
+  /** The public read or deployment operation. */
+  operation: SdkReadOperation | SdkDeploymentOperation
   /** The application the read targets, when known. */
   appId?: bigint
   /** Return undefined for this expected lookup instead of throwing. */
@@ -22,7 +22,11 @@ export interface ReadOptions {
  * @param reason Why the read returned no data.
  * @param appId The application the read targeted, when known.
  */
-export function logReadSkip(operation: SdkReadOperation, reason: LookupSkipReason, appId?: bigint): void {
+export function logReadSkip(
+  operation: SdkReadOperation | SdkDeploymentOperation,
+  reason: LookupSkipReason | DeploymentSkipReason,
+  appId?: bigint,
+): void {
   const meta = READ_SKIP_EVENTS[operation]
   if (meta === undefined) return
   const context: ReadSkipEventContext = {
@@ -38,7 +42,7 @@ export function logReadSkip(operation: SdkReadOperation, reason: LookupSkipReaso
  * @param operation The public read operation.
  * @param context The read's domain fields.
  */
-export function logReadSuccess(operation: SdkReadOperation, context: Record<string, unknown>): void {
+export function logReadSuccess(operation: SdkReadOperation | SdkDeploymentOperation, context: Record<string, unknown>): void {
   getSdkLogger().debug(READ_SUCCESS[operation], context)
 }
 

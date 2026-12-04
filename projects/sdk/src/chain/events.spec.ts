@@ -27,7 +27,7 @@ function events(): string[] {
 }
 
 function writesTable(): Map<string, string[]> {
-  const section = DOCS.split('#### Writes\n\n| SDK call')[1]?.split('#### Detail events')[0]
+  const section = DOCS.split('#### Writes and deployment\n\n| SDK call')[1]?.split('#### Detail events')[0]
   assert(section !== undefined, 'docs/sdk.md has no writes table')
   const table = new Map<string, string[]>()
   for (const line of section.split('\n')) {
@@ -72,15 +72,22 @@ describe('OPERATIONS', () => {
       'registerCampaign',
       'verifyDeployment',
     ])
-    expect(Object.keys(WRITE_SKIPPED).sort()).toStrictEqual(['registerCampaign', 'verifyDeployment'])
-    expect(Object.keys(READ_SKIP_EVENTS).sort()).toStrictEqual(['fetchCampaignHeader', 'fetchVaultBox', 'getCampaign', 'isRegistered'])
+    expect(Object.keys(WRITE_SKIPPED).sort()).toStrictEqual(['registerCampaign'])
+    expect(Object.keys(READ_SKIP_EVENTS).sort()).toStrictEqual([
+      'fetchCampaignHeader',
+      'fetchVaultBox',
+      'getCampaign',
+      'isRegistered',
+      'verifyDeployment',
+    ])
     expect(READ_SKIP_EVENTS.fetchVaultBox?.reason).toBe(false)
+    expect(READ_SKIP_EVENTS.verifyDeployment?.reason).toBe(true)
   })
 
   it('derives the phase maps from the table', () => {
     expect(Object.keys(WRITE_REQUESTED)).toHaveLength(10)
-    expect(Object.keys(WRITE_SUCCESS)).toHaveLength(11)
-    expect(Object.keys(WRITE_FAILED)).toHaveLength(11)
+    expect(Object.keys(WRITE_SUCCESS)).toHaveLength(10)
+    expect(Object.keys(WRITE_FAILED)).toHaveLength(10)
     expect(Object.keys(READ_SUCCESS)).toHaveLength(15)
     expect(Object.keys(READ_FAILED)).toHaveLength(15)
     expect(Object.keys(PROOF_RETRY_EVENTS).sort()).toStrictEqual(['cancelPledge', 'pledge', 'refund'])
@@ -88,6 +95,16 @@ describe('OPERATIONS', () => {
     expect(READ_SUCCESS.getCampaign).toBe('campaign.read')
     expect(failureEventFor('getCampaign')).toBe('campaign.read.failed')
     expect(failureEventFor('pledge')).toBe('pledge.failed')
+  })
+
+  it('keeps the deployment check out of the write maps', () => {
+    expect(WRITE_SUCCESS).not.toHaveProperty('verifyDeployment')
+    expect(WRITE_FAILED).not.toHaveProperty('verifyDeployment')
+    expect(WRITE_SKIPPED).not.toHaveProperty('verifyDeployment')
+    expect(READ_SUCCESS.verifyDeployment).toBe('deployment.verified')
+    expect(READ_FAILED.verifyDeployment).toBe('deployment.failed')
+    expect(READ_SKIP_EVENTS.verifyDeployment?.event).toBe('deployment.skipped')
+    expect(failureEventFor('verifyDeployment')).toBe('deployment.failed')
   })
 })
 

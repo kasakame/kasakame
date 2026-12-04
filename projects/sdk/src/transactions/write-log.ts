@@ -1,6 +1,6 @@
 import type { SendOperation, SkipOperation, WriteSkipEventContext, WriteSkipReason } from '../chain/events.js'
 import { WRITE_REQUESTED, WRITE_SKIPPED, WRITE_SUCCESS } from '../chain/events.js'
-import type { SdkOperation } from '../errors.js'
+import type { SdkWriteOperation } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 
@@ -100,7 +100,7 @@ export function logWriteSkipped(
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWriteConfirmed(
-  operation: SdkOperation,
+  operation: SdkWriteOperation,
   appId: bigint,
   confirmation: WriteConfirmation,
   outcome: WriteOutcome,

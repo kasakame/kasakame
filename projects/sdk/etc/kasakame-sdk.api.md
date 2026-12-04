@@ -318,6 +318,9 @@ export interface SdkConfig {
 }
 
 // @public
+export type SdkDeploymentOperation = 'verifyDeployment';
+
+// @public
 export class SdkError extends Error {
     constructor(type: SdkErrorType, message: string, options?: SdkErrorOptions);
     // (undocumented)
@@ -331,7 +334,7 @@ export class SdkError extends Error {
     static fromCode(code: SdkErrorCode, message: string, options?: SdkErrorOptions): SdkError;
     static fromType(type: SdkErrorType, message: string, options?: SdkErrorOptions): SdkError;
     // (undocumented)
-    readonly operation?: SdkOperation | SdkReadOperation;
+    readonly operation?: SdkOperation;
     // (undocumented)
     readonly pc?: number;
     // (undocumented)
@@ -348,7 +351,7 @@ export type SdkErrorCode = ContractErrorCode | LookupErrorCode | ValidationError
 // @public
 export interface SdkErrorContext {
     appId?: bigint;
-    operation?: SdkOperation | SdkReadOperation;
+    operation?: SdkOperation;
     txId?: string;
 }
 
@@ -376,10 +379,13 @@ export interface SdkLogger {
 export type SdkLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 // @public
-export type SdkOperation = 'createCampaign' | 'registerCampaign' | 'verifyDeployment' | 'pledge' | 'cancelPledge' | 'refund' | 'claim' | 'deleteCampaign' | 'settleOpen' | 'releaseClaimed' | 'finalize';
+export type SdkOperation = SdkWriteOperation | SdkReadOperation | SdkDeploymentOperation;
 
 // @public
-export type SdkReadOperation = 'fetchChainTimestamp' | 'fetchCampaignHeader' | 'getCampaign' | 'listCampaigns' | 'fetchMyLeaves' | 'fetchMyPledge' | 'loadTree' | 'fetchPledges' | 'fetchSpends' | 'fetchVaultBox' | 'fetchVaultConfig' | 'fetchRegisteredCampaignIds' | 'enumerateCampaigns' | 'isRegistered' | 'verifyDeployment';
+export type SdkReadOperation = 'fetchChainTimestamp' | 'fetchCampaignHeader' | 'getCampaign' | 'listCampaigns' | 'fetchMyLeaves' | 'fetchMyPledge' | 'loadTree' | 'fetchPledges' | 'fetchSpends' | 'fetchVaultBox' | 'fetchVaultConfig' | 'fetchRegisteredCampaignIds' | 'enumerateCampaigns' | 'isRegistered';
+
+// @public
+export type SdkWriteOperation = 'createCampaign' | 'registerCampaign' | 'pledge' | 'cancelPledge' | 'refund' | 'claim' | 'deleteCampaign' | 'settleOpen' | 'releaseClaimed' | 'finalize';
 
 // @public
 export type SessionErrorCode = 'not-initialized' | 'expired' | 'disconnected' | 'no-signer';

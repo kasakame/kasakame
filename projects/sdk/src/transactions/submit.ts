@@ -2,7 +2,7 @@ import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { fail } from '../chain/failure-log.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
-import type { SdkError, SdkOperation } from '../errors.js'
+import type { SdkError, SdkWriteOperation } from '../errors.js'
 import { classifyError, isStaleProof } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 
@@ -17,7 +17,7 @@ export type SubmissionResult<T> = { value: T } | { error: SdkError }
  * @param appId The application the write targets, when known.
  * @returns The send result, or the classified failure.
  */
-export async function send<T>(operation: SdkOperation, run: () => Promise<T>, appId?: bigint): Promise<SubmissionResult<T>> {
+export async function send<T>(operation: SdkWriteOperation, run: () => Promise<T>, appId?: bigint): Promise<SubmissionResult<T>> {
   try {
     return { value: await run() }
   } catch (error) {
@@ -35,7 +35,7 @@ export async function send<T>(operation: SdkOperation, run: () => Promise<T>, ap
  * @returns The send result.
  */
 export async function submit<T>(
-  operation: SdkOperation,
+  operation: SdkWriteOperation,
   run: () => Promise<T>,
   appId?: bigint,
   extra: Record<string, unknown> = {},

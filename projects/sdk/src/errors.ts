@@ -7,11 +7,10 @@ export type { ContractErrorCode } from './generated/contract-errors.js'
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = 'contract' | 'lookup' | 'validation' | 'wallet' | 'session' | 'network' | 'registry' | 'state' | 'unknown'
 
-/** SDK write operation that produced a failure. */
-export type SdkOperation =
+/** SDK write operation that sends a transaction. */
+export type SdkWriteOperation =
   | 'createCampaign'
   | 'registerCampaign'
-  | 'verifyDeployment'
   | 'pledge'
   | 'cancelPledge'
   | 'refund'
@@ -21,7 +20,7 @@ export type SdkOperation =
   | 'releaseClaimed'
   | 'finalize'
 
-/** SDK read operation that produced a failure. */
+/** SDK read operation that returns chain or campaign data. */
 export type SdkReadOperation =
   | 'fetchChainTimestamp'
   | 'fetchCampaignHeader'
@@ -37,7 +36,12 @@ export type SdkReadOperation =
   | 'fetchRegisteredCampaignIds'
   | 'enumerateCampaigns'
   | 'isRegistered'
-  | 'verifyDeployment'
+
+/** SDK deployment check that reads the Registry program hash without sending a transaction. */
+export type SdkDeploymentOperation = 'verifyDeployment'
+
+/** Every public SDK operation. */
+export type SdkOperation = SdkWriteOperation | SdkReadOperation | SdkDeploymentOperation
 
 /** Every lookup code a public read can throw. */
 export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed', 'not-a-campaign', 'vault-box-missing'] as const
@@ -144,8 +148,8 @@ export function typeForCode(code: SdkErrorCode): SdkErrorType {
 
 /** Optional context attached to a classified failure. */
 export interface SdkErrorContext {
-  /** The read or write operation that failed. */
-  operation?: SdkOperation | SdkReadOperation
+  /** The operation that failed. */
+  operation?: SdkOperation
   /** The campaign or other application the operation targeted. */
   appId?: bigint
   /** The transaction id the node reported, when known. */
@@ -166,11 +170,11 @@ export interface SdkErrorOptions extends SdkErrorContext {
   details?: unknown
 }
 
-/** Typed failure returned by SDK write helpers; the message is always the original failure text. */
+/** Typed failure returned by SDK operations; the message is always the original failure text. */
 export class SdkError extends Error {
   readonly code?: SdkErrorCode
   readonly type: SdkErrorType
-  readonly operation?: SdkOperation | SdkReadOperation
+  readonly operation?: SdkOperation
   readonly appId?: bigint
   readonly txId?: string
   readonly pc?: number
@@ -260,7 +264,7 @@ export const LOOKUP_ERRORS: Readonly<Record<LookupErrorCode, LookupError>> = {
  * @param appId The application the read targeted.
  * @returns The typed lookup failure.
  */
-export function lookupError(operation: SdkReadOperation, code: LookupErrorCode, appId: bigint): SdkError {
+export function lookupError(operation: SdkReadOperation | SdkDeploymentOperation, code: LookupErrorCode, appId: bigint): SdkError {
   return SdkError.fromCode(code, LOOKUP_ERRORS[code].message(appId), { operation, appId })
 }
 
