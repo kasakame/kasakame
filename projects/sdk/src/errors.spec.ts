@@ -3,6 +3,7 @@ import { levelForFailure } from './chain/failure-log.js'
 import type { ContractErrorCode, LookupErrorCode, SdkErrorCode, SdkErrorType } from './errors.js'
 import {
   CONTRACT_ERROR_CODES,
+  CONTRACT_ERROR_CODES_BY_METHOD,
   CONTRACT_ERRORS,
   contractErrorCodeFor,
   isMissingBoxFailure,
@@ -97,6 +98,56 @@ describe('error code registry', () => {
     expect(contractErrorCodeFor('logic eval error: campaign is not open. Details: pc=1')).toBe('campaign-is-not-open')
     expect(contractErrorCodeFor('goal was reached, no refunds')).toBe('goal-was-reached-no-refunds')
     expect(contractErrorCodeFor('boom')).toBeUndefined()
+  })
+})
+
+describe('CONTRACT_ERROR_CODES_BY_METHOD', () => {
+  const BY_METHOD = CONTRACT_ERROR_CODES_BY_METHOD as Readonly<Record<string, Readonly<Record<string, readonly ContractErrorCode[]>>>>
+  const CONTRACT_METHODS = {
+    Campaign: ['create', 'pledge', 'cancelPledge', 'refund', 'claim', 'delete'],
+    ClaimsVault: [
+      'create',
+      'credit',
+      'payBack',
+      'payClaim',
+      'settle',
+      'settleOpen',
+      'refund',
+      'notifyDelete',
+      'releaseClaimed',
+      'finalize',
+    ],
+    Registry: ['create', 'bindVault', 'register', 'unregister', 'isRegistered'],
+  }
+
+  it('covers every contract and ABI method', () => {
+    expect(Object.keys(CONTRACT_ERROR_CODES_BY_METHOD.Campaign)).toStrictEqual(CONTRACT_METHODS.Campaign)
+    expect(Object.keys(CONTRACT_ERROR_CODES_BY_METHOD.ClaimsVault)).toStrictEqual(CONTRACT_METHODS.ClaimsVault)
+    expect(Object.keys(CONTRACT_ERROR_CODES_BY_METHOD.Registry)).toStrictEqual(CONTRACT_METHODS.Registry)
+  })
+
+  it('attributes every generated code to at least one method', () => {
+    const attributed = Object.values(BY_METHOD).flatMap((methods) => Object.values(methods).flat())
+    expect([...new Set(attributed)].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
+  })
+
+  it('keeps every method list unique and sorted', () => {
+    for (const methods of Object.values(BY_METHOD)) {
+      for (const codes of Object.values(methods)) {
+        expect(new Set(codes).size).toBe(codes.length)
+        expect([...codes].sort()).toStrictEqual(codes)
+      }
+    }
+  })
+
+  it('attributes a shared helper assert to every calling method', () => {
+    expect(CONTRACT_ERROR_CODES_BY_METHOD.Campaign.cancelPledge).toContain('proof-does-not-match-root')
+    expect(CONTRACT_ERROR_CODES_BY_METHOD.Campaign.refund).toContain('proof-does-not-match-root')
+  })
+
+  it('attributes inner-call asserts to the called method', () => {
+    expect(CONTRACT_ERROR_CODES_BY_METHOD.ClaimsVault.credit).toContain('matching-payment-not-found-in-group')
+    expect(CONTRACT_ERROR_CODES_BY_METHOD.Campaign.pledge).not.toContain('matching-payment-not-found-in-group')
   })
 })
 
