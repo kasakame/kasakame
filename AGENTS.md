@@ -41,10 +41,10 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   so consumers can install the package without a build step. See
   [`projects/constants/README.md`](projects/constants/README.md).
 - `projects/sdk/` - `@kasakame/sdk`: claim-tree math, campaign reads, and
-  transaction assembly (the chain layer the frontend consumes). `sdk.schema.json`
-  is the editable metadata vocabulary; `scripts/codegen.ts` emits
-  `src/generated/metadata.ts` and one operation constant per operation.
-  `src/events.ts` re-exports the generated log-event catalog; `src/operations.ts`
+  transaction assembly (the chain layer the frontend consumes).
+  `src/metadata.ts` is the editable vocabulary: events, codes, universal
+  families, one named constant per operation, the operation table, roles, and
+  entry types. `src/events.ts` re-exports the event catalog; `src/operations.ts`
   re-exports the operation constants and table with their error contracts,
   universal families, and derived types; `src/public-api.ts` holds the role
   registry for every public function; `src/errors.ts` holds the error behavior,
@@ -88,8 +88,8 @@ move/split playbook are in
 - Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
 - Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
 - SDK generated clients are reached only through `chain/clients.ts`, generated
-  contract assert data through `src/errors.ts`, and generated metadata through
-  `src/events.ts`, `src/operations.ts`, and `src/public-api.ts`.
+  contract assert data through `src/errors.ts` and `src/metadata.ts`, and the
+  metadata vocabulary is the committed `src/metadata.ts`.
 - CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
 - Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
 

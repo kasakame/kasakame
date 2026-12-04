@@ -1,15 +1,38 @@
-import type { OperationErrors, SdkErrorCode, SdkOperation } from './generated/metadata.js'
-import { OPERATIONS, OPERATION_ERROR_FAMILIES, UNIVERSAL_OPERATION_ERROR_CODES, WRITE_OPERATION_ERROR_CODES } from './generated/metadata.js'
-
 export {
+  CANCEL_PLEDGE,
+  CLAIM,
+  CREATE_CAMPAIGN,
+  DELETE_CAMPAIGN,
+  FETCH_CAMPAIGN,
+  FETCH_CAMPAIGN_HEADER,
+  FETCH_CAMPAIGN_IDS,
+  FETCH_CHAIN_TIMESTAMP,
+  FETCH_MY_LEAVES,
+  FETCH_MY_PLEDGE_TOTAL,
+  FETCH_PLEDGES,
+  FETCH_REGISTERED_CAMPAIGN_IDS,
+  FETCH_SPENDS,
+  FETCH_VAULT_BOX,
+  FETCH_VAULT_CONFIG,
+  FINALIZE,
+  IS_REGISTERED,
+  LIST_CAMPAIGNS,
+  LOAD_TREE,
   OPERATIONS,
   OPERATION_ERROR_FAMILIES,
   OPERATION_ROLES,
+  PLEDGE,
+  REFUND,
+  REGISTER_CAMPAIGN,
+  RELEASE_CLAIMED,
+  SETTLE_OPEN,
   UNIVERSAL_OPERATION_ERRORS,
   UNIVERSAL_OPERATION_ERROR_CODES,
+  VERIFY_DEPLOYMENT,
   WRITE_OPERATION_ERRORS,
   WRITE_OPERATION_ERROR_CODES,
-} from './generated/metadata.js'
+  operationErrorCodes,
+} from './metadata.js'
 export type {
   ContractMethod,
   ContractMethodRef,
@@ -30,22 +53,4 @@ export type {
   SdkSkipEntry,
   SdkWriteEntry,
   SdkWriteOperation,
-} from './generated/metadata.js'
-export * from './generated/operation-constants.js'
-
-/**
- * Every code an operation can produce, including the universal families.
- *
- * @param operation The public operation.
- * @returns The sorted codes.
- */
-export function operationErrorCodes(operation: SdkOperation): readonly SdkErrorCode[] {
-  const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
-  const { kind } = OPERATIONS[operation]
-  const codes: SdkErrorCode[] = [...UNIVERSAL_OPERATION_ERROR_CODES]
-  if (kind === 'write') codes.push(...WRITE_OPERATION_ERROR_CODES)
-  for (const family of OPERATION_ERROR_FAMILIES) {
-    for (const code of errors[family] ?? []) codes.push(code)
-  }
-  return [...new Set(codes)].sort((left, right) => left.localeCompare(right))
-}
+} from './metadata.js'

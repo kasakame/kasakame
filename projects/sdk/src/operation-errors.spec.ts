@@ -94,7 +94,14 @@ function sourceFiles(directory: URL): { path: string; source: string }[] {
       files.push(...sourceFiles(new URL(`${entry.name}/`, directory)))
       continue
     }
-    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.spec.ts') || entry.name === 'test-fixtures.ts') continue
+    if (
+      !entry.name.endsWith('.ts') ||
+      entry.name.endsWith('.spec.ts') ||
+      entry.name === 'test-fixtures.ts' ||
+      entry.name === 'metadata.ts'
+    ) {
+      continue
+    }
     const url = new URL(entry.name, directory)
     files.push({ path: fileURLToPath(url), source: readFileSync(url, 'utf8') })
   }

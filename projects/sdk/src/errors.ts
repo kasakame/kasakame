@@ -8,7 +8,7 @@ import type {
   SdkErrorCode,
   SdkOperation,
   SdkReadEntry,
-} from './generated/metadata.js'
+} from './metadata.js'
 import {
   CODES,
   LOOKUP_CODES,
@@ -22,7 +22,7 @@ import {
   VALIDATION_ERROR_CODES,
   WALLET_CODES,
   WALLET_ERROR_CODES,
-} from './generated/metadata.js'
+} from './metadata.js'
 
 export { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
@@ -39,7 +39,7 @@ export {
   STATE_ERROR_CODES,
   VALIDATION_ERROR_CODES,
   WALLET_ERROR_CODES,
-} from './generated/metadata.js'
+} from './metadata.js'
 export type {
   ContractMethod,
   ContractMethodRef,
@@ -56,7 +56,7 @@ export type {
   StateErrorCode,
   ValidationErrorCode,
   WalletErrorCode,
-} from './generated/metadata.js'
+} from './metadata.js'
 
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = DerivedErrorFamily | SdkCodeFamily | 'unknown'

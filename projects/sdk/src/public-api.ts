@@ -1,5 +1,5 @@
-import { OPERATION_ROLES } from './generated/metadata.js'
 import type * as Sdk from './index.js'
+import { OPERATION_ROLES } from './metadata.js'
 
 /** Role of a public function export. */
 export type PublicApiRole = (typeof OPERATION_ROLES)[keyof typeof OPERATION_ROLES] | 'span' | 'helper' | 'config' | 'build'

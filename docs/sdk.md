@@ -67,13 +67,13 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts`, the generated contract error data through `src/errors.ts`, and the generated metadata through `src/events.ts`, `src/operations.ts`, and `src/public-api.ts`. The lint zone enforces it.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts`, the generated contract error data through `src/errors.ts` and `src/metadata.ts`, and the vocabulary through `src/metadata.ts`. The lint zone enforces it.
 
 ### Operation contract
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation registry comes from `projects/sdk/sdk.schema.json`: it defines every event, every SDK-owned code family, the universal families, and every operation with its kind, event slots, contract methods, and operation-specific codes. `scripts/codegen.ts` validates the schema and emits `src/generated/metadata.ts` plus one operation constant per operation. `src/operations.ts` re-exports the constants, the `OPERATIONS` table, and the entry types, and owns `operationErrorCodes`; internal helpers take the operation constant, so call sites do not repeat the name. `SdkOperation` and its read, write, and deployment subsets derive from the generated table keys and kinds. The table stays internal; the spec generator reads the schema.
+The operation registry lives in `projects/sdk/src/metadata.ts`: it defines every event, every SDK-owned code family, the universal families, and every operation with its kind, event slots, contract methods, and operation-specific codes. It is a normal committed TypeScript module: `as const` keeps the literals, `satisfies` checks the shapes, and `typeof` derives the operation types. One named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table are exported from the same file; `src/operations.ts` re-exports them for internal callers. `SdkOperation` and its read, write, and deployment subsets derive from the table keys and kinds. The table stays internal; the spec generator reads `src/metadata.ts`.
 
 Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Operation roles are generated from the schema; the non-operation roles stay hand-written. Only operations have lifecycle events and an operation error contract.
 
@@ -81,9 +81,9 @@ Operations throw `SdkError` on a classified failure, except where the table name
 
 #### Metadata schema
 
-`projects/sdk/sdk.schema.json` is the one editable vocabulary: an `enums` block declares the allowed event levels, event kinds, operation kinds and role, and error families; the rest defines every event name, level, and kind, every SDK-owned code family and code, the universal families, and every operation with its kind, event slots, contract methods, and operation-specific codes. A universal family lists specific symbols or uses `"all"` for every code in that family. `scripts/codegen.ts` validates the schema and emits `src/generated/metadata.ts` and `src/generated/operation-constants.ts`; it does not define the vocabulary, only the structural rules. `src/events.ts`, `src/operations.ts`, and `src/errors.ts` re-export the generated values and add behavior; production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and `CODES`, never a raw operation, event, or code string. The generated files are gitignored and rebuilt by `npm run codegen`, which also runs before `npm run build`; an offline test compares the generated tables to the schema, so editing the schema without regenerating fails the suite.
+`projects/sdk/src/metadata.ts` is the one editable vocabulary: every event name, level, kind, and catalog entry; every SDK-owned code family, code, and universal family; and every operation with its kind, event slots, contract methods, and operation-specific codes. It is normal TypeScript, committed and imported directly; there is no schema file and no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`; everything else is hand-written here. `src/events.ts`, `src/operations.ts`, and `src/errors.ts` re-export the values and add behavior. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and `CODES`, never a raw operation, event, or code string. An offline test checks cross-references, unused metadata, and the docs tables.
 
-The schema is input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of the schema plus the TypeScript signatures; it is never edited and the SDK does not import it.
+The metadata file is input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of `src/metadata.ts` plus the TypeScript signatures; it is never edited and the SDK does not import it.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
 
@@ -145,7 +145,8 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/events.ts` - the typed event catalog: re-exports the generated events and their name, level, and kind, plus the derived `SdkEventName` union the logger accepts. The editable source is `sdk.schema.json`.
+- `src/metadata.ts` - the editable vocabulary: events, SDK-owned codes, universal families, one named constant per operation, the `OPERATIONS` table, `OPERATION_ROLES`, `operationErrorCodes`, entry types, and the contract-code adapters. Normal TypeScript with `as const`, `satisfies`, and `typeof`; contract codes come from generated ARC-56 data.
+- `src/events.ts` - the typed event catalog: re-exports `EVENTS` and the event types from `src/metadata.ts`, including the derived `SdkEventName` union the logger accepts.
 - `src/operations.ts` - the public operation module: re-exports one generated constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table, with each entry carrying its name, kind, nested events, error families, and contract method references. It also owns `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` derive from the generated table keys and kinds, and the entry types are used by internal helpers.
 - `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are generated from the schema.
 - `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, `CONTRACT_CODES`, per-method adapter, and `contractErrorsFor`, the generated SDK `CODES` map and family lists, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
@@ -199,7 +200,7 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 ### Logging
 
-The catalog below is the frozen contract for the SDK logger (#691). `sdk.schema.json` is the single source for these names and levels; codegen emits the catalog into `src/generated/metadata.ts`, `src/events.ts` re-exports it, and an offline test compares the generated catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
+The catalog below is the frozen contract for the SDK logger (#691). `src/metadata.ts` is the single source for these names and levels; `src/events.ts` re-exports it, and an offline test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
 
 `debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 
@@ -627,7 +628,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 #### Operation error contract
 
-Every operation declares its operation-specific codes in `sdk.schema.json`; codegen validates the references and emits the operation entry. The universal families live in the same schema:
+Every operation declares its operation-specific codes in `src/metadata.ts`; the universal families are declared in the same file:
 
 - Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
 - Every write can also fail with any `wallet` or `session` code.
