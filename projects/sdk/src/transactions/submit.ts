@@ -1,6 +1,6 @@
-import { fail } from '../chain/failure-log.js'
 import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
+import { fail } from '../chain/failure-log.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import type { SdkError, SdkOperation } from '../errors.js'
 import { classifyError, isStaleProof } from '../errors.js'
