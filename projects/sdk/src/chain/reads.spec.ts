@@ -16,7 +16,7 @@ function rejectRead(error: Error): Promise<string> {
 
 describe('read', () => {
   it('returns the read result', async () => {
-    await expect(read({ operation: 'getCampaign' }, () => Promise.resolve('ok'))).resolves.toBe('ok')
+    await expect(read({ operation: 'fetchCampaign' }, () => Promise.resolve('ok'))).resolves.toBe('ok')
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
@@ -32,7 +32,7 @@ describe('read', () => {
   })
 
   it('skips a not-found read without an app id', async () => {
-    const result = await read({ operation: 'getCampaign', skip: 'campaign-not-found' }, () =>
+    const result = await read({ operation: 'fetchCampaign', skip: 'campaign-not-found' }, () =>
       rejectRead(new SdkError('lookup', 'application 9 not found')),
     )
 
@@ -60,12 +60,12 @@ describe('read', () => {
       program: ['line1', 'line2', 'line3'],
       tealLine: 2,
     })
-    const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    const thrown = await read({ operation: 'fetchCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'contract', code: 'campaign-is-not-open', txId: 'TX1' })
 
     expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
-      operation: 'getCampaign',
+      operation: 'fetchCampaign',
       appId: '9',
       txId: 'TX1',
       pc: 1,
@@ -82,9 +82,9 @@ describe('read', () => {
 
   it('logs an expected failure at warn without a tx id', async () => {
     const failure = new SdkError('contract', 'campaign is not open')
-    const thrown = await read({ operation: 'getCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
+    const thrown = await read({ operation: 'fetchCampaign', appId: 9n }, () => Promise.reject(failure)).catch((error: unknown) => error)
     assert(thrown instanceof SdkError)
-    expect(thrown).toMatchObject({ type: 'contract', operation: 'getCampaign', appId: 9n, message: 'campaign is not open' })
+    expect(thrown).toMatchObject({ type: 'contract', operation: 'fetchCampaign', appId: 9n, message: 'campaign is not open' })
     expect(thrown.cause).toBe(failure)
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
@@ -116,12 +116,12 @@ describe('read', () => {
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkip('getCampaign', 'not-a-campaign')
+    logReadSkip('fetchCampaign', 'not-a-campaign')
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
   })
 
   it('logs a lookup through the table skip reason', () => {
-    logLookupSkip('getCampaign', 'campaign-not-indexed', 9n)
+    logLookupSkip('fetchCampaign', 'campaign-not-indexed', 9n)
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '9', reason: 'not-indexed' })
   })
 })

@@ -56,7 +56,7 @@ function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignRead(campaign: CampaignViewModel, started: number): void {
-  logReadSuccess('getCampaign', {
+  logReadSuccess('fetchCampaign', {
     appId: campaign.id.toString(),
     deleted: campaign.deleted === true,
     status: campaign.status,
@@ -92,11 +92,11 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  */
 export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint> {
   const started = Date.now()
-  const amount = await read({ operation: 'fetchMyPledge', appId }, async () => {
+  const amount = await read({ operation: 'fetchMyPledgeTotal', appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
-  logReadSuccess('fetchMyPledge', {
+  logReadSuccess('fetchMyPledgeTotal', {
     appId: appId.toString(),
     hasPledge: amount > 0n,
     amount: amount.toString(),
@@ -234,12 +234,12 @@ type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed'
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const started = Date.now()
-  const lookup = await read({ operation: 'getCampaign', appId, skip: 'campaign-not-found' }, async (): Promise<CampaignLookup> => {
+  const lookup = await read({ operation: 'fetchCampaign', appId, skip: 'campaign-not-found' }, async (): Promise<CampaignLookup> => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
     const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
     const app = response.application
     if (!app) {
-      logLookupSkip('getCampaign', 'campaign-not-indexed', appId)
+      logLookupSkip('fetchCampaign', 'campaign-not-indexed', appId)
       return { missing: 'not-indexed' }
     }
     if (app.deleted === true) {
@@ -251,16 +251,16 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
 
     const campaign = campaignFromApplication(app, nowSeconds)
     if (campaign === undefined) {
-      logLookupSkip('getCampaign', 'not-a-campaign', appId)
+      logLookupSkip('fetchCampaign', 'not-a-campaign', appId)
       return { missing: 'not-a-campaign' }
     }
     const withPledge = await attachMyPledge(campaign, viewerAddress)
     logCampaignRead(withPledge, started)
     return { campaign: withPledge }
   })
-  if (lookup === undefined) throw lookupError('getCampaign', 'campaign-not-found', appId)
+  if (lookup === undefined) throw lookupError('fetchCampaign', 'campaign-not-found', appId)
   if ('missing' in lookup) {
-    throw lookupError('getCampaign', lookup.missing === 'not-indexed' ? 'campaign-not-indexed' : 'not-a-campaign', appId)
+    throw lookupError('fetchCampaign', lookup.missing === 'not-indexed' ? 'campaign-not-indexed' : 'not-a-campaign', appId)
   }
   return lookup.campaign
 }

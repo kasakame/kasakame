@@ -123,14 +123,14 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
  */
 export async function fetchCampaignIds(): Promise<Set<bigint>> {
   const started = Date.now()
-  const ids = await read({ operation: 'enumerateCampaigns' }, async () => {
+  const ids = await read({ operation: 'fetchCampaignIds' }, async () => {
     const { registryAppId, vaultAppId } = getSdkConfig()
     const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
     const vaulted = await fetchVaultCampaignIds(vaultAppId)
     for (const id of vaulted) registered.add(id)
     return registered
   })
-  logReadSuccess('enumerateCampaigns', {
+  logReadSuccess('fetchCampaignIds', {
     count: ids.size,
     durationMs: Date.now() - started,
   })

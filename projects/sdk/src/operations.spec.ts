@@ -7,7 +7,7 @@ type PublicFunctionName = {
   [K in keyof typeof Sdk]: (typeof Sdk)[K] extends (...args: never[]) => unknown ? K : never
 }[keyof typeof Sdk]
 
-type OperationFunction = (typeof OPERATIONS)[keyof typeof OPERATIONS]['fn']
+type OperationFunction = keyof typeof OPERATIONS
 type UnclassifiedOperationFunction = Exclude<OperationFunction, PublicFunctionName>
 type AssertTrue<T extends true> = T
 
@@ -54,7 +54,7 @@ const NON_OPERATION_FUNCTIONS = [
   'zeroLeaf',
 ] as const
 
-const operationFunctions = Object.values(OPERATIONS).map((operation) => operation.fn)
+const operationFunctions = Object.keys(OPERATIONS)
 // SdkError is the one exported class; every other function export is a callable helper or an operation.
 const exportedFunctions = new Map(Object.entries(sdk).filter(([name, value]) => name !== 'SdkError' && typeof value === 'function'))
 
