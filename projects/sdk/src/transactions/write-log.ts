@@ -1,4 +1,4 @@
-import type { SendOperation, SkipOperation } from '../chain/events.js'
+import type { SendOperation, SkipOperation, WriteSkipEventContext, WriteSkipReason } from '../chain/events.js'
 import { WRITE_REQUESTED, WRITE_SKIPPED, WRITE_SUCCESS } from '../chain/events.js'
 import type { SdkOperation } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
@@ -33,9 +33,6 @@ export interface WriteAttempt {
   /** Refund path, when the helper routes by vault state. */
   route?: 'campaign' | 'vault'
 }
-
-/** Why a write sent nothing. */
-export type WriteSkipReason = 'no-registry' | 'already-registered'
 
 /**
  * Log a write that is about to be sent.
@@ -89,7 +86,8 @@ export function logWriteSkipped(
   reason: WriteSkipReason,
   extra: Record<string, unknown> = {},
 ): void {
-  getSdkLogger().debug(WRITE_SKIPPED[operation], { appId: appId.toString(), reason, ...extra })
+  const context: WriteSkipEventContext = { appId: appId.toString(), reason, ...extra }
+  getSdkLogger().debug(WRITE_SKIPPED[operation], context)
 }
 
 /**

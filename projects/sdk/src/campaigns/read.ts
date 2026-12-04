@@ -1,6 +1,6 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { logLookupSkip, read } from '../chain/reads.js'
+import { logLookupSkip, logReadSuccess, read } from '../chain/reads.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
@@ -8,7 +8,6 @@ import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import type { SdkErrorCode, SdkErrorType } from '../errors.js'
 import { lookupError, SdkError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
-import { getSdkLogger } from '../runtime/log.js'
 import { setCachedCampaigns } from './cache.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
 import { headerFromApplication } from './header.js'
@@ -57,7 +56,7 @@ function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignRead(campaign: CampaignViewModel, started: number): void {
-  getSdkLogger().debug('campaign.read', {
+  logReadSuccess('getCampaign', {
     appId: campaign.id.toString(),
     deleted: campaign.deleted === true,
     status: campaign.status,
@@ -74,7 +73,7 @@ function logCampaignRead(campaign: CampaignViewModel, started: number): void {
  * @param started Start time in epoch milliseconds.
  */
 function logCampaignList(registryAppId: bigint, registeredCount: number, result: CampaignListResult, started: number): void {
-  getSdkLogger().debug('campaigns.list', {
+  logReadSuccess('listCampaigns', {
     registryAppId: registryAppId.toString(),
     registeredCount,
     returnedCount: result.campaigns.length,
@@ -97,7 +96,7 @@ export async function fetchMyPledgeTotal(appId: bigint, address: string, options
     const leaves = await loadMyLeaves(appId, address, options)
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
-  getSdkLogger().debug('pledge.read', {
+  logReadSuccess('fetchMyPledge', {
     appId: appId.toString(),
     hasPledge: amount > 0n,
     amount: amount.toString(),

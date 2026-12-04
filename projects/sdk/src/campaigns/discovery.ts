@@ -1,6 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
-import { read } from '../chain/reads.js'
+import { logReadSuccess, read } from '../chain/reads.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { decodeBoxAppId } from './decode.js'
@@ -44,7 +44,7 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
     }
     nextToken = token
   } while (nextToken !== undefined)
-  getSdkLogger().debug('registry.scan', {
+  logReadSuccess('fetchRegisteredCampaignIds', {
     registryAppId: registryId.toString(),
     pages,
     boxes: boxesRead,
@@ -63,7 +63,7 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
 export async function isRegistered(appId: bigint): Promise<boolean> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId <= 0n) {
-    getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered: false })
+    logReadSuccess('isRegistered', { appId: appId.toString(), registered: false })
     return false
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
@@ -72,7 +72,7 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
     registryClient.state.box.registered.value(appId),
   )
   const registered = registrant !== undefined
-  getSdkLogger().debug('registry.is-registered', { appId: appId.toString(), registered })
+  logReadSuccess('isRegistered', { appId: appId.toString(), registered })
   return registered
 }
 
@@ -130,7 +130,7 @@ export async function fetchCampaignIds(): Promise<Set<bigint>> {
     for (const id of vaulted) registered.add(id)
     return registered
   })
-  getSdkLogger().debug('campaigns.enumerate', {
+  logReadSuccess('enumerateCampaigns', {
     count: ids.size,
     durationMs: Date.now() - started,
   })

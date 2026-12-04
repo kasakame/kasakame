@@ -1,6 +1,7 @@
 import type { SdkErrorType, SdkOperation, SdkReadOperation, ValidationErrorCode } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
+import type { FailureEventContext, FailureEventError } from './events.js'
 import { failureEventFor } from './events.js'
 
 /** Log level for each failure category. */
@@ -22,7 +23,7 @@ export const LOG_LEVEL_BY_TYPE: Readonly<Record<SdkErrorType, 'warn' | 'error'>>
  * @param error The classified failure.
  * @returns The JSON-safe error context.
  */
-export function errorObject(error: SdkError): Record<string, unknown> {
+export function errorObject(error: SdkError): FailureEventError {
   return {
     type: error.type,
     ...(error.code === undefined ? {} : { code: error.code }),
@@ -39,7 +40,7 @@ export function errorObject(error: SdkError): Record<string, unknown> {
  * @param extra Operation-specific fields to merge into the event.
  * @returns The JSON-safe failure context.
  */
-function errorContext(error: SdkError, extra: Record<string, unknown> = {}): Record<string, unknown> {
+function errorContext(error: SdkError, extra: Record<string, unknown> = {}): FailureEventContext {
   return {
     ...(error.appId === undefined ? {} : { appId: error.appId.toString() }),
     ...extra,

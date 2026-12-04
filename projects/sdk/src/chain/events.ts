@@ -1,100 +1,280 @@
-import type { SdkOperation, SdkReadOperation } from '../errors.js'
+import type { LookupSkipReason, SdkErrorCode, SdkErrorType, SdkOperation, SdkReadOperation } from '../errors.js'
 
-/** The send operations that emit a request event. */
-export const WRITE_REQUESTED = {
-  createCampaign: 'campaign.create.requested',
-  registerCampaign: 'campaign.register.requested',
-  pledge: 'pledge.requested',
-  cancelPledge: 'pledge.cancel.requested',
-  refund: 'refund.requested',
-  claim: 'claim.requested',
-  deleteCampaign: 'campaign.delete.requested',
-  settleOpen: 'vault.settle-open.requested',
-  releaseClaimed: 'vault.release-claimed.requested',
-  finalize: 'vault.finalize.requested',
-} as const
+/** Which read and write maps an operation belongs to. */
+export type OperationKind = 'read' | 'write' | 'deployment'
 
-/** The success event for every write and the deployment check. */
-export const WRITE_SUCCESS = {
-  createCampaign: 'campaign.create.created',
-  registerCampaign: 'campaign.register.registered',
-  verifyDeployment: 'deployment.verified',
-  pledge: 'pledge.confirmed',
-  cancelPledge: 'pledge.cancel.confirmed',
-  refund: 'refund.confirmed',
-  claim: 'claim.confirmed',
-  deleteCampaign: 'campaign.delete.confirmed',
-  settleOpen: 'vault.settle-open.confirmed',
-  releaseClaimed: 'vault.release-claimed.confirmed',
-  finalize: 'vault.finalize.confirmed',
-} as const
+/** Why a write sent nothing. */
+export type WriteSkipReason = 'no-registry' | 'already-registered'
 
-/** The failure event for every write and the deployment check. */
-export const WRITE_FAILED = {
-  createCampaign: 'campaign.create.failed',
-  registerCampaign: 'campaign.register.failed',
-  verifyDeployment: 'deployment.failed',
-  pledge: 'pledge.failed',
-  cancelPledge: 'pledge.cancel.failed',
-  refund: 'refund.failed',
-  claim: 'claim.failed',
-  deleteCampaign: 'campaign.delete.failed',
-  settleOpen: 'vault.settle-open.failed',
-  releaseClaimed: 'vault.release-claimed.failed',
-  finalize: 'vault.finalize.failed',
-} as const
-
-/** The skip event for writes that can intentionally send nothing. */
-export const WRITE_SKIPPED = {
-  registerCampaign: 'campaign.register.skipped',
-  verifyDeployment: 'deployment.skipped',
-} as const
-
-/** The failure event for every public read. */
-export const READ_FAILED = {
-  fetchChainTimestamp: 'chain.timestamp.failed',
-  fetchCampaignHeader: 'campaign.header.failed',
-  getCampaign: 'campaign.read.failed',
-  listCampaigns: 'campaigns.list.failed',
-  fetchMyLeaves: 'leaves.read.failed',
-  fetchMyPledge: 'pledge.read.failed',
-  loadTree: 'tree.load.failed',
-  fetchPledges: 'pledges.read.failed',
-  fetchSpends: 'spends.read.failed',
-  fetchVaultBox: 'vault.box.failed',
-  fetchVaultConfig: 'vault.config.failed',
-  fetchRegisteredCampaignIds: 'registry.scan.failed',
-  enumerateCampaigns: 'campaigns.enumerate.failed',
-  isRegistered: 'registry.is-registered.failed',
-  verifyDeployment: 'deployment.failed',
-} as const
-
-/** The skip event for reads that return an expected lookup. `reason` adds the skip reason to the context. */
-export const READ_SKIP_EVENTS: Readonly<Partial<Record<SdkReadOperation, { event: string; reason: boolean }>>> = {
-  getCampaign: { event: 'campaign.read.skipped', reason: true },
-  fetchCampaignHeader: { event: 'campaign.header.skipped', reason: true },
-  isRegistered: { event: 'registry.is-registered.skipped', reason: true },
-  fetchVaultBox: { event: 'vault.box.missing', reason: false },
+/** Nested error object every failure event carries. */
+export interface FailureEventError {
+  type: SdkErrorType
+  code?: SdkErrorCode
+  txId?: string
+  message: string
+  name: string
 }
 
-/** The retry a proof-carrying write logs when a concurrent write moved the tree. */
-export const PROOF_RETRY_EVENTS = {
-  pledge: 'pledge.proof-retry',
-  cancelPledge: 'pledge.cancel.proof-retry',
-  refund: 'refund.proof-retry',
-} as const
+/** Context every failure event carries. */
+export interface FailureEventContext extends Record<string, unknown> {
+  appId?: string
+  durationMs?: number
+  error: FailureEventError
+}
 
-/** Write operations that emit a request event. */
-export type SendOperation = keyof typeof WRITE_REQUESTED
+/** Context a read skip event carries; `reason` is absent when the event has none. */
+export interface ReadSkipEventContext extends Record<string, unknown> {
+  appId?: string
+  reason?: LookupSkipReason
+}
 
+/** Context a write skip event carries. */
+export interface WriteSkipEventContext extends Record<string, unknown> {
+  appId: string
+  reason: WriteSkipReason
+}
+
+/** The events one public operation can log. */
+export interface OperationEvent {
+  /** Which read and write maps the operation belongs to. */
+  kind: OperationKind
+  /** Event logged before a send. */
+  request?: string
+  /** Event logged when the operation succeeds. */
+  success?: string
+  /** Event logged when the operation fails. */
+  failure: string
+  /** Event logged when the operation performs no work; `reason` says whether its context carries the reason. */
+  skip?: { event: string; reason: boolean }
+  /** Event logged when a proof-carrying write rebuilds its proof after a concurrent write. */
+  retry?: string
+}
+
+/** Every public operation and the events it logs. */
+export const OPERATIONS = {
+  createCampaign: {
+    kind: 'write',
+    request: 'campaign.create.requested',
+    success: 'campaign.create.created',
+    failure: 'campaign.create.failed',
+  },
+  registerCampaign: {
+    kind: 'write',
+    request: 'campaign.register.requested',
+    success: 'campaign.register.registered',
+    failure: 'campaign.register.failed',
+    skip: { event: 'campaign.register.skipped', reason: true },
+  },
+  verifyDeployment: {
+    kind: 'deployment',
+    success: 'deployment.verified',
+    failure: 'deployment.failed',
+    skip: { event: 'deployment.skipped', reason: true },
+  },
+  pledge: {
+    kind: 'write',
+    request: 'pledge.requested',
+    success: 'pledge.confirmed',
+    failure: 'pledge.failed',
+    retry: 'pledge.proof-retry',
+  },
+  cancelPledge: {
+    kind: 'write',
+    request: 'pledge.cancel.requested',
+    success: 'pledge.cancel.confirmed',
+    failure: 'pledge.cancel.failed',
+    retry: 'pledge.cancel.proof-retry',
+  },
+  refund: {
+    kind: 'write',
+    request: 'refund.requested',
+    success: 'refund.confirmed',
+    failure: 'refund.failed',
+    retry: 'refund.proof-retry',
+  },
+  claim: {
+    kind: 'write',
+    request: 'claim.requested',
+    success: 'claim.confirmed',
+    failure: 'claim.failed',
+  },
+  deleteCampaign: {
+    kind: 'write',
+    request: 'campaign.delete.requested',
+    success: 'campaign.delete.confirmed',
+    failure: 'campaign.delete.failed',
+  },
+  settleOpen: {
+    kind: 'write',
+    request: 'vault.settle-open.requested',
+    success: 'vault.settle-open.confirmed',
+    failure: 'vault.settle-open.failed',
+  },
+  releaseClaimed: {
+    kind: 'write',
+    request: 'vault.release-claimed.requested',
+    success: 'vault.release-claimed.confirmed',
+    failure: 'vault.release-claimed.failed',
+  },
+  finalize: {
+    kind: 'write',
+    request: 'vault.finalize.requested',
+    success: 'vault.finalize.confirmed',
+    failure: 'vault.finalize.failed',
+  },
+  fetchChainTimestamp: { kind: 'read', success: 'chain.timestamp', failure: 'chain.timestamp.failed' },
+  fetchCampaignHeader: {
+    kind: 'read',
+    success: 'campaign.header',
+    failure: 'campaign.header.failed',
+    skip: { event: 'campaign.header.skipped', reason: true },
+  },
+  getCampaign: {
+    kind: 'read',
+    success: 'campaign.read',
+    failure: 'campaign.read.failed',
+    skip: { event: 'campaign.read.skipped', reason: true },
+  },
+  listCampaigns: { kind: 'read', success: 'campaigns.list', failure: 'campaigns.list.failed' },
+  fetchMyLeaves: { kind: 'read', success: 'leaves.read', failure: 'leaves.read.failed' },
+  fetchMyPledge: { kind: 'read', success: 'pledge.read', failure: 'pledge.read.failed' },
+  loadTree: { kind: 'read', success: 'tree.load', failure: 'tree.load.failed' },
+  fetchPledges: { kind: 'read', success: 'pledges.read', failure: 'pledges.read.failed' },
+  fetchSpends: { kind: 'read', success: 'spends.read', failure: 'spends.read.failed' },
+  fetchVaultBox: {
+    kind: 'read',
+    success: 'vault.box',
+    failure: 'vault.box.failed',
+    skip: { event: 'vault.box.missing', reason: false },
+  },
+  fetchVaultConfig: { kind: 'read', success: 'vault.config', failure: 'vault.config.failed' },
+  fetchRegisteredCampaignIds: { kind: 'read', success: 'registry.scan', failure: 'registry.scan.failed' },
+  enumerateCampaigns: { kind: 'read', success: 'campaigns.enumerate', failure: 'campaigns.enumerate.failed' },
+  isRegistered: {
+    kind: 'read',
+    success: 'registry.is-registered',
+    failure: 'registry.is-registered.failed',
+    skip: { event: 'registry.is-registered.skipped', reason: true },
+  },
+} as const satisfies Record<SdkOperation | SdkReadOperation, OperationEvent>
+
+type Operation = SdkOperation | SdkReadOperation
+type NamesWith<K extends Operation, F extends keyof OperationEvent> = {
+  [N in K]: F extends keyof (typeof OPERATIONS)[N] ? N : never
+}[K]
+
+/** Write operations that log a request event. */
+export type SendOperation = NamesWith<SdkOperation, 'request'>
 /** Operations that log a skip event. */
-export type SkipOperation = keyof typeof WRITE_SKIPPED
+export type SkipOperation = NamesWith<SdkOperation, 'skip'>
+/** Write operations that log a proof-retry event. */
+export type ProofRetryOperation = NamesWith<SdkOperation, 'retry'>
 
-/** Operations that retry with a fresh proof. */
-export type ProofRetryOperation = keyof typeof PROOF_RETRY_EVENTS
+// Object.keys drops the literal key type; the table declaration checks the full operation set.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the table satisfies the complete operation record.
+const OPERATION_NAMES = Object.keys(OPERATIONS) as Operation[]
 
-// Every operation has a failure event; the read map wins for the deployment check (same value).
-const FAILURE_EVENTS: Readonly<Record<SdkOperation | SdkReadOperation, string>> = { ...WRITE_FAILED, ...READ_FAILED }
+/**
+ * The operations in one or more kinds.
+ *
+ * @param kinds The operation kinds to keep.
+ * @returns The matching operation names.
+ */
+function namesOf(...kinds: readonly OperationKind[]): Operation[] {
+  return OPERATION_NAMES.filter((name) => kinds.includes(OPERATIONS[name].kind))
+}
+
+/**
+ * Pick one event from every named operation.
+ *
+ * @param names The operations to read.
+ * @param pick The event to pick from each entry.
+ * @returns The event names keyed by operation.
+ */
+function pickEvents(names: readonly Operation[], pick: (event: OperationEvent) => string | undefined): Readonly<Record<Operation, string>> {
+  const events: Record<string, string> = {}
+  for (const name of names) {
+    const event = pick(OPERATIONS[name])
+    /* v8 ignore next 2 */
+    if (event === undefined) throw new Error(`operation ${name} has no event`)
+    events[name] = event
+  }
+  // Every requested key is filled above; the loop cannot express that to the type system.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- every key is filled or the loop throws.
+  return events as Readonly<Record<Operation, string>>
+}
+
+/**
+ * The named operations that declare a skip event.
+ *
+ * @param names The operations to filter.
+ * @returns The matching operation names.
+ */
+function skipping(names: readonly Operation[]): Operation[] {
+  return names.filter((name) => {
+    const event: OperationEvent = OPERATIONS[name]
+    return event.skip !== undefined
+  })
+}
+
+/**
+ * The named operations that declare a proof-retry event.
+ *
+ * @param names The operations to filter.
+ * @returns The matching operation names.
+ */
+function retrying(names: readonly Operation[]): Operation[] {
+  return names.filter((name) => {
+    const event: OperationEvent = OPERATIONS[name]
+    return event.retry !== undefined
+  })
+}
+
+/**
+ * Pick the skip event from every named operation that has one.
+ *
+ * @param names The operations to read.
+ * @returns The skip events keyed by operation.
+ */
+function pickSkips(names: readonly Operation[]): Readonly<Partial<Record<Operation, { event: string; reason: boolean }>>> {
+  const skips: Partial<Record<Operation, { event: string; reason: boolean }>> = {}
+  for (const name of names) {
+    const event: OperationEvent = OPERATIONS[name]
+    const { skip } = event
+    if (skip !== undefined) skips[name] = { event: skip.event, reason: skip.reason }
+  }
+  return skips
+}
+
+/** The send operations that emit a request event. */
+export const WRITE_REQUESTED: Readonly<Record<SendOperation, string>> = pickEvents(namesOf('write'), (event) => event.request)
+
+/** The success event for every write and the deployment check. */
+export const WRITE_SUCCESS: Readonly<Record<SdkOperation, string>> = pickEvents(namesOf('write', 'deployment'), (event) => event.success)
+
+/** The failure event for every write and the deployment check. */
+export const WRITE_FAILED: Readonly<Record<SdkOperation, string>> = pickEvents(namesOf('write', 'deployment'), (event) => event.failure)
+
+/** The skip event for writes that can intentionally send nothing. */
+export const WRITE_SKIPPED: Readonly<Record<SkipOperation, string>> = pickEvents(
+  skipping(namesOf('write', 'deployment')),
+  (event) => event.skip?.event,
+)
+
+/** The success event for every public read. */
+export const READ_SUCCESS: Readonly<Record<SdkReadOperation, string>> = pickEvents(namesOf('read', 'deployment'), (event) => event.success)
+
+/** The failure event for every public read. */
+export const READ_FAILED: Readonly<Record<SdkReadOperation, string>> = pickEvents(namesOf('read', 'deployment'), (event) => event.failure)
+
+/** The skip event for reads that return an expected lookup. `reason` adds the skip reason to the context. */
+export const READ_SKIP_EVENTS: Readonly<Partial<Record<SdkReadOperation, { event: string; reason: boolean }>>> = pickSkips(namesOf('read'))
+
+/** The retry a proof-carrying write logs when a concurrent write moved the tree. */
+export const PROOF_RETRY_EVENTS: Readonly<Record<ProofRetryOperation, string>> = pickEvents(
+  retrying(namesOf('write', 'deployment')),
+  (event) => event.retry,
+)
 
 /**
  * The failure event for a classified error.
@@ -103,5 +283,5 @@ const FAILURE_EVENTS: Readonly<Record<SdkOperation | SdkReadOperation, string>> 
  * @returns The frozen failure event name.
  */
 export function failureEventFor(operation: SdkOperation | SdkReadOperation): string {
-  return FAILURE_EVENTS[operation]
+  return OPERATIONS[operation].failure
 }

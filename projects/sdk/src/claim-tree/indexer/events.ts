@@ -1,7 +1,7 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
-import { read } from '../../chain/reads.js'
+import { logReadSuccess, read } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { getSdkLogger } from '../../runtime/log.js'
@@ -258,7 +258,7 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
     getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
-  getSdkLogger().debug('pledges.read', {
+  logReadSuccess('fetchPledges', {
     campaignId: campaignId.toString(),
     count: pledges.length,
     durationMs: Date.now() - started,
@@ -342,7 +342,7 @@ export async function fetchSpends(campaignId: bigint, vaultId: bigint, options: 
     getSdkLogger().debug('indexer.replay', { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
     return loaded
   })
-  getSdkLogger().debug('spends.read', {
+  logReadSuccess('fetchSpends', {
     campaignId: campaignId.toString(),
     count: spends.length,
     durationMs: Date.now() - started,
