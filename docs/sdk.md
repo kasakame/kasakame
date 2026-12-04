@@ -142,7 +142,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/events.ts` - the typed event catalog: every lifecycle, detail, and span event with its fixed level or `by-error-type`, and the derived `SdkEventName` union the logger accepts.
 - `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, and its catalog events. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
 - `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are the operation table keys.
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types from `src/operations.ts`.
+- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, and per-method map, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types from `src/operations.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the phase maps and typed contexts derived from the operation table), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
@@ -161,7 +161,8 @@ import { SPECS_VERSION } from '@kasakame/sdk'
 
 It records the contracts package version the generated clients were built
 against. The same run emits `src/generated/contract-errors.ts` with each assert
-message paired with its code; `src/errors.ts` consumes that list.
+message paired with its code and the codes grouped by contract and ABI method;
+`src/errors.ts` consumes that data and keeps the per-method map internal.
 
 ### Chain plumbing (`runtime/` and `chain/`)
 
@@ -623,7 +624,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 
-`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
+`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The map stays internal and feeds the operation error declaration. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
 
 The SDK preflights the contract's title, metadata URI, goal, deadline, and pledge bounds before building a group, so CLI and third-party callers fail before a wallet approval. The contract remains the source of truth.
 

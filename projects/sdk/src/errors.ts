@@ -2,7 +2,7 @@ import type { ContractErrorCode } from './generated/contract-errors.js'
 import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
 import type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
 
-export { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
+export { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
 export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
 

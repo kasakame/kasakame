@@ -16,6 +16,35 @@ const generatorBin = path.join(
   process.platform === 'win32' ? 'algokit-client-generator.cmd' : 'algokit-client-generator',
 )
 
+interface Arc56SourceInfoEntry {
+  pc?: number[]
+  errorMessage?: string
+}
+
+interface Arc56Spec {
+  name: string
+  methods: { name: string }[]
+  sourceInfo?: Record<string, { sourceInfo?: Arc56SourceInfoEntry[] } | undefined>
+}
+
+interface PuyaMapEvent {
+  subroutine?: string
+  block?: string
+  callsub?: string
+}
+
+interface PuyaMap {
+  pc_events: Record<string, PuyaMapEvent>
+}
+
+function readSpec(file: string): Arc56Spec {
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as Arc56Spec
+}
+
+function readPuyaMap(file: string): PuyaMap {
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as PuyaMap
+}
+
 function findSpecs(root: string): string[] {
   const specs: string[] = []
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
@@ -82,6 +111,7 @@ const specs = findSpecs(contracts.specsDir)
 if (specs.length === 0) throw new Error(`no *.arc56.json specs found under ${contracts.specsDir}`)
 
 const contractErrors = contractErrorsFromSpecs(specs)
+const contractErrorCodesByMethod = errorCodesByMethod(specs, contracts.specsDir, contractErrors)
 
 /**
  * Collect every contract assert message from the ARC-56 source maps.
@@ -92,9 +122,7 @@ const contractErrors = contractErrorsFromSpecs(specs)
 function contractErrorMessages(specFiles: string[]): string[] {
   const messages = new Set<string>()
   for (const specFile of specFiles) {
-    const spec = JSON.parse(fs.readFileSync(specFile, 'utf8')) as {
-      sourceInfo?: Record<string, { sourceInfo?: { errorMessage?: unknown }[] } | undefined>
-    }
+    const spec = readSpec(specFile)
     for (const program of Object.values(spec.sourceInfo ?? {})) {
       for (const entry of program?.sourceInfo ?? []) {
         if (typeof entry.errorMessage === 'string' && entry.errorMessage.length > 0) messages.add(entry.errorMessage)
@@ -129,6 +157,223 @@ function contractErrorsFromSpecs(specFiles: string[]): ContractErrorPair[] {
   return contractErrorMessages(specFiles).map((message) => [message, slugify(message)] as const)
 }
 
+/**
+ * Find the Puya source map for one ARC-56 program.
+ *
+ * @param specFile The ARC-56 spec path.
+ * @param specsDir The spec root; the released package keeps maps under `puya/`.
+ * @param program The program name.
+ * @returns The map path.
+ */
+function puyaMapPath(specFile: string, specsDir: string, program: string): string {
+  const name = path.basename(specFile, '.arc56.json')
+  const mapName = `${name}.${program}.puya.map`
+  const candidates = [
+    path.join(path.dirname(specFile), mapName),
+    path.join(path.dirname(specsDir), 'puya', path.basename(path.dirname(specFile)), mapName),
+  ]
+  const found = candidates.find((candidate) => fs.existsSync(candidate))
+  if (found === undefined) throw new Error(`no ${program} Puya map for ${specFile}`)
+  return found
+}
+
+interface CallGraph {
+  routing: Map<string, string>
+  callers: Map<string, Set<string>>
+}
+
+/**
+ * Sort the Puya events by program counter.
+ *
+ * @param map The parsed Puya map.
+ * @returns The events sorted by PC.
+ */
+function sortedEvents(map: PuyaMap): (readonly [number, PuyaMapEvent])[] {
+  return Object.entries(map.pc_events)
+    .map(([pc, event]) => [Number(pc), event] as const)
+    .sort(([left], [right]) => left - right)
+}
+
+/**
+ * Build the method routing table and the reverse subroutine call graph.
+ *
+ * @param events The PC-sorted Puya events.
+ * @param contract The contract name, for errors.
+ * @param methods The ABI method names.
+ * @returns The routing table and caller edges.
+ */
+function callGraph(events: readonly (readonly [number, PuyaMapEvent])[], contract: string, methods: ReadonlySet<string>): CallGraph {
+  const routing = new Map<string, string>()
+  const callers = new Map<string, Set<string>>()
+  let current: string | undefined
+  for (const [, event] of events) {
+    if (event.subroutine !== undefined) {
+      current = event.subroutine
+      if (current.endsWith('[routing]')) {
+        if (event.block === undefined || !methods.has(event.block)) {
+          throw new Error(`${contract} routes ${current} to unknown method ${event.block ?? '(missing)'}`)
+        }
+        routing.set(current, event.block)
+      }
+    }
+    if (current !== undefined && event.callsub !== undefined) {
+      const entry = callers.get(event.callsub) ?? new Set<string>()
+      entry.add(current)
+      callers.set(event.callsub, entry)
+    }
+  }
+  return { routing, callers }
+}
+
+/**
+ * Find every ABI method that can reach a subroutine.
+ *
+ * @param subroutine The subroutine name.
+ * @param graph The routing table and caller edges.
+ * @returns The reaching ABI method names.
+ */
+function methodsReaching(subroutine: string, graph: CallGraph): Set<string> {
+  const visited = new Set<string>()
+  const methods = new Set<string>()
+  const pending = [subroutine]
+  while (pending.length > 0) {
+    const next = pending.pop()
+    if (next === undefined || visited.has(next)) continue
+    visited.add(next)
+    const method = graph.routing.get(next)
+    if (method !== undefined) methods.add(method)
+    pending.push(...(graph.callers.get(next) ?? []))
+  }
+  return methods
+}
+
+/**
+ * Find the subroutine that owns a program counter.
+ *
+ * @param events The PC-sorted Puya events.
+ * @param pc The assert program counter.
+ * @returns The owning subroutine, or undefined before the first entry.
+ */
+function ownerOf(events: readonly (readonly [number, PuyaMapEvent])[], pc: number): string | undefined {
+  let owner: string | undefined
+  for (const [eventPc, event] of events) {
+    if (eventPc > pc) break
+    if (event.subroutine !== undefined) owner = event.subroutine
+  }
+  return owner
+}
+
+/**
+ * Reject asserts outside the approval program; they have no ABI method.
+ *
+ * @param spec The ARC-56 spec.
+ */
+function rejectNonApprovalAsserts(spec: Arc56Spec): void {
+  for (const [program, info] of Object.entries(spec.sourceInfo ?? {})) {
+    if (program === 'approval') continue
+    for (const entry of info?.sourceInfo ?? []) {
+      if (typeof entry.errorMessage === 'string' && entry.errorMessage.length > 0) {
+        throw new Error(`${spec.name} ${program} assert "${entry.errorMessage}" is not an ABI method`)
+      }
+    }
+  }
+}
+
+/**
+ * Attribute one assert message to the ABI methods that reach its program counters.
+ *
+ * @param entry The ARC-56 source info entry.
+ * @param specName The contract name, for errors.
+ * @param events The PC-sorted Puya events.
+ * @param graph The routing table and caller edges.
+ * @param asserts The method-to-assert map to update.
+ */
+function attributeAssert(
+  entry: Arc56SourceInfoEntry,
+  specName: string,
+  events: readonly (readonly [number, PuyaMapEvent])[],
+  graph: CallGraph,
+  asserts: Map<string, Set<string>>,
+): void {
+  if (typeof entry.errorMessage !== 'string' || entry.errorMessage.length === 0) return
+  if (entry.pc === undefined || entry.pc.length === 0) {
+    throw new Error(`${specName} assert "${entry.errorMessage}" has no pc`)
+  }
+  for (const pc of entry.pc) {
+    const owner = ownerOf(events, pc)
+    if (owner === undefined) {
+      throw new Error(`${specName} assert "${entry.errorMessage}" at pc ${String(pc)} has no subroutine`)
+    }
+    const methods = methodsReaching(owner, graph)
+    if (methods.size === 0) {
+      throw new Error(`${specName} assert "${entry.errorMessage}" at pc ${String(pc)} is not reachable from an ABI method`)
+    }
+    for (const method of methods) asserts.get(method)?.add(entry.errorMessage)
+  }
+}
+
+/**
+ * Attribute every approval assert to the ABI methods that can execute it.
+ *
+ * @param specFile The ARC-56 spec path.
+ * @param specsDir The spec root, used to find the released package Puya maps.
+ * @returns Assert messages keyed by ABI method name.
+ */
+function assertsByMethod(specFile: string, specsDir: string): Map<string, Set<string>> {
+  const spec = readSpec(specFile)
+  const events = sortedEvents(readPuyaMap(puyaMapPath(specFile, specsDir, 'approval')))
+  const asserts = new Map(spec.methods.map(({ name }) => [name, new Set<string>()]))
+  const graph = callGraph(events, spec.name, new Set(asserts.keys()))
+
+  for (const entry of spec.sourceInfo?.approval?.sourceInfo ?? []) {
+    attributeAssert(entry, spec.name, events, graph, asserts)
+  }
+
+  rejectNonApprovalAsserts(spec)
+  return asserts
+}
+
+/**
+ * Resolve one method's assert messages to sorted, unique codes.
+ *
+ * @param label The contract and method name, for errors.
+ * @param messages The assert messages.
+ * @param codeByMessage The message-to-code table.
+ * @returns The sorted codes.
+ */
+function codesForMethod(label: string, messages: ReadonlySet<string>, codeByMessage: Map<string, string>): string[] {
+  const codes = [...messages].map((message) => {
+    const code = codeByMessage.get(message)
+    if (code === undefined) throw new Error(`no code for ${label} assert "${message}"`)
+    return code
+  })
+  return [...new Set(codes)].sort()
+}
+
+/**
+ * Build the per-contract method error-code map from the ARC-56 specs.
+ *
+ * @param specFiles The ARC-56 spec paths.
+ * @param specsDir The spec root, used to find the released package Puya maps.
+ * @param pairs The generated message-code pairs.
+ * @returns Sorted codes keyed by contract and ABI method.
+ */
+function errorCodesByMethod(specFiles: string[], specsDir: string, pairs: ContractErrorPair[]): Record<string, Record<string, string[]>> {
+  const codeByMessage = new Map(pairs)
+  const byContract: Record<string, Record<string, string[]>> = {}
+  for (const specFile of specFiles) {
+    const spec = readSpec(specFile)
+    if (byContract[spec.name] !== undefined) throw new Error(`duplicate contract name ${spec.name}`)
+    const asserts = assertsByMethod(specFile, specsDir)
+    const methods: Record<string, string[]> = {}
+    for (const { name } of spec.methods) {
+      methods[name] = codesForMethod(`${spec.name}.${name}`, asserts.get(name) ?? new Set(), codeByMessage)
+    }
+    byContract[spec.name] = methods
+  }
+  return byContract
+}
+
 fs.rmSync(generatedDir, { recursive: true, force: true })
 fs.mkdirSync(generatedDir, { recursive: true })
 for (const spec of specs) {
@@ -152,6 +397,9 @@ fs.writeFileSync(
     '',
     '/** Every stable contract code, sorted and deduplicated. */',
     'export const CONTRACT_ERROR_CODES: readonly ContractErrorCode[] = [...new Set(CONTRACT_ERRORS.map(([, code]) => code))].sort()',
+    '',
+    '/** Contract and ABI method to the codes its execution can raise. */',
+    `export const CONTRACT_ERROR_CODES_BY_METHOD = ${JSON.stringify(contractErrorCodesByMethod, null, 2)} as const satisfies Record<string, Record<string, readonly ContractErrorCode[]>>`,
     '',
   ].join('\n'),
 )
