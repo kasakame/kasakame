@@ -1,5 +1,4 @@
 dist/
 coverage/
-etc/
 src/generated/
 package-lock.json

@@ -1,47 +1,13 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
 import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
+import type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
 
 export { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
+export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
 
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = 'contract' | 'lookup' | 'validation' | 'wallet' | 'session' | 'network' | 'registry' | 'state' | 'unknown'
-
-/** SDK write operation that sends a transaction. */
-export type SdkWriteOperation =
-  | 'createCampaign'
-  | 'registerCampaign'
-  | 'pledge'
-  | 'cancelPledge'
-  | 'refund'
-  | 'claim'
-  | 'deleteCampaign'
-  | 'settleOpen'
-  | 'releaseClaimed'
-  | 'finalize'
-
-/** SDK read operation that returns chain or campaign data. */
-export type SdkReadOperation =
-  | 'fetchChainTimestamp'
-  | 'fetchCampaignHeader'
-  | 'getCampaign'
-  | 'listCampaigns'
-  | 'fetchMyLeaves'
-  | 'fetchMyPledge'
-  | 'loadTree'
-  | 'fetchPledges'
-  | 'fetchSpends'
-  | 'fetchVaultBox'
-  | 'fetchVaultConfig'
-  | 'fetchRegisteredCampaignIds'
-  | 'enumerateCampaigns'
-  | 'isRegistered'
-
-/** SDK deployment check that reads the Registry program hash without sending a transaction. */
-export type SdkDeploymentOperation = 'verifyDeployment'
-
-/** Every public SDK operation. */
-export type SdkOperation = SdkWriteOperation | SdkReadOperation | SdkDeploymentOperation
 
 /** Every lookup code a public read can throw. */
 export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed', 'not-a-campaign', 'vault-box-missing'] as const
