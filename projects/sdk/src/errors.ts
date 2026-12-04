@@ -499,13 +499,13 @@ function mergeOptions(error: SdkError, context: SdkErrorContext): SdkErrorOption
 }
 
 /**
- * Classify a chain failure, preserving the original message.
+ * Classify a failure, preserving the original message.
  *
  * @param error The caught failure: a LogicError, a simulate error, or anything else.
  * @param context Optional operation and application context.
  * @returns The typed failure.
  */
-export function classifyChainError(error: unknown, context: SdkErrorContext = {}): SdkError {
+export function classifyError(error: unknown, context: SdkErrorContext = {}): SdkError {
   if (error instanceof SdkError) {
     return needsContext(error, context) ? new SdkError(error.type, error.message, mergeOptions(error, context)) : error
   }

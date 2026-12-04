@@ -1,5 +1,5 @@
 import type { SdkErrorCode } from '@kasakame/sdk'
-import { classifyChainError, SdkError } from '@kasakame/sdk'
+import { classifyError, SdkError } from '@kasakame/sdk'
 import type { CommandName } from '../../options.js'
 
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
@@ -59,7 +59,7 @@ export function codeMessage(code: SdkErrorCode | undefined): string | undefined 
 export function cliErrorMessage(error: unknown, command?: CommandName, appId?: bigint): string {
   if (error instanceof SdkError) return sdkMessage(error, command, appId)
   if (!(error instanceof Error)) return fallback(command)
-  const classified = classifyChainError(error)
+  const classified = classifyError(error)
   const walletFailure = classified.type === 'wallet' || classified.type === 'session'
   if (!walletFailure && !CHAIN_DETAIL_PATTERN.test(error.message)) return error.message
   return sdkMessage(classified, command, appId)

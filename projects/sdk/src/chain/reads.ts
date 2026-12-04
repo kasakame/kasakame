@@ -1,7 +1,7 @@
 import type { LookupErrorCode, LookupSkipReason, SdkError, SdkReadOperation } from '../errors.js'
-import { LOOKUP_ERRORS, classifyChainError, isMissingBoxFailure } from '../errors.js'
+import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
-import { logFailure } from './errors.js'
+import { logFailure } from './failure-log.js'
 import { READ_SKIP_EVENTS } from './events.js'
 
 /** Options for a classified public read. */
@@ -69,7 +69,7 @@ export async function read<T>(options: ReadOptions, run: () => Promise<T>): Prom
   try {
     return await run()
   } catch (error) {
-    const classified = classifyChainError(error, {
+    const classified = classifyError(error, {
       operation: options.operation,
       ...(options.appId === undefined ? {} : { appId: options.appId }),
     })

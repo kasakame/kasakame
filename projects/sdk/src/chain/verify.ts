@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
-import { SdkError, classifyChainError } from '../errors.js'
+import { SdkError, classifyError } from '../errors.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { getSdkLogger } from '../runtime/log.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
@@ -48,7 +48,7 @@ export function verifyDeployment(): Promise<void> {
       const registry = new RegistryClient({ algorand, appId: registryAppId })
       registryHash = (await registry.state.global.campaignProgramHash()).asByteArray()
     } catch (error) {
-      const classified = classifyChainError(error, { operation: 'verifyDeployment', appId: registryAppId })
+      const classified = classifyError(error, { operation: 'verifyDeployment', appId: registryAppId })
       const message = `could not read the Registry campaign program hash: ${classified.message}`
       const context = { operation: 'verifyDeployment' as const, appId: registryAppId, cause: error, details: error }
       throw classified.code === undefined

@@ -24,7 +24,7 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return {
     ...sdkMocks,
     SdkError: actual.SdkError,
-    classifyChainError: actual.classifyChainError,
+    classifyError: actual.classifyError,
   }
 })
 

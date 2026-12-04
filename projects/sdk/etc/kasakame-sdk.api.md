@@ -108,7 +108,7 @@ export function cancelPledge(appId: bigint, session: WalletSession, leaf: Backer
 export function claim(appId: bigint, session: WalletSession): Promise<WriteConfirmation>;
 
 // @public
-export function classifyChainError(error: unknown, context?: SdkErrorContext): SdkError;
+export function classifyError(error: unknown, context?: SdkErrorContext): SdkError;
 
 // @public
 export function clearCachedCampaigns(): void;

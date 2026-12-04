@@ -9,7 +9,7 @@ import {
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { failValidation, logFailure } from '../chain/errors.js'
+import { failValidation, logFailure } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'

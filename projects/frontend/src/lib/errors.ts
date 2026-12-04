@@ -3,7 +3,7 @@
  */
 
 import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
-import { classifyChainError } from '@kasakame/sdk'
+import { classifyError } from '@kasakame/sdk'
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
 
@@ -66,7 +66,7 @@ export function isDismissalError(error: unknown): boolean {
  * @returns Message text for the UI.
  */
 export function errorMessage(error: unknown, action: FailedAction): string {
-  const classified = classifyChainError(error)
+  const classified = classifyError(error)
   const codeCopy = codeMessage(classified.code)
   if (codeCopy !== undefined) return codeCopy
   if (classified.code?.startsWith('only-the-creator') === true || classified.code?.startsWith('only-the-campaign-creator') === true) {

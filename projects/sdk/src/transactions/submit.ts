@@ -1,9 +1,9 @@
-import { fail } from '../chain/errors.js'
+import { fail } from '../chain/failure-log.js'
 import type { ProofRetryOperation } from '../chain/events.js'
 import { PROOF_RETRY_EVENTS } from '../chain/events.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import type { SdkError, SdkOperation } from '../errors.js'
-import { classifyChainError, isStaleProof } from '../errors.js'
+import { classifyError, isStaleProof } from '../errors.js'
 import { getSdkLogger } from '../runtime/log.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
@@ -21,7 +21,7 @@ export async function send<T>(operation: SdkOperation, run: () => Promise<T>, ap
   try {
     return { value: await run() }
   } catch (error) {
-    return { error: classifyChainError(error, { operation, ...(appId === undefined ? {} : { appId }) }) }
+    return { error: classifyError(error, { operation, ...(appId === undefined ? {} : { appId }) }) }
   }
 }
 
@@ -75,7 +75,7 @@ export async function retryOnStaleProof<T>(
   try {
     return { value: await attempt() }
   } catch (error) {
-    const classified = classifyChainError(error, { operation, appId })
+    const classified = classifyError(error, { operation, appId })
     if (!isStaleProof(classified)) return { error: classified }
     getSdkLogger().debug(PROOF_RETRY_EVENTS[operation], {
       appId: appId.toString(),
@@ -87,7 +87,7 @@ export async function retryOnStaleProof<T>(
     try {
       return { value: await attempt() }
     } catch (retryError) {
-      return { error: classifyChainError(retryError, { operation, appId }) }
+      return { error: classifyError(retryError, { operation, appId }) }
     }
   }
 }

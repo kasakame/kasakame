@@ -23,7 +23,7 @@ const PUBLIC_EXPORTS = [
   'campaignStatus',
   'cancelPledge',
   'claim',
-  'classifyChainError',
+  'classifyError',
   'clearCachedCampaigns',
   'clearTreeCache',
   'concatHashes',

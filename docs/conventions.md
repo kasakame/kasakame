@@ -108,7 +108,7 @@ projects/sdk/src/
 ├── index.ts
 ├── errors.ts          SdkError, error types, operation names, generated assert pairs, code families, classifier
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, errors.ts,
+├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, failure-log.ts,
 │                      events.ts, fees.ts, vault.ts, verify.ts
 ├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
 │   └── indexer/       events.ts, load.ts, cache.ts, index.ts
@@ -499,7 +499,7 @@ modules.
   `claim-tree.vectors.ts` keeps `max-lines` off because it is committed
   differential data. `max-params` stays at 5 and `max-depth` at 4:
   both current trees fit, and raising them hides call-site and nesting problems.
-  `chain/errors.ts` and `transactions/submit.ts` keep logging and the retry
+  `chain/failure-log.ts` and `transactions/submit.ts` keep logging and the retry
   wrapper; `src/errors.ts` carries the taxonomy and classifier with a
   `max-lines` exception. The tightening split `Profile` and `Settings` into
   hooks, extracted `CampaignActions`, moved SDK create

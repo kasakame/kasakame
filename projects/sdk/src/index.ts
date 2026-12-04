@@ -3,7 +3,7 @@ export { u64be, u64beDecode } from './chain/bytes.js'
 export { fetchChainTimestamp } from './chain/clock.js'
 export { waitForIndexerCatchUp, waitForIndexerRound } from './chain/indexer.js'
 export * from './claim-tree/index.js'
-export { CONTRACT_ERRORS, CONTRACT_ERROR_CODES, LOOKUP_ERROR_CODES, SDK_ERROR_CODES, SdkError, classifyChainError } from './errors.js'
+export { CONTRACT_ERRORS, CONTRACT_ERROR_CODES, LOOKUP_ERROR_CODES, SDK_ERROR_CODES, SdkError, classifyError } from './errors.js'
 export type {
   ContractErrorCode,
   LookupErrorCode,

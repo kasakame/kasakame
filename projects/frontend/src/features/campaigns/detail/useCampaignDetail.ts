@@ -1,5 +1,5 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { classifyChainError, SdkError } from '@kasakame/sdk'
+import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
@@ -254,7 +254,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       return true
     } catch (actionError) {
       logError('transaction', actionError)
-      const kind = classifyChainError(actionError).type
+      const kind = classifyError(actionError).type
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
         void disconnectQuietly(activeWallet)

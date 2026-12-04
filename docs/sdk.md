@@ -127,9 +127,9 @@ A lookup means the requested resource cannot be resolved. A public read throws `
 
 A function name describes its result and the source that produces it. Use `fetch` for chain, indexer, or contract reads; `get` for a cache or a synchronous lookup; `list` for a collection read; `load` for a composite read assembled from several reads; `send` for one submitted group; `submit` for a send that logs its final failure; `retryOn` for a submission repeated on a named recoverable failure; `fail` for a typed failure that is logged and thrown; `build` for transaction assembly without sending; and `decode`/`encode` for pure byte transforms. Pure mappers and builders may name the result directly, such as `campaignFromHeader`, `campaignFromApplication`, `pledgeGroup`, and `refundGroup`.
 
-Do not put cross-cutting behavior in a name. Classification, logging, and caching happen inside the operation; they are not the reason a function exists. Prefer returning the data the caller needs over a boolean predicate: classify once with `classifyChainError` and inspect `SdkError.type` or `SdkError.code`. The no-`is` rule applies to domain predicates: `isRegistered` is the one such predicate kept as-is because it mirrors the Registry contract's boolean question, while the local structural guards `isRecord` and `isUnknownArray` keep the TypeScript `is` convention. Event names and operation keys are frozen by the logging catalog and keep their existing spelling when a function is renamed.
+Do not put cross-cutting behavior in a name. Classification, logging, and caching happen inside the operation; they are not the reason a function exists. Prefer returning the data the caller needs over a boolean predicate: classify once with `classifyError` and inspect `SdkError.type` or `SdkError.code`. The no-`is` rule applies to domain predicates: `isRegistered` is the one such predicate kept as-is because it mirrors the Registry contract's boolean question, while the local structural guards `isRecord` and `isUnknownArray` keep the TypeScript `is` convention. Event names and operation keys are frozen by the logging catalog and keep their existing spelling when a function is renamed.
 
-Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns a boolean; `isRecord` and `isUnknownArray` are TypeScript type guards confined to `errors.ts`; `waitForIndexerCatchUpBestEffort` names its no-throw contract; `fetchPledges`/`loadPledges` and `fetchSpends`/`loadSpends` pair a classified public read with the raw composite it wraps; `pledgeGroup` and `refundGroup` name the group they return.
+Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns a boolean; `isRecord` and `isUnknownArray` are TypeScript type guards confined to `src/errors.ts`; `waitForIndexerCatchUpBestEffort` names its no-throw contract; `fetchPledges`/`loadPledges` and `fetchSpends`/`loadSpends` pair a classified public read with the raw composite it wraps; `pledgeGroup` and `refundGroup` name the group they return.
 
 ### Module map
 
@@ -137,7 +137,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 
 - `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, operation names, `SdkErrorCode`, the generated assert pairs and codes, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
-- `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `errors.ts` (failure logging and validation), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
+- `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the frozen event names), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations), `index.ts` (barrel).
@@ -529,7 +529,7 @@ interface WriteConfirmation {
   skipped?: true
 }
 
-function classifyChainError(error: unknown): SdkError
+function classifyError(error: unknown): SdkError
 function vaultAddress(): string
 function fetchVaultBox(appId: bigint): Promise<VaultBoxView>
 function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }>
@@ -588,7 +588,7 @@ Each send logs its operation request event (`<operation>.requested`) with the ap
 
 ### Error and log model
 
-`SdkError` is the only public failure type. `classifyChainError` translates an unknown chain, indexer, network, wallet, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites, `failValidation` for input failures, and `verifyDeployment` for a Registry mismatch.
+`SdkError` is the only public failure type. `classifyError` turns an unknown chain, indexer, network, wallet, session, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites, `failValidation` for input failures, and `verifyDeployment` for a Registry mismatch.
 
 The wrappers split by ownership:
 
@@ -628,7 +628,7 @@ class SdkError extends Error {
 
 `pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `getCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkOperation`.
 
-`classifyChainError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
+`classifyError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
 Submission wrappers return `{ value } | { error: SdkError }` internally. `send` and `retryOnStaleProof` return the classified error without throwing; `submit` logs it and throws, so public writes still throw one `SdkError`. Callers inspect `outcome.error` instead of classifying the same failure again.
 
@@ -636,7 +636,7 @@ Submission wrappers return `{ value } | { error: SdkError }` internally. `send` 
 
 Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; a `pc` or `trace` also emits `contract.diagnostic` at `debug`. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
 
-`classifyChainError` classifies at the send and read boundaries. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
+`classifyError` is the boundary normalizer: the SDK calls it on send and read failures, and consumers call it on any caught error. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
 | Type | Meaning | Log level |
 | --- | --- | --- |
@@ -650,7 +650,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | `state` | On-chain state is missing or malformed, such as a vault field or box length. | `error` |
 | `unknown` | Anything the classifier does not recognize. | `error` |
 
-`src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/errors.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a typed, closed list, and `SDK_ERROR_CODES` is their sorted public union.
+`src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/failure-log.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a typed, closed list, and `SDK_ERROR_CODES` is their sorted public union.
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 

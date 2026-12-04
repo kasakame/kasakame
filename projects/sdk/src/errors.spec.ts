@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { levelForFailure } from './chain/errors.js'
+import { levelForFailure } from './chain/failure-log.js'
 import type { ContractErrorCode, LookupErrorCode, SdkErrorCode, SdkErrorType } from './errors.js'
 import {
   CONTRACT_ERROR_CODES,
@@ -124,5 +124,61 @@ describe('lookup error registry', () => {
   it('detects the missing-box client message through one adapter', () => {
     expect(isMissingBoxFailure(new SdkError('lookup', 'box not found'))).toBe(true)
     expect(isMissingBoxFailure(new SdkError('lookup', 'box is malformed'))).toBe(false)
+  })
+})
+
+describe('SdkError', () => {
+  it('carries the type, code, context, cause, and details', () => {
+    const cause = new Error('boom')
+    const error = new SdkError('contract', 'boom', {
+      code: 'campaign-is-not-open',
+      operation: 'claim',
+      appId: 42n,
+      txId: 'TX',
+      pc: 12,
+      trace: ['op 1', 'op 2 <--- Error'],
+      cause,
+      details: { raw: true },
+    })
+
+    expect(error).toMatchObject({
+      name: 'SdkError',
+      message: 'boom',
+      type: 'contract',
+      code: 'campaign-is-not-open',
+      operation: 'claim',
+      appId: 42n,
+      txId: 'TX',
+      pc: 12,
+      trace: ['op 1', 'op 2 <--- Error'],
+    })
+    expect(error.cause).toBe(cause)
+    expect(error.details).toStrictEqual({ raw: true })
+  })
+
+  it('leaves absent options undefined', () => {
+    const error = new SdkError('unknown', 'boom')
+
+    expect(error.code).toBeUndefined()
+    expect(error.operation).toBeUndefined()
+    expect(error.appId).toBeUndefined()
+    expect(error.txId).toBeUndefined()
+    expect(error.pc).toBeUndefined()
+    expect(error.trace).toBeUndefined()
+    expect(error.cause).toBeUndefined()
+    expect(error.details).toBeUndefined()
+  })
+})
+
+describe('CONTRACT_ERROR_CODES', () => {
+  it('lists one stable code per generated assert', () => {
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-is-not-open')
+    expect(CONTRACT_ERROR_CODES).toContain('campaign-reached-maximum-size')
+    expect(CONTRACT_ERROR_CODES).toContain('stale-or-forged-frontier')
+    expect(CONTRACT_ERROR_CODES).toContain('proof-does-not-match-root')
+    expect(CONTRACT_ERROR_CODES).not.toContain('campaign-not-open')
+    expect(CONTRACT_ERROR_CODES).not.toContain('contract')
+    expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
+    expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
   })
 })
