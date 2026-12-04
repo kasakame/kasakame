@@ -1,16 +1,9 @@
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
 import { advanceTime } from '@kasakame/utils/testing'
 import { expect } from 'vitest'
+import { clearTreeCache } from '../../src/claim-tree/indexer/cache.js'
 import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '../../src/index.js'
-import {
-  SdkError,
-  clearTreeCache,
-  createCampaign,
-  fetchCampaignHeader,
-  fetchChainTimestamp,
-  fetchMyLeaves,
-  fetchVaultBox,
-} from '../../src/index.js'
+import { SdkError, createCampaign, fetchCampaignHeader, fetchChainTimestamp, fetchMyLeaves, fetchVaultBox } from '../../src/index.js'
 
 /** Chain-relative deadline used by the SDK LocalNet fixtures. */
 export const TEST_DEADLINE_SECONDS = 90_000n

@@ -5,7 +5,10 @@ import { accountInfo, assertRejectedUnchanged } from '@kasakame/utils/testing'
 import { TransactionType } from 'algosdk'
 import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { deleteCampaign, fetchMyLeaves, fetchVaultBox, pledgeGroup, refundGroup, vaultAddress } from '../src/index.js'
+import { vaultAddress } from '../src/chain/vault.js'
+import { deleteCampaign, fetchMyLeaves, fetchVaultBox } from '../src/index.js'
+import { pledgeGroup } from '../src/transactions/pledge.js'
+import { refundGroup } from '../src/transactions/refund.js'
 import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,

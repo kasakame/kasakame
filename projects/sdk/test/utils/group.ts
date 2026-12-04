@@ -1,6 +1,7 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { TransactionWithSigner } from 'algosdk'
-import { clearTreeCache, waitForIndexerCatchUp } from '../../src/index.js'
+import { clearTreeCache } from '../../src/claim-tree/indexer/cache.js'
+import { waitForIndexerCatchUp } from '../../src/index.js'
 
 /**
  * Submit a pre-built SDK group and refresh the indexer caches.

@@ -57,10 +57,9 @@ await pledge(appId, { address, signer }, amountMicroAlgos)
 
 The write helpers cover the full campaign flow: `createCampaign`,
 `registerCampaign`, `pledge`, `cancelPledge`, `refund`, `claim`, and
-`deleteCampaign`. `pledgeGroup` and `refundGroup` return the unsigned
-transactions for a wallet that composes its own group. The permissionless
-helpers `settleOpen`, `releaseClaimed`, and `finalize` clean up campaigns and
-recover vault boxes when the creator is gone.
+`deleteCampaign`. The permissionless helpers `settleOpen`, `releaseClaimed`,
+and `finalize` clean up campaigns and recover vault boxes when the creator is
+gone.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before

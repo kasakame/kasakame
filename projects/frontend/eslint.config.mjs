@@ -141,6 +141,17 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
+      files: ['src/**/*.{ts,tsx}'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [{ group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
+          },
+        ],
+      },
+    },
+    {
       files: ['src/**/*.ts', 'src/**/*.tsx'],
       ignores: ['src/**/*.d.ts', 'src/main.tsx'],
       plugins: { 'check-file': checkFile },

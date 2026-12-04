@@ -129,11 +129,11 @@ A lookup means the requested resource cannot be resolved. A public read throws `
 
 ### Naming
 
-A function name describes its result and the source that produces it. Use `fetch` for chain, indexer, or contract reads; `get` for a cache or a synchronous lookup; `list` for a collection read; `load` for a composite read assembled from several reads; `send` for one submitted group; `submit` for a send that logs its final failure; `retryOn` for a submission repeated on a named recoverable failure; `fail` for a typed failure that is logged and thrown; `build` for transaction assembly without sending; and `decode`/`encode` for pure byte transforms. Pure mappers and builders may name the result directly, such as `campaignFromHeader`, `campaignFromApplication`, `pledgeGroup`, and `refundGroup`.
+A function name describes its result and the source that produces it. Use `fetch` for chain, indexer, or contract reads; `get` for a cache or a synchronous lookup; `list` for a collection read; `load` for a composite read assembled from several reads; `send` for one submitted group; `submit` for a send that logs its final failure; `retryOn` for a submission repeated on a named recoverable failure; `fail` for a typed failure that is logged and thrown; `build` for transaction assembly without sending; and `decode`/`encode` for pure byte transforms. Pure mappers may name the result directly, such as `campaignFromHeader`.
 
 Do not put cross-cutting behavior in a name. Classification, logging, and caching happen inside the operation; they are not the reason a function exists. Prefer returning the data the caller needs over a boolean predicate: classify once with `classifyError` and inspect `SdkError.type` or `SdkError.code`. The no-`is` rule applies to domain predicates: `isRegistered` is the one such predicate kept as-is because it mirrors the Registry contract's boolean question, while the local structural guards `isRecord` and `isUnknownArray` keep the TypeScript `is` convention. Event names are frozen by the logging catalog; operation keys follow the exported function name.
 
-Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns a boolean; `isRecord` and `isUnknownArray` are TypeScript type guards confined to `src/errors.ts`; `waitForIndexerCatchUpBestEffort` names its no-throw contract; `fetchPledges`/`loadPledges` and `fetchSpends`/`loadSpends` pair a classified public read with the raw composite it wraps; `pledgeGroup` and `refundGroup` name the group they return.
+Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns a boolean; `isRecord` and `isUnknownArray` are TypeScript type guards confined to `src/errors.ts`; `waitForIndexerCatchUpBestEffort` names its no-throw contract; `fetchPledges`/`loadPledges` and `fetchSpends`/`loadSpends` pair a classified public read with the raw composite it wraps.
 
 ### Module map
 
@@ -182,13 +182,12 @@ type SdkLogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 function configureSdk(config: SdkConfig, logger?: SdkLogger): void
 function createLevelLogger(minLevel: SdkLogLevel, sink: SdkLogger): SdkLogger
-function getSdkConfig(): SdkConfig
 function fetchChainTimestamp(): Promise<bigint>
 function waitForIndexerRound(round: bigint, timeoutMs?: number, pollMs?: number): Promise<void>
 function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<void>
 ```
 
-`configureSdk` stores the session and installs an optional structured logger, defaulting to a no-op. The SDK never calls `console.*` and never configures AlgoKit's global logger. `createLevelLogger` wraps a sink and drops events below the chosen level, so each host exposes its own switch while the SDK always emits every event. `getSdkConfig` throws until you call `configureSdk`. `fetchChainTimestamp` reads the latest block header; use this, not `Date.now()`, for deadline and status decisions. The two waiters poll the indexer until it catches up to a round or to algod's tip.
+`configureSdk` stores the session and installs an optional structured logger, defaulting to a no-op. The SDK never calls `console.*` and never configures AlgoKit's global logger. `createLevelLogger` wraps a sink and drops events below the chosen level, so each host exposes its own switch while the SDK always emits every event. An unconfigured session throws a validation `SdkError` before any chain call. `fetchChainTimestamp` reads the latest block header; use this, not `Date.now()`, for deadline and status decisions. The two waiters poll the indexer until it catches up to a round or to algod's tip.
 
 ### Logging
 
@@ -358,9 +357,9 @@ Never log mnemonics, secret keys, signing material, signed or unsigned transacti
 
 The CLI uses `--log-level` (or `--verbose` for `debug`), the frontend reads `VITE_LOG_LEVEL` in development, and the SDK LocalNet fixture reads `KASAKAME_TEST_LOG`. See [frontend logging](frontend.md#logging), [CLI verbose diagnostics](cli.md#verbose-diagnostics), and [test logging](testing.md#test-logging).
 
-### Claim-tree math and replay (`claim-tree/`)
+### Claim-tree reads and replay (`claim-tree/`)
 
-Pure math, no network:
+The public claim-tree types and reads:
 
 ```ts
 interface PledgeRecord {
@@ -374,41 +373,17 @@ interface TreeState {
   raised: bigint
 }
 
-interface AuthPath {
-  siblings: Uint8Array[]
-  top: Uint8Array | null
-  lower: Uint8Array[]
-}
-
 interface BackerLeaf {
   position: number
   amount: bigint
   txidHex: string
 }
 
-function zeroLeaf(): Uint8Array
-function hashPair(left: Uint8Array, right: Uint8Array): Uint8Array
-function u64be(value: bigint): Uint8Array
-function u64beDecode(value: Uint8Array): bigint
-function leafFor(backer: string, amount: bigint, txidHex: string): Uint8Array
-function emptyTree(): TreeState
-function appendLeaf(state: TreeState, pledge: PledgeRecord): TreeState
-function foldPeaks(peaks: Uint8Array[]): Uint8Array
-function treeFrontier(state: TreeState): Uint8Array[]
-function treeRoot(state: TreeState): Uint8Array
-function nullLeaf(state: TreeState, position: number, amount: bigint): TreeState
-function pathShape(n: bigint, k: bigint): { r: number; c: number; hasTop: boolean }
-function treePathFor(state: TreeState, k: number): AuthPath
-function concatHashes(parts: Uint8Array[]): Uint8Array
-function frontierForPledge(state: TreeState): Uint8Array
-function pathBlobForRefund(state: TreeState, k: number): Uint8Array
-function base32ToBytes(input: string): Uint8Array
 const MAX_TREE_SIZE: bigint
-function pledgeOpUpIterations(n: bigint): number
 function refundOpUpIterations(n: bigint, k: bigint): number
 ```
 
-`MAX_TREE_SIZE` is the shared tree cap; the OpUp helpers return the 700-op top-ups a pledge or spend funds at the current tree size.
+`MAX_TREE_SIZE` is the shared tree cap; `refundOpUpIterations` returns the 700-op top-ups a spend funds at the current tree size. The leaf, node, frontier, and path builders are internal to the SDK.
 
 Replay over the configured indexer:
 
@@ -483,20 +458,6 @@ interface CampaignListResult {
 
 function campaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed'
 function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): CampaignViewModel
-function decodeGlobalState(app: algosdk.indexerModels.Application): {
-  creator?: string
-  title?: string
-  metadataUri?: string
-  goal?: bigint
-  deadline?: bigint
-  raised?: bigint
-  status?: bigint
-}
-function campaignFromApplication(
-  app: algosdk.indexerModels.Application,
-  nowSeconds: bigint,
-  myPledgeMicroAlgos?: bigint,
-): CampaignViewModel | undefined
 function fetchMyPledgeTotal(appId: bigint, address: string): Promise<bigint>
 function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>>
 function isRegistered(appId: bigint): Promise<boolean>
@@ -509,7 +470,7 @@ function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader>
 ```
 
-`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_ERROR_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), and `campaignFromApplication` maps an indexer application or returns undefined when it lacks the campaign keys, so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`lookup`).
+`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_ERROR_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`lookup`).
 
 ### Writes (`transactions/`)
 
@@ -542,7 +503,6 @@ interface SkippedResult {
 }
 
 function classifyError(error: unknown): SdkError
-function vaultAddress(): string
 function fetchVaultBox(appId: bigint): Promise<VaultBoxView>
 function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }>
 function refundWindowEndsAt(settledAt: bigint, window: bigint): bigint
@@ -569,14 +529,8 @@ function createCampaign(
 function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult>
 function verifyDeployment(): Promise<void>
 function pledge(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<WriteConfirmation>
-function pledgeGroup(
-  appId: bigint,
-  session: WalletSession,
-  amountMicroAlgos: bigint,
-): Promise<TransactionWithSigner[]>
 function cancelPledge(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation>
 function refund(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation>
-function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]>
 function claim(appId: bigint, session: WalletSession): Promise<WriteConfirmation>
 function deleteCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation>
 function settleOpen(appId: bigint, session: WalletSession): Promise<WriteConfirmation>
@@ -590,13 +544,13 @@ Creation sends `create`, then registers with the Registry in a second group beca
 
 `fetchVaultBox` throws `SdkError('lookup')` with code `vault-box-missing` when the box is missing, logging `vault.box.missing` at `debug`; a present box logs `vault.box` with the decoded state and read duration. A box with the wrong byte length throws `SdkError('state')` naming the app id and actual length, so `finalize` cannot underfund the sweep or route a refund on corrupted data. Network, auth, and server errors propagate.
 
-`pledgeGroup` and `refundGroup` return the built, unsigned transactions with the session signer attached and no group id, so an external signer can add them to a fresh composer; they never submit. `pledge` and `refund` are the build-and-send wrappers, including the indexer waits and stale-proof retry.
+`pledge` and `refund` are the build-and-send wrappers, including the indexer waits and stale-proof retry. The internal `pledgeGroup` and `refundGroup` builders return the same groups without sending.
 
 The wait after a confirmed write is best-effort: if the indexer or algod read is briefly unavailable, the SDK returns the confirmed result instead of reporting the write as failed, and the next read retries. Waits before a write still fail loudly, because a fresh tree cannot be built without the indexer.
 
 Every write helper resolves with a `WriteConfirmation`: the base32 `txIds`, the `confirmedRound` when the node returned it, and the operation-specific fields (`appId`, `position`, `amount`). `registerCampaign` composes a `SkippedResult` instead when it sends nothing, and `createCampaign` also returns the nested `registration` result. The frontend uses the round and first tx id for the success message and Lora link; the CLI prints both.
 
-Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `{ skipped: true, reason }` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
+Each send logs its operation request event (`<operation>.requested`) with the app id, sender, position or amount, route, minimum fee, and extra fee. The internal build-only `pledgeGroup` and `refundGroup` log `pledge.prepared` and `refund.prepared` with the transaction count and route. The success event (`<operation>.confirmed`, `campaign.create.created`/`.completed`, or `campaign.register.registered`) carries the sender, every tx id, and the elapsed milliseconds; a confirmation with no tx ids logs the same event at `warn`. `registerCampaign` returns `{ skipped: true, reason }` and logs `campaign.register.skipped` when there is no Registry or the campaign is already registered; create-time registration logs its own `campaign.register.requested`/`.registered` pair, and `deleteCampaign` logs `campaign.unregister.skipped` for a skipped unregister step while still sending the delete.
 
 ### Error and log model
 
@@ -646,7 +600,7 @@ class SdkError extends Error {
 
 Submission wrappers return `{ value } | { error: SdkError }` internally. `send` and `retryOnStaleProof` return the classified error without throwing; `submit` logs it and throws, so public writes still throw one `SdkError`. Callers inspect `outcome.error` instead of classifying the same failure again.
 
-`getSdkConfig` throws a validation `SdkError` before any chain call. `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
+`fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
 Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; a `pc` or `trace` also emits `contract.diagnostic` at `debug`. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
 
