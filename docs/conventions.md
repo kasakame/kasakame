@@ -170,13 +170,17 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
 - SDK production code imports `src/generated` only through `chain/clients.ts`
-  and `src/errors.ts`. `src/errors.ts` imports only the generated contract data.
+  and `src/errors.ts`. `src/errors.ts` imports only the generated contract data
+  and the operation types from `src/operations.ts`.
+- `src/operations.ts` sits below `errors`, `runtime`, and `chain`; it owns the
+  operation table and the operation names derived from its keys.
 - `src/errors.ts` sits below `runtime` and `chain`; both import it for the
-  error types, operation names, `SdkErrorCode`, lookup codes, and classifier.
-- The SDK dependency direction is `runtime <- chain <- claim-tree <- campaigns`;
-  `transactions/` sits above `chain/` and `claim-tree/`. `runtime/` and `chain/` do
-  not import `claim-tree/`, `campaigns/`, or `transactions/`; `claim-tree/` and
-  `campaigns/` do not import `transactions/`.
+  error types, `SdkErrorCode`, lookup codes, and classifier.
+- The SDK dependency direction is `operations <- errors <- runtime <- chain <-
+  claim-tree <- campaigns`; `transactions/` sits above `chain/` and
+  `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`,
+  `campaigns/`, or `transactions/`; `claim-tree/` and `campaigns/` do not import
+  `transactions/`.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
