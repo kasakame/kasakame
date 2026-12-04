@@ -1,8 +1,4 @@
-/**
- * The public operation table: every chain-facing task the SDK exposes, the function that implements it, and the events it logs.
- *
- * Operation keys are public: they appear on `SdkError.operation` and in event names, so they stay stable when a function is renamed. `fn` is the checked link to the actual export.
- */
+/** Public operation table; keys stay stable because SdkError.operation and event names use them. */
 
 /** Which logging surface an operation belongs to. */
 export type OperationKind = 'read' | 'write' | 'deployment'
