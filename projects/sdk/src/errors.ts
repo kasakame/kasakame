@@ -1,10 +1,47 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
-import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
+import { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 import type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation } from './operations.js'
 
 export { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 export type { ContractErrorCode } from './generated/contract-errors.js'
 export type { SdkDeploymentOperation, SdkOperation, SdkReadOperation, SdkWriteOperation }
+
+const CODES_BY_METHOD: Record<string, Record<string, readonly ContractErrorCode[]>> = CONTRACT_ERROR_CODES_BY_METHOD
+
+/** Contract names in the generated per-method error map. */
+export type ContractName = keyof typeof CONTRACT_ERROR_CODES_BY_METHOD
+
+/** ABI method names for one contract. */
+export type ContractMethod<C extends ContractName> = keyof (typeof CONTRACT_ERROR_CODES_BY_METHOD)[C]
+
+/** One contract and ABI method pair. */
+export type ContractMethodRef = { [C in ContractName]: readonly [C, ContractMethod<C>] }[ContractName]
+
+/* v8 ignore next -- typed contract and method names always exist in the generated map */
+function codesFor(contract: string, method: string): readonly ContractErrorCode[] {
+  return CODES_BY_METHOD[contract]?.[method] ?? []
+}
+
+/**
+ * The generated codes for one ABI method.
+ *
+ * @param contract The contract name.
+ * @param method The ABI method.
+ * @returns The sorted contract codes.
+ */
+export function contractErrorsFor<C extends ContractName>(contract: C, method: ContractMethod<C>): readonly ContractErrorCode[] {
+  return codesFor(contract, String(method))
+}
+
+/**
+ * The union of the generated codes for several ABI methods, without duplicates.
+ *
+ * @param refs The contract and method pairs.
+ * @returns The sorted contract codes.
+ */
+export function contractErrorsForMethods(refs: readonly ContractMethodRef[]): readonly ContractErrorCode[] {
+  return [...new Set(refs.flatMap(([contract, method]) => codesFor(contract, method)))].sort()
+}
 
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = 'contract' | 'lookup' | 'validation' | 'wallet' | 'session' | 'network' | 'registry' | 'state' | 'unknown'
@@ -15,19 +52,10 @@ export const LOOKUP_ERROR_CODES = ['campaign-not-found', 'campaign-not-indexed',
 /** Stable code for a read that could not resolve its resource. */
 export type LookupErrorCode = (typeof LOOKUP_ERROR_CODES)[number]
 
-/** Validation codes for caller input and SDK configuration. */
-export type ValidationErrorCode =
-  'sdk-not-configured' | 'missing-bytecode' | 'invalid-title' | 'invalid-metadata' | 'invalid-goal' | 'invalid-deadline' | 'invalid-amount'
+/** Validation codes for SDK configuration and package integrity. */
+export type ValidationErrorCode = 'sdk-not-configured' | 'missing-bytecode'
 
-export const VALIDATION_ERROR_CODES = [
-  'sdk-not-configured',
-  'missing-bytecode',
-  'invalid-title',
-  'invalid-metadata',
-  'invalid-goal',
-  'invalid-deadline',
-  'invalid-amount',
-] as const satisfies readonly ValidationErrorCode[]
+export const VALIDATION_ERROR_CODES = ['sdk-not-configured', 'missing-bytecode'] as const satisfies readonly ValidationErrorCode[]
 
 /** Stable code for a wallet failure. */
 export type WalletErrorCode = 'rejected' | 'dismissed'

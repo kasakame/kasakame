@@ -1,5 +1,5 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
-import { CREDIT_EXTRA_INNERS, MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { CREDIT_EXTRA_INNERS } from '@kasakame/constants'
 import type { TransactionWithSigner } from 'algosdk'
 import { hexToBytes } from 'algosdk'
 import type { TransactionComposer, WalletSession } from '../chain/clients.js'
@@ -33,13 +33,6 @@ async function buildPledgeGroup(
   amountMicroAlgos: bigint,
 ): Promise<{ composer: TransactionComposer; position: number; minFee: bigint; extraFee: bigint }> {
   const { algorand, registryAppId, vaultAppId } = getSdkConfig()
-  if (amountMicroAlgos < MIN_PLEDGE_MICRO_ALGOS || amountMicroAlgos > MAX_PLEDGE_MICRO_ALGOS) {
-    throw SdkError.fromCode(
-      'invalid-amount',
-      `pledge amount must be between ${String(MIN_PLEDGE_MICRO_ALGOS)} and ${String(MAX_PLEDGE_MICRO_ALGOS)} microAlgos`,
-      { operation: 'pledge', appId },
-    )
-  }
   const minFee = await fetchMinimumFee(algorand)
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)

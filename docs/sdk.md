@@ -73,7 +73,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry references the `src/events.ts` catalog entries it logs. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
+The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry references the `src/events.ts` catalog entries it logs and declares its operation-specific error codes. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
 
 Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Only operations have lifecycle events and an operation error contract.
 
@@ -140,9 +140,9 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
 - `src/events.ts` - the typed event catalog: every lifecycle, detail, and span event with its fixed level or `by-error-type`, and the derived `SdkEventName` union the logger accepts.
-- `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, and its catalog events. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
+- `src/operations.ts` - the public operation table: every operation key (the exported function name), its kind, its catalog events, its contract method references, and its operation-specific error codes. It also owns the universal families and `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds.
 - `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are the operation table keys.
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, and per-method map, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types from `src/operations.ts`.
+- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, per-method adapter, and `contractErrorsFor`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the phase maps and typed contexts derived from the operation table), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
@@ -162,7 +162,7 @@ import { SPECS_VERSION } from '@kasakame/sdk'
 It records the contracts package version the generated clients were built
 against. The same run emits `src/generated/contract-errors.ts` with each assert
 message paired with its code and the codes grouped by contract and ABI method;
-`src/errors.ts` consumes that data and keeps the per-method map internal.
+`src/errors.ts` consumes that data.
 
 ### Chain plumbing (`runtime/` and `chain/`)
 
@@ -556,7 +556,7 @@ Each send logs its operation request event (`<operation>.requested`) with the ap
 
 ### Error and log model
 
-`SdkError` is the only public failure type. `classifyError` turns an unknown chain, indexer, network, wallet, session, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites, `failValidation` for input failures, and `verifyDeployment` for a Registry mismatch.
+`SdkError` is the only public failure type. `classifyError` turns an unknown chain, indexer, network, wallet, session, or simulation failure into that type; it never logs and returns the same object when the supplied context adds nothing. It recognizes wallet rejections and dead sessions before the generic fallback, so consumers branch on `wallet` or `session` instead of matching vendor message text. The SDK constructs errors directly when it already knows the cause: `SdkError.fromCode` at construction sites and `validationFailure` for a missing bytecode spec.
 
 The wrappers split by ownership:
 
@@ -566,7 +566,6 @@ The wrappers split by ownership:
 | `send` | `{ value } \| { error }` | nothing for the final outcome |
 | `submit` | value, or throws | final failure, then throw |
 | `retryOnStaleProof` | `{ value } \| { error }` | retry event only |
-| `failValidation` | never | validation failure, then throw |
 
 `send` and `retryOnStaleProof` return the classified error because their callers decide: `createCampaign` treats `campaign-already-registered` as a skipped success, and `refund` re-routes when `isReroutable` matches. `read` and `submit` are public boundaries, so they decide the final outcome and throw.
 
@@ -612,7 +611,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | --- | --- | --- |
 | `contract` | A contract assert rejected the write. | `warn` |
 | `lookup` | A read could not resolve the resource: not found, not indexed, not a campaign, or vault box missing. | `warn` |
-| `validation` | Input or configuration was rejected before submission (bounds, spec missing, SDK not configured). | `warn` |
+| `validation` | The SDK configuration or package integrity was rejected before submission (spec missing, SDK not configured). | `warn` |
 | `wallet` | The wallet rejected or dismissed the signing request. | `warn` |
 | `session` | The wallet session is missing, expired, or disconnected. | `warn` |
 | `network` | The node or indexer was unreachable, timed out, was rate-limited, or returned a server error. | `error` |
@@ -620,13 +619,50 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 | `state` | On-chain state is missing or malformed, such as a vault field or box length. | `error` |
 | `unknown` | Anything the classifier does not recognize. | `error` |
 
+#### Operation error contract
+
+Every operation declares its operation-specific codes in `src/operations.ts`; the universal families are declared once in the same module:
+
+- Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
+- Every write can also fail with any `wallet` or `session` code.
+
+The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call. `createCampaign` composes the `verifyDeployment` contract because it verifies the Registry first. `validationFailure` accepts only the validation codes declared for its operation, so a new SDK validation throw cannot bypass the declaration.
+
+| Operation | Kind | Operation-specific families | Contract methods |
+| --- | --- | --- | --- |
+| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch | `Campaign.create`, `Registry.register` |
+| `registerCampaign` | write | contract | `Registry.register` |
+| `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch | - |
+| `pledge` | write | contract | `Campaign.pledge`, `ClaimsVault.credit` |
+| `cancelPledge` | write | contract | `Campaign.cancelPledge` |
+| `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
+| `claim` | write | contract | `Campaign.claim` |
+| `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete` |
+| `settleOpen` | write | contract | `ClaimsVault.settleOpen` |
+| `releaseClaimed` | write | contract | `ClaimsVault.releaseClaimed` |
+| `finalize` | write | contract; state: invalid-box | `ClaimsVault.finalize` |
+| `fetchChainTimestamp` | read | none | - |
+| `fetchCampaignHeader` | read | lookup: campaign-not-found, campaign-not-indexed; state: invalid-box | - |
+| `fetchCampaign` | read | lookup: campaign-not-found, campaign-not-indexed, not-a-campaign; state: invalid-box | - |
+| `listCampaigns` | read | state: invalid-box | - |
+| `fetchMyLeaves` | read | none | - |
+| `fetchMyPledgeTotal` | read | none | - |
+| `loadTree` | read | none | - |
+| `fetchPledges` | read | none | - |
+| `fetchSpends` | read | none | - |
+| `fetchVaultBox` | read | lookup: vault-box-missing; state: invalid-box | - |
+| `fetchVaultConfig` | read | state: missing-registry, missing-refund-window, missing-sweep-target | - |
+| `fetchRegisteredCampaignIds` | read | none | - |
+| `fetchCampaignIds` | read | none | - |
+| `isRegistered` | read | none | - |
+
 `src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/failure-log.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a public literal type with an internal typed list, and `SDK_ERROR_CODES` is their sorted public union.
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 
 `CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The map stays internal and feeds the operation error declaration. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
 
-The SDK preflights the contract's title, metadata URI, goal, deadline, and pledge bounds before building a group, so CLI and third-party callers fail before a wallet approval. The contract remains the source of truth.
+The contracts enforce the title, metadata URI, goal, deadline, and pledge bounds. The SDK forwards caller values unchanged; consumers such as the frontend validate input before calling it. The contract remains the source of truth.
 
 `settleOpen`, `releaseClaimed`, and `finalize` are the permissionless cleanup helpers. `settleOpen` settles a failed campaign whose creator is gone while the campaign app still exists, after which refunds go through the vault. `releaseClaimed` releases a claimed campaign's vault box, recovering its minimum balance; a missing box is a no-op. `finalize` sweeps a settled-failed campaign's residual to the sweep target and releases its box once the refund window closes or the box is fully paid out; it funds the residual payment's inner fee from the vault box.
 

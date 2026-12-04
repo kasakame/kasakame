@@ -1,6 +1,7 @@
-import type { SdkErrorType, SdkOperation, SdkWriteOperation, ValidationErrorCode } from '../errors.js'
+import type { SdkErrorOptions, SdkErrorType, SdkOperation } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
+import type { OperationValidationCode } from '../operations.js'
 import { getSdkLogger, logEvent } from '../runtime/log.js'
 import type { FailureEventContext, FailureEventError } from './events.js'
 import { failureEventFor } from './events.js'
@@ -105,19 +106,19 @@ export function fail(operation: SdkOperation, error: SdkError, extra: Record<str
 }
 
 /**
- * Log and throw a validation failure.
+ * Build a typed validation failure without logging.
  *
- * @param code The stable validation code.
+ * @param code The stable validation code, declared by the operation.
  * @param message The original failure message.
  * @param operation The operation that failed.
- * @param extra Operation-specific fields to merge into the failure event.
- * @throws {SdkError} Always.
+ * @param options Optional context and diagnostics.
+ * @returns The typed failure.
  */
-export function failValidation(
-  code: ValidationErrorCode,
+export function validationFailure<O extends SdkOperation>(
+  code: OperationValidationCode<O>,
   message: string,
-  operation: SdkWriteOperation,
-  extra: Record<string, unknown> = {},
-): never {
-  fail(operation, SdkError.fromCode(code, message, { operation }), extra)
+  operation: O,
+  options: Omit<SdkErrorOptions, 'code' | 'operation'> = {},
+): SdkError {
+  return SdkError.fromCode(code, message, { ...options, operation })
 }

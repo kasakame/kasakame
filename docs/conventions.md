@@ -106,7 +106,8 @@ projects/backend/src/
 ```text
 projects/sdk/src/
 ├── index.ts
-├── errors.ts          SdkError, error types, operation names, generated assert pairs, code families, classifier
+├── errors.ts          SdkError, error types, code families, lookup table, generated per-method adapter, classifier
+├── operations.ts      Operation table, error contracts, universal families, operationErrorCodes, and derived types
 ├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
 ├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, failure-log.ts,
 │                      events.ts, fees.ts, vault.ts, verify.ts
@@ -171,18 +172,19 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
   `features/<domain>/index.ts`.
 - SDK production code imports `src/generated` only through `chain/clients.ts`
   and `src/errors.ts`. `src/errors.ts` imports only the generated contract data
-  and the operation types from `src/operations.ts`.
-- `src/events.ts` sits below `operations`, `errors`, `runtime`, and `chain`; it
+  and the operation types, as types.
+- `src/events.ts` sits below `errors`, `operations`, `runtime`, and `chain`; it
   owns the event catalog and the `SdkEventName` union.
-- `src/operations.ts` sits below `errors`, `runtime`, and `chain`; it owns the
-  operation table and references the catalog events.
-- `src/errors.ts` sits below `runtime` and `chain`; both import it for the
-  error types, `SdkErrorCode`, lookup codes, and classifier.
-- The SDK dependency direction is `events <- operations <- errors <- runtime <-
-  chain <- claim-tree <- campaigns`; `transactions/` sits above `chain/` and
-  `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`,
-  `campaigns/`, or `transactions/`; `claim-tree/` and `campaigns/` do not import
-  `transactions/`.
+- `src/errors.ts` sits below `operations`, `runtime`, and `chain`; it owns the
+  error types, generated per-method adapter, lookup table, and classifier.
+- `src/operations.ts` sits below `runtime` and `chain`; it owns the operation
+  table, its error contracts, the universal families, `operationErrorCodes`, and
+  references the catalog events.
+- `events` and `errors` are the lowest SDK modules: `operations` imports both,
+  `runtime` imports `errors`, and `chain` imports `errors`, `operations`, and
+  `runtime`. `transactions/` sits above `chain/` and `claim-tree/`. `runtime/`
+  and `chain/` do not import `claim-tree/`, `campaigns/`, or `transactions/`;
+  `claim-tree/` and `campaigns/` do not import `transactions/`.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
