@@ -45,8 +45,8 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   `src/events.ts` owns the event catalog; `src/codes.ts` owns the code maps and
   types; `src/operations.ts` owns one named constant per operation, the operation
   table, kinds, events, and entry types; `src/errors.ts` holds the error behavior,
-  lookup table, matcher, classifier, and predicates; `spec/declarations.ts` holds
-  the spec-only per-operation errors, contract methods, and public roles;
+  lookup table, matcher, classifier, and predicates; `spec/` holds the spec-only
+  per-operation errors, contract methods, and public role registry;
   `src/chain/` holds generated clients, the read wrapper,
   logging, fees, vault reads, clock, and indexers;
   `src/runtime/` holds config and logging;
