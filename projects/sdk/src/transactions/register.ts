@@ -5,7 +5,7 @@ import { registryClientFor } from '../chain/clients.js'
 import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
-import { CODES } from '../errors.js'
+import { CONTRACT_CODES } from '../codes.js'
 import { REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
@@ -81,7 +81,7 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
   if ('error' in outcome) {
     const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
-    if (classified.code !== CODES.campaignAlreadyRegistered) fail(REGISTER_CAMPAIGN, classified)
+    if (classified.code !== CONTRACT_CODES.campaignAlreadyRegistered) fail(REGISTER_CAMPAIGN, classified)
     logWriteSkipped(REGISTER_CAMPAIGN, appId, 'already-registered', {
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),

@@ -1,7 +1,8 @@
-import type { SdkErrorCode, SdkErrorOptions, SdkErrorType } from '../errors.js'
+import type { SdkErrorCode, ValidationErrorCode } from '../codes.js'
+import type { SdkErrorOptions, SdkErrorType } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
-import type { OperationValidationCode, SdkOperationEntry } from '../operations.js'
+import type { SdkOperationEntry } from '../operations.js'
 import { getSdkLogger, logEvent } from '../runtime/log.js'
 
 /** Nested error object every failure event carries. */
@@ -128,10 +129,10 @@ export function fail(operation: SdkOperationEntry, error: SdkError, extra: Recor
  * @param options Optional context and diagnostics.
  * @returns The typed failure.
  */
-export function validationFailure<O extends SdkOperationEntry>(
-  code: OperationValidationCode<O['name']>,
+export function validationFailure(
+  code: ValidationErrorCode,
   message: string,
-  operation: O,
+  operation: SdkOperationEntry,
   options: Omit<SdkErrorOptions, 'code' | 'operation'> = {},
 ): SdkError {
   return SdkError.fromCode(code, message, { ...options, operation: operation.name })

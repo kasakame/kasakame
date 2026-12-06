@@ -67,23 +67,31 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts`, the generated contract error data through `src/errors.ts` and `src/metadata.ts`, and the vocabulary through `src/metadata.ts`. The lint zone enforces it.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts`, the generated contract error data through `src/codes.ts` and `src/errors.ts`, and the vocabulary through `src/events.ts`, `src/codes.ts`, and `src/operations.ts`. The lint zone enforces it.
 
 ### Operation contract
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation registry lives in `projects/sdk/src/metadata.ts`: it defines every event, every SDK-owned code family, the universal families, and every operation with its kind, event slots, contract methods, and operation-specific codes. It is a normal committed TypeScript module: `as const` keeps the literals, `satisfies` checks the shapes, and `typeof` derives the operation types. One named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table are exported from the same file; `src/operations.ts` re-exports them for internal callers. `SdkOperation` and its read, write, and deployment subsets derive from the table keys and kinds. The table stays internal; the spec generator reads `src/metadata.ts`.
+The operation registry lives in `projects/sdk/src/operations.ts`: it defines every operation with its kind and event slots. `src/events.ts` owns the event catalog, and `src/codes.ts` owns the code maps and types. They are normal committed TypeScript modules: `as const` keeps the literals, `satisfies` checks the shapes, and `typeof` derives the operation types. One named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table are exported from `src/operations.ts`. `SdkOperation` and its read, write, and deployment subsets derive from the table keys and kinds. The table stays internal; the spec declarations live in `projects/sdk/spec/declarations.ts`.
 
-Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Operation roles are generated from the schema; the non-operation roles stay hand-written. Only operations have lifecycle events and an operation error contract.
+Every public function has one role in `spec/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`; the non-operation roles are hand-written. Only operations have lifecycle events and an operation error contract.
 
 Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected lookup, skip, and partial outcomes; every other failure throws. Contract asserts classify as `contract` with a code from `CONTRACT_ERROR_CODES`; input bounds classify as `validation`, a program hash mismatch classifies as `registry`, missing on-chain state classifies as `state`, and wallet failures use `wallet` or `session`.
 
 #### Metadata schema
 
-`projects/sdk/src/metadata.ts` is the one editable vocabulary: every event name, level, kind, and catalog entry; every SDK-owned code family, code, and universal family; and every operation with its kind, event slots, contract methods, and operation-specific codes. It is normal TypeScript, committed and imported directly; there is no schema file and no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`; everything else is hand-written here. `src/events.ts`, `src/operations.ts`, and `src/errors.ts` re-export the values and add behavior. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and `CODES`, never a raw operation, event, or code string. An offline test checks cross-references, unused metadata, and the docs tables.
+The runtime vocabulary is split by owner:
 
-The metadata file is input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of `src/metadata.ts` plus the TypeScript signatures; it is never edited and the SDK does not import it.
+- `src/events.ts` — event names, levels, kinds, `SdkEventName`.
+- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, their types, and `SDK_ERROR_CODES`.
+- `src/operations.ts` — one named constant per operation, the `OPERATIONS` table, operation kinds, events, and entry types.
+
+They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
+
+The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built, not shipped, and is consumed only by the #741 spec generator and its tests. An offline test checks cross-references, unused metadata, and the docs tables.
+
+The spec declarations are input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of `src/index.ts` signatures, `src/events.ts`, `src/operations.ts`, and `spec/declarations.ts`; it is never edited and the SDK does not import it.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
 
@@ -145,16 +153,17 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/metadata.ts` - the editable vocabulary: events, SDK-owned codes, universal families, one named constant per operation, the `OPERATIONS` table, `OPERATION_ROLES`, `operationErrorCodes`, entry types, and the contract-code adapters. Normal TypeScript with `as const`, `satisfies`, and `typeof`; contract codes come from generated ARC-56 data.
-- `src/events.ts` - the typed event catalog: re-exports `EVENTS` and the event types from `src/metadata.ts`, including the derived `SdkEventName` union the logger accepts.
-- `src/operations.ts` - the public operation module: re-exports one generated constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table, with each entry carrying its name, kind, nested events, error families, and contract method references. It also owns `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` derive from the generated table keys and kinds, and the entry types are used by internal helpers.
-- `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are generated from the schema.
-- `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, `CONTRACT_CODES`, per-method adapter, and `contractErrorsFor`, the generated SDK `CODES` map and family lists, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
+- `src/events.ts` - the typed event catalog: every event name, level, kind, and the derived `SdkEventName` union the logger accepts.
+- `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
+- `src/operations.ts` - one named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`), the `OPERATIONS` table, operation kinds, nested events, and the derived entry types. It imports `EVENTS` from `src/events.ts`.
+- `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It imports the code maps from `src/codes.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations and skipped results), `index.ts` (barrel).
+- `spec/declarations.ts` - spec-only declarations: per-operation error families and contract methods, `operationErrorCodes`, and `OPERATION_ROLES`. Not built or shipped; consumed by the #741 spec generator and its tests.
+- `spec/public-api.ts` - spec-only public role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`.
 
 ### Specs version
 
@@ -200,7 +209,7 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 ### Logging
 
-The catalog below is the frozen contract for the SDK logger (#691). `src/metadata.ts` is the single source for these names and levels; `src/events.ts` re-exports it, and an offline test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
+The catalog below is the frozen contract for the SDK logger (#691). `src/events.ts` is the single source for these names and levels; an offline test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
 
 `debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 
@@ -628,7 +637,7 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 #### Operation error contract
 
-Every operation declares its operation-specific codes in `src/metadata.ts`; the universal families are declared in the same file:
+Every operation declares its operation-specific codes in `spec/declarations.ts`; the universal families are declared in the same file:
 
 - Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
 - Every write can also fail with any `wallet` or `session` code.

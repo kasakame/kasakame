@@ -40,8 +40,9 @@ export default createBaseConfig(import.meta.dirname, {
         'src/**/test-fixtures.ts',
         'src/test/**',
         'src/chain/clients.ts',
+        'src/codes.ts',
         'src/errors.ts',
-        'src/metadata.ts',
+        'src/index.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {
@@ -85,9 +86,16 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
-      files: ['src/metadata.ts'],
+      files: ['src/operations.ts'],
       rules: {
-        // One vocabulary table; splitting it would reintroduce the import hop this file removes.
+        // One operation constant per public action; splitting them would fragment the registry.
+        'max-lines': 'off',
+      },
+    },
+    {
+      files: ['spec/declarations.ts'],
+      rules: {
+        // Spec declarations mirror the operation table one entry per operation.
         'max-lines': 'off',
       },
     },

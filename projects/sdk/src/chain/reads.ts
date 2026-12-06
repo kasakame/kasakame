@@ -1,4 +1,5 @@
-import type { LookupErrorCode, LookupSkipReason, SdkError } from '../errors.js'
+import type { LookupErrorCode } from '../codes.js'
+import type { LookupSkipReason, SdkError } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import type { SdkDeploymentEntry, SdkReadEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'

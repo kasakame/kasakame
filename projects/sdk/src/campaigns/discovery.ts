@@ -1,7 +1,7 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
 import { logReadSuccess, read } from '../chain/reads.js'
-import { CODES } from '../errors.js'
+import { LOOKUP_CODES } from '../codes.js'
 import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_IDS, FETCH_REGISTERED_CAMPAIGN_IDS, IS_REGISTERED } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -71,7 +71,7 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as 404 rather than an empty value.
-  const registrant = await read({ operation: IS_REGISTERED, appId, skip: CODES.vaultBoxMissing }, () =>
+  const registrant = await read({ operation: IS_REGISTERED, appId, skip: LOOKUP_CODES.vaultBoxMissing }, () =>
     registryClient.state.box.registered.value(appId),
   )
   const registered = registrant !== undefined

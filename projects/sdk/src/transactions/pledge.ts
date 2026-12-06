@@ -11,7 +11,8 @@ import { vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { MAX_TREE_SIZE, clearTreeCache, frontierForPledge, loadTree, pathBlobForRefund, pledgeOpUpIterations } from '../claim-tree/index.js'
-import { CODES, SdkError } from '../errors.js'
+import { CONTRACT_CODES } from '../codes.js'
+import { SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { CANCEL_PLEDGE, PLEDGE } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -42,7 +43,7 @@ async function buildPledgeGroup(
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
-    throw SdkError.fromCode(CODES.campaignReachedMaximumSize, 'campaign reached maximum size', {
+    throw SdkError.fromCode(CONTRACT_CODES.campaignReachedMaximumSize, 'campaign reached maximum size', {
       operation: PLEDGE.name,
       appId,
     })

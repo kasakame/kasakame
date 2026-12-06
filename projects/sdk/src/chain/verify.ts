@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
-import { CODES, SdkError, classifyError } from '../errors.js'
+import { REGISTRY_CODES, VALIDATION_CODES } from '../codes.js'
+import { SdkError, classifyError } from '../errors.js'
 import { VERIFY_DEPLOYMENT } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
@@ -20,7 +21,7 @@ const UINT64_BYTES = 8
 function campaignProgramHash(): Uint8Array {
   const { byteCode } = APP_SPEC
   if (byteCode === undefined) {
-    throw validationFailure(CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', VERIFY_DEPLOYMENT)
+    throw validationFailure(VALIDATION_CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', VERIFY_DEPLOYMENT)
   }
   const approval = base64ToBytes(byteCode.approval)
   const clear = base64ToBytes(byteCode.clear)
@@ -60,7 +61,7 @@ export function verifyDeployment(): Promise<void> {
     if (registryHash === undefined || bytesToHex(registryHash) !== bytesToHex(expectedHash)) {
       const registryHex = registryHash === undefined ? 'missing' : bytesToHex(registryHash)
       throw SdkError.fromCode(
-        CODES.hashMismatch,
+        REGISTRY_CODES.hashMismatch,
         `the Registry expects Campaign program hash ${registryHex}, but this SDK ships contracts ${SPECS_VERSION} (${bytesToHex(expectedHash)})`,
         { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
       )

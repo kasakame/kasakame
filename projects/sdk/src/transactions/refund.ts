@@ -11,7 +11,8 @@ import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } fro
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
-import { CODES, SdkError, isReroutable } from '../errors.js'
+import { LOOKUP_CODES } from '../codes.js'
+import { SdkError, isReroutable } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { REFUND } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -43,7 +44,7 @@ async function buildRefundGroup(
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })

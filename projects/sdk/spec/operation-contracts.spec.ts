@@ -1,28 +1,35 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { read } from './chain/reads.js'
-import type { SdkErrorCode, SdkOperation } from './errors.js'
+import { read } from '../src/chain/reads.js'
+import type { SdkErrorCode } from '../src/codes.js'
 import {
   CONTRACT_CODES,
-  CONTRACT_ERRORS,
-  SDK_CODES,
-  SDK_ERROR_CODES,
-  SdkError,
   contractErrorsFor,
   contractErrorsForMethods,
-  typeForCode,
-} from './errors.js'
-import { EVENTS } from './events.js'
-import type { OperationErrors } from './operations.js'
+  LOOKUP_CODES,
+  NETWORK_CODES,
+  REGISTRY_CODES,
+  SDK_ERROR_CODES,
+  SESSION_CODES,
+  STATE_CODES,
+  VALIDATION_CODES,
+  WALLET_CODES,
+} from '../src/codes.js'
+import { SdkError, typeForCode } from '../src/errors.js'
+import { EVENTS } from '../src/events.js'
+import { CONTRACT_ERRORS } from '../src/generated/contract-errors.js'
+import type { SdkOperation } from '../src/operations.js'
+import { OPERATIONS } from '../src/operations.js'
+import { send } from '../src/transactions/submit.js'
+import type { OperationErrors, OperationSpec } from './declarations.js'
 import {
-  OPERATIONS,
   OPERATION_ERROR_FAMILIES,
+  OPERATION_SPECS,
+  operationErrorCodes,
   UNIVERSAL_OPERATION_ERROR_CODES,
   WRITE_OPERATION_ERROR_CODES,
-  operationErrorCodes,
-} from './operations.js'
-import { send } from './transactions/submit.js'
+} from './declarations.js'
 
 const DOCS = readFileSync(new URL('../../../docs/sdk.md', import.meta.url), 'utf8')
 
@@ -68,23 +75,27 @@ async function observe(operation: SdkOperation, failure: Error): Promise<SdkErro
   return error
 }
 
+function specFor(operation: SdkOperation): OperationSpec {
+  return OPERATION_SPECS[operation]
+}
+
 function familyList(operation: SdkOperation): string {
-  const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
+  const { errors, contract } = specFor(operation)
   const families: string[] = []
   for (const family of OPERATION_ERROR_FAMILIES) {
-    const codes = errors[family]
-    if (codes === undefined || codes.length === 0) continue
-    families.push(family === 'contract' ? family : `${family}: ${codes.join(', ')}`)
+    if (family === 'state' && contract.length > 0) families.push('contract')
+    const codes: readonly SdkErrorCode[] = errors[family] ?? []
+    if (codes.length > 0) families.push(`${family}: ${codes.join(', ')}`)
   }
   return families.length === 0 ? 'none' : families.join('; ')
 }
 
 function methodList(operation: SdkOperation): string {
-  const refs = OPERATIONS[operation].contract
-  return refs.length === 0 ? '-' : refs.map(([contract, method]) => `\`${contract}.${method}\``).join(', ')
+  const { contract } = specFor(operation)
+  return contract.length === 0 ? '-' : contract.map(([contractName, method]) => `\`${contractName}.${method}\``).join(', ')
 }
 
-const SRC_DIR = new URL('./', import.meta.url)
+const SRC_DIR = new URL('../src/', import.meta.url)
 
 function sourceFiles(directory: URL): { path: string; source: string }[] {
   const files: { path: string; source: string }[] = []
@@ -98,7 +109,9 @@ function sourceFiles(directory: URL): { path: string; source: string }[] {
       !entry.name.endsWith('.ts') ||
       entry.name.endsWith('.spec.ts') ||
       entry.name === 'test-fixtures.ts' ||
-      entry.name === 'metadata.ts'
+      entry.name === 'operations.ts' ||
+      entry.name === 'events.ts' ||
+      entry.name === 'codes.ts'
     ) {
       continue
     }
@@ -125,28 +138,43 @@ describe('contractErrorsFor', () => {
   })
 
   it('keeps SDK and contract code symbols distinct', () => {
-    expect(Object.keys(SDK_CODES).filter((symbol) => symbol in CONTRACT_CODES)).toStrictEqual([])
+    const sdkSymbols = Object.keys({
+      ...VALIDATION_CODES,
+      ...LOOKUP_CODES,
+      ...STATE_CODES,
+      ...REGISTRY_CODES,
+      ...WALLET_CODES,
+      ...SESSION_CODES,
+      ...NETWORK_CODES,
+    })
+    expect(sdkSymbols.filter((symbol) => symbol in CONTRACT_CODES)).toStrictEqual([])
   })
 })
 
 describe('operation error contract', () => {
+  it('covers every operation', () => {
+    expect(Object.keys(OPERATION_SPECS).sort()).toStrictEqual(OPERATION_NAMES.sort())
+  })
+
   it('derives contract codes only from the generated methods', () => {
     for (const operation of OPERATION_NAMES) {
-      const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
-      expect(errors.contract ?? []).toStrictEqual(contractErrorsForMethods(OPERATIONS[operation].contract))
+      const spec = OPERATION_SPECS[operation]
+      const codes = operationErrorCodes(OPERATIONS[operation])
+      for (const code of contractErrorsForMethods(spec.contract)) expect(codes).toContain(code)
+      expect(codes).toStrictEqual([...new Set(codes)].sort((left, right) => left.localeCompare(right)))
     }
   })
 
   it('composes the deployment error contract into createCampaign', () => {
-    const create = OPERATIONS.createCampaign.errors
-    const verify = OPERATIONS.verifyDeployment.errors
+    const create = OPERATION_SPECS.createCampaign.errors
+    const verify = OPERATION_SPECS.verifyDeployment.errors
     for (const code of verify.validation) expect(create.validation).toContain(code)
     expect(create.registry).toStrictEqual(verify.registry)
   })
 
   it('declares universal families once', () => {
     for (const operation of OPERATION_NAMES) {
-      const { errors }: { errors: OperationErrors } = OPERATIONS[operation]
+      const { errors }: { errors: OperationErrors } = OPERATION_SPECS[operation]
       expect(errors.network).toBeUndefined()
       expect(errors.wallet).toBeUndefined()
       expect(errors.session).toBeUndefined()
@@ -156,13 +184,13 @@ describe('operation error contract', () => {
 
   it('declares every code in the public union', () => {
     for (const operation of OPERATION_NAMES) {
-      for (const code of operationErrorCodes(operation)) expect(SDK_ERROR_CODES).toContain(code)
+      for (const code of operationErrorCodes(OPERATIONS[operation])) expect(SDK_ERROR_CODES).toContain(code)
     }
   })
 
   it('adds the universal families to every operation and wallet and session to writes', () => {
     for (const operation of OPERATION_NAMES) {
-      const codes = operationErrorCodes(operation)
+      const codes = operationErrorCodes(OPERATIONS[operation])
       for (const code of UNIVERSAL_OPERATION_ERROR_CODES) expect(codes).toContain(code)
       const isWrite = OPERATIONS[operation].kind === 'write'
       for (const code of WRITE_OPERATION_ERROR_CODES) expect(codes.includes(code)).toBe(isWrite)
@@ -171,7 +199,7 @@ describe('operation error contract', () => {
 
   it('exercises every declared and universal code at the operation boundary', async () => {
     for (const operation of OPERATION_NAMES) {
-      for (const code of operationErrorCodes(operation)) {
+      for (const code of operationErrorCodes(OPERATIONS[operation])) {
         const error = await observe(operation, failureFor(code))
         expect(error.code, `${operation} ${code}`).toBe(code)
       }
@@ -191,7 +219,7 @@ describe('operation error contract', () => {
     }
   })
 
-  it('uses schema symbols instead of raw names in production code', () => {
+  it('uses metadata symbols instead of raw names in production code', () => {
     const raw = [...Object.keys(OPERATIONS), ...Object.values(EVENTS).map((event) => event.name), ...SDK_ERROR_CODES]
     const hits: string[] = []
     for (const file of sourceFiles(SRC_DIR)) {

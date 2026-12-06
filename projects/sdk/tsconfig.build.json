@@ -11,6 +11,7 @@
     "src/**/*.vectors.ts",
     "src/**/test-fixtures.ts",
     "src/test/**",
+    "spec/**",
     "test/**",
     "scripts/**",
     "vitest.setup.ts"

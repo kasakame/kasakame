@@ -1,16 +1,7 @@
-import type { ContractErrorCode } from './generated/contract-errors.js'
-import { CONTRACT_ERROR_CODES, CONTRACT_ERRORS } from './generated/contract-errors.js'
-import type {
-  DerivedErrorFamily,
-  LookupErrorCode,
-  SdkCodeFamily,
-  SdkDeploymentEntry,
-  SdkErrorCode,
-  SdkOperation,
-  SdkReadEntry,
-} from './metadata.js'
+import type { DerivedErrorFamily, LookupErrorCode, SdkCodeFamily, SdkErrorCode } from './codes.js'
 import {
-  CODES,
+  CONTRACT_CODES,
+  CONTRACT_ERROR_CODES,
   LOOKUP_CODES,
   LOOKUP_ERROR_CODES,
   NETWORK_CODES,
@@ -22,41 +13,10 @@ import {
   VALIDATION_ERROR_CODES,
   WALLET_CODES,
   WALLET_ERROR_CODES,
-} from './metadata.js'
-
-export { CONTRACT_CODES, CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
-export type { ContractErrorCode } from './generated/contract-errors.js'
-export {
-  CODES,
-  contractErrorsFor,
-  contractErrorsForMethods,
-  LOOKUP_ERROR_CODES,
-  NETWORK_ERROR_CODES,
-  REGISTRY_ERROR_CODES,
-  SDK_CODES,
-  SDK_ERROR_CODES,
-  SESSION_ERROR_CODES,
-  STATE_ERROR_CODES,
-  VALIDATION_ERROR_CODES,
-  WALLET_ERROR_CODES,
-} from './metadata.js'
-export type {
-  ContractMethod,
-  ContractMethodRef,
-  ContractName,
-  LookupErrorCode,
-  NetworkErrorCode,
-  RegistryErrorCode,
-  SdkDeploymentOperation,
-  SdkErrorCode,
-  SdkOperation,
-  SdkReadOperation,
-  SdkWriteOperation,
-  SessionErrorCode,
-  StateErrorCode,
-  ValidationErrorCode,
-  WalletErrorCode,
-} from './metadata.js'
+} from './codes.js'
+import type { ContractErrorCode } from './generated/contract-errors.js'
+import { CONTRACT_ERRORS } from './generated/contract-errors.js'
+import type { SdkDeploymentEntry, SdkOperation, SdkReadEntry } from './operations.js'
 
 /** Stable category of an SDK failure, driving recovery and user-facing copy. */
 export type SdkErrorType = DerivedErrorFamily | SdkCodeFamily | 'unknown'
@@ -203,7 +163,7 @@ export function lookupError(operation: SdkReadEntry | SdkDeploymentEntry, code: 
   return SdkError.fromCode(code, LOOKUP_ERRORS[code].message(appId), { operation: operation.name, appId })
 }
 
-const STALE_PROOF_CODES: ReadonlySet<SdkErrorCode> = new Set([CODES.staleOrForgedFrontier, CODES.proofDoesNotMatchRoot])
+const STALE_PROOF_CODES: ReadonlySet<SdkErrorCode> = new Set([CONTRACT_CODES.staleOrForgedFrontier, CONTRACT_CODES.proofDoesNotMatchRoot])
 
 /**
  * Whether the failure is a stale proof that can be retried.
@@ -222,7 +182,7 @@ export function isStaleProof(error: SdkError): boolean {
  * @returns True for a lookup failure or a closed campaign.
  */
 export function isReroutable(error: SdkError): boolean {
-  return error.type === 'lookup' || error.code === CODES.campaignIsNotOpen
+  return error.type === 'lookup' || error.code === CONTRACT_CODES.campaignIsNotOpen
 }
 
 // Longest text first so a generic assert cannot win over a more specific one.

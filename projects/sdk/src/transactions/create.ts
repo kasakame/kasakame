@@ -4,8 +4,8 @@ import { logFailure } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
+import { CONTRACT_CODES } from '../codes.js'
 import type { SdkError } from '../errors.js'
-import { CODES } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { CREATE_CAMPAIGN, REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -35,7 +35,7 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
   const outcome = await send(REGISTER_CAMPAIGN, () => sendRegistration(appId, session), appId)
   if ('error' in outcome) {
     const classified = outcome.error
-    if (classified.code === CODES.campaignAlreadyRegistered) {
+    if (classified.code === CONTRACT_CODES.campaignAlreadyRegistered) {
       logWriteSkipped(REGISTER_CAMPAIGN, appId, 'already-registered', {
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),

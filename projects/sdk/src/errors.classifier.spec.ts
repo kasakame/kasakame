@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CONTRACT_ERRORS, SdkError, classifyError } from './errors.js'
+import { SdkError, classifyError } from './errors.js'
+import { CONTRACT_ERRORS } from './generated/contract-errors.js'
 import { logicError } from './test/logic-error.js'
 
 describe('classifyError', () => {

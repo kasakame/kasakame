@@ -52,7 +52,7 @@ zones and naming were introduced in #504 and recorded here for #508.
 | `cli`       | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID      | `src/index.ts`                                                           |
 | `backend`   | Optional Fastify + Postgres auth, profiles, settings, and uploads              | `src/index.ts`; `app.ts` composes the service                            |
 
-SDK metadata imports go through `events.ts`, `operations.ts`, and `public-api.ts`.
+SDK runtime metadata imports go through `events.ts`, `codes.ts`, and `operations.ts`; spec declarations live under `spec/`.
 | `utils`     | Private repo-local and test helpers; never published                           | `.` (`program-hash.ts`) and `./testing`                                  |
 | `docs`      | Technical docs and this layout contract                                        | `docs/`                                                                  |
 
@@ -107,13 +107,15 @@ projects/backend/src/
 
 ```text
 projects/sdk/
+├── spec/
+│   ├── declarations.ts  Spec-only per-operation errors, contract refs, roles
+│   └── public-api.ts     Spec-only public role registry
 └── src/
     ├── index.ts
-    ├── metadata.ts     Editable vocabulary: events, codes, operations, roles, entry types
-    ├── errors.ts       SdkError, lookup table, matcher, classifier; re-exports metadata codes
-    ├── events.ts       Re-exports the metadata event catalog and SdkEventName
-    ├── operations.ts   Re-exports metadata operation constants, table, types, and operationErrorCodes
-    ├── public-api.ts   Public role registry; operation roles come from metadata
+    ├── events.ts       Event catalog: EVENTS, SdkEventName, event types
+    ├── codes.ts        Code maps and types, CONTRACT_CODES, SDK_ERROR_CODES
+    ├── operations.ts   Operation constants, OPERATIONS, operation types
+    ├── errors.ts       SdkError, lookup table, matcher, classifier
     ├── campaigns/      decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
     ├── chain/          clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts,
     │                   failure-log.ts, fees.ts, vault.ts, verify.ts
@@ -123,10 +125,10 @@ projects/sdk/
     │                   cleanup.ts, confirmation.ts, write-log.ts, index.ts
     ├── runtime/        config.ts, log.ts, specs-version.ts
     └── generated/      Gitignored codegen output; production imports go through `chain/clients.ts`,
-                        `errors.ts`, and `metadata.ts`
+                        `codes.ts`, and `errors.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data. The `spec/` folder is not built or shipped.
 
 #### CLI
 
@@ -178,26 +180,25 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
 - SDK production code imports generated clients only through `chain/clients.ts`
-  and generated contract error data only through `src/errors.ts` and
-  `src/metadata.ts`.
-- `src/metadata.ts` is the vocabulary module: events, codes, universal families,
-  operation constants, the table, roles, and entry types. It imports only the
-  generated contract error data and sits below `errors`, `operations`, `runtime`,
-  and `chain`.
-- `src/events.ts` sits below `errors`, `operations`, `runtime`, and `chain`; it
-  re-exports the metadata event catalog and the `SdkEventName` union.
+  and generated contract error data only through `src/codes.ts` and
+  `src/errors.ts`.
+- `src/events.ts` owns the event catalog and the `SdkEventName` union. It imports
+  nobody in the SDK.
+- `src/codes.ts` owns the code maps, types, sorted lists, contract symbols, and
+  contract-code adapters. It imports only the generated contract error data.
 - `src/errors.ts` sits below `operations`, `runtime`, and `chain`; it owns the
-  error behavior, lookup table, and classifier and re-exports the metadata code
-  maps.
-- `src/operations.ts` sits below `runtime` and `chain`; it re-exports the
-  metadata operation constants, table, entry types, universal families, and
-  `operationErrorCodes`.
-- `metadata` and `errors` are the lowest SDK modules: `operations` imports
-  metadata, `runtime` imports `errors`, and `chain` imports `errors`,
-  `operations`, and `runtime`. `transactions/` sits above `chain/` and
-  `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`, `campaigns/`,
-  or `transactions/`; `claim-tree/` and `campaigns/` do not import
+  error behavior, lookup table, and classifier and imports the code maps from
+  `src/codes.ts`.
+- `src/operations.ts` sits below `runtime` and `chain`; it owns one constant per
+  operation, the `OPERATIONS` table, kinds, events, and entry types.
+- `events` and `codes` are the lowest SDK modules: `operations` imports events,
+  `errors` imports codes, `runtime` imports `errors`, and `chain` imports
+  `codes`, `errors`, `operations`, and `runtime`. `transactions/` sits above
+  `chain/` and `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`,
+  `campaigns/`, or `transactions/`; `claim-tree/` and `campaigns/` do not import
   `transactions/`.
+- `spec/` imports `src` for types and values; `src` never imports `spec/`. The
+  spec folder is not built or shipped.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.

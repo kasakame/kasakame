@@ -5,7 +5,8 @@ import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, vaultBoxRef } from '../chain/vault.js'
-import { CODES, SdkError } from '../errors.js'
+import { LOOKUP_CODES } from '../codes.js'
+import { SdkError } from '../errors.js'
 import { FINALIZE, RELEASE_CLAIMED, SETTLE_OPEN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -92,7 +93,7 @@ export async function finalize(appId: bigint, session: WalletSession): Promise<W
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
   const extraInners = box !== undefined && box.paidIn > box.paidOut ? 1n : 0n
