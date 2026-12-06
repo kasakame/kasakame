@@ -11,9 +11,10 @@ import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } fro
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
-import { CODES, SdkError, isReroutable } from '../errors.js'
+import { LOOKUP_CODES } from '../codes.js'
+import { SdkError, isReroutable } from '../errors.js'
 import { EVENTS } from '../events.js'
-import { OPERATIONS } from '../operations.js'
+import { REFUND } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
@@ -43,7 +44,7 @@ async function buildRefundGroup(
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
@@ -106,7 +107,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   const started = Date.now()
   const attempt = async (): Promise<WriteConfirmation> => {
     const { composer, route, minFee, extraFee } = await buildRefundGroup(appId, session, leaf)
-    logWriteAttempt(OPERATIONS.refund, {
+    logWriteAttempt(REFUND, {
       appId,
       sender: session.address,
       position: leaf.position,
@@ -119,11 +120,11 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
     return confirmationFromResult(result, { position: leaf.position, amount: leaf.amount })
   }
 
-  const outcome = await retryOnStaleProof(attempt, OPERATIONS.refund, appId, { position: leaf.position, amount: leaf.amount })
+  const outcome = await retryOnStaleProof(attempt, REFUND, appId, { position: leaf.position, amount: leaf.amount })
   let confirmation: WriteConfirmation
   if ('error' in outcome) {
     const classified = outcome.error
-    if (!isReroutable(classified)) fail(OPERATIONS.refund, classified)
+    if (!isReroutable(classified)) fail(REFUND, classified)
     logEvent(EVENTS.refundReroute, {
       appId: appId.toString(),
       type: classified.type,
@@ -134,8 +135,8 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
       amount: leaf.amount.toString(),
     })
     // The box settled or the campaign vanished between our read and the send: re-read the box and route once more.
-    const retry = await retryOnStaleProof(attempt, OPERATIONS.refund, appId, { position: leaf.position, amount: leaf.amount })
-    if ('error' in retry) fail(OPERATIONS.refund, retry.error)
+    const retry = await retryOnStaleProof(attempt, REFUND, appId, { position: leaf.position, amount: leaf.amount })
+    if ('error' in retry) fail(REFUND, retry.error)
     confirmation = retry.value
   } else {
     confirmation = outcome.value
@@ -145,6 +146,6 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   if (confirmation.confirmedRound !== undefined) {
     await waitForIndexerRound(confirmation.confirmedRound)
   }
-  logWriteConfirmed(OPERATIONS.refund, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(REFUND, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

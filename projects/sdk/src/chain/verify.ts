@@ -1,7 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64ToBytes, bytesToHex } from 'algosdk'
-import { CODES, SdkError, classifyError } from '../errors.js'
-import { OPERATIONS } from '../operations.js'
+import { REGISTRY_CODES, VALIDATION_CODES } from '../codes.js'
+import { SdkError, classifyError } from '../errors.js'
+import { VERIFY_DEPLOYMENT } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
@@ -20,7 +21,7 @@ const UINT64_BYTES = 8
 function campaignProgramHash(): Uint8Array {
   const { byteCode } = APP_SPEC
   if (byteCode === undefined) {
-    throw validationFailure(CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', OPERATIONS.verifyDeployment)
+    throw validationFailure(VALIDATION_CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', VERIFY_DEPLOYMENT)
   }
   const approval = base64ToBytes(byteCode.approval)
   const clear = base64ToBytes(byteCode.clear)
@@ -40,18 +41,18 @@ function campaignProgramHash(): Uint8Array {
 export function verifyDeployment(): Promise<void> {
   const { algorand, registryAppId } = getSdkConfig()
   if (registryAppId === 0n) {
-    logReadSkip(OPERATIONS.verifyDeployment, 'no-registry')
+    logReadSkip(VERIFY_DEPLOYMENT, 'no-registry')
     return Promise.resolve()
   }
-  return read({ operation: OPERATIONS.verifyDeployment, appId: registryAppId }, async () => {
+  return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId }, async () => {
     let registryHash: Uint8Array | undefined
     try {
       const registry = new RegistryClient({ algorand, appId: registryAppId })
       registryHash = (await registry.state.global.campaignProgramHash()).asByteArray()
     } catch (error) {
-      const classified = classifyError(error, { operation: OPERATIONS.verifyDeployment.name, appId: registryAppId })
+      const classified = classifyError(error, { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId })
       const message = `could not read the Registry campaign program hash: ${classified.message}`
-      const context = { operation: OPERATIONS.verifyDeployment.name, appId: registryAppId, cause: error, details: error }
+      const context = { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId, cause: error, details: error }
       throw classified.code === undefined
         ? SdkError.fromType(classified.type, message, context)
         : SdkError.fromCode(classified.code, message, context)
@@ -60,12 +61,12 @@ export function verifyDeployment(): Promise<void> {
     if (registryHash === undefined || bytesToHex(registryHash) !== bytesToHex(expectedHash)) {
       const registryHex = registryHash === undefined ? 'missing' : bytesToHex(registryHash)
       throw SdkError.fromCode(
-        CODES.hashMismatch,
+        REGISTRY_CODES.hashMismatch,
         `the Registry expects Campaign program hash ${registryHex}, but this SDK ships contracts ${SPECS_VERSION} (${bytesToHex(expectedHash)})`,
-        { operation: OPERATIONS.verifyDeployment.name, appId: registryAppId },
+        { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
       )
     }
-    logReadSuccess(OPERATIONS.verifyDeployment, {
+    logReadSuccess(VERIFY_DEPLOYMENT, {
       registryAppId: registryAppId.toString(),
       specsVersion: SPECS_VERSION,
       programHash: bytesToHex(expectedHash),

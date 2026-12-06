@@ -67,17 +67,31 @@ The frontend exposes the SDK through `src/lib/claimtree.ts`, `src/lib/campaign.t
 
 ## Public API surface
 
-The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts` and the generated error data only through `src/errors.ts`. The lint zone enforces it.
+The barrel file `src/index.ts` exports everything below. Generated clients live in `src/generated/` (gitignored) and are regenerated from the installed `@kasakame/contracts` ARC-56 specs; production code imports the clients only through `src/chain/clients.ts`, the generated contract error data through `src/codes.ts` and `src/errors.ts`, and the vocabulary through `src/events.ts`, `src/codes.ts`, and `src/operations.ts`. The lint zone enforces it.
 
 ### Operation contract
 
 The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
-The operation table in `src/operations.ts` is the runtime registry behind the operation types: its keys are the public operation names and the exported function names, and each entry carries its name, references the `src/events.ts` catalog entries it logs, and declares its operation-specific error codes. Internal helpers take the operation entry, so call sites do not repeat the name. `SdkOperation` and its read, write, and deployment subsets derive from those keys and kinds. The table stays internal; the spec generator reads it from source.
+The operation registry lives in `projects/sdk/src/operations.ts`: it defines every operation with its kind and event slots. `src/events.ts` owns the event catalog, and `src/codes.ts` owns the code maps and types. They are normal committed TypeScript modules: `as const` keeps the literals, `satisfies` checks the shapes, and `typeof` derives the operation types. One named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table are exported from `src/operations.ts`. `SdkOperation` and its read, write, and deployment subsets derive from the table keys and kinds. The table stays internal; the spec declarations live in `projects/sdk/spec/declarations.ts`.
 
-Every public function has one role in `src/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`. Only operations have lifecycle events and an operation error contract.
+Every public function has one role in `spec/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`; the non-operation roles are hand-written. Only operations have lifecycle events and an operation error contract.
 
 Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected lookup, skip, and partial outcomes; every other failure throws. Contract asserts classify as `contract` with a code from `CONTRACT_ERROR_CODES`; input bounds classify as `validation`, a program hash mismatch classifies as `registry`, missing on-chain state classifies as `state`, and wallet failures use `wallet` or `session`.
+
+#### Metadata schema
+
+The runtime vocabulary is split by owner:
+
+- `src/events.ts` — event names, levels, kinds, `SdkEventName`.
+- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, their types, and `SDK_ERROR_CODES`.
+- `src/operations.ts` — one named constant per operation, the `OPERATIONS` table, operation kinds, events, and entry types.
+
+They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
+
+The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built, not shipped, and is consumed only by the #741 spec generator and its tests. An offline test checks cross-references, unused metadata, and the docs tables.
+
+The spec declarations are input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of `src/index.ts` signatures, `src/events.ts`, `src/operations.ts`, and `spec/declarations.ts`; it is never edited and the SDK does not import it.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
 
@@ -139,15 +153,17 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
-- `src/events.ts` - the typed event catalog: every lifecycle, detail, and span event with its fixed level or `by-error-type`, and the derived `SdkEventName` union the logger accepts.
-- `src/operations.ts` - the public operation table: every operation key (the exported function name), its name, its kind, its catalog events, its contract method references, and its operation-specific error codes. It also owns the universal families and `operationErrorCodes`. `SdkOperation`, `SdkWriteOperation`, `SdkReadOperation`, and `SdkDeploymentOperation` are derived from the table keys and kinds, and the entry types are used by internal helpers.
-- `src/public-api.ts` - the role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`; operation roles are the operation table keys.
-- `src/errors.ts` - the error module: `SdkError`, `SdkErrorType`, `SdkErrorCode`, the generated assert pairs, codes, `CONTRACT_CODES`, per-method adapter, and `contractErrorsFor`, the SDK `CODES` map, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It re-exports the operation types.
+- `src/events.ts` - the typed event catalog: every event name, level, kind, and the derived `SdkEventName` union the logger accepts.
+- `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
+- `src/operations.ts` - one named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`), the `OPERATIONS` table, operation kinds, nested events, and the derived entry types. It imports `EVENTS` from `src/events.ts`.
+- `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It imports the code maps from `src/codes.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
-- `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `events.ts` (the phase maps and typed contexts derived from the operation table), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
+- `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations and skipped results), `index.ts` (barrel).
+- `spec/declarations.ts` - spec-only declarations: per-operation error families and contract methods, `operationErrorCodes`, and `OPERATION_ROLES`. Not built or shipped; consumed by the #741 spec generator and its tests.
+- `spec/public-api.ts` - spec-only public role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`.
 
 ### Specs version
 
@@ -193,7 +209,7 @@ function waitForIndexerCatchUp(timeoutMs?: number, pollMs?: number): Promise<voi
 
 ### Logging
 
-The catalog below is the frozen contract for the SDK logger (#691). The event catalog in `src/events.ts` is the single source for these names and levels; operations reference its entries, and a test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
+The catalog below is the frozen contract for the SDK logger (#691). `src/events.ts` is the single source for these names and levels; an offline test compares the catalog to this page. Event names are `<domain>.<action>.<phase>`: the name carries the operation and phase, so lifecycle events do not send an `operation` field. `SdkError.operation` stays on the thrown error for callers. Context keys are camelCase; a `?` marks an optional key. Values are JSON-safe: ids, amounts, and rounds are decimal strings, durations are milliseconds, and byte arrays are lowercase hex strings. Omit absent keys instead of sending `undefined`.
 
 `debug` covers per-read and per-attempt detail, `info` covers configuration and confirmed operations, `warn` covers expected or recoverable failures, and `error` covers unexpected final failures. Every failure event chooses `warn` or `error` from the classified `SdkErrorType` and carries a nested `error` object. `indexer.wait.start` is a span boundary, not a completed operation; `indexer.wait.caught-up` closes the same span.
 
@@ -352,7 +368,7 @@ Enumerated context values:
 - `boxStatus`: `1` (open), `2` (failed), or `3` (claimed).
 - `source`: `vault-box`, `claim-history`, or `fallback`.
 - `kind`: `calls` or `block`.
-- `reason`: `lookup`, `not-indexed`, `not-a-campaign`, `missing-box`, `no-registry`, `already-registered`, `load-failed`, `cleared`, `evicted`, or `short-args`.
+- `reason`: `lookup`, `not-indexed`, `not-campaign`, `missing-box`, `no-registry`, `already-registered`, `load-failed`, `cleared`, `evicted`, or `short-args`.
 - `rawStatus`: a decimal string, or `missing` when the status key is absent.
 
 Never log mnemonics, secret keys, signing material, signed or unsigned transaction bytes, wallet session tokens, API tokens, or raw HTTP request configuration and headers. Addresses, app ids, tx ids, amounts, rounds, operation names, error messages, types, codes, and truncated TEAL `pc` and trace lines are safe.
@@ -472,7 +488,7 @@ function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader>
 ```
 
-`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_ERROR_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-a-campaign`), or the lookup is not found (`lookup`).
+`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_ERROR_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-campaign`), or the lookup is not found (`lookup`).
 
 ### Writes (`transactions/`)
 
@@ -593,7 +609,7 @@ class SdkError extends Error {
 }
 ```
 
-`SdkWriteOperation` lists the transaction senders, `SdkReadOperation` the public reads, and `SdkDeploymentOperation` is `verifyDeployment`; the deployment check reads the Registry program hash and sends nothing. `SdkOperation` is the union of the operation table keys and is what `SdkError.operation` carries. The operation key is the exported function name, and a test keeps every public function classified as an operation or a non-operation helper.
+`SdkWriteOperation` lists the transaction senders, `SdkReadOperation` the public reads, and `SdkDeploymentOperation` is `verifyDeployment`; the deployment check reads the Registry program hash and sends nothing. `SdkOperation` is the union of the generated operation table keys and is what `SdkError.operation` carries. The operation key is the exported function name, and a test keeps every public function classified as an operation or a non-operation helper.
 
 `pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `fetchCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkWriteOperation`.
 
@@ -621,12 +637,12 @@ Public reads run through `read`. A thrown read failure becomes an `SdkError` wit
 
 #### Operation error contract
 
-Every operation declares its operation-specific codes in `src/operations.ts`; the universal families are declared once in the same module:
+Every operation declares its operation-specific codes in `spec/declarations.ts`; the universal families are declared in the same file:
 
 - Every operation can fail with `sdk-not-configured` (`validation`), any `network` code, or a codeless `unknown`.
 - Every write can also fail with any `wallet` or `session` code.
 
-The `contract` family comes from the generated per-method map through `contractErrorsFor` in `src/errors.ts`; the table lists the methods each operation can call. `createCampaign` composes the `verifyDeployment` contract because it verifies the Registry first. `validationFailure` accepts only the validation codes declared for its operation, so a new SDK validation throw cannot bypass the declaration.
+The `contract` family comes from the generated `contractErrorsForMethods` helper over the generated per-method map and the methods each operation lists; `operationErrorCodes` combines it with the universal families. `createCampaign` lists `Campaign.create` and `Registry.register` plus the deployment error families because it verifies the Registry first. `validationFailure` accepts only the validation codes declared for its operation, so a new SDK validation throw cannot bypass the declaration.
 
 | Operation | Kind | Operation-specific families | Contract methods |
 | --- | --- | --- | --- |
@@ -660,7 +676,7 @@ The `contract` family comes from the generated per-method map through `contractE
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 
-`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The map stays internal and feeds the operation error declaration. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
+`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The generated `contractErrorsForMethods` helper feeds the operation entries and stays internal. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
 
 The contracts enforce the title, metadata URI, goal, deadline, and pledge bounds. The SDK forwards caller values unchanged; consumers such as the frontend validate input before calling it. The contract remains the source of truth.
 

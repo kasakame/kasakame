@@ -1,9 +1,18 @@
-import type { LookupErrorCode, LookupSkipReason, SdkError } from '../errors.js'
+import type { LookupErrorCode } from '../codes.js'
+import type { LookupSkipReason, SdkError } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import type { SdkDeploymentEntry, SdkReadEntry } from '../operations.js'
 import { getSdkLogger } from '../runtime/log.js'
-import type { DeploymentSkipReason, ReadSkipEventContext } from './events.js'
 import { logFailure } from './failure-log.js'
+
+/** Why the deployment check ran without reading the Registry. */
+type DeploymentSkipReason = 'no-registry'
+
+/** Context a read or deployment skip event carries; `reason` is absent when the event has none. */
+interface ReadSkipEventContext extends Record<string, unknown> {
+  appId?: string
+  reason?: LookupSkipReason | DeploymentSkipReason
+}
 
 /** Options for a classified public read. */
 export interface ReadOptions {
@@ -27,7 +36,7 @@ export function logReadSkip(
   reason: LookupSkipReason | DeploymentSkipReason,
   appId?: bigint,
 ): void {
-  const skip = 'skip' in operation ? operation.skip : undefined
+  const skip = 'skip' in operation.events ? operation.events.skip : undefined
   if (skip === undefined) return
   const context: ReadSkipEventContext = {
     ...(appId === undefined ? {} : { appId: appId.toString() }),
@@ -43,7 +52,7 @@ export function logReadSkip(
  * @param context The read's domain fields.
  */
 export function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
-  getSdkLogger().debug(operation.success.name, context)
+  getSdkLogger().debug(operation.events.success.name, context)
 }
 
 /**
