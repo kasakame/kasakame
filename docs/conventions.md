@@ -107,9 +107,11 @@ projects/backend/src/
 
 ```text
 projects/sdk/
+├── sdk-spec.yaml      Generated public spec; npm run spec:check keeps it current
 ├── spec/
 │   ├── declarations.ts  Spec-only per-operation errors, contract refs, roles
 │   └── public-api.ts     Spec-only public role registry
+├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml)
 └── src/
     ├── index.ts
     ├── events.ts       Event catalog: EVENTS, SdkEventName, event types
@@ -128,7 +130,7 @@ projects/sdk/
                         `codes.ts`, and `errors.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data. The `spec/` folder is not built or shipped.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, and `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
 
 #### CLI
 
@@ -307,6 +309,10 @@ information.
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
   SDK imports them.
+- **Committed generated outputs are checked.** `projects/constants/dist` and
+  `projects/sdk/sdk-spec.yaml` are generated and committed. Rebuild or regenerate
+  them with the package command; never edit them by hand. `spec:check` keeps the
+  SDK spec current in CI.
 
 ## Scripts and config files
 
