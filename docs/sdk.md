@@ -71,7 +71,7 @@ The barrel file `src/index.ts` exports everything below. Generated clients live 
 
 ### Operation contract
 
-The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. This table is the behavior contract for operations that read or write the chain. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
+The barrel `src/index.ts` and its TypeScript declarations list every export, parameter, and return type. The generated `sdk-spec.yaml` is the machine-readable behavior contract; the tables below summarize the operations for readers. Pure helpers and mappers are exported alongside the operations and do not log or access the chain.
 
 The operation registry lives in `projects/sdk/src/operations.ts`: it defines every operation with its kind and event slots. `src/events.ts` owns the event catalog, and `src/codes.ts` owns the code maps and types. They are normal committed TypeScript modules: `as const` keeps the literals, `satisfies` checks the shapes, and `typeof` derives the operation types. One named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`) and the `OPERATIONS` table are exported from `src/operations.ts`. `SdkOperation` and its read, write, and deployment subsets derive from the table keys and kinds. The table stays internal; the spec declarations live in `projects/sdk/spec/declarations.ts`.
 
@@ -89,9 +89,13 @@ The runtime vocabulary is split by owner:
 
 They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
 
-The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built, not shipped, and is consumed only by the #741 spec generator and its tests. An offline test checks cross-references, unused metadata, and the docs tables.
+The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built or shipped, and `scripts/spec.ts` plus its tests consume it. An offline test checks cross-references, unused metadata, and the docs tables.
 
-The spec declarations are input, not output. The public spec (`sdk-spec.yaml`, #741) is a generated projection of `src/index.ts` signatures, `src/events.ts`, `src/operations.ts`, and `spec/declarations.ts`; it is never edited and the SDK does not import it.
+#### Generated spec
+
+`projects/sdk/scripts/spec.ts` emits `projects/sdk/sdk-spec.yaml`. It reads the public exports and TSDoc from `src/index.ts` with the TypeScript compiler API, the operation table from `src/operations.ts`, the event catalog from `src/events.ts`, and the declared errors, contract methods, and roles from `spec/`. The file has four sections: `exports`, `operations`, `events`, and `errors`.
+
+Run `npm run spec:report` to rewrite the spec. `npm run spec:check` regenerates it in memory and fails when the committed file differs; the `Check SDK` job runs that check. The spec is generated and committed, is never edited by hand, and is excluded from the npm package.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.
 
@@ -162,8 +166,10 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
 - `src/transactions/` - `submit.ts` (submission wrappers and proof retry), `write-log.ts` (write event logging), `create.ts` (campaign creation), `register.ts` (registration box and retry), `pledge.ts` (pledge and cancel), `refund.ts` (backer refund), `claim.ts` (creator claim), `delete.ts` (creator delete; reads the vault's Registry when the session has none), `cleanup.ts` (settleOpen, releaseClaimed, finalize), `confirmation.ts` (write confirmations and skipped results), `index.ts` (barrel).
-- `spec/declarations.ts` - spec-only declarations: per-operation error families and contract methods, `operationErrorCodes`, and `OPERATION_ROLES`. Not built or shipped; consumed by the #741 spec generator and its tests.
+- `spec/declarations.ts` - spec-only declarations: per-operation error families and contract methods, `operationErrorCodes`, and `OPERATION_ROLES`. Not built or shipped; consumed by `scripts/spec.ts` and its tests.
 - `spec/public-api.ts` - spec-only public role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`.
+- `scripts/spec.ts` - the spec generator: reads the public exports and vocabulary tables with the TypeScript compiler API and writes `sdk-spec.yaml`.
+- `sdk-spec.yaml` - the generated, committed public spec. It records every export, operation, event, and error family; `spec:check` keeps it current.
 
 ### Specs version
 

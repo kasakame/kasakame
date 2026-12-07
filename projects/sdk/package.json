@@ -61,6 +61,8 @@
     "prebuild": "node scripts/codegen.ts",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "codegen": "node scripts/codegen.ts",
+    "spec:report": "node scripts/spec.ts --report",
+    "spec:check": "node scripts/spec.ts --check",
     "check-types": "tsc --noEmit",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
@@ -99,6 +101,7 @@
     "prettier-plugin-organize-imports": "^4.3.0",
     "typescript": "^5.1.6",
     "typescript-eslint": "^8.68.0",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1"
   }
 }

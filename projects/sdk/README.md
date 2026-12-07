@@ -85,6 +85,13 @@ with `createLevelLogger` to filter by severity. The event names, levels, context
 keys, and privacy rules are in the [SDK event catalog](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md#logging).
 Logs never include keys or mnemonics.
 
+### Behavior spec
+
+The [generated SDK spec](https://github.com/kasakame/kasakame/blob/main/projects/sdk/sdk-spec.yaml)
+lists every public export and operation with its signature, events, declared
+errors, and contract methods. It is generated from the TypeScript source and
+checked in CI.
+
 ## Documentation
 
 - [SDK documentation](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)

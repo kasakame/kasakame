@@ -47,6 +47,8 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   table, kinds, events, and entry types; `src/errors.ts` holds the error behavior,
   lookup table, matcher, classifier, and predicates; `spec/` holds the spec-only
   per-operation errors, contract methods, and public role registry;
+  `scripts/spec.ts` generates `sdk-spec.yaml` from the public surface and those
+  tables;
   `src/chain/` holds generated clients, the read wrapper,
   logging, fees, vault reads, clock, and indexers;
   `src/runtime/` holds config and logging;
@@ -150,6 +152,8 @@ npm run format                   # Prettier check
 cd ../sdk
 npm run build                    # codegen + tsc emit to dist (needs @kasakame/contracts; SDK_SPECS=local uses the contracts build)
 npm run codegen                  # regenerate clients from @kasakame/contracts
+npm run spec:report              # regenerate sdk-spec.yaml from the source
+npm run spec:check               # fail when sdk-spec.yaml is stale
 npm pack --dry-run               # inspect the published package contents
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
@@ -315,8 +319,10 @@ path; a program hash change is a deployment step, not a veto.
 - **Generated files are gitignored.** `smart_contracts/artifacts/` (compiled TEAL, specs,
   `*Client.ts`) and the SDK's `src/generated/` output (clients and contract error data) are build outputs - never edit or
   commit them. Rebuild instead (`npm run build` in `projects/contracts`; `npm run codegen` in
-  `projects/sdk`). The one exception is `projects/constants/dist`, which is committed so
-  file-dependency consumers can install the constants package without a build step.
+  `projects/sdk`). Two generated files are committed so consumers can verify them:
+  `projects/constants/dist`, which file-dependency consumers install without a build step,
+  and `projects/sdk/sdk-spec.yaml`, which `npm run spec:check` keeps current. Regenerate the
+  SDK spec with `npm run spec:report`; never edit it by hand.
 - **The frontend consumes the published SDK.** `projects/frontend` depends on
   the published `@kasakame/sdk`; check its `package.json` for the current range.
   To test unreleased contracts/SDK changes, build the SDK (`npm run build` in
@@ -452,6 +458,7 @@ path; a program hash change is a deployment step, not a veto.
   locally.
 - SDK: offline Vitest with 100% coverage plus the LocalNet send-path suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#sdk-localnet-integration)).
+  `npm run spec:check` keeps the committed `sdk-spec.yaml` current and runs in CI.
 - CLI: offline Vitest with 100% coverage plus the built-binary LocalNet suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#cli-localnet-integration)).
 - Frontend: Vitest at 100% on all `src/**/*.{ts,tsx}`, including `Home`; the app
