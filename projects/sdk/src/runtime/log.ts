@@ -97,6 +97,21 @@ export function createLevelLogger(minLevel: SdkLogLevel, sink: SdkLogger): SdkLo
   }
 }
 
+interface NamedEvent {
+  name: SdkEventName
+}
+
+/**
+ * Log an event at an explicit level.
+ *
+ * @param level The level to log at.
+ * @param event The event whose name to log.
+ * @param context Optional JSON-friendly context.
+ */
+export function logAt(level: SdkLogLevel, event: NamedEvent, context?: Readonly<Record<string, unknown>>): void {
+  getSdkLogger()[level](event.name, context)
+}
+
 /**
  * Log an event at its catalog level.
  *
@@ -104,5 +119,5 @@ export function createLevelLogger(minLevel: SdkLogLevel, sink: SdkLogger): SdkLo
  * @param context Optional JSON-friendly context.
  */
 export function logEvent<Name extends SdkEventName>(event: FixedEventSpec<Name>, context?: Readonly<Record<string, unknown>>): void {
-  getSdkLogger()[event.level](event.name, context)
+  logAt(event.level, event, context)
 }

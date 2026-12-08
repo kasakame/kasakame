@@ -1,4 +1,4 @@
-import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
+import { VAULT_BOX_PREFIX, VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
@@ -12,7 +12,7 @@ import {
   sweepTargetMock,
   vaultRegistryMock,
 } from '../transactions/test-fixtures.js'
-import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress } from './vault.js'
+import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
 
 beforeEach(() => {
   resetMocks()
@@ -27,6 +27,15 @@ function captureDebug() {
 describe('vault helpers', () => {
   it('vaultAddress derives from the configured vault app id', () => {
     expect(vaultAddress()).toBe(VAULT_APP_ADDRESS)
+  })
+
+  it('vaultBoxRef encodes the app id big-endian after the prefix', () => {
+    expect(vaultBoxRef(0x0102030405060708n)).toStrictEqual([
+      {
+        appId: 2002n,
+        name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), 1, 2, 3, 4, 5, 6, 7, 8]),
+      },
+    ])
   })
 
   it('fetchVaultBox unpacks and logs the 65-byte box', async () => {
@@ -91,11 +100,14 @@ describe('vault helpers', () => {
     vaultRegistryMock.mockResolvedValue(1_001n)
 
     await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
-    expect(debug).toHaveBeenCalledWith('vault.config', {
-      registryAppId: '1001',
-      window: '63072000',
-      sweepTarget: 'SWEEP',
-    })
+    expect(debug).toHaveBeenCalledWith(
+      'vault.config',
+      expect.objectContaining({
+        registryAppId: '1001',
+        window: '63072000',
+        sweepTarget: 'SWEEP',
+      }),
+    )
   })
 
   it('fetchVaultConfig throws a typed error when the Registry is missing', async () => {

@@ -40,7 +40,7 @@ describe('fail', () => {
     }
   })
 
-  it('logs the full classified context and a debug diagnostic', () => {
+  it('logs the full classified context with diagnostics', () => {
     const error = new SdkError('contract', 'down', {
       operation: 'claim',
       appId: 9n,
@@ -51,33 +51,42 @@ describe('fail', () => {
     })
 
     expect(() => fail(OPERATIONS.claim, error)).toThrow(error)
-    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
-      operation: 'claim',
-      appId: '9',
-      txId: 'TX',
-      pc: 7,
-      trace: ['op 1'],
-    })
     expect(loggerMock.warn).toHaveBeenCalledWith('claim.failed', {
       appId: '9',
-      error: { type: 'contract', code: 'campaign-is-not-refundable', txId: 'TX', message: 'down', name: 'SdkError' },
+      error: {
+        type: 'contract',
+        code: 'campaign-is-not-refundable',
+        txId: 'TX',
+        message: 'down',
+        name: 'SdkError',
+        pc: 7,
+        trace: ['op 1'],
+      },
     })
+    expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
-  it('caps the diagnostic trace and skips an empty trace', () => {
+  it('caps the diagnostic trace and omits an empty trace', () => {
     const trace = Array.from({ length: 30 }, (_, index) => `op ${String(index)}`)
     const error = new SdkError('contract', 'boom', { trace })
     expect(() => fail(OPERATIONS.pledge, error)).toThrow(error)
-    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { trace: trace.slice(0, 20) })
+    expect(loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
+      error: { type: 'contract', message: 'boom', name: 'SdkError', trace: trace.slice(0, 20) },
+    })
 
     vi.clearAllMocks()
     const pcOnly = new SdkError('contract', 'boom', { pc: 4 })
     expect(() => fail(OPERATIONS.pledge, pcOnly)).toThrow(pcOnly)
-    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', { pc: 4 })
+    expect(loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
+      error: { type: 'contract', message: 'boom', name: 'SdkError', pc: 4 },
+    })
 
     vi.clearAllMocks()
     const emptyTrace = new SdkError('contract', 'boom', { trace: [] })
     expect(() => fail(OPERATIONS.pledge, emptyTrace)).toThrow(emptyTrace)
+    expect(loggerMock.warn).toHaveBeenCalledWith('pledge.failed', {
+      error: { type: 'contract', message: 'boom', name: 'SdkError' },
+    })
     expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 })

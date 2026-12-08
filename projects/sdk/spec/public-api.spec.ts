@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import * as sdk from './index.js'
-import { OPERATIONS } from './operations.js'
+import * as sdk from '../src/index.js'
+import { OPERATIONS } from '../src/operations.js'
 import type { PublicFunctionName } from './public-api.js'
 import { PUBLIC_API } from './public-api.js'
 

@@ -41,14 +41,16 @@ workspace: an Algorand TypeScript smart contract plus a React + Vite frontend.
   so consumers can install the package without a build step. See
   [`projects/constants/README.md`](projects/constants/README.md).
 - `projects/sdk/` - `@kasakame/sdk`: claim-tree math, campaign reads, and
-  transaction assembly (the chain layer the frontend consumes). `src/events.ts`
-  holds the typed log-event catalog; `src/operations.ts` holds the operation
-  table with its error contracts, universal families, and the operation types
-  derived from its keys; `src/public-api.ts` holds the role registry for every
-  public function; `src/errors.ts` holds the error types, code families,
-  generated assert pairs and per-method adapter, lookup table, matcher,
-  classifier, and predicates; `src/chain/` holds generated clients, the read wrapper,
-  logging, event maps, fees, vault reads, clock, and indexers;
+  transaction assembly (the chain layer the frontend consumes).
+  `src/events.ts` owns the event catalog; `src/codes.ts` owns the code maps and
+  types; `src/operations.ts` owns one named constant per operation, the operation
+  table, kinds, events, and entry types; `src/errors.ts` holds the error behavior,
+  lookup table, matcher, classifier, and predicates; `spec/` holds the spec-only
+  per-operation errors, contract methods, and public role registry;
+  `scripts/spec.ts` generates `sdk-spec.yaml` from the public surface and those
+  tables;
+  `src/chain/` holds generated clients, the read wrapper,
+  logging, fees, vault reads, clock, and indexers;
   `src/runtime/` holds config and logging;
   `src/transactions/` holds submission, retry, and transaction assembly; domain folders
   keep code next to its specs; `test/` holds the LocalNet suite; see
@@ -85,8 +87,10 @@ move/split playbook are in
 - Put new code in the package that owns the concept; use the existing helper before adding another.
 - Folder = concern, file = concept; split by operation and move the tests and fixtures with the code.
 - Frontend features expose `features/<domain>/index.ts`; lower layers never import features.
-- SDK generated clients are reached only through `chain/clients.ts`, and the
-  generated assert data only through `src/errors.ts`.
+- SDK generated clients are reached only through `chain/clients.ts`, and
+  generated contract assert data through `src/codes.ts` and `src/errors.ts`.
+  `src/events.ts`, `src/codes.ts`, and `src/operations.ts` own the runtime
+  vocabulary; `spec/` owns the spec-only declarations.
 - CLI follows `app -> commands -> auth`; backend feature folders do not import `app.ts`.
 - Node packages use kebab-case file names; frontend components are PascalCase and frontend modules/hooks camelCase.
 
@@ -148,6 +152,8 @@ npm run format                   # Prettier check
 cd ../sdk
 npm run build                    # codegen + tsc emit to dist (needs @kasakame/contracts; SDK_SPECS=local uses the contracts build)
 npm run codegen                  # regenerate clients from @kasakame/contracts
+npm run spec:report              # regenerate sdk-spec.yaml from the source
+npm run spec:check               # fail when sdk-spec.yaml is stale
 npm pack --dry-run               # inspect the published package contents
 npm run check-types              # tsc --noEmit
 npm run lint                     # ESLint
@@ -311,10 +317,12 @@ path; a program hash change is a deployment step, not a veto.
   (`Here we`, `Now we`, `First,`, `Step N`, `Let's`) is flagged; JSDoc,
   directives, and an exact allowlist for genuine labels are exempt.
 - **Generated files are gitignored.** `smart_contracts/artifacts/` (compiled TEAL, specs,
-  `*Client.ts`) and the SDK's `src/generated/` clients are build outputs - never edit or
+  `*Client.ts`) and the SDK's `src/generated/` output (clients and contract error data) are build outputs - never edit or
   commit them. Rebuild instead (`npm run build` in `projects/contracts`; `npm run codegen` in
-  `projects/sdk`). The one exception is `projects/constants/dist`, which is committed so
-  file-dependency consumers can install the constants package without a build step.
+  `projects/sdk`). Two generated files are committed so consumers can verify them:
+  `projects/constants/dist`, which file-dependency consumers install without a build step,
+  and `projects/sdk/sdk-spec.yaml`, which `npm run spec:check` keeps current. Regenerate the
+  SDK spec with `npm run spec:report`; never edit it by hand.
 - **The frontend consumes the published SDK.** `projects/frontend` depends on
   the published `@kasakame/sdk`; check its `package.json` for the current range.
   To test unreleased contracts/SDK changes, build the SDK (`npm run build` in
@@ -450,6 +458,7 @@ path; a program hash change is a deployment step, not a veto.
   locally.
 - SDK: offline Vitest with 100% coverage plus the LocalNet send-path suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#sdk-localnet-integration)).
+  `npm run spec:check` keeps the committed `sdk-spec.yaml` current and runs in CI.
 - CLI: offline Vitest with 100% coverage plus the built-binary LocalNet suite
   (`npm run test:integration`; see [`docs/testing.md`](docs/testing.md#cli-localnet-integration)).
 - Frontend: Vitest at 100% on all `src/**/*.{ts,tsx}`, including `Home`; the app
