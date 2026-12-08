@@ -3,7 +3,7 @@ import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import type { SdkError } from '../errors.js'
 import { classifyError, isStaleProof } from '../errors.js'
 import type { SdkRetryEntry, SdkWriteEntry } from '../operations.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
 export type SubmissionResult<T> = { value: T } | { error: SdkError }
@@ -76,7 +76,7 @@ export async function retryOnStaleProof<T>(
   } catch (error) {
     const classified = classifyError(error, { operation: operation.name, appId })
     if (!isStaleProof(classified)) return { error: classified }
-    getSdkLogger().debug(operation.retry.name, {
+    logEvent(operation.events.retry, {
       appId: appId.toString(),
       ...(context.position === undefined ? {} : { position: context.position }),
       ...(context.amount === undefined ? {} : { amount: context.amount.toString() }),

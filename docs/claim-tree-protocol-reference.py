@@ -157,10 +157,8 @@ def verify(k, leaf_value, siblings, top, lower, stored_root):
 
 def null(k, leaves):
     """Refund position k. Returns (new_leaves, new_root, hash_count)."""
-    N = len(leaves)
     siblings, top, lower = path_of(k, leaves)
     calls = 1  # leaf recompute
-    old_root = combine_path(k, leaves[k], siblings, top, lower)
     calls += len(siblings) + (1 if top is not None else 0) + len(lower)
     new_root = combine_path(k, Z, siblings, top, lower)
     calls += len(siblings) + (1 if top is not None else 0) + len(lower)

@@ -45,8 +45,8 @@ describe('fetchMyLeaves', () => {
     expect(leaves).toStrictEqual([])
     const leavesB = await fetchMyLeaves(CAMPAIGN, BACKER_B)
     expect(leavesB.map((leaf) => [leaf.position, leaf.amount])).toStrictEqual([[1, 1_000_000n]])
-    expect(debug).toHaveBeenCalledWith('leaves.read', { campaignId: '42', address: BACKER_A, count: 0 })
-    expect(debug).toHaveBeenCalledWith('leaves.read', { campaignId: '42', address: BACKER_B, count: 1 })
+    expect(debug).toHaveBeenCalledWith('leaves.read', expect.objectContaining({ campaignId: '42', address: BACKER_A, count: 0 }))
+    expect(debug).toHaveBeenCalledWith('leaves.read', expect.objectContaining({ campaignId: '42', address: BACKER_B, count: 1 }))
   })
 
   it('skips the vault fallback when asked', async () => {

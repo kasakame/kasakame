@@ -51,6 +51,8 @@ zones and naming were introduced in #504 and recorded here for #508.
 | `frontend`  | UI, view model, wallet flow, and the optional backend client                   | `src/Home.tsx`; feature barrels under `src/features/*/index.ts`          |
 | `cli`       | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID      | `src/index.ts`                                                           |
 | `backend`   | Optional Fastify + Postgres auth, profiles, settings, and uploads              | `src/index.ts`; `app.ts` composes the service                            |
+
+SDK runtime metadata imports go through `events.ts`, `codes.ts`, and `operations.ts`; spec declarations live under `spec/`.
 | `utils`     | Private repo-local and test helpers; never published                           | `.` (`program-hash.ts`) and `./testing`                                  |
 | `docs`      | Technical docs and this layout contract                                        | `docs/`                                                                  |
 
@@ -104,22 +106,31 @@ projects/backend/src/
 #### SDK
 
 ```text
-projects/sdk/src/
-├── index.ts
-├── errors.ts          SdkError, error types, code families, lookup table, generated per-method adapter, classifier
-├── operations.ts      Operation table, error contracts, universal families, operationErrorCodes, and derived types
-├── campaigns/         decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-├── chain/             clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts, failure-log.ts,
-│                      events.ts, fees.ts, vault.ts, verify.ts
-├── claim-tree/        tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
-│   └── indexer/       events.ts, load.ts, cache.ts, index.ts
-├── transactions/      submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
-│                      cleanup.ts, confirmation.ts, write-log.ts, index.ts
-├── runtime/           config.ts, log.ts, specs-version.ts
-└── generated/         Gitignored codegen output; production imports go through `chain/clients.ts` and `errors.ts`
+projects/sdk/
+├── sdk-spec.yaml      Generated public spec; npm run spec:check keeps it current
+├── spec/
+│   ├── declarations.ts  Spec-only per-operation errors, contract refs, roles
+│   └── public-api.ts     Spec-only public role registry
+├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml)
+└── src/
+    ├── index.ts
+    ├── events.ts       Event catalog: EVENTS, SdkEventName, event types
+    ├── codes.ts        Code maps and types, CONTRACT_CODES, SDK_ERROR_CODES
+    ├── operations.ts   Operation constants, OPERATIONS, operation types
+    ├── errors.ts       SdkError, lookup table, matcher, classifier
+    ├── campaigns/      decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
+    ├── chain/          clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts,
+    │                   failure-log.ts, fees.ts, vault.ts, verify.ts
+    ├── claim-tree/     tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts
+    │   └── indexer/    events.ts, load.ts, cache.ts, index.ts
+    ├── transactions/   submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, delete.ts,
+    │                   cleanup.ts, confirmation.ts, write-log.ts, index.ts
+    ├── runtime/        config.ts, log.ts, specs-version.ts
+    └── generated/      Gitignored codegen output; production imports go through `chain/clients.ts`,
+                        `codes.ts`, and `errors.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, and `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
 
 #### CLI
 
@@ -170,21 +181,26 @@ resolver, so `.js` specifiers resolve to their `.ts`/`.tsx` sources.
   `Home.tsx` composes feature barrels; a feature imports shared layers.
 - A feature imports another feature only through
   `features/<domain>/index.ts`.
-- SDK production code imports `src/generated` only through `chain/clients.ts`
-  and `src/errors.ts`. `src/errors.ts` imports only the generated contract data
-  and the operation types, as types.
-- `src/events.ts` sits below `errors`, `operations`, `runtime`, and `chain`; it
-  owns the event catalog and the `SdkEventName` union.
+- SDK production code imports generated clients only through `chain/clients.ts`
+  and generated contract error data only through `src/codes.ts` and
+  `src/errors.ts`.
+- `src/events.ts` owns the event catalog and the `SdkEventName` union. It imports
+  nobody in the SDK.
+- `src/codes.ts` owns the code maps, types, sorted lists, contract symbols, and
+  contract-code adapters. It imports only the generated contract error data.
 - `src/errors.ts` sits below `operations`, `runtime`, and `chain`; it owns the
-  error types, generated per-method adapter, lookup table, and classifier.
-- `src/operations.ts` sits below `runtime` and `chain`; it owns the operation
-  table, its error contracts, the universal families, `operationErrorCodes`, and
-  references the catalog events.
-- `events` and `errors` are the lowest SDK modules: `operations` imports both,
-  `runtime` imports `errors`, and `chain` imports `errors`, `operations`, and
-  `runtime`. `transactions/` sits above `chain/` and `claim-tree/`. `runtime/`
-  and `chain/` do not import `claim-tree/`, `campaigns/`, or `transactions/`;
-  `claim-tree/` and `campaigns/` do not import `transactions/`.
+  error behavior, lookup table, and classifier and imports the code maps from
+  `src/codes.ts`.
+- `src/operations.ts` sits below `runtime` and `chain`; it owns one constant per
+  operation, the `OPERATIONS` table, kinds, events, and entry types.
+- `events` and `codes` are the lowest SDK modules: `operations` imports events,
+  `errors` imports codes, `runtime` imports `errors`, and `chain` imports
+  `codes`, `errors`, `operations`, and `runtime`. `transactions/` sits above
+  `chain/` and `claim-tree/`. `runtime/` and `chain/` do not import `claim-tree/`,
+  `campaigns/`, or `transactions/`; `claim-tree/` and `campaigns/` do not import
+  `transactions/`.
+- `spec/` imports `src` for types and values; `src` never imports `spec/`. The
+  spec folder is not built or shipped.
 - The CLI direction is `app -> commands -> auth`; `src/options.ts` is the shared
   type module below all three.
 - Backend `auth`, `profiles`, and `uploads` do not import the `app.ts` composer.
@@ -293,6 +309,10 @@ information.
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
   SDK imports them.
+- **Committed generated outputs are checked.** `projects/constants/dist` and
+  `projects/sdk/sdk-spec.yaml` are generated and committed. Rebuild or regenerate
+  them with the package command; never edit them by hand. `spec:check` keeps the
+  SDK spec current in CI.
 
 ## Scripts and config files
 

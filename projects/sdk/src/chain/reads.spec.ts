@@ -5,7 +5,7 @@ import { OPERATIONS } from '../operations.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { logLookupSkip, logReadSkip, read } from './reads.js'
+import { read, startRead } from './reads.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -67,20 +67,22 @@ describe('read', () => {
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'contract', code: 'campaign-is-not-open', txId: 'TX1' })
 
-    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
-      operation: OPERATIONS.fetchCampaign.name,
-      appId: '9',
-      txId: 'TX1',
-      pc: 1,
-      trace: ['line1', 'line2', 'line3 <--- Error'],
-    })
     expect(loggerMock.warn).toHaveBeenCalledWith(
       'campaign.read.failed',
       expect.objectContaining({
         appId: '9',
-        error: { type: 'contract', code: 'campaign-is-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
+        error: {
+          type: 'contract',
+          code: 'campaign-is-not-open',
+          txId: 'TX1',
+          message: failure.message,
+          name: 'SdkError',
+          pc: 1,
+          trace: ['line1', 'line2', 'line3 <--- Error'],
+        },
       }),
     )
+    expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
   it('logs an expected failure at warn without a tx id', async () => {
@@ -126,12 +128,26 @@ describe('read', () => {
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkip(OPERATIONS.fetchCampaign, 'not-a-campaign')
-    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-a-campaign' })
+    startRead(OPERATIONS.fetchCampaign).skip('not-campaign')
+    expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-campaign' })
   })
 
-  it('logs a lookup through the table skip reason', () => {
-    logLookupSkip(OPERATIONS.fetchCampaign, 'campaign-not-indexed', 9n)
+  it('startRead fills the app id and duration on success', () => {
+    startRead(OPERATIONS.fetchVaultBox, { appId: 9n }).success({
+      boxStatus: 1,
+      paidIn: '5',
+      paidOut: '0',
+      settledAt: '0',
+    })
+
+    expect(loggerMock.debug).toHaveBeenCalledWith(
+      'vault.box',
+      expect.objectContaining({ appId: '9', boxStatus: 1, paidIn: '5', paidOut: '0', settledAt: '0' }),
+    )
+  })
+
+  it('startRead maps a lookup code to its skip reason', () => {
+    startRead(OPERATIONS.fetchCampaign, { appId: 9n }).skip('campaign-not-indexed')
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '9', reason: 'not-indexed' })
   })
 })
