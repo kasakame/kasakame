@@ -355,7 +355,7 @@ Operation fields:
 
 Delete keeps one atomic group `[unregister, delete]` and one send. It logs `campaign.unregister.requested` or `.skipped` first, then `campaign.delete.requested`; after the send it logs `campaign.unregister.confirmed` (when the step is included) and `campaign.delete.confirmed`. A group failure emits one `campaign.delete.failed`; the nested `error.txId` names the transaction that rejected.
 
-Every failure event carries `appId?`, `durationMs?`, and `error`. The `error` object has `type`, `code?`, `txId?`, `message`, `name`, `pc?`, and `trace?`; `trace` is capped at 20 lines. A failure produces one event, including its diagnostics.
+Every failure event carries `appId?`, `durationMs?`, and `error`. The `error` object has `type`, `code?`, `txId?`, `message`, `name`, `pc?`, and `trace?`; `trace` is capped at 20 lines. A terminal failure produces one event, including its diagnostics.
 
 #### Detail events
 
