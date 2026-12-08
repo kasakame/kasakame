@@ -48,7 +48,6 @@ export const EVENTS = {
   claimConfirmed: { name: 'claim.confirmed', level: 'info', kind: 'lifecycle' },
   claimFailed: { name: 'claim.failed', level: 'by-error-type', kind: 'lifecycle' },
   claimRequested: { name: 'claim.requested', level: 'debug', kind: 'lifecycle' },
-  contractDiagnostic: { name: 'contract.diagnostic', level: 'debug', kind: 'detail' },
   deploymentFailed: { name: 'deployment.failed', level: 'by-error-type', kind: 'lifecycle' },
   deploymentSkipped: { name: 'deployment.skipped', level: 'debug', kind: 'lifecycle' },
   deploymentVerified: { name: 'deployment.verified', level: 'debug', kind: 'lifecycle' },

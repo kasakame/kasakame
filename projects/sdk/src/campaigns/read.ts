@@ -1,13 +1,15 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
-import { logLookupSkip, logReadSuccess, read } from '../chain/reads.js'
+import { read, startRead } from '../chain/reads.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
-import type { SdkErrorCode, SdkErrorType } from '../errors.js'
-import { CODES, lookupError, SdkError } from '../errors.js'
-import { OPERATIONS } from '../operations.js'
+import type { SdkErrorCode } from '../codes.js'
+import { LOOKUP_CODES } from '../codes.js'
+import type { SdkErrorType } from '../errors.js'
+import { lookupError, SdkError } from '../errors.js'
+import { FETCH_CAMPAIGN, FETCH_MY_PLEDGE_TOTAL, LIST_CAMPAIGNS } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { setCachedCampaigns } from './cache.js'
 import { fetchRegisteredCampaignIds } from './discovery.js'
@@ -51,39 +53,6 @@ function readFailure(appId: bigint, error: unknown): CampaignReadFailure {
 }
 
 /**
- * Log a completed single campaign read.
- *
- * @param campaign The campaign view model.
- * @param started Start time in epoch milliseconds.
- */
-function logCampaignRead(campaign: CampaignViewModel, started: number): void {
-  logReadSuccess(OPERATIONS.fetchCampaign, {
-    appId: campaign.id.toString(),
-    deleted: campaign.deleted === true,
-    status: campaign.status,
-    durationMs: Date.now() - started,
-  })
-}
-
-/**
- * Log a completed list with its counts.
- *
- * @param registryAppId Registry application id, or 0 without one.
- * @param registeredCount Registered ids the list considered.
- * @param result The list result.
- * @param started Start time in epoch milliseconds.
- */
-function logCampaignList(registryAppId: bigint, registeredCount: number, result: CampaignListResult, started: number): void {
-  logReadSuccess(OPERATIONS.listCampaigns, {
-    registryAppId: registryAppId.toString(),
-    registeredCount,
-    returnedCount: result.campaigns.length,
-    failedCount: result.failures.length,
-    durationMs: Date.now() - started,
-  })
-}
-
-/**
  * Fetch the connected wallet's live pledge total for a campaign: the sum of their unspent leaves, rebuilt from history (see `claim-tree/`).
  *
  * @param appId Campaign application id.
@@ -92,16 +61,14 @@ function logCampaignList(registryAppId: bigint, registeredCount: number, result:
  * @returns Pledge in microAlgos; `0n` when the backer has no live leaves.
  */
 export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint> {
-  const started = Date.now()
-  const amount = await read({ operation: OPERATIONS.fetchMyPledgeTotal, appId }, async () => {
+  const readLog = startRead(FETCH_MY_PLEDGE_TOTAL, { appId })
+  const amount = await read({ operation: FETCH_MY_PLEDGE_TOTAL, appId }, async () => {
     const leaves = await loadMyLeaves(appId, address, options)
     return leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
   })
-  logReadSuccess(OPERATIONS.fetchMyPledgeTotal, {
-    appId: appId.toString(),
+  readLog.success({
     hasPledge: amount > 0n,
     amount: amount.toString(),
-    durationMs: Date.now() - started,
   })
   return amount
 }
@@ -120,7 +87,7 @@ async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: strin
     try {
       box = await fetchVaultBox(campaign.id)
     } catch (error) {
-      if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
+      if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
     }
   }
   const vaultFallback = box?.status === VAULT_BOX_STATUS_FAILED
@@ -204,25 +171,35 @@ async function listRegistered(
  * @returns The campaigns, the chain timestamp used to derive them, and any per-campaign failures.
  */
 export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult> {
-  const started = Date.now()
-  return read({ operation: OPERATIONS.listCampaigns }, async () => {
+  const readLog = startRead(LIST_CAMPAIGNS)
+  return read({ operation: LIST_CAMPAIGNS }, async () => {
     const registryId = getSdkConfig().registryAppId
     if (registryId <= 0n) {
       const { campaigns, nowSeconds } = await listWithoutRegistry(viewerAddress)
       const result = { campaigns, nowSeconds, failures: [] }
-      logCampaignList(registryId, 0, result, started)
+      readLog.success({
+        registryAppId: registryId.toString(),
+        registeredCount: 0,
+        returnedCount: result.campaigns.length,
+        failedCount: result.failures.length,
+      })
       setCachedCampaigns(result)
       return result
     }
     const { result, registeredCount } = await listRegistered(registryId, viewerAddress)
-    logCampaignList(registryId, registeredCount, result, started)
+    readLog.success({
+      registryAppId: registryId.toString(),
+      registeredCount,
+      returnedCount: result.campaigns.length,
+      failedCount: result.failures.length,
+    })
     setCachedCampaigns(result)
     return result
   })
 }
 
 /** A campaign read, or the expected lookup outcome that replaced it. */
-type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed' | typeof CODES.notACampaign }
+type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed' | typeof LOOKUP_CODES.notACampaign }
 
 /**
  * Fetch a single campaign by app id.
@@ -234,37 +211,37 @@ type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed'
  * @throws {SdkError} With `type: 'lookup'` and code `campaign-not-found`, `campaign-not-indexed`, or `not-a-campaign`.
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
-  const started = Date.now()
+  const readLog = startRead(FETCH_CAMPAIGN, { appId })
   const lookup = await read(
-    { operation: OPERATIONS.fetchCampaign, appId, skip: CODES.campaignNotFound },
+    { operation: FETCH_CAMPAIGN, appId, skip: LOOKUP_CODES.campaignNotFound },
     async (): Promise<CampaignLookup> => {
       // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
       const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
       const app = response.application
       if (!app) {
-        logLookupSkip(OPERATIONS.fetchCampaign, CODES.campaignNotIndexed, appId)
+        readLog.skip(LOOKUP_CODES.campaignNotIndexed)
         return { missing: 'not-indexed' }
       }
       if (app.deleted === true) {
         // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
         const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
-        logCampaignRead(campaign, started)
+        readLog.success({ deleted: campaign.deleted === true, status: campaign.status })
         return { campaign }
       }
 
       const campaign = campaignFromApplication(app, nowSeconds)
       if (campaign === undefined) {
-        logLookupSkip(OPERATIONS.fetchCampaign, CODES.notACampaign, appId)
-        return { missing: CODES.notACampaign }
+        readLog.skip(LOOKUP_CODES.notACampaign)
+        return { missing: LOOKUP_CODES.notACampaign }
       }
       const withPledge = await attachMyPledge(campaign, viewerAddress)
-      logCampaignRead(withPledge, started)
+      readLog.success({ deleted: withPledge.deleted === true, status: withPledge.status })
       return { campaign: withPledge }
     },
   )
-  if (lookup === undefined) throw lookupError(OPERATIONS.fetchCampaign, CODES.campaignNotFound, appId)
+  if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN, LOOKUP_CODES.campaignNotFound, appId)
   if ('missing' in lookup) {
-    throw lookupError(OPERATIONS.fetchCampaign, lookup.missing === 'not-indexed' ? CODES.campaignNotIndexed : CODES.notACampaign, appId)
+    throw lookupError(FETCH_CAMPAIGN, lookup.missing === 'not-indexed' ? LOOKUP_CODES.campaignNotIndexed : LOOKUP_CODES.notACampaign, appId)
   }
   return lookup.campaign
 }

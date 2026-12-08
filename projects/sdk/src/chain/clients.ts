@@ -7,6 +7,7 @@ import { getSdkConfig } from '../runtime/config.js'
 
 export { APP_SPEC, CampaignClient, CampaignFactory, ClaimsVaultClient, RegistryClient }
 
+/** The connected wallet address and the signer write helpers use. */
 export interface WalletSession {
   address: string
   signer: TransactionSigner
