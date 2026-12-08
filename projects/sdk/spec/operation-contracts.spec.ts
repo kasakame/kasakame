@@ -10,7 +10,6 @@ import {
   LOOKUP_CODES,
   NETWORK_CODES,
   REGISTRY_CODES,
-  SDK_ERROR_CODES,
   SESSION_CODES,
   STATE_CODES,
   VALIDATION_CODES,
@@ -30,6 +29,17 @@ import {
   UNIVERSAL_OPERATION_ERROR_CODES,
   WRITE_OPERATION_ERROR_CODES,
 } from './declarations.js'
+
+const ALL_CODES: readonly SdkErrorCode[] = [
+  ...Object.values(CONTRACT_CODES),
+  ...Object.values(VALIDATION_CODES),
+  ...Object.values(LOOKUP_CODES),
+  ...Object.values(STATE_CODES),
+  ...Object.values(REGISTRY_CODES),
+  ...Object.values(WALLET_CODES),
+  ...Object.values(SESSION_CODES),
+  ...Object.values(NETWORK_CODES),
+].sort()
 
 const DOCS = readFileSync(new URL('../../../docs/sdk.md', import.meta.url), 'utf8')
 
@@ -184,7 +194,7 @@ describe('operation error contract', () => {
 
   it('declares every code in the public union', () => {
     for (const operation of OPERATION_NAMES) {
-      for (const code of operationErrorCodes(OPERATIONS[operation])) expect(SDK_ERROR_CODES).toContain(code)
+      for (const code of operationErrorCodes(OPERATIONS[operation])) expect(ALL_CODES).toContain(code)
     }
   })
 
@@ -220,7 +230,7 @@ describe('operation error contract', () => {
   })
 
   it('uses metadata symbols instead of raw names in production code', () => {
-    const raw = [...Object.keys(OPERATIONS), ...Object.values(EVENTS).map((event) => event.name), ...SDK_ERROR_CODES]
+    const raw = [...Object.keys(OPERATIONS), ...Object.values(EVENTS).map((event) => event.name), ...ALL_CODES]
     const hits: string[] = []
     for (const file of sourceFiles(SRC_DIR)) {
       for (const name of raw) {
