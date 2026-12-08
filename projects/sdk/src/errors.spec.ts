@@ -1,27 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { levelForFailure } from './chain/failure-log.js'
-import type { ContractErrorCode, LookupErrorCode, SdkErrorCode, SdkErrorType } from './errors.js'
+import type { LookupErrorCode, SdkErrorCode } from './codes.js'
 import {
-  CONTRACT_ERROR_CODES,
-  CONTRACT_ERROR_CODES_BY_METHOD,
-  CONTRACT_ERRORS,
+  LOOKUP_ERROR_CODES,
+  NETWORK_ERROR_CODES,
+  REGISTRY_ERROR_CODES,
+  SDK_ERROR_CODES,
+  SESSION_ERROR_CODES,
+  STATE_ERROR_CODES,
+  VALIDATION_ERROR_CODES,
+  WALLET_ERROR_CODES,
+} from './codes.js'
+import type { SdkErrorType } from './errors.js'
+import {
   contractErrorCodeFor,
   isMissingBoxFailure,
   isReroutable,
   isStaleProof,
-  LOOKUP_ERROR_CODES,
   LOOKUP_ERRORS,
   lookupError,
-  NETWORK_ERROR_CODES,
-  REGISTRY_ERROR_CODES,
-  SDK_ERROR_CODES,
   SdkError,
-  SESSION_ERROR_CODES,
-  STATE_ERROR_CODES,
   typeForCode,
-  VALIDATION_ERROR_CODES,
-  WALLET_ERROR_CODES,
 } from './errors.js'
+import type { ContractErrorCode } from './generated/contract-errors.js'
+import { CONTRACT_ERROR_CODES, CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_ERRORS } from './generated/contract-errors.js'
 import { OPERATIONS } from './operations.js'
 
 const CODE_FAMILIES: readonly (readonly [SdkErrorType, readonly SdkErrorCode[]])[] = [

@@ -2,8 +2,10 @@ import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { campaignState, campaignStatusFromRaw } from './decode.js'
 
+/** Display status derived from a campaign's raw status, deadline, and funding. */
 export type CampaignStatus = 'open' | 'successful' | 'failed'
 
+/** A campaign's display fields plus the connected wallet's live pledge. */
 export interface CampaignViewModel {
   /** Application id - the campaign's unique identifier. */
   id: bigint

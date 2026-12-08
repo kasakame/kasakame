@@ -456,6 +456,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check-types
         working-directory: projects/sdk
+      - name: Check the generated SDK spec
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run spec:check
+        working-directory: projects/sdk
       - name: Run unit tests with coverage
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:coverage

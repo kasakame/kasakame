@@ -1,10 +1,26 @@
+import type { SdkErrorCode, ValidationErrorCode } from '../codes.js'
 import type { SdkErrorOptions, SdkErrorType } from '../errors.js'
 import { MAX_TRACE_LINES, SdkError } from '../errors.js'
-import { EVENTS } from '../events.js'
-import type { OperationValidationCode, SdkOperationEntry } from '../operations.js'
-import { getSdkLogger, logEvent } from '../runtime/log.js'
-import type { FailureEventContext, FailureEventError } from './events.js'
-import { failureEventFor } from './events.js'
+import type { SdkOperationEntry } from '../operations.js'
+import { logAt } from '../runtime/log.js'
+
+/** Nested error object every failure event carries. */
+export interface FailureEventError {
+  type: SdkErrorType
+  code?: SdkErrorCode
+  txId?: string
+  message: string
+  name: string
+  pc?: number
+  trace?: readonly string[]
+}
+
+/** Context every failure event carries. */
+export interface FailureEventContext extends Record<string, unknown> {
+  appId?: string
+  durationMs?: number
+  error: FailureEventError
+}
 
 /** Log level for each failure category. */
 export const LOG_LEVEL_BY_TYPE: Readonly<Record<SdkErrorType, 'warn' | 'error'>> = {
@@ -26,12 +42,15 @@ export const LOG_LEVEL_BY_TYPE: Readonly<Record<SdkErrorType, 'warn' | 'error'>>
  * @returns The JSON-safe error context.
  */
 export function errorObject(error: SdkError): FailureEventError {
+  const trace = error.trace?.slice(0, MAX_TRACE_LINES)
   return {
     type: error.type,
     ...(error.code === undefined ? {} : { code: error.code }),
     ...(error.txId === undefined ? {} : { txId: error.txId }),
     message: error.message,
     name: error.name,
+    ...(error.pc === undefined ? {} : { pc: error.pc }),
+    ...(trace === undefined || trace.length === 0 ? {} : { trace }),
   }
 }
 
@@ -48,23 +67,6 @@ function errorContext(error: SdkError, extra: Record<string, unknown> = {}): Fai
     ...extra,
     error: errorObject(error),
   }
-}
-
-/**
- * Build the debug-only contract diagnostic context.
- *
- * @param error The classified failure.
- * @param trace The truncated TEAL trace.
- * @returns The JSON-safe diagnostic context.
- */
-function diagnosticContext(error: SdkError, trace: string[] | undefined): Record<string, unknown> {
-  const context: Record<string, unknown> = {}
-  if (error.operation !== undefined) context.operation = error.operation
-  if (error.appId !== undefined) context.appId = error.appId.toString()
-  if (error.txId !== undefined) context.txId = error.txId
-  if (error.pc !== undefined) context.pc = error.pc
-  if (trace !== undefined && trace.length > 0) context.trace = trace
-  return context
 }
 
 /**
@@ -85,11 +87,7 @@ export function levelForFailure(type: SdkErrorType): 'warn' | 'error' {
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logFailure(operation: SdkOperationEntry, error: SdkError, extra: Record<string, unknown> = {}): void {
-  const trace = error.trace?.slice(0, MAX_TRACE_LINES)
-  if (error.pc !== undefined || (trace !== undefined && trace.length > 0)) {
-    logEvent(EVENTS.contractDiagnostic, diagnosticContext(error, trace))
-  }
-  getSdkLogger()[levelForFailure(error.type)](failureEventFor(operation.name).name, errorContext(error, extra))
+  logAt(levelForFailure(error.type), operation.events.failure, errorContext(error, extra))
 }
 
 /**
@@ -114,10 +112,10 @@ export function fail(operation: SdkOperationEntry, error: SdkError, extra: Recor
  * @param options Optional context and diagnostics.
  * @returns The typed failure.
  */
-export function validationFailure<O extends SdkOperationEntry>(
-  code: OperationValidationCode<O['name']>,
+export function validationFailure(
+  code: ValidationErrorCode,
   message: string,
-  operation: O,
+  operation: SdkOperationEntry,
   options: Omit<SdkErrorOptions, 'code' | 'operation'> = {},
 ): SdkError {
   return SdkError.fromCode(code, message, { ...options, operation: operation.name })

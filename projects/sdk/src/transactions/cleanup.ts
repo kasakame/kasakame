@@ -5,8 +5,9 @@ import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, vaultBoxRef } from '../chain/vault.js'
-import { CODES, SdkError } from '../errors.js'
-import { OPERATIONS } from '../operations.js'
+import { LOOKUP_CODES } from '../codes.js'
+import { SdkError } from '../errors.js'
+import { FINALIZE, RELEASE_CLAIMED, SETTLE_OPEN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
@@ -26,10 +27,10 @@ export async function settleOpen(appId: bigint, session: WalletSession): Promise
   // The AppClient compares the raw sender string, so the supplied signer is otherwise dropped.
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await fetchMinimumFee(algorand)
-  logWriteAttempt(OPERATIONS.settleOpen, { appId, sender: session.address, minFee, extraFee: 0n })
+  logWriteAttempt(SETTLE_OPEN, { appId, sender: session.address, minFee, extraFee: 0n })
   const vaultClient = vaultClientFor(session)
   const result = await submit(
-    OPERATIONS.settleOpen,
+    SETTLE_OPEN,
     () =>
       vaultClient.send.settleOpen({
         args: { app: appId },
@@ -41,7 +42,7 @@ export async function settleOpen(appId: bigint, session: WalletSession): Promise
   )
   await waitForIndexerCatchUpBestEffort()
   const confirmation = confirmationFromResult(result, { appId })
-  logWriteConfirmed(OPERATIONS.settleOpen, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(SETTLE_OPEN, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }
 
@@ -58,10 +59,10 @@ export async function releaseClaimed(appId: bigint, session: WalletSession): Pro
   // Same signer registration as claim: the generated client drops its default signer for an explicit sender.
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await fetchMinimumFee(algorand)
-  logWriteAttempt(OPERATIONS.releaseClaimed, { appId, sender: session.address, minFee, extraFee: 0n })
+  logWriteAttempt(RELEASE_CLAIMED, { appId, sender: session.address, minFee, extraFee: 0n })
   const vaultClient = vaultClientFor(session)
   const result = await submit(
-    OPERATIONS.releaseClaimed,
+    RELEASE_CLAIMED,
     () =>
       vaultClient.send.releaseClaimed({
         args: { app: appId },
@@ -73,7 +74,7 @@ export async function releaseClaimed(appId: bigint, session: WalletSession): Pro
   )
   await waitForIndexerCatchUpBestEffort()
   const confirmation = confirmationFromResult(result, { appId })
-  logWriteConfirmed(OPERATIONS.releaseClaimed, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(RELEASE_CLAIMED, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }
 
@@ -92,16 +93,16 @@ export async function finalize(appId: bigint, session: WalletSession): Promise<W
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === CODES.vaultBoxMissing)) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
   const extraInners = box !== undefined && box.paidIn > box.paidOut ? 1n : 0n
-  logWriteAttempt(OPERATIONS.finalize, { appId, sender: session.address, minFee, extraFee: extraInners * minFee })
+  logWriteAttempt(FINALIZE, { appId, sender: session.address, minFee, extraFee: extraInners * minFee })
   // The signer must be registered before the generated client resolves it by sender.
   algorand.account.setSigner(session.address, session.signer)
   const vaultClient = vaultClientFor(session)
   const result = await submit(
-    OPERATIONS.finalize,
+    FINALIZE,
     () =>
       vaultClient.send.finalize({
         args: { app: appId },
@@ -114,6 +115,6 @@ export async function finalize(appId: bigint, session: WalletSession): Promise<W
   )
   await waitForIndexerCatchUpBestEffort()
   const confirmation = confirmationFromResult(result, { appId, amount: box === undefined ? 0n : box.paidIn - box.paidOut })
-  logWriteConfirmed(OPERATIONS.finalize, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
+  logWriteConfirmed(FINALIZE, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }

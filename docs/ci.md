@@ -133,7 +133,7 @@ flowchart TD
     buildc["Compile contracts<br/>(TEAL + specs + clients)"]
     contracts["Check contracts<br/>(format/lint/types/tests)"]
     buildsdk["Build SDK package<br/>(codegen + tsc)"]
-    sdk["Check SDK<br/>(format/lint/types/tests)"]
+    sdk["Check SDK<br/>(format/lint/types/tests/spec)"]
     frontend["Check frontend<br/>(checks + bundle)"]
     cli["Check CLI<br/>(checks + build)"]
     backend["Check backend<br/>(checks + Postgres)"]
@@ -397,8 +397,9 @@ Every other `run_*` output is true on a manual `workflow_dispatch`.
 - **`check-sdk`** - runs when `run_check_sdk` is true (contracts, SDK,
   `utils_core`, oracle, or workspace). Downloads `sdk-generated` when `build-sdk` ran; when
   the producer was skipped (`workspace`-only changes), regenerates the clients
-  from the pinned release. Then format, lint, type-check, and `npm run test:coverage`.
-  It does not download `contracts-artifacts` directly. It also regenerates
+  from the pinned release. Then format, lint, type-check, `npm run spec:check`, and
+  `npm run test:coverage`. `spec:check` fails when `sdk-spec.yaml` differs from the
+  generated output. It does not download `contracts-artifacts` directly. It also regenerates
   `src/claim-tree/claim-tree.vectors.ts` from the Python oracle, formats it, and fails with
   `git diff --exit-code` when the committed vectors are stale.
 - **`check-frontend`** - runs when `run_check_frontend` is true (contracts, SDK,
