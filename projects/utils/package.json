@@ -36,7 +36,7 @@
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@eslint/markdown": "^9.0.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^5.1.2",
     "algosdk": "^3.9.0",
     "eslint": "^9.39.5",
