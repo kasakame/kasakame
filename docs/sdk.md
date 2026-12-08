@@ -257,7 +257,7 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | `indexer.timeout` | `warn` | `round`, `lastIndexedRound?`, `timeoutMs`, `attempts`, `message?` |
 | `indexer.wait-failed` | `warn` | `message` |
 | `fees.minimum` | `debug` | `minFee` |
-| `deployment.verified` | `debug` | `registryAppId`, `specsVersion`, `programHash` |
+| `deployment.verified` | `debug` | `registryAppId`, `specsVersion`, `programHash`, `durationMs` |
 | `deployment.skipped` | `debug` | `reason` |
 | `deployment.failed` | `warn` or `error` | `appId`, `durationMs`, `error` |
 
@@ -275,7 +275,7 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | `campaign.decode.invalid-status` | `warn` | `appId`, `rawStatus` |
 | `campaign.decode.invalid-box` | `debug` | `nameHex`, `prefix` |
 | `registry.scan` | `debug` | `registryAppId`, `pages`, `boxes`, `decoded`, `durationMs` |
-| `registry.is-registered` | `debug` | `appId`, `registered` |
+| `registry.is-registered` | `debug` | `appId`, `registered`, `durationMs` |
 | `vault.scan` | `debug` | `vaultAppId`, `pages`, `boxes`, `decoded`, `durationMs` |
 
 #### Vault reads
@@ -284,7 +284,7 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | --- | --- | --- |
 | `vault.box` | `debug` | `appId`, `boxStatus`, `paidIn`, `paidOut`, `settledAt`, `durationMs` |
 | `vault.box.missing` | `debug` | `appId` |
-| `vault.config` | `debug` | `registryAppId`, `window`, `sweepTarget` |
+| `vault.config` | `debug` | `registryAppId`, `window`, `sweepTarget`, `durationMs` |
 
 #### Claim-tree reads
 
@@ -293,7 +293,7 @@ Create sends `creator` instead of `sender` on `campaign.create.requested`, `.com
 | `tree.load` | `debug` | `campaignId`, `pledges`, `spends`, `n`, `raised`, `cacheHits`, `durationMs` |
 | `tree.cache.hit` | `debug` | `kind`, `key` |
 | `tree.cache.evict` | `debug` | `kind`, `key`, `reason` |
-| `leaves.read` | `debug` | `campaignId`, `address`, `count` |
+| `leaves.read` | `debug` | `campaignId`, `address`, `count`, `durationMs` |
 | `pledges.read` | `debug` | `campaignId`, `count`, `durationMs` |
 | `spends.read` | `debug` | `campaignId`, `count`, `durationMs` |
 | `indexer.replay` | `debug` | `campaignId`, `pages`, `blocks` |
@@ -436,7 +436,7 @@ function clearTreeCache(): void
 
 New vault refunds declare the campaign as a foreign app, so the campaign-scoped query returns them without a vault scan. `vaultFallback` defaults to true and, for refunds created before that reference existed, scans the vault from the campaign's first confirmed round. Open and claimed campaigns pass false because only a failed vault box can refund. The campaign history is cached; the bounded vault fallback is not. The SDK's write helpers clear the replay cache internally; `clearTreeCache` is an escape hatch for an external mutation. The memo is capped at 32 entries per map, evicting the least recently used entry and promoting hits so recently read campaigns stay cached.
 
-`loadTree` logs `tree.load` with the pledge and spend counts, tree length, raised total, cache hits, and duration. Every top-level replay logs `indexer.replay` with the indexer pages fetched and block reads performed; memoized campaign calls and blocks add no pages or reads on a repeat replay, while the bounded vault fallback still fetches its page. `fetchMyLeaves` logs `leaves.read` with the live leaf count. Cache reuse and eviction log `tree.cache.hit` and `tree.cache.evict`; the eviction reason is `evicted`, `load-failed`, or `cleared`. A matched spend selector whose position argument is missing or not eight bytes logs `replay.invalid` at `warn` and throws, so a malformed spend cannot leave a spent leaf live.
+`loadTree` logs `tree.load` with the pledge and spend counts, tree length, raised total, cache hits, and duration. Every top-level replay logs `indexer.replay` with the indexer pages fetched and block reads performed; memoized campaign calls and blocks add no pages or reads on a repeat replay, while the bounded vault fallback still fetches its page. `fetchMyLeaves` logs `leaves.read` with the live leaf count and duration. Cache reuse and eviction log `tree.cache.hit` and `tree.cache.evict`; the eviction reason is `evicted`, `load-failed`, or `cleared`. A matched spend selector whose position argument is missing or not eight bytes logs `replay.invalid` at `warn` and throws, so a malformed spend cannot leave a spent leaf live.
 
 ### Campaign reads (`campaigns/`)
 
@@ -594,7 +594,7 @@ The wrappers split by ownership:
 
 Success is logged by the operation that owns the result (`campaign.read`, `pledge.read`, `campaign.create.created`, and so on), because only that function has the domain details. Failure and skip are logged by the wrapper that decides them. `logFailure` centralizes the failure policy: the operation's frozen failure event, the `warn`/`error` level from `SdkError.type`, and the nested error shape, including `pc` and `trace` when present.
 
-Fixed-level events go through `logEvent(event, context)`, which selects the catalog level from the event object. `logAt(level, event, context)` is reserved for the two computed levels: a failure's warn/error level and the empty-`txIds` warning on a confirmed write.
+Fixed-level events go through `logEvent(event, context)`, which selects the catalog level from the event object. `logAt(level, event, context)` is reserved for the two computed levels: a failure's warn/error level and the empty-`txIds` warning on a confirmed write. Public reads open a `startRead(operation, { appId? })` scope; its `success` fills the app id and duration, and its `skip` logs the operation's skip event.
 
 The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert. `ContractErrorCode` is the generated literal union, `CONTRACT_ERRORS` pairs each assert message with its code, and `CONTRACT_ERROR_CODES` is the runtime code list. A new assert adds a code and a failure event, not a new event name per code.
 
@@ -626,7 +626,7 @@ class SdkError extends Error {
 
 Submission wrappers return `{ value } | { error: SdkError }` internally. `send` and `retryOnStaleProof` return the classified error without throwing; `submit` logs it and throws, so public writes still throw one `SdkError`. Callers inspect `outcome.error` instead of classifying the same failure again.
 
-`fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
+`fetchVaultConfig` logs `vault.config` with the registry id, refund window, sweep target, and duration once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
 Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; when a `pc` or `trace` exists, the nested error carries it. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
 

@@ -1,5 +1,5 @@
 import { getApplicationAddress } from 'algosdk'
-import { logReadSuccess, read } from '../../chain/reads.js'
+import { read, startRead } from '../../chain/reads.js'
 import { EVENTS } from '../../events.js'
 import { FETCH_MY_LEAVES, LOAD_TREE } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
@@ -34,7 +34,7 @@ export function loadTree(campaignId: bigint, vaultId: bigint, vaultAddress: stri
 }
 
 async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: string, options: SpendOptions): Promise<TreeState> {
-  const started = Date.now()
+  const readLog = startRead(LOAD_TREE)
   const stats = emptyReplayStats()
   const pledges = await loadPledges(campaignId, vaultAddress, stats)
   let state = emptyTree()
@@ -48,14 +48,13 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
     state = nullLeaf(state, spend.position, amount)
   }
   logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  logReadSuccess(LOAD_TREE, {
+  readLog.success({
     campaignId: campaignId.toString(),
     pledges: pledges.length,
     spends: spends.length,
     n: state.leaves.length,
     raised: state.raised.toString(),
     cacheHits: stats.cacheHits,
-    durationMs: Date.now() - started,
   })
   return state
 }
@@ -81,6 +80,7 @@ export function fetchMyLeaves(campaignId: bigint, address: string, options: Spen
  * @returns Live leaves owned by the viewer.
  */
 export async function loadMyLeaves(campaignId: bigint, address: string, options: SpendOptions = {}): Promise<BackerLeaf[]> {
+  const readLog = startRead(FETCH_MY_LEAVES)
   const { vaultAppId } = getSdkConfig()
   const vaultAddress = getApplicationAddress(vaultAppId).toString()
   const stats = emptyReplayStats()
@@ -91,6 +91,6 @@ export async function loadMyLeaves(campaignId: bigint, address: string, options:
     .filter((pledge) => pledge.backer === address && !spent.has(pledge.position))
     .map(({ position, amount, txidHex }) => ({ position, amount, txidHex }))
   logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
-  logReadSuccess(FETCH_MY_LEAVES, { campaignId: campaignId.toString(), address, count: leaves.length })
+  readLog.success({ campaignId: campaignId.toString(), address, count: leaves.length })
   return leaves
 }

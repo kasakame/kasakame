@@ -8,7 +8,7 @@ import { SPECS_VERSION } from '../runtime/specs-version.js'
 import { u64be } from './bytes.js'
 import { APP_SPEC, RegistryClient } from './clients.js'
 import { validationFailure } from './failure-log.js'
-import { logReadSkip, logReadSuccess, read } from './reads.js'
+import { read, startRead } from './reads.js'
 
 // Byte width of the program-length prefix.
 const UINT64_BYTES = 8
@@ -40,8 +40,9 @@ function campaignProgramHash(): Uint8Array {
  */
 export function verifyDeployment(): Promise<void> {
   const { algorand, registryAppId } = getSdkConfig()
+  const readLog = startRead(VERIFY_DEPLOYMENT)
   if (registryAppId === 0n) {
-    logReadSkip(VERIFY_DEPLOYMENT, 'no-registry')
+    readLog.skip('no-registry')
     return Promise.resolve()
   }
   return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId }, async () => {
@@ -66,7 +67,7 @@ export function verifyDeployment(): Promise<void> {
         { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
       )
     }
-    logReadSuccess(VERIFY_DEPLOYMENT, {
+    readLog.success({
       registryAppId: registryAppId.toString(),
       specsVersion: SPECS_VERSION,
       programHash: bytesToHex(expectedHash),
