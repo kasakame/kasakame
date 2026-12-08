@@ -1,0 +1,34 @@
+query($number: Int!) {
+  repository(owner: "kasakame", name: "kasakame") {
+    issue(number: $number) {
+      number
+      title
+      state
+      url
+      body
+      issueType { name }
+      parent {
+        number
+        title
+        issueType { name }
+        parent { number title }
+      }
+      labels(first: 20) { nodes { name } }
+      milestone { title }
+      assignees(first: 10) { nodes { login } }
+      issueFieldValues(first: 10) {
+        nodes { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } }
+      }
+      projectItems(first: 5) {
+        nodes {
+          fieldValues(first: 10) {
+            nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2SingleSelectField { name } } } }
+          }
+        }
+      }
+      comments(first: 100) { nodes { author { login } createdAt body } }
+      subIssuesSummary { total completed }
+      closedByPullRequestsReferences(first: 10) { nodes { number title state url } }
+    }
+  }
+}
