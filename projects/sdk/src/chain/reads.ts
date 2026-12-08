@@ -99,11 +99,7 @@ export function startRead<K extends keyof ReadSuccessContexts>(
  * @param reason Why the read returned no data.
  * @param appId The application the read targeted, when known.
  */
-export function logReadSkip(
-  operation: SdkReadEntry | SdkDeploymentEntry,
-  reason: LookupSkipReason | DeploymentSkipReason,
-  appId?: bigint,
-): void {
+function logReadSkip(operation: SdkReadEntry | SdkDeploymentEntry, reason: LookupSkipReason | DeploymentSkipReason, appId?: bigint): void {
   const skip = 'skip' in operation.events ? operation.events.skip : undefined
   if (skip === undefined) return
   const context: ReadSkipEventContext = {
@@ -119,7 +115,7 @@ export function logReadSkip(
  * @param operation The public read operation.
  * @param context The read's domain fields.
  */
-export function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
+function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
   logEvent(operation.events.success, context)
 }
 

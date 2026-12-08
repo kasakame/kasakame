@@ -5,7 +5,7 @@ import { OPERATIONS } from '../operations.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { logReadSkip, read, startRead } from './reads.js'
+import { read, startRead } from './reads.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -128,7 +128,7 @@ describe('read', () => {
   })
 
   it('logs a skipped read without an app id', () => {
-    logReadSkip(OPERATIONS.fetchCampaign, 'not-campaign')
+    startRead(OPERATIONS.fetchCampaign).skip('not-campaign')
     expect(loggerMock.debug).toHaveBeenCalledWith('campaign.read.skipped', { reason: 'not-campaign' })
   })
 
