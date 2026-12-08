@@ -1,7 +1,28 @@
-import { SDK_ERROR_CODES, SdkError } from '@kasakame/sdk'
+import {
+  CONTRACT_CODES,
+  LOOKUP_CODES,
+  NETWORK_CODES,
+  REGISTRY_CODES,
+  SdkError,
+  SESSION_CODES,
+  STATE_CODES,
+  VALIDATION_CODES,
+  WALLET_CODES,
+} from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { CommandName } from '../../options.js'
 import { cliErrorMessage, codeMessage } from './error-messages.js'
+
+const ALL_CODES = [
+  ...Object.values(CONTRACT_CODES),
+  ...Object.values(VALIDATION_CODES),
+  ...Object.values(LOOKUP_CODES),
+  ...Object.values(STATE_CODES),
+  ...Object.values(REGISTRY_CODES),
+  ...Object.values(WALLET_CODES),
+  ...Object.values(SESSION_CODES),
+  ...Object.values(NETWORK_CODES),
+].sort()
 
 // Codes without dedicated copy; the type, prefix, or command fallback is deliberate.
 const FALLBACK_CODES: readonly string[] = [
@@ -164,7 +185,7 @@ describe('cliErrorMessage', () => {
   })
 
   it('maps every SDK contract code or lists it as a deliberate fallback', () => {
-    const unmapped = SDK_ERROR_CODES.filter((code) => codeMessage(code) === undefined)
+    const unmapped = ALL_CODES.filter((code) => codeMessage(code) === undefined)
     expect(unmapped).toStrictEqual(FALLBACK_CODES)
   })
 

@@ -1,15 +1,8 @@
 import type { ContractErrorCode } from './generated/contract-errors.js'
-import {
-  CONTRACT_ERROR_CODES_BY_METHOD,
-  CONTRACT_CODES as GENERATED_CONTRACT_CODES,
-  CONTRACT_ERROR_CODES as GENERATED_CONTRACT_ERROR_CODES,
-} from './generated/contract-errors.js'
+import { CONTRACT_ERROR_CODES_BY_METHOD, CONTRACT_CODES as GENERATED_CONTRACT_CODES } from './generated/contract-errors.js'
 
 /** Contract code symbols for direct references. */
 export const CONTRACT_CODES = GENERATED_CONTRACT_CODES
-
-/** Every stable contract code, sorted and deduplicated. */
-export const CONTRACT_ERROR_CODES = GENERATED_CONTRACT_ERROR_CODES
 
 /** Contract names in the generated per-method error map. */
 export type ContractName = keyof typeof CONTRACT_ERROR_CODES_BY_METHOD
@@ -107,36 +100,12 @@ export type SdkErrorCode =
   | SessionErrorCode
   | NetworkErrorCode
 
-/** Every validation code. */
-export const VALIDATION_ERROR_CODES: readonly ValidationErrorCode[] = Object.values(VALIDATION_CODES)
-
-/** Every lookup code. */
-export const LOOKUP_ERROR_CODES: readonly LookupErrorCode[] = Object.values(LOOKUP_CODES)
-
-/** Every state code. */
-export const STATE_ERROR_CODES: readonly StateErrorCode[] = Object.values(STATE_CODES)
-
-/** Every registry code. */
-export const REGISTRY_ERROR_CODES: readonly RegistryErrorCode[] = Object.values(REGISTRY_CODES)
-
-/** Every wallet code. */
-export const WALLET_ERROR_CODES: readonly WalletErrorCode[] = Object.values(WALLET_CODES)
-
-/** Every session code. */
-export const SESSION_ERROR_CODES: readonly SessionErrorCode[] = Object.values(SESSION_CODES)
-
-/** Every network code. */
-export const NETWORK_ERROR_CODES: readonly NetworkErrorCode[] = Object.values(NETWORK_CODES)
-
-/** Contract codes that only the campaign creator can trigger. */
-export const CREATOR_ONLY_ERROR_CODES: readonly ContractErrorCode[] = [
+const CREATOR_ONLY_CODE_SET: ReadonlySet<SdkErrorCode> = new Set<SdkErrorCode>([
   CONTRACT_CODES.onlyTheCampaignCreatorCanRegister,
   CONTRACT_CODES.onlyTheCampaignCreatorCanUnregister,
   CONTRACT_CODES.onlyTheCreatorCanClaim,
   CONTRACT_CODES.onlyTheCreatorCanDelete,
-]
-
-const CREATOR_ONLY_CODE_SET: ReadonlySet<SdkErrorCode> = new Set<SdkErrorCode>(CREATOR_ONLY_ERROR_CODES)
+])
 
 /**
  * Whether a code is a creator-only contract failure.
@@ -147,18 +116,6 @@ const CREATOR_ONLY_CODE_SET: ReadonlySet<SdkErrorCode> = new Set<SdkErrorCode>(C
 export function isCreatorOnlyErrorCode(code: SdkErrorCode | undefined): boolean {
   return code !== undefined && CREATOR_ONLY_CODE_SET.has(code)
 }
-
-/** Every public code, sorted. */
-export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
-  ...CONTRACT_ERROR_CODES,
-  ...VALIDATION_ERROR_CODES,
-  ...LOOKUP_ERROR_CODES,
-  ...STATE_ERROR_CODES,
-  ...REGISTRY_ERROR_CODES,
-  ...WALLET_ERROR_CODES,
-  ...SESSION_ERROR_CODES,
-  ...NETWORK_ERROR_CODES,
-].sort()
 
 /** The generated codes for one ABI method. */
 const CODES_BY_METHOD: Record<string, Record<string, readonly ContractErrorCode[]>> = CONTRACT_ERROR_CODES_BY_METHOD

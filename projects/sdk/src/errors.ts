@@ -1,18 +1,13 @@
 import type { DerivedErrorFamily, LookupErrorCode, SdkCodeFamily, SdkErrorCode } from './codes.js'
 import {
   CONTRACT_CODES,
-  CONTRACT_ERROR_CODES,
   LOOKUP_CODES,
-  LOOKUP_ERROR_CODES,
   NETWORK_CODES,
-  NETWORK_ERROR_CODES,
-  REGISTRY_ERROR_CODES,
+  REGISTRY_CODES,
   SESSION_CODES,
-  SESSION_ERROR_CODES,
-  STATE_ERROR_CODES,
-  VALIDATION_ERROR_CODES,
+  STATE_CODES,
+  VALIDATION_CODES,
   WALLET_CODES,
-  WALLET_ERROR_CODES,
 } from './codes.js'
 import type { ContractErrorCode } from './generated/contract-errors.js'
 import { CONTRACT_ERRORS } from './generated/contract-errors.js'
@@ -22,14 +17,14 @@ import type { SdkDeploymentEntry, SdkOperation, SdkReadEntry } from './operation
 export type SdkErrorType = DerivedErrorFamily | SdkCodeFamily | 'unknown'
 
 const TYPE_BY_CODE = new Map<SdkErrorCode, SdkErrorType>()
-for (const code of CONTRACT_ERROR_CODES) TYPE_BY_CODE.set(code, 'contract')
-for (const code of LOOKUP_ERROR_CODES) TYPE_BY_CODE.set(code, 'lookup')
-for (const code of VALIDATION_ERROR_CODES) TYPE_BY_CODE.set(code, 'validation')
-for (const code of WALLET_ERROR_CODES) TYPE_BY_CODE.set(code, 'wallet')
-for (const code of SESSION_ERROR_CODES) TYPE_BY_CODE.set(code, 'session')
-for (const code of NETWORK_ERROR_CODES) TYPE_BY_CODE.set(code, 'network')
-for (const code of REGISTRY_ERROR_CODES) TYPE_BY_CODE.set(code, 'registry')
-for (const code of STATE_ERROR_CODES) TYPE_BY_CODE.set(code, 'state')
+for (const code of Object.values(CONTRACT_CODES)) TYPE_BY_CODE.set(code, 'contract')
+for (const code of Object.values(LOOKUP_CODES)) TYPE_BY_CODE.set(code, 'lookup')
+for (const code of Object.values(VALIDATION_CODES)) TYPE_BY_CODE.set(code, 'validation')
+for (const code of Object.values(WALLET_CODES)) TYPE_BY_CODE.set(code, 'wallet')
+for (const code of Object.values(SESSION_CODES)) TYPE_BY_CODE.set(code, 'session')
+for (const code of Object.values(NETWORK_CODES)) TYPE_BY_CODE.set(code, 'network')
+for (const code of Object.values(REGISTRY_CODES)) TYPE_BY_CODE.set(code, 'registry')
+for (const code of Object.values(STATE_CODES)) TYPE_BY_CODE.set(code, 'state')
 
 /**
  * The source category for a code.

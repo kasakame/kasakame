@@ -198,11 +198,6 @@ exports:
     signature: export const CONTRACT_CODES = GENERATED_CONTRACT_CODES
     summary: Contract code symbols for direct references.
     tags: []
-  - name: CONTRACT_ERROR_CODES
-    kind: const
-    signature: export const CONTRACT_ERROR_CODES = GENERATED_CONTRACT_ERROR_CODES
-    summary: Every stable contract code, sorted and deduplicated.
-    tags: []
   - name: CONTRACT_ERRORS
     kind: const
     signature: |-
@@ -762,17 +757,6 @@ exports:
       - name: returns
         text: A filtered logger for `configureSdk`.
     role: config
-  - name: CREATOR_ONLY_ERROR_CODES
-    kind: const
-    signature: |-
-      export const CREATOR_ONLY_ERROR_CODES: readonly ContractErrorCode[] = [
-        CONTRACT_CODES.onlyTheCampaignCreatorCanRegister,
-        CONTRACT_CODES.onlyTheCampaignCreatorCanUnregister,
-        CONTRACT_CODES.onlyTheCreatorCanClaim,
-        CONTRACT_CODES.onlyTheCreatorCanDelete,
-      ]
-    summary: Contract codes that only the campaign creator can trigger.
-    tags: []
   - name: deleteCampaign
     kind: function
     signature: 'export async function deleteCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation>'
@@ -990,11 +974,6 @@ exports:
       } as const
     summary: Stable lookup error code.
     tags: []
-  - name: LOOKUP_ERROR_CODES
-    kind: const
-    signature: 'export const LOOKUP_ERROR_CODES: readonly LookupErrorCode[] = Object.values(LOOKUP_CODES)'
-    summary: Every lookup code.
-    tags: []
   - name: LookupErrorCode
     kind: type
     signature: export type LookupErrorCode = (typeof LOOKUP_CODES)[keyof typeof LOOKUP_CODES]
@@ -1015,11 +994,6 @@ exports:
         serverError: 'server-error',
       } as const
     summary: Stable network error code.
-    tags: []
-  - name: NETWORK_ERROR_CODES
-    kind: const
-    signature: 'export const NETWORK_ERROR_CODES: readonly NetworkErrorCode[] = Object.values(NETWORK_CODES)'
-    summary: Every network code.
     tags: []
   - name: NetworkErrorCode
     kind: type
@@ -1130,11 +1104,6 @@ exports:
       } as const
     summary: Stable registry error code.
     tags: []
-  - name: REGISTRY_ERROR_CODES
-    kind: const
-    signature: 'export const REGISTRY_ERROR_CODES: readonly RegistryErrorCode[] = Object.values(REGISTRY_CODES)'
-    summary: Every registry code.
-    tags: []
   - name: RegistryErrorCode
     kind: type
     signature: export type RegistryErrorCode = (typeof REGISTRY_CODES)[keyof typeof REGISTRY_CODES]
@@ -1152,21 +1121,6 @@ exports:
       - name: returns
         text: The confirmed transaction ids, round, and app id.
     role: operation
-  - name: SDK_ERROR_CODES
-    kind: const
-    signature: |-
-      export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
-        ...CONTRACT_ERROR_CODES,
-        ...VALIDATION_ERROR_CODES,
-        ...LOOKUP_ERROR_CODES,
-        ...STATE_ERROR_CODES,
-        ...REGISTRY_ERROR_CODES,
-        ...WALLET_ERROR_CODES,
-        ...SESSION_ERROR_CODES,
-        ...NETWORK_ERROR_CODES,
-      ].sort()
-    summary: Every public code, sorted.
-    tags: []
   - name: SdkConfig
     kind: interface
     signature: |-
@@ -1350,11 +1304,6 @@ exports:
       } as const
     summary: Stable session error code.
     tags: []
-  - name: SESSION_ERROR_CODES
-    kind: const
-    signature: 'export const SESSION_ERROR_CODES: readonly SessionErrorCode[] = Object.values(SESSION_CODES)'
-    summary: Every session code.
-    tags: []
   - name: SessionErrorCode
     kind: type
     signature: export type SessionErrorCode = (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
@@ -1429,11 +1378,6 @@ exports:
       } as const
     summary: Stable state error code.
     tags: []
-  - name: STATE_ERROR_CODES
-    kind: const
-    signature: 'export const STATE_ERROR_CODES: readonly StateErrorCode[] = Object.values(STATE_CODES)'
-    summary: Every state code.
-    tags: []
   - name: StateErrorCode
     kind: type
     signature: export type StateErrorCode = (typeof STATE_CODES)[keyof typeof STATE_CODES]
@@ -1460,11 +1404,6 @@ exports:
         missingBytecode: 'missing-bytecode',
       } as const
     summary: Stable validation error code.
-    tags: []
-  - name: VALIDATION_ERROR_CODES
-    kind: const
-    signature: 'export const VALIDATION_ERROR_CODES: readonly ValidationErrorCode[] = Object.values(VALIDATION_CODES)'
-    summary: Every validation code.
     tags: []
   - name: ValidationErrorCode
     kind: type
@@ -1528,11 +1467,6 @@ exports:
         dismissed: 'dismissed',
       } as const
     summary: Stable wallet error code.
-    tags: []
-  - name: WALLET_ERROR_CODES
-    kind: const
-    signature: 'export const WALLET_ERROR_CODES: readonly WalletErrorCode[] = Object.values(WALLET_CODES)'
-    summary: Every wallet code.
     tags: []
   - name: WalletErrorCode
     kind: type

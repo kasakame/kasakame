@@ -4,11 +4,29 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { SDK_ERROR_CODES } from '../src/index.js'
+import {
+  CONTRACT_CODES,
+  LOOKUP_CODES,
+  NETWORK_CODES,
+  REGISTRY_CODES,
+  SESSION_CODES,
+  STATE_CODES,
+  VALIDATION_CODES,
+  WALLET_CODES,
+} from '../src/index.js'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 const CONSUMER_ROOTS = ['projects/frontend/src', 'projects/cli/src']
-const CODE_SET = new Set<string>(SDK_ERROR_CODES)
+const CODE_SET = new Set<string>([
+  ...Object.values(CONTRACT_CODES),
+  ...Object.values(VALIDATION_CODES),
+  ...Object.values(LOOKUP_CODES),
+  ...Object.values(STATE_CODES),
+  ...Object.values(REGISTRY_CODES),
+  ...Object.values(WALLET_CODES),
+  ...Object.values(SESSION_CODES),
+  ...Object.values(NETWORK_CODES),
+])
 
 /**
  * Yield every production TypeScript source under a directory.
