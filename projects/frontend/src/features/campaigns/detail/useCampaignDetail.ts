@@ -1,5 +1,5 @@
 import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { classifyError, SdkError } from '@kasakame/sdk'
+import { classifyError, LOOKUP_CODES, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
@@ -166,7 +166,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       if (config === null) return { value: null, error: true }
       return { value: { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }, error: false }
     } catch (readError) {
-      if (readError instanceof SdkError && readError.code === 'vault-box-missing') return { value: null, error: false }
+      if (readError instanceof SdkError && readError.code === LOOKUP_CODES.vaultBoxMissing) return { value: null, error: false }
       return { value: null, error: true }
     }
   }, [appId])

@@ -1,5 +1,5 @@
 import type { VaultBoxView } from '@kasakame/sdk'
-import { fetchVaultBox, releaseClaimed, SdkError } from '@kasakame/sdk'
+import { fetchVaultBox, LOOKUP_CODES, releaseClaimed, SdkError } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { requireAppId } from './shared/lookup.js'
 import { runVaultWrite, VAULT_BOX_STATUS_CLAIMED } from './shared/vault.js'
@@ -16,7 +16,7 @@ export async function runReleaseClaimed(context: CommandContext): Promise<number
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   if (box === undefined) {
     console.log(`Campaign ${appId.toString()} has no vault box; there is nothing to release.`)

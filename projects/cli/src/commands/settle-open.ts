@@ -1,5 +1,5 @@
 import type { VaultBoxView } from '@kasakame/sdk'
-import { campaignStatus, fetchChainTimestamp, fetchVaultBox, SdkError, settleOpen } from '@kasakame/sdk'
+import { campaignStatus, fetchChainTimestamp, fetchVaultBox, LOOKUP_CODES, SdkError, settleOpen } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { campaignHeader, requireAppId } from './shared/lookup.js'
 import { runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
@@ -24,7 +24,7 @@ export async function runSettleOpen(context: CommandContext): Promise<number> {
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; there is nothing to settle`)

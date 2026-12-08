@@ -1,5 +1,5 @@
 import type { VaultBoxView } from '@kasakame/sdk'
-import { fetchChainTimestamp, fetchVaultBox, fetchVaultConfig, finalize, refundWindowEndsAt, SdkError } from '@kasakame/sdk'
+import { fetchChainTimestamp, fetchVaultBox, fetchVaultConfig, finalize, LOOKUP_CODES, refundWindowEndsAt, SdkError } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatAlgo, formatDeadline } from './shared/format.js'
 import { requireAppId } from './shared/lookup.js'
@@ -18,7 +18,7 @@ export async function runFinalize(context: CommandContext): Promise<number> {
   try {
     box = await fetchVaultBox(appId)
   } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
+    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
   }
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; it was already finalized or never funded`)

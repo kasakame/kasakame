@@ -283,6 +283,7 @@ path; a program hash change is a deployment step, not a veto.
 
 ## Conventions
 
+- **Consumers use the SDK vocabulary.** Compare error codes, types, skip reasons, and event names through the maps, types, and predicates exported by `@kasakame/sdk`. When a consumer needs a comparison the SDK does not express, add the symbol or predicate to the SDK. The consumer-source spec in `projects/sdk/spec/consumer-literals.spec.ts` fails on error-code literals in the frontend and CLI.
 - **The shared utils package is repo-local.** `projects/utils` is private and
   never published; contracts and the SDK install it with a `file:../utils`
   dependency, and AlgoKit bootstrap discovers its `.algokit.toml`. The consumer
