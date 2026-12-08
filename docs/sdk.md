@@ -161,7 +161,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
 - `src/operations.ts` - one named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`), the `OPERATIONS` table, operation kinds, nested events, and the derived entry types. It imports `EVENTS` from `src/events.ts`.
 - `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It imports the code maps from `src/codes.ts`.
-- `src/runtime/` - `config.ts` (the SDK session), `log.ts` (structured logger), `specs-version.ts` (the generated contract version).
+- `src/runtime/` - `config.ts` (the SDK session), `log.ts` (the structured logger, `logEvent`, `logAt`, and `createLevelLogger`), `specs-version.ts` (the generated contract version).
 - `src/chain/` - `clients.ts` (session-bound generated clients), `bytes.ts` (uint64 encoding), `selectors.ts` (replayed ARC-4 selectors), `clock.ts` (chain timestamp), `indexer.ts` (indexer waiters), `reads.ts` (classified public reads and their skip and failure events), `failure-log.ts` (failure logging and validation), `fees.ts` (minimum fee), `vault.ts` (vault box and config reads, window math, address), `verify.ts` (deployment hash check).
 - `src/claim-tree/` - `tree.ts` (leaves, append, root, frontier, node rows), `proof.ts` (path shape, auth paths, path and frontier blobs, base32), `fees.ts` (tree cap, OpUp iterations, and spend headroom), `indexer/` (`events.ts` pledge and spend replay, `load.ts` tree and leaf reads, `cache.ts` memoization), `claim-tree.vectors.ts` (committed differential vectors), `index.ts` (barrel).
 - `src/campaigns/` - `decode.ts` (global state, box names, create args), `view.ts` (status and view model), `header.ts` (live and deleted headers), `discovery.ts` (registry and vault campaign enumeration), `read.ts` (viewer reads, list and detail lookup), `cache.ts` (list cache), `index.ts` (barrel).
@@ -355,6 +355,8 @@ Operation fields:
 
 Delete keeps one atomic group `[unregister, delete]` and one send. It logs `campaign.unregister.requested` or `.skipped` first, then `campaign.delete.requested`; after the send it logs `campaign.unregister.confirmed` (when the step is included) and `campaign.delete.confirmed`. A group failure emits one `campaign.delete.failed`; the nested `error.txId` names the transaction that rejected.
 
+Every failure event carries `appId?`, `durationMs?`, and `error`. The `error` object has `type`, `code?`, `txId?`, `message`, `name`, `pc?`, and `trace?`; `trace` is capped at 20 lines. A terminal failure produces one event, including its diagnostics.
+
 #### Detail events
 
 | Event | Level | Context |
@@ -363,9 +365,8 @@ Delete keeps one atomic group `[unregister, delete]` and one send. It logs `camp
 | `pledge.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
 | `pledge.cancel.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
 | `refund.proof-retry` | `debug` | `appId`, `position?`, `amount?`, `message`, `txId?` |
-| `contract.diagnostic` | `debug` | `operation?`, `appId?`, `txId?`, `pc`, `trace` |
 
-`contract`, `lookup`, `validation`, `wallet`, and `session` log at `warn`; `registry`, `state`, `network`, and `unknown` log at `error`. `contract.diagnostic` carries the TEAL `pc` and at most 20 trace lines at `debug`; the failure event keeps the message and ids.
+`contract`, `lookup`, `validation`, `wallet`, and `session` log at `warn`; `registry`, `state`, `network`, and `unknown` log at `error`. The failure event's nested `error` carries the TEAL `pc` and at most 20 trace lines when they exist; there is no separate diagnostic event.
 
 Enumerated context values:
 
@@ -591,7 +592,9 @@ The wrappers split by ownership:
 
 `send` and `retryOnStaleProof` return the classified error because their callers decide: `createCampaign` treats `campaign-already-registered` as a skipped success, and `refund` re-routes when `isReroutable` matches. `read` and `submit` are public boundaries, so they decide the final outcome and throw.
 
-Success is logged by the operation that owns the result (`campaign.read`, `pledge.read`, `campaign.create.created`, and so on), because only that function has the domain details. Failure and skip are logged by the wrapper that decides them. `logFailure` centralizes the failure policy: the operation's frozen failure event, the `warn`/`error` level from `SdkError.type`, the nested error shape, and the debug `contract.diagnostic` when a `pc` or `trace` exists.
+Success is logged by the operation that owns the result (`campaign.read`, `pledge.read`, `campaign.create.created`, and so on), because only that function has the domain details. Failure and skip are logged by the wrapper that decides them. `logFailure` centralizes the failure policy: the operation's frozen failure event, the `warn`/`error` level from `SdkError.type`, and the nested error shape, including `pc` and `trace` when present.
+
+Fixed-level events go through `logEvent(event, context)`, which selects the catalog level from the event object. `logAt(level, event, context)` is reserved for the two computed levels: a failure's warn/error level and the empty-`txIds` warning on a confirmed write.
 
 The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert. `ContractErrorCode` is the generated literal union, `CONTRACT_ERRORS` pairs each assert message with its code, and `CONTRACT_ERROR_CODES` is the runtime code list. A new assert adds a code and a failure event, not a new event name per code.
 
@@ -617,7 +620,7 @@ class SdkError extends Error {
 
 `SdkWriteOperation` lists the transaction senders, `SdkReadOperation` the public reads, and `SdkDeploymentOperation` is `verifyDeployment`; the deployment check reads the Registry program hash and sends nothing. `SdkOperation` is the union of the generated operation table keys and is what `SdkError.operation` carries. The operation key is the exported function name, and a test keeps every public function classified as an operation or a non-operation helper.
 
-`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger prints them in `contract.diagnostic` at debug and keeps them out of the warn and error summary. Read failures use the frozen `SdkReadOperation` keys such as `fetchCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkWriteOperation`.
+`pc` and `trace` come from a `LogicError`: the program counter and up to 20 TEAL lines around it. The logger includes them in the failure event's nested `error` object. Read failures use the frozen `SdkReadOperation` keys such as `fetchCampaign`, `fetchVaultBox`, and `loadTree`; write helpers use `SdkWriteOperation`.
 
 `classifyError` returns the same `SdkError` when the supplied context adds nothing. When the context fills a missing `operation`, `appId`, or `txId`, it returns a merged error that keeps the type, code, message, details, `pc`, and `trace`, and stores the original error as `cause`.
 
@@ -625,7 +628,7 @@ Submission wrappers return `{ value } | { error: SdkError }` internally. `send` 
 
 `fetchVaultConfig` logs `vault.config` with the registry id, refund window, and sweep target once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
-Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; a `pc` or `trace` also emits `contract.diagnostic` at `debug`. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
+Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; when a `pc` or `trace` exists, the nested error carries it. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
 
 `classifyError` is the boundary normalizer: the SDK calls it on send and read failures, and consumers call it on any caught error. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 

@@ -67,20 +67,22 @@ describe('read', () => {
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'contract', code: 'campaign-is-not-open', txId: 'TX1' })
 
-    expect(loggerMock.debug).toHaveBeenCalledWith('contract.diagnostic', {
-      operation: OPERATIONS.fetchCampaign.name,
-      appId: '9',
-      txId: 'TX1',
-      pc: 1,
-      trace: ['line1', 'line2', 'line3 <--- Error'],
-    })
     expect(loggerMock.warn).toHaveBeenCalledWith(
       'campaign.read.failed',
       expect.objectContaining({
         appId: '9',
-        error: { type: 'contract', code: 'campaign-is-not-open', txId: 'TX1', message: failure.message, name: 'SdkError' },
+        error: {
+          type: 'contract',
+          code: 'campaign-is-not-open',
+          txId: 'TX1',
+          message: failure.message,
+          name: 'SdkError',
+          pc: 1,
+          trace: ['line1', 'line2', 'line3 <--- Error'],
+        },
       }),
     )
+    expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 
   it('logs an expected failure at warn without a tx id', async () => {

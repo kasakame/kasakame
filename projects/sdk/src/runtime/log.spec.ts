@@ -5,7 +5,7 @@ import { EVENTS } from '../events.js'
 import { OPERATIONS } from '../operations.js'
 import { loggerMock, throwingLoggerMock } from '../test/logger.js'
 import { submit } from '../transactions/submit.js'
-import { createLevelLogger, getSdkLogger, setSdkLogger } from './log.js'
+import { createLevelLogger, getSdkLogger, logAt, logEvent, setSdkLogger } from './log.js'
 
 const debugEvent = EVENTS.campaignRead.name
 const infoEvent = EVENTS.sdkConfigured.name
@@ -76,6 +76,25 @@ describe('setSdkLogger', () => {
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'contract', operation: 'claim', appId: 9n })
     expect(warn).toHaveBeenCalledOnce()
+  })
+})
+
+describe('logAt and logEvent', () => {
+  it('uses the catalog level for logEvent', () => {
+    setSdkLogger(loggerMock)
+
+    logEvent(EVENTS.campaignRead, { a: 1 })
+
+    expect(loggerMock.debug).toHaveBeenCalledWith(debugEvent, { a: 1 })
+  })
+
+  it('uses the explicit level for logAt', () => {
+    setSdkLogger(loggerMock)
+
+    logAt('warn', EVENTS.campaignRead, { a: 1 })
+
+    expect(loggerMock.warn).toHaveBeenCalledWith(debugEvent, { a: 1 })
+    expect(loggerMock.debug).not.toHaveBeenCalled()
   })
 })
 

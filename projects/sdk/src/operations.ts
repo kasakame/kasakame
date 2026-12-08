@@ -13,7 +13,7 @@ export interface OperationEvents {
   /** Event logged when the operation fails. */
   failure: FailureEventSpec
   /** Event logged when the operation performs no work; `reason` says whether its context carries the reason. */
-  skip?: { event: FixedEventSpec; reason: boolean }
+  skip?: FixedEventSpec & { reason: boolean }
   /** Event logged when a proof-carrying write rebuilds its proof after a concurrent write. */
   retry?: FixedEventSpec
 }
@@ -44,7 +44,7 @@ export const REGISTER_CAMPAIGN = {
     request: EVENTS.campaignRegisterRequested,
     success: EVENTS.campaignRegisterRegistered,
     failure: EVENTS.campaignRegisterFailed,
-    skip: { event: EVENTS.campaignRegisterSkipped, reason: true },
+    skip: { ...EVENTS.campaignRegisterSkipped, reason: true },
   },
 } as const satisfies OperationEvent
 
@@ -55,7 +55,7 @@ export const VERIFY_DEPLOYMENT = {
   events: {
     success: EVENTS.deploymentVerified,
     failure: EVENTS.deploymentFailed,
-    skip: { event: EVENTS.deploymentSkipped, reason: true },
+    skip: { ...EVENTS.deploymentSkipped, reason: true },
   },
 } as const satisfies OperationEvent
 
@@ -167,7 +167,7 @@ export const FETCH_CAMPAIGN_HEADER = {
   events: {
     success: EVENTS.campaignHeader,
     failure: EVENTS.campaignHeaderFailed,
-    skip: { event: EVENTS.campaignHeaderSkipped, reason: true },
+    skip: { ...EVENTS.campaignHeaderSkipped, reason: true },
   },
 } as const satisfies OperationEvent
 
@@ -178,7 +178,7 @@ export const FETCH_CAMPAIGN = {
   events: {
     success: EVENTS.campaignRead,
     failure: EVENTS.campaignReadFailed,
-    skip: { event: EVENTS.campaignReadSkipped, reason: true },
+    skip: { ...EVENTS.campaignReadSkipped, reason: true },
   },
 } as const satisfies OperationEvent
 
@@ -249,7 +249,7 @@ export const FETCH_VAULT_BOX = {
   events: {
     success: EVENTS.vaultBox,
     failure: EVENTS.vaultBoxFailed,
-    skip: { event: EVENTS.vaultBoxMissing, reason: false },
+    skip: { ...EVENTS.vaultBoxMissing, reason: false },
   },
 } as const satisfies OperationEvent
 
@@ -290,7 +290,7 @@ export const IS_REGISTERED = {
   events: {
     success: EVENTS.registryIsRegistered,
     failure: EVENTS.registryIsRegisteredFailed,
-    skip: { event: EVENTS.registryIsRegisteredSkipped, reason: true },
+    skip: { ...EVENTS.registryIsRegisteredSkipped, reason: true },
   },
 } as const satisfies OperationEvent
 
@@ -357,7 +357,7 @@ export type SdkDeploymentEntry = Extract<SdkOperationEntry, { kind: 'deployment'
 export type SdkRequestEntry = Extract<SdkWriteEntry, { events: { request: FixedEventSpec } }>
 
 /** A write that logs a skip event. */
-export type SdkSkipEntry = Extract<SdkWriteEntry, { events: { skip: { event: FixedEventSpec; reason: boolean } } }>
+export type SdkSkipEntry = Extract<SdkWriteEntry, { events: { skip: FixedEventSpec & { reason: boolean } } }>
 
 /** A write that logs a proof-retry event. */
 export type SdkRetryEntry = Extract<SdkWriteEntry, { events: { retry: FixedEventSpec } }>

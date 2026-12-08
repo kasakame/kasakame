@@ -9,7 +9,7 @@ import { CONTRACT_CODES } from '../codes.js'
 import { REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
-import { confirmationFromResult } from './confirmation.js'
+import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
 import { send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
@@ -73,8 +73,8 @@ export async function sendRegistration(
  */
 export async function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult> {
   if (getSdkConfig().registryAppId === 0n) {
-    logWriteSkipped(REGISTER_CAMPAIGN, appId, 'no-registry')
-    return { txIds: [], appId, skipped: true, reason: 'no-registry' }
+    logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.noRegistry)
+    return { txIds: [], appId, skipped: true, reason: REGISTRATION_SKIP_REASONS.noRegistry }
   }
   const started = Date.now()
   const outcome = await send(REGISTER_CAMPAIGN, () => sendRegistration(appId, session), appId)
@@ -82,11 +82,11 @@ export async function registerCampaign(appId: bigint, session: WalletSession): P
     const classified = outcome.error
     // A retry can race a registration that landed but whose confirmation was lost.
     if (classified.code !== CONTRACT_CODES.campaignAlreadyRegistered) fail(REGISTER_CAMPAIGN, classified)
-    logWriteSkipped(REGISTER_CAMPAIGN, appId, 'already-registered', {
+    logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.alreadyRegistered, {
       message: classified.message,
       ...(classified.txId === undefined ? {} : { txId: classified.txId }),
     })
-    return { txIds: [], appId, skipped: true, reason: 'already-registered' }
+    return { txIds: [], appId, skipped: true, reason: REGISTRATION_SKIP_REASONS.alreadyRegistered }
   }
   const confirmation = confirmationFromResult(outcome.value, { appId })
   await waitForIndexerCatchUpBestEffort()

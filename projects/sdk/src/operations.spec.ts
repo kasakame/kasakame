@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { EventSpec } from './events.js'
 import { EVENTS } from './events.js'
@@ -23,8 +24,8 @@ const exportedFunctions = new Map(Object.entries(sdk).filter(([name, value]) => 
 
 const SRC_DIR = new URL('./', import.meta.url)
 
-function sourceFiles(directory: URL): string[] {
-  const files: string[] = []
+function sourceFiles(directory: URL): { path: string; source: string }[] {
+  const files: { path: string; source: string }[] = []
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (entry.name === 'generated' || entry.name === 'test') continue
@@ -32,7 +33,8 @@ function sourceFiles(directory: URL): string[] {
       continue
     }
     if (!entry.name.endsWith('.ts') || entry.name.endsWith('.spec.ts') || entry.name === 'test-fixtures.ts') continue
-    files.push(readFileSync(new URL(entry.name, directory), 'utf8'))
+    const url = new URL(entry.name, directory)
+    files.push({ path: fileURLToPath(url), source: readFileSync(url, 'utf8') })
   }
   return files
 }
@@ -44,7 +46,7 @@ function eventSlots(operation: OperationEvent): (readonly [string, EventSpec, bo
     ['failure', events.failure, true],
     ...('request' in events ? [['request', events.request, false] as const] : []),
     ...('retry' in events ? [['retry', events.retry, false] as const] : []),
-    ...('skip' in events ? [['skip', events.skip.event, false] as const] : []),
+    ...('skip' in events ? [['skip', events.skip, false] as const] : []),
   ]
 }
 
@@ -73,11 +75,28 @@ describe('OPERATIONS', () => {
   })
 
   it('emits every detail and span event from production code', () => {
-    const source = sourceFiles(SRC_DIR).join('\n')
+    const source = sourceFiles(SRC_DIR)
+      .map((file) => file.source)
+      .join('\n')
     const unused = Object.entries(EVENTS)
       .filter(([key, event]) => event.kind !== 'lifecycle' && !new RegExp(`EVENTS\\.${key}\\b`, 'u').test(source))
       .map(([key]) => key)
     expect(unused).toStrictEqual([])
+  })
+
+  it('calls getSdkLogger only from the runtime logger module', () => {
+    const hits = sourceFiles(SRC_DIR)
+      .filter((file) => file.source.includes('getSdkLogger(') && !file.path.endsWith('/runtime/log.ts'))
+      .map((file) => file.path)
+    expect(hits).toStrictEqual([])
+  })
+
+  it('uses registration skip reason symbols outside their owner', () => {
+    const hits = sourceFiles(SRC_DIR)
+      .filter((file) => file.path.includes('/transactions/') && !file.path.endsWith('/transactions/confirmation.ts'))
+      .filter((file) => /'(?:no-registry|already-registered)'/u.test(file.source))
+      .map((file) => file.path)
+    expect(hits).toStrictEqual([])
   })
 })
 

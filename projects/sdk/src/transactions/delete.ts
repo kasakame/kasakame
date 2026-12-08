@@ -10,7 +10,7 @@ import { DELETE_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
-import { confirmationFromResult } from './confirmation.js'
+import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
 import { submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
@@ -25,7 +25,7 @@ import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
  */
 async function buildUnregister(appId: bigint, session: WalletSession, registryAppId: bigint, extraFee: bigint) {
   if (registryAppId === 0n) {
-    logEvent(EVENTS.campaignUnregisterSkipped, { appId: appId.toString(), reason: 'no-registry' })
+    logEvent(EVENTS.campaignUnregisterSkipped, { appId: appId.toString(), reason: REGISTRATION_SKIP_REASONS.noRegistry })
     return
   }
   const registryClient = registryClientFor(session, registryAppId)

@@ -1066,7 +1066,7 @@ exports:
     tags: []
   - name: RegistrationSkipReason
     kind: type
-    signature: export type RegistrationSkipReason = 'no-registry' | 'already-registered'
+    signature: export type RegistrationSkipReason = (typeof REGISTRATION_SKIP_REASONS)[keyof typeof REGISTRATION_SKIP_REASONS]
     summary: Why a registration skipped.
     tags: []
   - name: RegistryErrorCode
@@ -2066,10 +2066,6 @@ events:
     name: claim.requested
     level: debug
     kind: lifecycle
-  - key: contractDiagnostic
-    name: contract.diagnostic
-    level: debug
-    kind: detail
   - key: deploymentFailed
     name: deployment.failed
     level: by-error-type

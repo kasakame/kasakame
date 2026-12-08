@@ -167,9 +167,13 @@ function buildExports(checker: ts.TypeChecker, index: ts.SourceFile, roles: Reco
 }
 
 function eventSlot(value: unknown): SpecEvent {
-  const slot = value as { event?: SpecEvent; reason?: boolean }
-  if (slot.event === undefined) return value as SpecEvent
-  return slot.reason === undefined ? slot.event : { ...slot.event, reason: slot.reason }
+  const event = value as SpecEvent
+  return {
+    name: event.name,
+    level: event.level,
+    kind: event.kind,
+    ...(event.reason === undefined ? {} : { reason: event.reason }),
+  }
 }
 
 function buildOperationEvents(slots: Record<string, unknown>): Record<string, SpecEvent> {
