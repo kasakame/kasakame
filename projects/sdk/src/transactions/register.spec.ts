@@ -1,10 +1,12 @@
 import { LogicError } from '@algorandfoundation/algokit-utils/types/logic-error'
+import { REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
+import { registrationBox } from './register.js'
 import * as fixtures from './test-fixtures.js'
 
 vi.mock('../claim-tree/index.js', async (importOriginal) => {
@@ -26,6 +28,15 @@ beforeEach(() => {
 })
 
 describe('registerCampaign', () => {
+  it('registrationBox encodes the app id big-endian after the prefix', () => {
+    expect(registrationBox(0x0102030405060708n)).toStrictEqual([
+      {
+        appId: 1001n,
+        name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), 1, 2, 3, 4, 5, 6, 7, 8]),
+      },
+    ])
+  })
+
   it('registerCampaign retries registration and tolerates an already-registered campaign', async () => {
     await expect(transactions.registerCampaign(9n, fixtures.session)).resolves.toStrictEqual({
       txIds: ['CLIENT'],

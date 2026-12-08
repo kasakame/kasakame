@@ -31,7 +31,7 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          include: ['src/**/*.spec.ts'],
+          include: ['src/**/*.spec.ts', 'spec/**/*.spec.ts'],
           setupFiles: ['./src/test/setup/generated.ts'],
         },
       },

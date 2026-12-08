@@ -40,7 +40,9 @@ export default createBaseConfig(import.meta.dirname, {
         'src/**/test-fixtures.ts',
         'src/test/**',
         'src/chain/clients.ts',
+        'src/codes.ts',
         'src/errors.ts',
+        'src/index.ts',
         'src/runtime/specs-version.ts',
       ],
       rules: {
@@ -80,6 +82,20 @@ export default createBaseConfig(import.meta.dirname, {
       files: ['src/claim-tree/claim-tree.vectors.ts'],
       rules: {
         // Committed differential vectors are one data table, not logic to split.
+        'max-lines': 'off',
+      },
+    },
+    {
+      files: ['src/operations.ts'],
+      rules: {
+        // One operation constant per public action; splitting them would fragment the registry.
+        'max-lines': 'off',
+      },
+    },
+    {
+      files: ['spec/declarations.ts'],
+      rules: {
+        // Spec declarations mirror the operation table one entry per operation.
         'max-lines': 'off',
       },
     },

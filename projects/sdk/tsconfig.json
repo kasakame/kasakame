@@ -23,5 +23,5 @@
     "outDir": "dist",
     "noEmit": true
   },
-  "include": ["src", "test", "scripts", "vitest.setup.ts"]
+  "include": ["src", "test", "scripts", "spec", "vitest.setup.ts"]
 }

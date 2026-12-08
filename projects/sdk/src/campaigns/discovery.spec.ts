@@ -243,14 +243,14 @@ describe('isRegistered', () => {
     registeredValueMock.mockResolvedValue('ADDRESS')
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(true)
     expect(registeredValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
-    expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: true })
+    expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: true }))
   })
 
   it('returns false when the registration box is missing', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
-    expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })
+    expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: false }))
   })
 
   it('returns false when algod reports the registration box missing', async () => {
@@ -270,6 +270,6 @@ describe('isRegistered', () => {
     configureDiscovery()
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()
-    expect(debug).toHaveBeenCalledWith('registry.is-registered', { appId: '42', registered: false })
+    expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: false }))
   })
 })

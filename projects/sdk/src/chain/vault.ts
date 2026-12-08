@@ -1,5 +1,4 @@
 import {
-  APP_ID_BYTES,
   VAULT_BOX_BYTES,
   VAULT_BOX_PAID_IN_OFFSET,
   VAULT_BOX_PAID_OUT_OFFSET,
@@ -9,15 +8,13 @@ import {
   VAULT_BOX_STATUS_OFFSET,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
-import { CODES, lookupError, SdkError } from '../errors.js'
-import { OPERATIONS } from '../operations.js'
+import { LOOKUP_CODES, STATE_CODES } from '../codes.js'
+import { lookupError, SdkError } from '../errors.js'
+import { FETCH_VAULT_BOX, FETCH_VAULT_CONFIG } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { u64be } from './bytes.js'
 import { ClaimsVaultClient } from './clients.js'
-import { logLookupSkip, logReadSuccess, read } from './reads.js'
-
-// Byte mask and uint64 width for the big-endian app-id key.
-const BYTE_MASK = 0xffn
-const UINT64_BYTES_BIG = 8n
+import { read, startRead } from './reads.js'
 
 /** Vault box settlement state for refund routing and the window banner. */
 export interface VaultBoxView {
@@ -38,13 +35,7 @@ export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_H
  * @returns Box references for the vault app.
  */
 export function vaultBoxRef(appId: bigint): { appId: bigint; name: Uint8Array }[] {
-  let remaining = appId
-  const appIdBytes = new Uint8Array(APP_ID_BYTES)
-  for (let i = APP_ID_BYTES - 1; i >= 0; i--) {
-    appIdBytes[i] = Number(remaining & BYTE_MASK)
-    remaining >>= UINT64_BYTES_BIG
-  }
-  return [{ appId: getSdkConfig().vaultAppId, name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), ...appIdBytes]) }]
+  return [{ appId: getSdkConfig().vaultAppId, name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
 }
 
 /**
@@ -64,20 +55,20 @@ export function vaultAddress(): string {
  * @throws {SdkError} With `type: 'lookup'` and code `vault-box-missing` when no box exists yet.
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
-  const started = Date.now()
-  const view = await read({ operation: OPERATIONS.fetchVaultBox, appId, skip: CODES.vaultBoxMissing }, async () => {
+  const readLog = startRead(FETCH_VAULT_BOX, { appId })
+  const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
     if (box === undefined) {
-      logLookupSkip(OPERATIONS.fetchVaultBox, CODES.vaultBoxMissing, appId)
+      readLog.skip(LOOKUP_CODES.vaultBoxMissing)
       return
     }
     if (box.length !== VAULT_BOX_BYTES) {
       throw SdkError.fromCode(
-        CODES.invalidBox,
+        STATE_CODES.invalidBox,
         `vault box for campaign ${appId.toString()} has ${box.length.toString()} bytes, expected ${VAULT_BOX_BYTES.toString()}`,
-        { operation: OPERATIONS.fetchVaultBox.name, appId },
+        { operation: FETCH_VAULT_BOX.name, appId },
       )
     }
     const boxView = new DataView(box.buffer, box.byteOffset, box.byteLength)
@@ -90,14 +81,12 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
       settledAt: boxView.getBigUint64(VAULT_BOX_SETTLED_AT_OFFSET),
     }
   })
-  if (view === undefined) throw lookupError(OPERATIONS.fetchVaultBox, CODES.vaultBoxMissing, appId)
-  logReadSuccess(OPERATIONS.fetchVaultBox, {
-    appId: appId.toString(),
+  if (view === undefined) throw lookupError(FETCH_VAULT_BOX, LOOKUP_CODES.vaultBoxMissing, appId)
+  readLog.success({
     boxStatus: view.status,
     paidIn: view.paidIn.toString(),
     paidOut: view.paidOut.toString(),
     settledAt: view.settledAt.toString(),
-    durationMs: Date.now() - started,
   })
   return view
 }
@@ -109,31 +98,32 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
  */
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
   const { algorand, vaultAppId } = getSdkConfig()
-  return read({ operation: OPERATIONS.fetchVaultConfig, appId: vaultAppId }, async () => {
+  const readLog = startRead(FETCH_VAULT_CONFIG)
+  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
     const registryAppId = await vaultClient.state.global.registry()
     if (registryAppId === undefined) {
-      throw SdkError.fromCode(CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
-        operation: OPERATIONS.fetchVaultConfig.name,
+      throw SdkError.fromCode(STATE_CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
+        operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
     const window = await vaultClient.state.global.refundWindow()
     if (window === undefined) {
-      throw SdkError.fromCode(CODES.missingRefundWindow, `vault ${vaultAppId.toString()} is missing refundWindow`, {
-        operation: OPERATIONS.fetchVaultConfig.name,
+      throw SdkError.fromCode(STATE_CODES.missingRefundWindow, `vault ${vaultAppId.toString()} is missing refundWindow`, {
+        operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
     const sweepTarget = await vaultClient.state.global.sweepTarget()
     if (sweepTarget === undefined) {
-      throw SdkError.fromCode(CODES.missingSweepTarget, `vault ${vaultAppId.toString()} is missing sweepTarget`, {
-        operation: OPERATIONS.fetchVaultConfig.name,
+      throw SdkError.fromCode(STATE_CODES.missingSweepTarget, `vault ${vaultAppId.toString()} is missing sweepTarget`, {
+        operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
-    logReadSuccess(OPERATIONS.fetchVaultConfig, {
+    readLog.success({
       registryAppId: registryAppId.toString(),
       window: window.toString(),
       sweepTarget,
