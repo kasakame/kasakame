@@ -24,6 +24,74 @@ export interface ReadOptions {
   skip?: LookupErrorCode
 }
 
+/** Domain fields each public read logs on success; `startRead` adds `appId` and `durationMs`. */
+export interface ReadSuccessContexts {
+  fetchChainTimestamp: { round: string; timestamp: string }
+  fetchCampaignHeader: { deleted: boolean; status: string }
+  fetchCampaign: { deleted: boolean; status: string }
+  listCampaigns: { registryAppId: string; registeredCount: number; returnedCount: number; failedCount: number }
+  fetchMyLeaves: { campaignId: string; address: string; count: number }
+  fetchMyPledgeTotal: { hasPledge: boolean; amount: string }
+  loadTree: { campaignId: string; pledges: number; spends: number; n: number; raised: string; cacheHits: number }
+  fetchPledges: { campaignId: string; count: number }
+  fetchSpends: { campaignId: string; count: number }
+  fetchVaultBox: { boxStatus: number; paidIn: string; paidOut: string; settledAt: string }
+  fetchVaultConfig: { registryAppId: string; window: string; sweepTarget: string }
+  fetchRegisteredCampaignIds: { registryAppId: string; pages: number; boxes: number; decoded: number }
+  fetchCampaignIds: { count: number }
+  isRegistered: { registered: boolean }
+  verifyDeployment: { registryAppId: string; specsVersion: string; programHash: string }
+}
+
+/** Options for a read log scope. */
+export interface ReadStartOptions {
+  /** The application the read targets, when known. */
+  appId?: bigint
+}
+
+/** A read's success and skip loggers, with the common fields already filled. */
+export interface ReadScope<Context> {
+  success: (context: Context) => void
+  skip: (value: LookupErrorCode | LookupSkipReason | DeploymentSkipReason) => void
+}
+
+/**
+ * Whether a value is a lookup code rather than a lookup skip reason.
+ *
+ * @param value The code or reason.
+ * @returns True for a lookup code.
+ */
+function isLookupCode(value: string): value is LookupErrorCode {
+  return value in LOOKUP_ERRORS
+}
+
+/**
+ * Start a read log scope: `success` adds the operation, app id, and duration; `skip` logs the operation's skip event.
+ *
+ * @param operation The public read or deployment operation.
+ * @param options The read options.
+ * @returns The read log scope.
+ */
+export function startRead<K extends keyof ReadSuccessContexts>(
+  operation: { name: K } & (SdkReadEntry | SdkDeploymentEntry),
+  options: ReadStartOptions = {},
+): ReadScope<ReadSuccessContexts[K]> {
+  const started = Date.now()
+  const { appId } = options
+  return {
+    success(context) {
+      logReadSuccess(operation, {
+        ...(appId === undefined ? {} : { appId: appId.toString() }),
+        ...context,
+        durationMs: Date.now() - started,
+      })
+    },
+    skip(value) {
+      logReadSkip(operation, isLookupCode(value) ? LOOKUP_ERRORS[value].skip : value, appId)
+    },
+  }
+}
+
 /**
  * Log a read that returned no data.
  *
@@ -53,17 +121,6 @@ export function logReadSkip(
  */
 export function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
   logEvent(operation.events.success, context)
-}
-
-/**
- * Log an expected lookup using the skip reason from the lookup table.
- *
- * @param operation The public read operation.
- * @param code The stable lookup code.
- * @param appId The application the read targeted, when known.
- */
-export function logLookupSkip(operation: SdkReadEntry, code: LookupErrorCode, appId?: bigint): void {
-  logReadSkip(operation, LOOKUP_ERRORS[code].skip, appId)
 }
 
 /**

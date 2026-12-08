@@ -1,7 +1,7 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
-import { logLookupSkip, logReadSuccess, read } from '../chain/reads.js'
+import { read, startRead } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox } from '../chain/vault.js'
@@ -207,14 +207,14 @@ type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
  * @throws {SdkError} With `type: 'lookup'` and code `campaign-not-found` or `campaign-not-indexed` when the app is absent.
  */
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
-  const started = Date.now()
+  const readLog = startRead(FETCH_CAMPAIGN_HEADER, { appId })
   const lookup = await read(
     { operation: FETCH_CAMPAIGN_HEADER, appId, skip: LOOKUP_CODES.campaignNotFound },
     async (): Promise<HeaderLookup> => {
       const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
       const { application } = response
       if (!application) {
-        logLookupSkip(FETCH_CAMPAIGN_HEADER, LOOKUP_CODES.campaignNotIndexed, appId)
+        readLog.skip(LOOKUP_CODES.campaignNotIndexed)
         return { missing: 'not-indexed' }
       }
       return { header: await headerFromApplication(application) }
@@ -223,11 +223,9 @@ export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader
   if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN_HEADER, LOOKUP_CODES.campaignNotFound, appId)
   if ('missing' in lookup) throw lookupError(FETCH_CAMPAIGN_HEADER, LOOKUP_CODES.campaignNotIndexed, appId)
   const { header } = lookup
-  logReadSuccess(FETCH_CAMPAIGN_HEADER, {
-    appId: appId.toString(),
+  readLog.success({
     deleted: header.deleted,
     status: header.status,
-    durationMs: Date.now() - started,
   })
   return header
 }

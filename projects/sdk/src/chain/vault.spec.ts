@@ -91,11 +91,14 @@ describe('vault helpers', () => {
     vaultRegistryMock.mockResolvedValue(1_001n)
 
     await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
-    expect(debug).toHaveBeenCalledWith('vault.config', {
-      registryAppId: '1001',
-      window: '63072000',
-      sweepTarget: 'SWEEP',
-    })
+    expect(debug).toHaveBeenCalledWith(
+      'vault.config',
+      expect.objectContaining({
+        registryAppId: '1001',
+        window: '63072000',
+        sweepTarget: 'SWEEP',
+      }),
+    )
   })
 
   it('fetchVaultConfig throws a typed error when the Registry is missing', async () => {

@@ -14,7 +14,7 @@ import { lookupError, SdkError } from '../errors.js'
 import { FETCH_VAULT_BOX, FETCH_VAULT_CONFIG } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { ClaimsVaultClient } from './clients.js'
-import { logLookupSkip, logReadSuccess, read } from './reads.js'
+import { read, startRead } from './reads.js'
 
 // Byte mask and uint64 width for the big-endian app-id key.
 const BYTE_MASK = 0xffn
@@ -65,13 +65,13 @@ export function vaultAddress(): string {
  * @throws {SdkError} With `type: 'lookup'` and code `vault-box-missing` when no box exists yet.
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
-  const started = Date.now()
+  const readLog = startRead(FETCH_VAULT_BOX, { appId })
   const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
     if (box === undefined) {
-      logLookupSkip(FETCH_VAULT_BOX, LOOKUP_CODES.vaultBoxMissing, appId)
+      readLog.skip(LOOKUP_CODES.vaultBoxMissing)
       return
     }
     if (box.length !== VAULT_BOX_BYTES) {
@@ -92,13 +92,11 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
     }
   })
   if (view === undefined) throw lookupError(FETCH_VAULT_BOX, LOOKUP_CODES.vaultBoxMissing, appId)
-  logReadSuccess(FETCH_VAULT_BOX, {
-    appId: appId.toString(),
+  readLog.success({
     boxStatus: view.status,
     paidIn: view.paidIn.toString(),
     paidOut: view.paidOut.toString(),
     settledAt: view.settledAt.toString(),
-    durationMs: Date.now() - started,
   })
   return view
 }
@@ -110,6 +108,7 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
  */
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
   const { algorand, vaultAppId } = getSdkConfig()
+  const readLog = startRead(FETCH_VAULT_CONFIG)
   return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
@@ -134,7 +133,7 @@ export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: big
         appId: vaultAppId,
       })
     }
-    logReadSuccess(FETCH_VAULT_CONFIG, {
+    readLog.success({
       registryAppId: registryAppId.toString(),
       window: window.toString(),
       sweepTarget,
