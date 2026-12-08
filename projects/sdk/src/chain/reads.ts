@@ -2,7 +2,7 @@ import type { LookupErrorCode } from '../codes.js'
 import type { LookupSkipReason, SdkError } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import type { SdkDeploymentEntry, SdkReadEntry } from '../operations.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logEvent } from '../runtime/log.js'
 import { logFailure } from './failure-log.js'
 
 /** Why the deployment check ran without reading the Registry. */
@@ -42,7 +42,7 @@ export function logReadSkip(
     ...(appId === undefined ? {} : { appId: appId.toString() }),
     ...(skip.reason ? { reason } : {}),
   }
-  getSdkLogger().debug(skip.event.name, context)
+  logEvent(skip, context)
 }
 
 /**
@@ -52,7 +52,7 @@ export function logReadSkip(
  * @param context The read's domain fields.
  */
 export function logReadSuccess(operation: SdkReadEntry | SdkDeploymentEntry, context: Record<string, unknown>): void {
-  getSdkLogger().debug(operation.events.success.name, context)
+  logEvent(operation.events.success, context)
 }
 
 /**

@@ -11,7 +11,7 @@ import { CREATE_CAMPAIGN, REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
-import { confirmationFromResult } from './confirmation.js'
+import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
 import { sendRegistration } from './register.js'
 import { send, submit } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
@@ -28,19 +28,19 @@ export interface CreateCampaignResult extends WriteConfirmation {
 
 async function registerCreatedCampaign(appId: bigint, session: WalletSession, registryAppId: bigint): Promise<CampaignRegistrationResult> {
   if (registryAppId === 0n) {
-    logWriteSkipped(REGISTER_CAMPAIGN, appId, 'no-registry')
-    return { ok: true, skipped: true, reason: 'no-registry' }
+    logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.noRegistry)
+    return { ok: true, skipped: true, reason: REGISTRATION_SKIP_REASONS.noRegistry }
   }
   const started = Date.now()
   const outcome = await send(REGISTER_CAMPAIGN, () => sendRegistration(appId, session), appId)
   if ('error' in outcome) {
     const classified = outcome.error
     if (classified.code === CONTRACT_CODES.campaignAlreadyRegistered) {
-      logWriteSkipped(REGISTER_CAMPAIGN, appId, 'already-registered', {
+      logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.alreadyRegistered, {
         message: classified.message,
         ...(classified.txId === undefined ? {} : { txId: classified.txId }),
       })
-      return { ok: true, skipped: true, reason: 'already-registered' }
+      return { ok: true, skipped: true, reason: REGISTRATION_SKIP_REASONS.alreadyRegistered }
     }
     logFailure(REGISTER_CAMPAIGN, classified)
     return { ok: false, error: classified }

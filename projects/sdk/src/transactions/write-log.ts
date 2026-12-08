@@ -1,6 +1,6 @@
 import type { FixedEventSpec } from '../events.js'
 import type { SdkRequestEntry, SdkSkipEntry, SdkWriteEntry } from '../operations.js'
-import { getSdkLogger } from '../runtime/log.js'
+import { logAt, logEvent } from '../runtime/log.js'
 import type { RegistrationSkipReason, WriteConfirmation } from './confirmation.js'
 
 /** Context a write skip event carries. */
@@ -47,7 +47,7 @@ export interface WriteAttempt {
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWriteAttempt(operation: SdkRequestEntry, attempt: WriteAttempt, extra: Record<string, unknown> = {}): void {
-  getSdkLogger().debug(operation.events.request.name, {
+  logEvent(operation.events.request, {
     appId: attempt.appId.toString(),
     sender: attempt.sender,
     ...(attempt.position === undefined ? {} : { position: attempt.position }),
@@ -68,7 +68,7 @@ export function logWriteAttempt(operation: SdkRequestEntry, attempt: WriteAttemp
  * @param extra Operation-specific fields to merge into the event.
  */
 export function logWritePrepared(event: FixedEventSpec, appId: bigint, txCount: number, extra: Record<string, unknown> = {}): void {
-  getSdkLogger().debug(event.name, { appId: appId.toString(), txCount, ...extra })
+  logEvent(event, { appId: appId.toString(), txCount, ...extra })
 }
 
 /**
@@ -86,7 +86,7 @@ export function logWriteSkipped(
   extra: Record<string, unknown> = {},
 ): void {
   const context: WriteSkipEventContext = { appId: appId.toString(), reason, ...extra }
-  getSdkLogger().debug(operation.events.skip.event.name, context)
+  logEvent(operation.events.skip, context)
 }
 
 /**
@@ -105,7 +105,7 @@ export function logWriteConfirmed(
   outcome: WriteOutcome,
   extra: Record<string, unknown> = {},
 ): void {
-  const event = operation.events.success.name
+  const event = operation.events.success
   const context = {
     appId: appId.toString(),
     sender: outcome.sender,
@@ -117,8 +117,8 @@ export function logWriteConfirmed(
     ...extra,
   }
   if (confirmation.txIds.length === 0) {
-    getSdkLogger().warn(event, context)
+    logAt('warn', event, context)
     return
   }
-  getSdkLogger().info(event, context)
+  logEvent(event, context)
 }
