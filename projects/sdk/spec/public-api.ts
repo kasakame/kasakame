@@ -20,6 +20,7 @@ export const PUBLIC_API = {
   configureSdk: 'config',
   createLevelLogger: 'config',
   getCachedCampaigns: 'helper',
+  isCreatorOnlyErrorCode: 'helper',
   refundOpUpIterations: 'helper',
   refundWindowEndsAt: 'helper',
   setCachedCampaigns: 'helper',

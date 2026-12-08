@@ -128,6 +128,26 @@ export const SESSION_ERROR_CODES: readonly SessionErrorCode[] = Object.values(SE
 /** Every network code. */
 export const NETWORK_ERROR_CODES: readonly NetworkErrorCode[] = Object.values(NETWORK_CODES)
 
+/** Contract codes that only the campaign creator can trigger. */
+export const CREATOR_ONLY_ERROR_CODES: readonly ContractErrorCode[] = [
+  CONTRACT_CODES.onlyTheCampaignCreatorCanRegister,
+  CONTRACT_CODES.onlyTheCampaignCreatorCanUnregister,
+  CONTRACT_CODES.onlyTheCreatorCanClaim,
+  CONTRACT_CODES.onlyTheCreatorCanDelete,
+]
+
+const CREATOR_ONLY_CODE_SET: ReadonlySet<SdkErrorCode> = new Set<SdkErrorCode>(CREATOR_ONLY_ERROR_CODES)
+
+/**
+ * Whether a code is a creator-only contract failure.
+ *
+ * @param code The public error code, when known.
+ * @returns True for the creator-only contract codes.
+ */
+export function isCreatorOnlyErrorCode(code: SdkErrorCode | undefined): boolean {
+  return code !== undefined && CREATOR_ONLY_CODE_SET.has(code)
+}
+
 /** Every public code, sorted. */
 export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
   ...CONTRACT_ERROR_CODES,

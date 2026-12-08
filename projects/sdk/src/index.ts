@@ -25,7 +25,27 @@ export {
   refundOpUpIterations,
 } from './claim-tree/index.js'
 export type { BackerLeaf, PledgeEvent, PledgeRecord, SpendEvent, SpendOptions, TreeState } from './claim-tree/index.js'
-export { CONTRACT_ERROR_CODES, LOOKUP_ERROR_CODES, SDK_ERROR_CODES } from './codes.js'
+export {
+  CONTRACT_CODES,
+  CONTRACT_ERROR_CODES,
+  CREATOR_ONLY_ERROR_CODES,
+  LOOKUP_CODES,
+  LOOKUP_ERROR_CODES,
+  NETWORK_CODES,
+  NETWORK_ERROR_CODES,
+  REGISTRY_CODES,
+  REGISTRY_ERROR_CODES,
+  SDK_ERROR_CODES,
+  SESSION_CODES,
+  SESSION_ERROR_CODES,
+  STATE_CODES,
+  STATE_ERROR_CODES,
+  VALIDATION_CODES,
+  VALIDATION_ERROR_CODES,
+  WALLET_CODES,
+  WALLET_ERROR_CODES,
+  isCreatorOnlyErrorCode,
+} from './codes.js'
 export type {
   LookupErrorCode,
   NetworkErrorCode,

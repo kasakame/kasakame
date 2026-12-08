@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { levelForFailure } from './chain/failure-log.js'
 import type { LookupErrorCode, SdkErrorCode } from './codes.js'
 import {
+  CONTRACT_CODES,
+  CREATOR_ONLY_ERROR_CODES,
+  isCreatorOnlyErrorCode,
   LOOKUP_ERROR_CODES,
   NETWORK_ERROR_CODES,
   REGISTRY_ERROR_CODES,
@@ -234,5 +237,17 @@ describe('CONTRACT_ERROR_CODES', () => {
     expect(CONTRACT_ERROR_CODES).not.toContain('contract')
     expect([...CONTRACT_ERROR_CODES].sort()).toStrictEqual(CONTRACT_ERROR_CODES)
     expect(new Set(CONTRACT_ERROR_CODES).size).toBe(CONTRACT_ERROR_CODES.length)
+  })
+})
+
+describe('creator-only codes', () => {
+  it('covers every creator-only contract assert and nothing else', () => {
+    const byConvention = CONTRACT_ERROR_CODES.filter(
+      (code) => code.startsWith('only-the-creator') || code.startsWith('only-the-campaign-creator'),
+    )
+    expect(byConvention).toStrictEqual([...CREATOR_ONLY_ERROR_CODES])
+    for (const code of CREATOR_ONLY_ERROR_CODES) expect(isCreatorOnlyErrorCode(code)).toBe(true)
+    expect(isCreatorOnlyErrorCode(CONTRACT_CODES.campaignIsNotOpen)).toBe(false)
+    expect(isCreatorOnlyErrorCode(undefined)).toBe(false)
   })
 })

@@ -84,10 +84,10 @@ Operations throw `SdkError` on a classified failure, except where the table name
 The runtime vocabulary is split by owner:
 
 - `src/events.ts` — event names, levels, kinds, `SdkEventName`.
-- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, their types, and `SDK_ERROR_CODES`.
+- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, `CREATOR_ONLY_ERROR_CODES`, `isCreatorOnlyErrorCode`, their types, and `SDK_ERROR_CODES`.
 - `src/operations.ts` — one named constant per operation, the `OPERATIONS` table, operation kinds, events, and entry types.
 
-They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
+They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. The package root exports every map and list, so consumers reference symbols instead of literals. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
 
 The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built or shipped, and `scripts/spec.ts` plus its tests consume it. An offline test checks cross-references, unused metadata, and the docs tables.
 
@@ -139,7 +139,7 @@ A lookup means the requested resource cannot be resolved. A public read throws `
 
 #### Codes and messages
 
-`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus `LookupErrorCode`, `ValidationErrorCode`, `WalletErrorCode`, `SessionErrorCode`, `NetworkErrorCode`, `RegistryErrorCode`, and `StateErrorCode`. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; each family is a public literal type with an internal typed list, and `SDK_ERROR_CODES` is their sorted public union. Do not match message text.
+`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus `LookupErrorCode`, `ValidationErrorCode`, `WalletErrorCode`, `SessionErrorCode`, `NetworkErrorCode`, `RegistryErrorCode`, and `StateErrorCode`. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; each family is a public literal type with an internal typed list, and `SDK_ERROR_CODES` is their sorted public union. `CREATOR_ONLY_ERROR_CODES` lists the contract codes that only the campaign creator can trigger, and `isCreatorOnlyErrorCode` is the shared check for that family. Consumers compare these maps, types, and predicates. When a consumer needs a decision the SDK does not express, add the symbol or predicate to the SDK. Do not match message text.
 
 #### Result shapes
 
@@ -158,7 +158,7 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
 - `src/events.ts` - the typed event catalog: every event name, level, kind, and the derived `SdkEventName` union the logger accepts.
-- `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
+- `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `CREATOR_ONLY_ERROR_CODES`, `isCreatorOnlyErrorCode`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
 - `src/operations.ts` - one named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`), the `OPERATIONS` table, operation kinds, nested events, and the derived entry types. It imports `EVENTS` from `src/events.ts`.
 - `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It imports the code maps from `src/codes.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (the structured logger, `logEvent`, `logAt`, and `createLevelLogger`), `specs-version.ts` (the generated contract version).

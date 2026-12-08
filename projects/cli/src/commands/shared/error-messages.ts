@@ -1,34 +1,34 @@
 import type { SdkErrorCode } from '@kasakame/sdk'
-import { classifyError, SdkError } from '@kasakame/sdk'
+import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, SdkError, WALLET_CODES } from '@kasakame/sdk'
 import type { CommandName } from '../../options.js'
 
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
-  'campaign-is-not-open': 'The campaign is no longer open.',
-  'campaign-is-not-refundable': 'The campaign is not refundable.',
-  'pledging-is-closed': 'Pledging is closed for the campaign.',
-  'goal-not-reached': 'The campaign has not reached its goal.',
-  'goal-was-reached': 'The campaign reached its goal; there is nothing to refund.',
-  'goal-was-reached-no-refunds': 'The campaign reached its goal; there is nothing to refund.',
-  'deadline-has-not-passed': 'The deadline has not passed yet.',
-  'refund-window-closed': 'The refund window has closed.',
-  'refund-window-still-open': 'The refund window is still open.',
-  'campaign-reached-maximum-size': 'The campaign is full and cannot accept more pledges.',
-  'cancel-would-drop-below-goal-in-the-final-day': 'That withdrawal would drop the campaign below its goal in the final day.',
-  'campaign-already-registered': 'The campaign is already registered.',
-  'campaign-not-registered': 'The campaign is not registered with the official registry.',
-  'not-an-official-kasakame-campaign': 'The campaign is not registered with the official registry.',
-  'campaign-is-still-live': 'The campaign is still live.',
-  'already-claimed': 'The campaign has already been claimed.',
-  'campaign-not-claimed': 'The campaign vault box is not claimed.',
-  'campaign-balance-outstanding': 'The campaign balance is still outstanding.',
-  'campaign-is-not-failed': 'The campaign is not settled as failed.',
-  'campaign-vault-mismatch': 'The campaign belongs to a different vault.',
-  'unknown-campaign': 'The campaign has no vault box.',
-  'insufficient-campaign-balance': 'The campaign balance is too low for that action.',
-  'stale-or-forged-frontier': 'Another pledge or refund landed first. Retry the command.',
-  'proof-does-not-match-root': 'Another pledge or refund landed first. Retry the command.',
-  rejected: 'Transaction rejected in the wallet.',
-  dismissed: 'Transaction cancelled.',
+  [CONTRACT_CODES.campaignIsNotOpen]: 'The campaign is no longer open.',
+  [CONTRACT_CODES.campaignIsNotRefundable]: 'The campaign is not refundable.',
+  [CONTRACT_CODES.pledgingIsClosed]: 'Pledging is closed for the campaign.',
+  [CONTRACT_CODES.goalNotReached]: 'The campaign has not reached its goal.',
+  [CONTRACT_CODES.goalWasReached]: 'The campaign reached its goal; there is nothing to refund.',
+  [CONTRACT_CODES.goalWasReachedNoRefunds]: 'The campaign reached its goal; there is nothing to refund.',
+  [CONTRACT_CODES.deadlineHasNotPassed]: 'The deadline has not passed yet.',
+  [CONTRACT_CODES.refundWindowClosed]: 'The refund window has closed.',
+  [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
+  [CONTRACT_CODES.campaignReachedMaximumSize]: 'The campaign is full and cannot accept more pledges.',
+  [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: 'That withdrawal would drop the campaign below its goal in the final day.',
+  [CONTRACT_CODES.campaignAlreadyRegistered]: 'The campaign is already registered.',
+  [CONTRACT_CODES.campaignNotRegistered]: 'The campaign is not registered with the official registry.',
+  [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'The campaign is not registered with the official registry.',
+  [CONTRACT_CODES.campaignIsStillLive]: 'The campaign is still live.',
+  [CONTRACT_CODES.alreadyClaimed]: 'The campaign has already been claimed.',
+  [CONTRACT_CODES.campaignNotClaimed]: 'The campaign vault box is not claimed.',
+  [CONTRACT_CODES.campaignBalanceOutstanding]: 'The campaign balance is still outstanding.',
+  [CONTRACT_CODES.campaignIsNotFailed]: 'The campaign is not settled as failed.',
+  [CONTRACT_CODES.campaignVaultMismatch]: 'The campaign belongs to a different vault.',
+  [CONTRACT_CODES.unknownCampaign]: 'The campaign has no vault box.',
+  [CONTRACT_CODES.insufficientCampaignBalance]: 'The campaign balance is too low for that action.',
+  [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Retry the command.',
+  [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Retry the command.',
+  [WALLET_CODES.rejected]: 'Transaction rejected in the wallet.',
+  [WALLET_CODES.dismissed]: 'Transaction cancelled.',
 }
 
 const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/iu
@@ -63,9 +63,7 @@ export function cliErrorMessage(error: unknown, command?: CommandName, appId?: b
 function sdkMessage(error: SdkError, command: CommandName | undefined, appId: bigint | undefined): string {
   const copy = codeMessage(error.code)
   if (copy !== undefined) return copy
-  if (error.code?.startsWith('only-the-creator') === true || error.code?.startsWith('only-the-campaign-creator') === true) {
-    return 'Only the campaign creator can do that.'
-  }
+  if (isCreatorOnlyErrorCode(error.code)) return 'Only the campaign creator can do that.'
   return typeMessage(error, command, appId)
 }
 
