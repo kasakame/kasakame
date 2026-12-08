@@ -1,5 +1,4 @@
 import {
-  APP_ID_BYTES,
   VAULT_BOX_BYTES,
   VAULT_BOX_PAID_IN_OFFSET,
   VAULT_BOX_PAID_OUT_OFFSET,
@@ -13,12 +12,9 @@ import { LOOKUP_CODES, STATE_CODES } from '../codes.js'
 import { lookupError, SdkError } from '../errors.js'
 import { FETCH_VAULT_BOX, FETCH_VAULT_CONFIG } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
+import { u64be } from './bytes.js'
 import { ClaimsVaultClient } from './clients.js'
 import { read, startRead } from './reads.js'
-
-// Byte mask and uint64 width for the big-endian app-id key.
-const BYTE_MASK = 0xffn
-const UINT64_BYTES_BIG = 8n
 
 /** Vault box settlement state for refund routing and the window banner. */
 export interface VaultBoxView {
@@ -39,13 +35,7 @@ export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_H
  * @returns Box references for the vault app.
  */
 export function vaultBoxRef(appId: bigint): { appId: bigint; name: Uint8Array }[] {
-  let remaining = appId
-  const appIdBytes = new Uint8Array(APP_ID_BYTES)
-  for (let i = APP_ID_BYTES - 1; i >= 0; i--) {
-    appIdBytes[i] = Number(remaining & BYTE_MASK)
-    remaining >>= UINT64_BYTES_BIG
-  }
-  return [{ appId: getSdkConfig().vaultAppId, name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), ...appIdBytes]) }]
+  return [{ appId: getSdkConfig().vaultAppId, name: new Uint8Array([VAULT_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
 }
 
 /**

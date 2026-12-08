@@ -1,6 +1,8 @@
 // Upload a cover image through POST /uploads (export a token with scripts/mint-token.ts first); prints the CID, ipfs:// URI, and gateway URL.
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
+
+const MAX_UPLOAD_BYTES = 5_242_880
 
 const IMAGE_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -33,10 +35,16 @@ if (!contentType) {
   console.error(`unknown image extension "${extension}" (supported: ${Object.keys(IMAGE_TYPES).join(', ')})`)
   process.exit(1)
 }
+const info = await stat(file)
+if (!info.isFile() || info.size > MAX_UPLOAD_BYTES) {
+  console.error(`expected a regular image file of at most ${MAX_UPLOAD_BYTES.toString()} bytes`)
+  process.exit(1)
+}
 
 const response = await fetch(`${base}/uploads?filename=${encodeURIComponent(basename(file))}`, {
   method: 'POST',
   headers: { authorization: `Bearer ${token}`, 'content-type': contentType },
+  // codeql[js/file-access-to-http] -- intentional upload of the user-selected cover image to the configured backend.
   body: await readFile(file),
 })
 const json = (await response.json()) as Upload
