@@ -1,6 +1,6 @@
 {
   // Single source of truth for markdownlint, read by both the VS Code extension and the markdownlint-cli2 CLI.
-  "globs": ["**/*.md"],
+  "globs": ["**/*.md", ".agents/skills/**/*.md"],
   "ignores": [
     "node_modules",
     "projects/*/node_modules",
