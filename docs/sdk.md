@@ -2,7 +2,7 @@
 
 The SDK is the chain layer of kasakame, published as `@kasakame/sdk`. It holds the claim-tree math, campaign reads, and transaction assembly that the frontend and the escape-hatch CLI share. You build transaction groups in the SDK and the wallet signs them; the SDK never holds keys or funds.
 
-Status: version `0.3.0`, published as a public npm package. The frontend and CLI consume `"@kasakame/sdk": "^0.2.0"` from the registry; a packed local copy is installed only to test unreleased SDK changes. See [`cli.md`](cli.md) for the escape-hatch CLI.
+Status: version `0.3.0`, published as a public npm package. The frontend and CLI consume `"@kasakame/sdk": "^0.3.0"` from the registry; a packed local copy is installed only to test unreleased SDK changes. See [`cli.md`](cli.md) for the escape-hatch CLI.
 
 ## Why the SDK exists
 
@@ -725,7 +725,7 @@ local artifacts after `SDK_SPECS=local npm run codegen`.
 
 - Version `0.3.0`, following the contracts' breaking changes while they churn.
 - Public npm package, published as `0.3.0`. The frontend and CLI consume
-  `"@kasakame/sdk": "^0.2.0"` from the registry.
+  `"@kasakame/sdk": "^0.3.0"` from the registry.
 - Release `@kasakame/contracts` and `@kasakame/constants` first: the SDK builds
   from the released contracts package and declares constants as a peer
   dependency.
