@@ -303,9 +303,9 @@ same file, so `-t` on one of them fails on the missing prerequisite; use
 `vitest list` to find the file, then run the file. `--tags-filter` selects by
 `smoke`, `happy`, `bad`, or `scale`.
 
-## Shared LocalNet helpers
+## Shared testing helpers
 
-Generic LocalNet helpers live in the private `projects/utils` package, never
+Shared testing helpers live in the private `projects/utils` package, never
 published:
 
 - `@kasakame/utils` - `programHash`/`specProgramHash` for the deploy code and

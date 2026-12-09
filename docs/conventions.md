@@ -164,6 +164,7 @@ projects/contracts/
 projects/utils/
 ├── program-hash.ts    `.` entry
 ├── testing/           `./testing` entry
+│   └── claim-tree/    shared reference oracle and property suite
 ├── scripts/           check-comments.ts and repo scripts
 ├── release/           packaging/, publish/, smoke/
 └── work-tracking/     create-issue.ts, check-issue.ts, config.ts, and helpers

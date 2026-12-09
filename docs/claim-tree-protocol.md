@@ -640,7 +640,7 @@ live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spe
 - **exhaustive** verification and full null-sequences for **every** leaf pattern at every N ≤ 12;
 - randomized verify and arbitrary-null-order at N ∈ {13, 31, 63, 64, 100, 255, 256, 1000};
 - 100 random mixed append/null sequences (the append-after-null invariant);
-- stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity;
+- stale-proof and post-null proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity;
 - worst-case path-length table (reproducing §14).
 
 ## 16. Differential testing plan

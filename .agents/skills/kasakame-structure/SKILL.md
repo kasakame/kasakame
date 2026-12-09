@@ -24,6 +24,7 @@ adding code; add a layer only when the boundary is real.
 | Protocol logic, chain reads, transaction assembly | `projects/sdk/src/<domain>/` |
 | Contract-only test helpers | `projects/contracts/test/utils/` |
 | Generic LocalNet helpers | `projects/utils/testing/` |
+| Shared claim-tree reference oracle | `projects/utils/testing/claim-tree/` |
 | Frontend protocol logic | `projects/sdk`, re-exported through `projects/frontend/src/lib/` |
 | Shared UI | `projects/frontend/src/components/` |
 | Domain UI and hooks | `projects/frontend/src/features/<domain>/` |

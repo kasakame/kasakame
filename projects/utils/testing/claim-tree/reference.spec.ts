@@ -70,16 +70,6 @@ function randLeaf(): TreeHash {
   return leaf(rng.bytes(32), BigInt(rng.int(1, 1_000_000_000_000_000)), rng.bytes(32))
 }
 
-function popcount(n: number): number {
-  let value = n
-  let count = 0
-  while (value > 0) {
-    count += value & 1
-    value >>>= 1
-  }
-  return count
-}
-
 function mustGet<T>(items: readonly T[], index: number): T {
   const value = items[index]
   if (value === undefined) throw new Error(`missing index ${index.toString()}`)
@@ -228,7 +218,7 @@ describe('claim-tree reference', () => {
     for (let n = 1; n < 2000; n += 1) {
       const leaves = Array.from({ length: n }, randLeaf)
       const result = append(leaves, randLeaf())
-      expect(result.hashes).toBe(2 * popcount(n))
+      expect(result.hashes).toBe(2 * worstCaseRow(n).popcount)
     }
   })
 
@@ -288,6 +278,7 @@ describe('claim-tree reference', () => {
       { n: 131072, popcount: 1, pledgeHashes: 2, worstPath: 17, refundHashes: 35 },
       { n: 262143, popcount: 18, pledgeHashes: 36, worstPath: 34, refundHashes: 69 },
       { n: 524287, popcount: 19, pledgeHashes: 38, worstPath: 36, refundHashes: 73 },
+      { n: 1_000_000, popcount: 7, pledgeHashes: 14, worstPath: 25, refundHashes: 51 },
     ]
     for (const row of rows) expect(worstCaseRow(row.n)).toStrictEqual(row)
   })

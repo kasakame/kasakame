@@ -1,4 +1,4 @@
-import type { HexPath, TreeHash } from '@kasakame/utils/testing'
+import type { Bytes32, HexPath, TreeHash } from '@kasakame/utils/testing'
 import { append, buildNodes, hash, leaf, nullify, pathOf, pathToHex, peaks, toHex } from '@kasakame/utils/testing'
 import { encodeAddress } from 'algosdk'
 import fs from 'node:fs'
@@ -32,9 +32,9 @@ const SCRIPT: ScriptOp[] = [
 ]
 
 interface LeafRecord {
-  backer: TreeHash
+  backer: Bytes32
   amount: bigint
-  txid: TreeHash
+  txid: Bytes32
 }
 
 interface VectorExpect {
@@ -63,11 +63,11 @@ interface NullStep {
 
 type Step = AppendStep | NullStep
 
-function pubkey(name: string): TreeHash {
+function pubkey(name: string): Bytes32 {
   return hash(Buffer.from(`claimtree-backer-${name}`))
 }
 
-function txid(index: number): TreeHash {
+function txid(index: number): Bytes32 {
   return hash(Buffer.from(`claimtree-tx-${index.toString()}`))
 }
 

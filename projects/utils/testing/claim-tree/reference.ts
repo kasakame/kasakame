@@ -1,7 +1,10 @@
 import { hash as nodeHash } from 'node:crypto'
 
+/** A 32-byte value: public key, transaction ID, or digest. */
+export type Bytes32 = Uint8Array
+
 /** A 32-byte tree hash (node, peak, or leaf value). */
-export type TreeHash = Uint8Array
+export type TreeHash = Bytes32
 
 const HASH_BYTES = 32
 const LEAF_DOMAIN = 0x01
@@ -34,7 +37,7 @@ function atIndex<T>(items: readonly T[], index: number): T {
  * @param data Input bytes.
  * @returns The 32-byte digest.
  */
-export function hash(data: Uint8Array): TreeHash {
+export function hash(data: Uint8Array): Bytes32 {
   return new Uint8Array(nodeHash('sha512-256', data, 'buffer'))
 }
 
@@ -60,7 +63,7 @@ function hashPair(left: TreeHash, right: TreeHash): TreeHash {
  * @param txid Pledge payment transaction ID (32 bytes).
  * @returns The leaf value.
  */
-export function leaf(backer: TreeHash, amount: bigint, txid: TreeHash): TreeHash {
+export function leaf(backer: Bytes32, amount: bigint, txid: Bytes32): TreeHash {
   if (backer.length !== HASH_BYTES) throw new Error('backer must be 32 bytes')
   if (txid.length !== HASH_BYTES) throw new Error('txid must be 32 bytes')
   if (amount < 0n || amount > MAX_UINT64) throw new Error('amount out of uint64 range')
@@ -399,7 +402,7 @@ function popcount(n: number): number {
  * @param level Peak level.
  * @returns The path length in hashes.
  */
-export function pathLenAnalytic(n: number, level: number): number {
+function pathLenAnalytic(n: number, level: number): number {
   const within = popcount(n & ((1 << level) - 1))
   const higher = n >> (level + 1) === 0 ? 0 : 1
   return level + within + higher
