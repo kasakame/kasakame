@@ -144,8 +144,8 @@ describe('claim-tree reference', () => {
     }
   })
 
-  it('matches the naive root over 200 random append sequences', { timeout: 60_000 }, () => {
-    for (let trial = 0; trial < 200; trial += 1) {
+  it('matches the naive root over 500 random append sequences', { timeout: 120_000 }, () => {
+    for (let trial = 0; trial < 500; trial += 1) {
       let leaves: TreeHash[] = []
       const length = rng.int(1, 300)
       for (let i = 0; i < length; i += 1) {
@@ -167,9 +167,9 @@ describe('claim-tree reference', () => {
     }
   })
 
-  it('verifies and nulls random large trees', { timeout: 60_000 }, () => {
+  it('verifies and nulls random large trees', { timeout: 180_000 }, () => {
     for (const n of [13, 31, 63, 64, 100, 255, 256, 1000]) {
-      for (let trial = 0; trial < 3; trial += 1) {
+      for (let trial = 0; trial < 12; trial += 1) {
         const leaves = Array.from({ length: n }, randLeaf)
         const root = rootOf(leaves)
         for (const k of rng.sample([...leaves.keys()], Math.min(n, 25))) {
@@ -230,8 +230,8 @@ describe('claim-tree reference', () => {
     expect(verify(k - 1, value, path, root)).toBe(false)
   })
 
-  it('charges 2*popcount(N) hashes per pledge', { timeout: 60_000 }, () => {
-    for (let n = 1; n < 300; n += 1) {
+  it('charges 2*popcount(N) hashes per pledge', { timeout: 120_000 }, () => {
+    for (let n = 1; n < 2000; n += 1) {
       const leaves = Array.from({ length: n }, randLeaf)
       const result = append(leaves, randLeaf())
       expect(result.hashes).toBe(2 * popcount(n))

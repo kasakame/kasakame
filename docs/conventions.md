@@ -309,11 +309,13 @@ information.
   checks focused and disabled tests, missing assertions, conditional tests, and
   duplicate titles. The base raises `no-conditional-tests`,
   `no-conditional-in-test`, `no-conditional-expect`, and `prefer-strict-equal`
-  for every test glob. `frontend`, `backend`, `sdk`, and `cli` also raise
-  `require-mock-type-parameters`, so every `vi.fn` declares its signature. The
+  for each project's test glob. `frontend`, `backend`, `sdk`, `cli`, and `utils`
+  also raise `require-mock-type-parameters`, so every `vi.fn` declares its
+  signature. The
   version is pinned until the TypeScript 6 upgrade; 1.6 requires TypeScript 6.
   Contract tests pass `assertFunctionNames` for the shared flow helpers, and the
-  CLI passes the `expectCli*` helpers.
+  CLI passes the `expectCli*` helpers. `utils` scopes the rules to
+  `testing/claim-tree/**/*.spec.ts`; the older specs are tracked in #783.
 - **Tests name their data.** Protocol bounds and shared values come from
   `@kasakame/constants`, including the rejected `MAX + 1` / `MIN - 1` boundary
   cases. Repeated fixture values that are not protocol constants (app IDs,
@@ -324,10 +326,12 @@ information.
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
   SDK imports them.
-- **Committed generated outputs are checked.** `projects/constants/dist` and
-  `projects/sdk/sdk-spec.yaml` are generated and committed. Rebuild or regenerate
-  them with the package command; never edit them by hand. `spec:check` keeps the
-  SDK spec current in CI.
+- **Committed generated outputs are checked.** `projects/constants/dist`,
+  `projects/sdk/sdk-spec.yaml`, and
+  `projects/sdk/src/claim-tree/claim-tree.vectors.ts` are generated and
+  committed. Rebuild or regenerate them with the package command; never edit
+  them by hand. `spec:check` keeps the SDK spec current, and `check-sdk`
+  regenerates the claim-tree vectors.
 
 ## Scripts and config files
 

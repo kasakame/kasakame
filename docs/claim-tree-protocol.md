@@ -636,9 +636,9 @@ Resource ceilings (hard limits, not Big-O):
 live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spec.ts):
 
 - fold == naive tree root, N = 1..299;
-- append == naive root over 200 random append sequences;
-- **exhaustive** verification + full null-sequences + double-null rejection for **every** leaf pattern at every N ≤ 12;
-- randomized verify/arbitrary-null-order/double-null at N ∈ {13, 31, 63, 64, 100, 255, 256, 1000};
+- append == naive root over 500 random append sequences;
+- **exhaustive** verification and full null-sequences for **every** leaf pattern at every N ≤ 12;
+- randomized verify and arbitrary-null-order at N ∈ {13, 31, 63, 64, 100, 255, 256, 1000};
 - 100 random mixed append/null sequences (the append-after-null invariant);
 - stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity.
 

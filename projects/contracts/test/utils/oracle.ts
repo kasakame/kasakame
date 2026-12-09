@@ -1,5 +1,19 @@
 import type { TreeHash } from '@kasakame/utils/testing'
-import { ZERO_HASH, append, buildNodes, fromHex, leaf, nullify, pathOf, pathToHex, peaks, rootOf, toHex } from '@kasakame/utils/testing'
+import {
+  ZERO_HASH,
+  append,
+  buildNodes,
+  bytesEqual,
+  fold,
+  fromHex,
+  leaf,
+  nullify,
+  pathOf,
+  pathToHex,
+  peaks,
+  rootOf,
+  toHex,
+} from '@kasakame/utils/testing'
 
 /** The oracle's view of a campaign tree. */
 export interface OracleState {
@@ -32,7 +46,7 @@ export interface OracleBulk {
  * One reference tree per campaign, evaluated in process by the shared claim-tree reference.
  */
 export class ClaimTreeOracle {
-  private readonly leaves: TreeHash[] = []
+  private leaves: TreeHash[] = []
   private raised = 0n
 
   /**
@@ -54,10 +68,10 @@ export class ClaimTreeOracle {
    */
   append(backer: string, amount: bigint, txidHex: string): OracleState {
     const value = leaf(fromHex(backer), amount, fromHex(txidHex))
-    const { root } = append(this.leaves, value)
-    this.leaves.push(value)
+    const result = append(this.leaves, value)
+    this.leaves = result.leaves
     this.raised += amount
-    return { n: this.leaves.length, root: toHex(root), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
   }
 
   /**
@@ -94,7 +108,8 @@ export class ClaimTreeOracle {
    */
   spend(k: number, amount: bigint): OracleState {
     const result = nullify(k, this.leaves)
-    this.leaves[k] = ZERO_HASH.slice()
+    if (!bytesEqual(result.root, rootOf(result.leaves))) throw new Error('null root mismatch')
+    this.leaves = result.leaves
     this.raised -= amount
     return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
   }
@@ -127,10 +142,11 @@ export class ClaimTreeOracle {
       leaves[record.k] = leaf(fromHex(record.backer), record.amount, fromHex(record.txid))
     }
     const nodes = buildNodes(leaves)
+    const peakValues = peaks(size, nodes)
     const result: OracleBulk = {
       n: size,
-      root: toHex(rootOf(leaves)),
-      peaks: peaks(size, nodes).map(toHex),
+      root: toHex(peakValues.length === 0 ? ZERO_HASH : fold(peakValues)),
+      peaks: peakValues.map(toHex),
       path: { siblings: [], top: '', lower: [] },
     }
     if (record !== undefined) {

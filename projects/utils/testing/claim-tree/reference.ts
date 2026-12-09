@@ -3,7 +3,6 @@ import { hash as nodeHash } from 'node:crypto'
 /** A 32-byte tree hash (node, peak, or leaf value). */
 export type TreeHash = Uint8Array
 
-// Hash, leaf preimage, domain, and uint64 widths.
 const HASH_BYTES = 32
 const LEAF_DOMAIN = 0x01
 const UINT64_BYTES = 8
@@ -18,11 +17,11 @@ export const ZERO_HASH: TreeHash = new Uint8Array(HASH_BYTES)
 /**
  * Index a value the tree shape guarantees is present.
  *
- * @param items Array.
- * @param index Index.
+ * @param items Values to index.
+ * @param index Position guaranteed by the tree invariants.
  * @returns The value.
  */
-function mustGet<T>(items: readonly T[], index: number): T {
+function atIndex<T>(items: readonly T[], index: number): T {
   // eslint-disable-next-line no-restricted-syntax -- tree invariants guarantee the index; TypeScript cannot see them.
   return items[index] as unknown as T
 }
@@ -86,10 +85,10 @@ export function buildNodes(leaves: readonly TreeHash[]): NodeLevels {
   const nodes: NodeLevels = [leaves.slice()]
   let level = 1
   while (1 << level <= leaves.length) {
-    const previous = mustGet(nodes, level - 1)
+    const previous = atIndex(nodes, level - 1)
     const current: TreeHash[] = []
     for (let i = 0; i < leaves.length >> level; i += 1) {
-      current.push(hashPair(mustGet(previous, TREE_FANOUT * i), mustGet(previous, TREE_FANOUT * i + 1)))
+      current.push(hashPair(atIndex(previous, TREE_FANOUT * i), atIndex(previous, TREE_FANOUT * i + 1)))
     }
     nodes.push(current)
     level += 1
@@ -120,7 +119,7 @@ export function peakLevels(n: number): number[] {
  * @returns The peak value.
  */
 function peakAt(nodes: NodeLevels, n: number, level: number): TreeHash {
-  return mustGet(mustGet(nodes, level), (n >> level) - 1)
+  return atIndex(atIndex(nodes, level), (n >> level) - 1)
 }
 
 /**
@@ -142,9 +141,9 @@ export function peaks(n: number, nodes: NodeLevels): TreeHash[] {
  */
 export function fold(frontier: readonly TreeHash[]): TreeHash {
   if (frontier.length === 0) throw new Error('cannot fold an empty frontier')
-  let acc = mustGet(frontier, frontier.length - 1)
+  let acc = atIndex(frontier, frontier.length - 1)
   for (let i = frontier.length - TREE_FANOUT; i >= 0; i -= 1) {
-    acc = hashPair(acc, mustGet(frontier, i))
+    acc = hashPair(acc, atIndex(frontier, i))
   }
   return acc
 }
@@ -170,7 +169,7 @@ export function naiveRoot(leaves: readonly TreeHash[]): TreeHash {
   const n = leaves.length
   if (n === 0) return ZERO_HASH
   if ((n & (n - 1)) === 0) {
-    if (n === 1) return mustGet(leaves, 0)
+    if (n === 1) return atIndex(leaves, 0)
     const half = n / TREE_FANOUT
     return hashPair(naiveRoot(leaves.slice(0, half)), naiveRoot(leaves.slice(half)))
   }
@@ -207,7 +206,7 @@ export function append(leaves: readonly TreeHash[], newLeaf: TreeHash): AppendRe
   let level = 0
   let index = 0
   while (((n >> level) & 1) !== 0) {
-    merged = hashPair(mustGet(frontier, index), merged)
+    merged = hashPair(atIndex(frontier, index), merged)
     hashes += 1
     index += 1
     level += 1
@@ -244,7 +243,7 @@ export function pathOf(k: number, leaves: readonly TreeHash[]): LeafPath {
   for (;;) {
     const sibling = (k >> level) ^ 1
     if ((sibling + 1) << level > n) break
-    siblings.push(mustGet(mustGet(nodes, level), sibling))
+    siblings.push(atIndex(atIndex(nodes, level), sibling))
     level += 1
   }
   const r = level
@@ -300,11 +299,11 @@ export function combinePath(
 ): TreeHash {
   let current = acc
   for (let level = 0; level < siblings.length; level += 1) {
-    current = ((k >> level) & 1) === 0 ? hashPair(current, mustGet(siblings, level)) : hashPair(mustGet(siblings, level), current)
+    current = ((k >> level) & 1) === 0 ? hashPair(current, atIndex(siblings, level)) : hashPair(atIndex(siblings, level), current)
   }
   if (top !== null) current = hashPair(top, current)
   for (let i = lower.length - 1; i >= 0; i -= 1) {
-    current = hashPair(current, mustGet(lower, i))
+    current = hashPair(current, atIndex(lower, i))
   }
   return current
 }
