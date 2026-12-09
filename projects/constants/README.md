@@ -1,6 +1,6 @@
 # @kasakame/constants
 
-Public, dependency-free constants shared by the kasakame contracts, SDK, CLI, and frontend.
+Public, dependency-free protocol, fee, and AVM constants shared by the KasaKame contracts, SDK, CLI, and frontend.
 
 ## Install
 
@@ -12,61 +12,42 @@ Node.js 24 or newer, ESM.
 
 ## Usage
 
-Runtime consumers import the compiled package:
+Runtime consumers import the compiled package (`dist/`):
 
 ```ts
 import { MAX_TREE_SIZE, ZERO_ROOT_HEX } from '@kasakame/constants'
 ```
 
-Contracts import the source entry so Puya inlines the values at compile time:
+Algorand TypeScript contracts import the `/source` entry (`src/index.ts`) so the Puya compiler inlines compile-time values directly:
 
 ```ts
 import { MAX_TREE_SIZE } from '@kasakame/constants/source'
 ```
 
-The package has two entry points for one source file:
-
-- `@kasakame/constants` loads the compiled JavaScript and declarations from `dist`.
-- `@kasakame/constants/source` loads `src/index.ts` for the Puya contract compiler.
-
-The `/source` entry exists because Puya inlines compile-time values. A compiled `.js`/`.d.ts` package cannot provide those values: the compiler either rejects it or emits empty bytecode. Contracts import `/source`; runtime consumers import the package normally.
-
-`dist` is built from `src` with `tsc` and committed to the repository so
-file-dependency consumers install it without a build step. Rebuild and commit
-`dist` together with any `src` change; CI rebuilds and fails if they drift.
+`dist/` is built from `src/index.ts` with `tsc` and committed so `file:` workspace consumers install without a build step; rebuild and commit `dist/` with any `src/` change.
 
 ## Contents
 
-One `src/index.ts`, grouped into commented sections:
+Single `src/index.ts` of direct `export const` declarations grouped by domain:
 
-- **Units and claim tree** - microAlgos per ALGO, `MAX_UINT64`, the
-  `MAX_TREE_SIZE` cap, the zero root, and the leaf domain.
-- **Campaign bounds and durations** - goal, pledge, title, metadata URI,
-  duration, and refund-window limits.
-- **Storage costs** - box MBR inputs, the registration deposit, the campaign
-  box MBR, and the platform storage reserve.
-- **Fees and group totals** - the base fee, inner-transaction counts, extra
-  fees, call totals, and group totals.
-- **OpUp budget** - pledge and spend costs and the take coefficients.
-- **AVM program and app MBR inputs** - page size, extra pages, account base,
-  and the app MBR coefficients.
-- **Protocol encodings** - campaign and vault box statuses, the packed vault
-  box layout, box prefixes, and app-id/address byte sizes.
+- **Units and claim tree:** microAlgos per ALGO, `MAX_UINT64`, `MAX_TREE_SIZE`, zero root, leaf domain.
+- **Campaign bounds and durations:** goal, pledge, title, metadata URI, duration, refund window.
+- **Storage costs:** box MBR inputs, registration deposit, campaign box MBR, platform storage reserve.
+- **Fees and group totals:** base fee, inner-transaction counts, extra fees, call and group totals.
+- **OpUp budget:** pledge/spend cost formulas and take coefficients.
+- **AVM program and app MBR inputs:** page size, extra pages, account base, app MBR coefficients.
+- **Protocol encodings:** campaign and vault statuses, packed vault box offsets, box prefixes, byte sizes.
 
-| Encoding         | Value                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| Campaign status  | `0` Open, `1` Failed, `2` Claimed                                                          |
-| Vault box status | `01` Open, `02` Failed, `03` Claimed                                                       |
-| Vault box        | 65 bytes: `paidIn` 0, `paidOut` 8, `root` 16, `n` 48, `status` 56, `settledAt` 57          |
-| Leaf domain      | `0x01`                                                                                     |
-| Box key          | one-byte prefix (`c` vault campaign, `r` Registry registration) + 8-byte big-endian app id |
-| Box MBR          | 2,500 + 400 × (key bytes + value bytes) microAlgos                                         |
+| Encoding | Value |
+| --- | --- |
+| Campaign status | `0` Open, `1` Failed, `2` Claimed |
+| Vault box status | `01` Open, `02` Failed, `03` Claimed |
+| Vault box | 65 bytes: `paidIn` 0, `paidOut` 8, `root` 16, `n` 48, `status` 56, `settledAt` 57 |
+| Leaf domain | `0x01` |
+| Box key | 1-byte prefix (`c` vault campaign, `r` Registry registration) + 8-byte big-endian app ID |
+| Box MBR | `2,500 + 400 × (key bytes + value bytes)` µA |
 
-Contracts import the same source through `/source`; runtime consumers import
-the compiled package. Values use `bigint` for 64-bit on-chain amounts and caps
-(microAlgos, tree size, fee totals) and `number` for counts, byte sizes,
-seconds, page sizes, and OpUp coefficients. Contracts convert at the AVM
-boundary with `Uint64(...)`.
+On-chain 64-bit amounts and caps use `bigint`; counts, byte sizes, seconds, page sizes, and OpUp coefficients use `number`. Contracts convert at the AVM boundary with `Uint64(...)`.
 
 ## Documentation
 
