@@ -28,9 +28,7 @@ function mustGet<T>(items: readonly T[], index: number): T {
 }
 
 /**
- * SHA-512/256, the AVM `sha512_256` opcode (not `sha256`).
- *
- * Uses OpenSSL through `node:crypto`, not the SDK's `@noble/hashes`, so the reference stays independent of the code it checks.
+ * SHA-512/256, the AVM `sha512_256` opcode, via OpenSSL and deliberately independent of the SDK's `@noble/hashes`.
  *
  * @param data Input bytes.
  * @returns The 32-byte digest.
