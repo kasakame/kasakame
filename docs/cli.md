@@ -419,7 +419,7 @@ CLI_SPECS=local npm run test:integration
 
 The release workflow packs the tarball, installs it in a clean consumer, and
 runs `kasakame --help` before publishing; see
-[`ci.md`](ci.md#workflow-release-cli-separate-file).
+[`ci.md`](ci.md#release-workflows).
 
 `libsodium-wrappers-sumo` is pinned to `0.7.15` directly: `0.7.16` ships an ESM
 build that imports a file it does not publish, and
