@@ -1,88 +1,68 @@
 ---
 name: kasakame-testing
-description: Use when writing, changing, or running tests in the KasaKame repo (contracts, SDK, frontend, CLI, backend), or when verifying a KasaKame change. Knows the offline versus LocalNet lanes, coverage gates, test naming, and the commands to run.
+description: Running, writing, or triaging KasaKame tests and verification lanes (offline coverage, LocalNet integration, contract size/opcode measure, SDK spec/pack checks).
 ---
 
-# KasaKame Testing
+# KasaKame testing
 
-Read `docs/testing.md` and the repository `AGENTS.md` before changing tests. Read `docs/ci.md` when the question is about CI lanes. Paths below are relative to the repository root.
+Full lane inventory lives in [`docs/testing.md`](../../../docs/testing.md); CI triggers live in [`docs/ci.md`](../../../docs/ci.md). Paths below are relative to the repository root.
 
 ## Choose the lane
 
-| Change | Command | Needs |
+| Package / lane | Commands | Requirements and gates |
 | --- | --- | --- |
-| Contract behavior, offline | `cd projects/contracts && npm test` or `npm run test:coverage` | Node only; no Docker or AlgoKit. Runs colocated `*.spec.ts` plus `test/formulas.spec.ts`; 100% coverage gate. |
-| Contract behavior, LocalNet | `algokit localnet start`; `npm run build`; `npm run test:integration` | Docker + AlgoKit. Files `test/00`–`07`; run the whole file for `chain` tests. |
-| Contract size and cost | `npm run build`; `npm run test:size`; `npm run test:measure` (report) | Compiled ARC-56 artifacts and a LocalNet report. Update `test/utils/contract-budgets.ts`, `test/utils/contract-opcodes.json`, and `docs/limits.md` when bytes, pages, schema, MBR, hash, or measured ops change. |
-| Contract cap scale | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` only; about 5 hours each. Do not run locally. |
-| SDK, offline | `cd projects/sdk && npm test` or `npm run test:coverage` | Node; 100% coverage on `src`. |
-| SDK, LocalNet | `algokit localnet start`; `npm run test:integration` | Generated clients. Files are `test/NN-*.test.ts`; the `.integration` suffix is no longer used. For unreleased contracts: build `projects/contracts`, then `SDK_SPECS=local npm run codegen`. |
-| Frontend | `cd projects/frontend && npm test` or `npm run test:coverage` | 100% coverage on components and utils. `npm run build:localnet` or `build:testnet` for the bundle. Browser E2E is planned, not implemented. |
-| CLI | `cd projects/cli && npm run test:coverage` | Offline mocks for SDK and WalletConnect; 100% on `src`; `npm run build`. |
-| Backend | `cd projects/backend && npm run db:migrate && npm run test:coverage` | Postgres via `docker compose`, `.env` present. |
-| Utils and constants | `check-types`, `lint`, `format`, `test:coverage`; `build` for constants | 100% coverage for the shared testing helpers, program hash, and claim-tree reference. |
+| Contracts offline | `cd projects/contracts && npm test` or `npm run test:coverage` | Node only. Runs `*.algo.spec.ts` + `test/formulas.spec.ts`; 100% lines/branches/functions. |
+| Contracts LocalNet | `algokit localnet start`; `npm run build`; `npm run test:integration` | Docker + AlgoKit. Files `test/00`–`08` (sequential `--no-file-parallelism`); run whole file for `chain` tests. Also `npm run test:pack`. |
+| Contracts size & opcodes | `npm run build`; `npm run test:size`; `npm run test:measure` | Requires compiled artifacts + LocalNet. Use `npm run test:measure:update` to refresh `test/utils/contract-opcodes.json`. |
+| Contracts cap scale | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); leave out of local runs. |
+| SDK offline | `cd projects/sdk && npm run test:coverage && npm run spec:check && npm run test:pack` | Node only. 100% coverage on `src` (lines/branches/functions/statements) + committed `sdk-spec.yaml` + tarball smoke. |
+| SDK LocalNet | `algokit localnet start`; `npm run test:integration` | Files `test/NN-*.test.ts`. For unreleased contracts: build `projects/contracts`, then `SDK_SPECS=local npm run codegen`. |
+| Frontend | `cd projects/frontend && npm run test:coverage` | 100% coverage across `src/**/*.{ts,tsx}`. Verify bundle with `npm run build:localnet` or `npm run build:testnet`. |
+| CLI | `cd projects/cli && npm run test:coverage && npm run build && npm run test:pack` | Offline 100% on `src`; LocalNet via `npm run test:integration` (set `CLI_SPECS=local` against unreleased contracts). |
+| Backend | `cd projects/backend && npm run build && npm run db:migrate && npm run test:coverage` | Postgres via `docker compose` and `projects/backend/.env` present; 100% coverage. |
+| Utils & constants | `format`, `lint`, `check-types`, `test:coverage` (+ `build` & `test:pack` for constants) | 100% coverage for shared testing helpers, `program-hash`, `check-comments`, and `testing/claim-tree/reference.ts`. |
 
 ## Verification order
 
-1. `format` → `lint` → `check-types` → the relevant test lane.
-2. Run the narrowest relevant test first, then the full lane.
-3. For contract changes also run `npm run build`, then `test:size`, `test:measure`, and the full LocalNet lane; record size/page/MBR/fee and opcode deltas. The cap-scale heavy lane runs in CI after the change.
-4. Add or update tests in the same change set as the code.
-5. Report the exact commands and results. Do not claim completion while a known check fails.
+1. Run the narrowest failing or changed test first.
+2. Run `npm run format`, `npm run lint`, `npm run check-types`, and the full package lane above.
+3. Done when every relevant offline, LocalNet, spec, and pack check passes with zero debug logging left behind.
 
-## Test naming
+## Test naming and finding tests
 
-- `*.spec.ts` / `*.spec.tsx` — offline or unit tests, colocated with the source.
-- `test/NN-*.test.ts` — LocalNet integration tests, numbered for path order. SDK files follow the same pattern; the `.integration` suffix is no longer used.
-- `test/utils/` — fixtures and helpers; no test suffix.
-- `contract.algo.spec.ts` must use the `.algo.spec.ts` suffix so the Puya transformer processes it. A plain `.spec.ts` fails at contract creation.
-
-## LocalNet
-
-- Start with `algokit localnet start`; build the contracts once before integration so the ARC-56 specs and clients exist.
-- Integration files run sequentially with `--no-file-parallelism`; time travel applies to the whole chain.
-- `chain` tests depend on earlier tests in the same file. Use `npx vitest list test -t "<ID>"` to find the file, then run the file.
-- `always` tests can run alone with `npx vitest run test -t "<ID>"`.
-- Logging: `KASAKAME_TEST_LOG=info|debug` or `npm run test:integration:logs`. Tests stay silent by default; remove `console.log` calls you add.
-- Shared helpers: `@kasakame/utils/testing` (`deployPlatform`, `advanceTime`, balances) and `projects/contracts/test/utils/` (`deployStack`, `pledge`, `claimCampaign`, `ClaimTreeOracle`).
-- Fees: use `pledgeExtraFee`/`spendExtraFee` for inner-transaction headroom, not fixed fees.
-- The cap suites use `fast-pledge` and run only in the `heavy-tests` workflow.
-
-## Find and run a test
+- `*.spec.ts` / `*.spec.tsx` — offline unit specs colocated with source (`contract.algo.spec.ts` for contracts so Puya transforms them).
+- `test/NN-*.test.ts` — sequential LocalNet integration suites; `test/utils/` holds fixtures and helpers.
+- Tags: `smoke`, `happy`, `bad`, `scale`. Contract integration titles start with a stable `CON-<NNN>` ID.
 
 ```bash
 cd projects/contracts
-npx vitest list test -t "CON-042"      # which file owns the ID
-npx vitest run test -t "CON-042"       # one always test
-npx vitest run test/02-funding.test.ts # chain test: run the file
+npx vitest list test -t "CON-042"      # locate owning file
+npx vitest run test -t "CON-042"       # run one isolated ("always") test
+npx vitest run test/03-funding.test.ts # run whole file for "chain" tests
 npx vitest run test --tags-filter="smoke"
 ```
 
-Tags: `smoke`, `happy`, `bad`, `scale`. Every integration title starts with a stable `CON-<NNN>` ID.
+## Contract change checklist
 
-## Contract changes
+Apply this to **every** `*.algo.ts` edit, including style or lint refactors (even small refactors can change opcode headroom):
 
-- Treat a contract change as a measured tradeoff, not a prohibited edit. Compare user cost (app MBR, box MBR, group fees) and opcode headroom; decide explicitly whether the gain justifies any increase.
-- Cover every affected method × branch, including bad paths and state-untouched assertions.
-- Assert the ledger: balances, MBR, fees, vault pool, and parked box MBR.
-- Use the reference oracle for tree root, `n`, `raised`, and vault box totals; do not reimplement the math in the test.
-- A contract size, schema, or hash change requires updating `test/utils/contract-budgets.ts` and `docs/limits.md` together. Measured opcode changes update `test/utils/contract-opcodes.json`.
-- Before MainNet, a new Registry + Vault bundle, new constants, and a new SDK build are the normal path. A program-hash change is an expected deployment step; plan it, do not reject the change because of it.
-- The offline suite runs the contract source directly; `npm run build` is only needed for the generated artifacts and `test:size`.
+1. Run `npm run build` (enforces `--treat-warnings-as-errors`), `npm run test:size`, `npm run test:measure`, and `npm run test:integration`.
+2. Cover every affected method × branch, including rejected paths with state-untouched assertions and ledger balance/MBR/fee checks.
+3. Use `ClaimTreeOracle` (`@kasakame/utils/testing` reference) for root, `n`, `raised`, and vault totals instead of reimplementing tree math.
+4. Update `test/utils/contract-budgets.ts`, `test/utils/contract-opcodes.json` (`test:measure:update`), and [`docs/limits.md`](../../../docs/limits.md) together whenever bytes, pages, schema, MBR, hash, or measured ops change.
+5. Treat a program-hash change as a planned Registry + Vault deployment step, evaluated on measured user cost and opcode headroom.
 
-## Failure triage
+## SDK surface and consumer checklist
 
-- Confirm LocalNet is running and contracts were built.
-- For SDK integration, confirm the generated clients match the target contracts.
-- If a `chain` test fails alone, run its whole file.
-- Use `KASAKAME_TEST_LOG=debug` for transaction-level output; remove it before finishing.
-- Do not run the cap suites locally; they are a CI-only lane.
+Run these whenever modifying `projects/sdk/src/**` or public exports:
 
-## Do not
+1. Regenerate and verify the pinned API spec: `npm run spec:report && npm run spec:check`.
+2. Run `npm run test:coverage` (includes `spec/consumer-literals.spec.ts` and `spec/operation-contracts.spec.ts`) and `npm run test:pack`.
+3. When testing unreleased SDK changes in `projects/frontend` or `projects/cli`, run `npm install --no-save --install-links "file:../sdk"` in the consumer (and `LOCAL_SDK=true npm run test:pack` for CLI pack smoke), then restore via `npm ci` before finishing.
 
-- Run `test:cap:*` on your machine.
-- Skip format, lint, or check-types because the change looks small.
-- Update size pins without the matching `docs/limits.md` change.
-- Treat a program-hash change as a reason to reject a contract change; measure it and plan the bundle.
-- Leave debug logging or `console.log` in a test.
-- Claim done without the relevant lane green.
+## LocalNet and failure triage
+
+- Start LocalNet (`algokit localnet start`) and build contracts once before LocalNet suites; files run with `--no-file-parallelism` because time travel mutates chain time globally.
+- Use `pledgeExtraFee` / `spendExtraFee` for inner-transaction headroom.
+- Debug with `KASAKAME_TEST_LOG=info|debug` or `npm run test:integration:logs`; remove any temporary logging before finishing.
+- If a `chain` test fails when run alone, run its whole file; if SDK integration fails, verify `SDK_SPECS=local npm run codegen` matches the built contracts.
