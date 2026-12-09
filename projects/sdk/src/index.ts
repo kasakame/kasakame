@@ -1,3 +1,8 @@
+/**
+ * The kasakame SDK public surface: campaign reads, claim-tree proofs, and transaction assembly.
+ *
+ * @packageDocumentation
+ */
 export {
   campaignFromHeader,
   campaignStatus,
@@ -25,7 +30,17 @@ export {
   refundOpUpIterations,
 } from './claim-tree/index.js'
 export type { BackerLeaf, PledgeEvent, PledgeRecord, SpendEvent, SpendOptions, TreeState } from './claim-tree/index.js'
-export { CONTRACT_ERROR_CODES, LOOKUP_ERROR_CODES, SDK_ERROR_CODES } from './codes.js'
+export {
+  CONTRACT_CODES,
+  LOOKUP_CODES,
+  NETWORK_CODES,
+  REGISTRY_CODES,
+  SESSION_CODES,
+  STATE_CODES,
+  VALIDATION_CODES,
+  WALLET_CODES,
+  isCreatorOnlyErrorCode,
+} from './codes.js'
 export type {
   LookupErrorCode,
   NetworkErrorCode,

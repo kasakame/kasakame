@@ -24,7 +24,7 @@ describe.skipIf(!measureEnabled())('contract cost report', { tags: ['chain'] }, 
     const backerC = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
 
     const failed = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('measure-failed-')
+    const oracle = new ClaimTreeOracle()
     const txA = await pledge(stack, failed.appClient, failed.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     const txB = await pledge(stack, failed.appClient, failed.appId, backerB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracle)
     const txC = await pledge(stack, failed.appClient, failed.appId, backerC.addr.toString(), 3n * MICRO_ALGOS_PER_ALGO, oracle)
@@ -56,7 +56,7 @@ describe.skipIf(!measureEnabled())('contract cost report', { tags: ['chain'] }, 
     await spendVault(stack, failed.appId, backerC.addr.toString(), 2, 3n * MICRO_ALGOS_PER_ALGO, txC, oracle)
 
     const successful = await deployCampaign(stack, creator.addr.toString(), { goal: 3n * MICRO_ALGOS_PER_ALGO })
-    const successOracle = new ClaimTreeOracle('measure-success-')
+    const successOracle = new ClaimTreeOracle()
     await pledge(stack, successful.appClient, successful.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, successOracle)
     await pledge(stack, successful.appClient, successful.appId, backerB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, successOracle)
     await advanceTime(fixture, SECONDS_PER_DAY)

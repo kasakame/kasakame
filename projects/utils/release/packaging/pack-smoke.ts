@@ -31,14 +31,18 @@ try {
 
   console.log(`tarball contents:\n${execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })}`)
 
-  fs.writeFileSync(path.join(consumerDir, 'package.json'), JSON.stringify({ name: 'pack-smoke', private: true, type: 'module' }, null, 2))
   // The CLI smoke must exercise the unreleased SDK when CI installed it for this run.
   const localSdkTarball =
     process.env.LOCAL_SDK === 'true' && packageName === '@kasakame/cli'
       ? packTarball(path.resolve(packageDir, '../sdk'), tempDir)
       : undefined
-  const installTargets = localSdkTarball === undefined ? [tarball] : [localSdkTarball, tarball]
-  execFileSync('npm', ['install', '--no-audit', '--no-fund', ...installTargets], { cwd: consumerDir, stdio: 'inherit' })
+  const consumerManifest: Record<string, unknown> = { name: 'pack-smoke', private: true, type: 'module' }
+  if (localSdkTarball !== undefined) {
+    // The CLI declares a released SDK range; the override keeps the smoke on the local tarball.
+    consumerManifest.overrides = { '@kasakame/sdk': `file:${localSdkTarball}` }
+  }
+  fs.writeFileSync(path.join(consumerDir, 'package.json'), JSON.stringify(consumerManifest, null, 2))
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', tarball], { cwd: consumerDir, stdio: 'inherit' })
 
   const installedDir = path.join(consumerDir, 'node_modules', ...packageName.split('/'))
   const installed = JSON.parse(fs.readFileSync(path.join(installedDir, 'package.json'), 'utf8')) as {

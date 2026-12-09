@@ -4,10 +4,10 @@ Private, repo-only helpers shared by the kasakame projects. Never published.
 
 - `@kasakame/utils` - program-hash helpers for the deploy code and tests.
 - `@kasakame/utils/testing` - LocalNet platform deploy, account/ledger reads,
-  time travel, byte/selector helpers, Node-`assert` checks, and the AlgoKit
-  test logging switch (`KASAKAME_TEST_LOG`). Test-only; it imports
-  `algokit-utils` and `algosdk`, but no test runner, so consumers keep Vitest or
-  any other runner.
+  time travel, byte/selector helpers, the shared claim-tree reference
+  (`testing/claim-tree`), Node-`assert` checks, and the AlgoKit test logging
+  switch (`KASAKAME_TEST_LOG`). Test-only; it imports `algokit-utils` and
+  `algosdk`, but no test runner, so consumers keep Vitest or any other runner.
 - `release/` - the release workflow tooling in `packaging/`, `publish/`, and
   `smoke/`, run with Node 24 type stripping. `packaging/` holds the tarball
   checks, `publish/` the npm release gates, and `smoke/` the per-package smoke
@@ -24,8 +24,9 @@ Private, repo-only helpers shared by the kasakame projects. Never published.
   `node projects/utils/work-tracking/show-work-tracking.ts --help`, or
   `node projects/utils/work-tracking/epic-automation.ts --help`.
 
-Contract-only helpers (campaign flows, the claim-tree oracle, scale knobs) stay
-in `projects/contracts/test/utils`.
+Contract-only helpers (campaign flows, the `ClaimTreeOracle` wrapper, scale
+knobs) stay in `projects/contracts/test/utils`; the shared claim-tree reference
+lives in `testing/claim-tree`.
 
 ## Use
 

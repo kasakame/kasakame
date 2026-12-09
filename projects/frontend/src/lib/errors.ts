@@ -3,7 +3,7 @@
  */
 
 import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
-import { classifyError } from '@kasakame/sdk'
+import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, WALLET_CODES } from '@kasakame/sdk'
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
 
@@ -11,26 +11,26 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
-  'campaign-is-not-open': 'This campaign is no longer open.',
-  'campaign-is-not-refundable': 'This campaign is not refundable.',
-  'pledging-is-closed': 'Pledging is closed for this campaign.',
-  'goal-not-reached': 'The campaign has not reached its goal.',
-  'goal-was-reached': 'The campaign reached its goal.',
-  'goal-was-reached-no-refunds': 'The campaign reached its goal; there is nothing to refund.',
-  'deadline-has-not-passed': 'The deadline has not passed yet.',
-  'refund-window-closed': 'The refund window has closed.',
-  'refund-window-still-open': 'The refund window is still open.',
-  'campaign-reached-maximum-size': "This campaign has reached its maximum size and can't accept new pledges.",
-  'cancel-would-drop-below-goal-in-the-final-day': 'This withdrawal would drop the campaign below its goal in the final day.',
-  'campaign-already-registered': 'This campaign is already registered.',
-  'campaign-not-registered': 'This campaign is not registered with the official registry.',
-  'not-an-official-kasakame-campaign': 'This campaign is not registered with the official registry.',
-  'campaign-is-still-live': 'The campaign is still live.',
-  'already-claimed': 'This campaign has already been claimed.',
-  'stale-or-forged-frontier': 'Another pledge or refund landed first. Please try again.',
-  'proof-does-not-match-root': 'Another pledge or refund landed first. Please try again.',
-  rejected: 'Transaction rejected in your wallet.',
-  dismissed: 'Transaction cancelled.',
+  [CONTRACT_CODES.campaignIsNotOpen]: 'This campaign is no longer open.',
+  [CONTRACT_CODES.campaignIsNotRefundable]: 'This campaign is not refundable.',
+  [CONTRACT_CODES.pledgingIsClosed]: 'Pledging is closed for this campaign.',
+  [CONTRACT_CODES.goalNotReached]: 'The campaign has not reached its goal.',
+  [CONTRACT_CODES.goalWasReached]: 'The campaign reached its goal.',
+  [CONTRACT_CODES.goalWasReachedNoRefunds]: 'The campaign reached its goal; there is nothing to refund.',
+  [CONTRACT_CODES.deadlineHasNotPassed]: 'The deadline has not passed yet.',
+  [CONTRACT_CODES.refundWindowClosed]: 'The refund window has closed.',
+  [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
+  [CONTRACT_CODES.campaignReachedMaximumSize]: "This campaign has reached its maximum size and can't accept new pledges.",
+  [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: 'This withdrawal would drop the campaign below its goal in the final day.',
+  [CONTRACT_CODES.campaignAlreadyRegistered]: 'This campaign is already registered.',
+  [CONTRACT_CODES.campaignNotRegistered]: 'This campaign is not registered with the official registry.',
+  [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'This campaign is not registered with the official registry.',
+  [CONTRACT_CODES.campaignIsStillLive]: 'The campaign is still live.',
+  [CONTRACT_CODES.alreadyClaimed]: 'This campaign has already been claimed.',
+  [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Please try again.',
+  [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Please try again.',
+  [WALLET_CODES.rejected]: 'Transaction rejected in your wallet.',
+  [WALLET_CODES.dismissed]: 'Transaction cancelled.',
 }
 
 /**
@@ -64,9 +64,7 @@ export function errorMessage(error: unknown, action: FailedAction): string {
   const classified = classifyError(error)
   const codeCopy = codeMessage(classified.code)
   if (codeCopy !== undefined) return codeCopy
-  if (classified.code?.startsWith('only-the-creator') === true || classified.code?.startsWith('only-the-campaign-creator') === true) {
-    return 'Only the campaign creator can do that.'
-  }
+  if (isCreatorOnlyErrorCode(classified.code)) return 'Only the campaign creator can do that.'
   return typeMessage(classified.type, action)
 }
 

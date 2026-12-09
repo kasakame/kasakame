@@ -43,7 +43,7 @@ describe('ClaimsVault', () => {
 
   beforeEach(() => {
     ctx.reset()
-    oracle = new ClaimTreeOracle('claimvault-spec-')
+    oracle = new ClaimTreeOracle()
   })
 
   function createVault(sweep = ctx.defaultSender, window = MIN_REFUND_WINDOW_SECONDS, registryId = REGISTRY_APP_ID): ClaimsVault {

@@ -1,3 +1,4 @@
+import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
@@ -6,6 +7,14 @@ export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs', 'vitest.config.ts'],
   sonarjs: true,
   unicorn: true,
+  // Older utils specs predate the Vitest rules; the new claim-tree spec is linted with them.
+  testFiles: ['testing/claim-tree/**/*.spec.ts'],
+  testPlugins: { vitest },
+  testRules: {
+    ...vitest.configs.recommended.rules,
+    'vitest/require-mock-type-parameters': 'error',
+    '@typescript-eslint/no-unsafe-type-assertion': 'error',
+  },
   overrides: [
     {
       files: ['**/*.ts'],

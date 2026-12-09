@@ -76,14 +76,18 @@ npm run dev             # API on http://127.0.0.1:3001
 | [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows and checks |
 | [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
 | [`docs/design.md`](docs/design.md) | Product decisions and open questions |
+| [`.agents/skills/`](.agents/skills/) | Repository workflow, testing, and structure skills for AI agents |
 
 Open work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
 
-Agent guidance (commands, gotchas, definition of done) is in [`AGENTS.md`](AGENTS.md).
+Agent guidance (commands, gotchas, definition of done) is in [`AGENTS.md`](AGENTS.md) and the repository skills in [`.agents/skills/`](.agents/skills/).
 
 ## Status
 
-Live on TestNet. Registry [`778736539`](https://lora.algokit.io/testnet/application/778736539/), ClaimsVault [`778736545`](https://lora.algokit.io/testnet/application/778736545/). This is the v0.3.0 deployment. Current work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
+Live on TestNet:
+
+- Registry: [`778736539`](https://lora.algokit.io/testnet/application/778736539/)
+- ClaimsVault: [`778736545`](https://lora.algokit.io/testnet/application/778736545/)
 
 ## License
 

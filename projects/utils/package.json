@@ -38,6 +38,7 @@
     "@eslint/markdown": "^9.0.0",
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/eslint-plugin": "1.5.4",
     "algosdk": "^3.9.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",

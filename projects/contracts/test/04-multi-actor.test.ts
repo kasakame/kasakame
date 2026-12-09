@@ -75,7 +75,7 @@ describe('04 multiple actors and campaigns', () => {
       for (let i = 0; i < scale.campaigns; i++) {
         const creator = at(creators, i % creators.length)
         const campaign = await deployCampaign(stack, creator.addr.toString())
-        const oracle = new ClaimTreeOracle(`multi-${i.toString()}-`)
+        const oracle = new ClaimTreeOracle()
 
         expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
         expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
@@ -194,8 +194,8 @@ describe('04 multiple actors and campaigns', () => {
     const creatorB = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaignA = await deployCampaign(stack, creatorA.addr.toString())
     const campaignB = await deployCampaign(stack, creatorB.addr.toString())
-    const oracleA = new ClaimTreeOracle('cross-a-')
-    const oracleB = new ClaimTreeOracle('cross-b-')
+    const oracleA = new ClaimTreeOracle()
+    const oracleB = new ClaimTreeOracle()
 
     await pledge(stack, campaignA.appClient, campaignA.appId, creatorB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracleA)
     await pledge(stack, campaignB.appClient, campaignB.appId, creatorA.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracleB)
@@ -211,8 +211,8 @@ describe('04 multiple actors and campaigns', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaignA = await deployCampaign(stack, creator.addr.toString())
     const campaignB = await deployCampaign(stack, creator.addr.toString())
-    const oracleA = new ClaimTreeOracle('isolated-a-')
-    const oracleB = new ClaimTreeOracle('isolated-b-')
+    const oracleA = new ClaimTreeOracle()
+    const oracleB = new ClaimTreeOracle()
 
     const txid = await pledge(stack, campaignA.appClient, campaignA.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracleA)
     await advanceTime(fixture, SECONDS_PER_DAY)

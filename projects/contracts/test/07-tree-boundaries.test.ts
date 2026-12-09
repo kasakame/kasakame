@@ -44,7 +44,7 @@ function at<T>(items: T[], index: number): T {
 async function createCampaign(fixture: AlgorandFixture, stack: ContractStack, options: { goal?: bigint } = {}): Promise<CampaignFixture> {
   const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
   const campaign = await deployCampaign(stack, creator.addr.toString(), options)
-  return { ...campaign, oracle: new ClaimTreeOracle('scale-') }
+  return { ...campaign, oracle: new ClaimTreeOracle() }
 }
 
 describe('07 tree boundaries', () => {
@@ -216,7 +216,7 @@ describe('07 tree boundaries', () => {
         if (boundary.n === 15) {
           creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
           const deployed = await deployCampaign(stack, creator.addr.toString(), { goal: 2_000n * MICRO_ALGOS_PER_ALGO })
-          campaign = { ...deployed, oracle: new ClaimTreeOracle('ladder-') }
+          campaign = { ...deployed, oracle: new ClaimTreeOracle() }
           backers = []
           for (let i = 0; i < 5; i++) {
             backers.push(await fixture.context.generateAccount({ initialFunds: (300).algo(), suppressLog: true }))

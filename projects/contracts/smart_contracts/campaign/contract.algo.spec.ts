@@ -22,7 +22,7 @@ import { ClaimsVault } from '../claimsvault/contract.algo'
 import { Campaign } from './contract.algo'
 
 /**
- * Behavioral tests for the Campaign contract (claim-tree design) against the offline AVM emulation and the Python oracle; vault inner calls run on LocalNet.
+ * Behavioral tests for the Campaign contract (claim-tree design) against the offline AVM emulation and the reference oracle; vault inner calls run on LocalNet.
  */
 
 const GOAL = 10_000_000
@@ -45,7 +45,7 @@ describe('Campaign', () => {
   beforeEach(() => {
     ctx.reset()
     ctx.ledger.patchGlobalData({ latestTimestamp: CREATION_TIME })
-    oracle = new ClaimTreeOracle('campaign-spec-')
+    oracle = new ClaimTreeOracle()
   })
 
   /**

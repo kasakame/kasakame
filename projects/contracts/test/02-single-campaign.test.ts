@@ -54,7 +54,7 @@ describe('02 single campaign', () => {
     test('CON-010 create campaign A', async () => {
       creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       campaign = await deployCampaign(stack, creator.addr.toString())
-      oracle = new ClaimTreeOracle('single-campaign-')
+      oracle = new ClaimTreeOracle()
 
       expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
       expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
@@ -116,7 +116,7 @@ describe('02 single campaign', () => {
     const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('single-test-')
+    const oracle = new ClaimTreeOracle()
 
     const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await spendCampaign(
@@ -139,7 +139,7 @@ describe('02 single campaign', () => {
     const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('min-pledge-')
+    const oracle = new ClaimTreeOracle()
 
     const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle)
     expect((await campaignState(campaign.appClient)).raised).toStrictEqual(MIN_PLEDGE_MICRO_ALGOS)

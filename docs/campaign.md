@@ -97,7 +97,7 @@ Pledge does not mint assets, write per-backer boxes, or touch global state beyon
 
 ## Design decisions
 
-1. **Hash opcode.** `op.sha256` is plain SHA-256; the protocol hash is `op.sha512_256` (same cost). The offline and integration suites pin this differentially against the Python oracle.
+1. **Hash opcode.** `op.sha256` is plain SHA-256; the protocol hash is `op.sha512_256` (same cost). The offline and integration suites pin this differentially against the reference oracle.
 2. **One App-call per spend.** Each `cancelPledge`/`refund` spends one leaf. Grouping N spends per call is possible but adds paths, larger boxes, and messier failure modes for no fee saving (each spend is one app call either way).
 3. **No ASA anywhere.** Assets would add opt-in minimum balances, clawback trust, and per-holder state. The tree needs none of that.
 4. **Vault-local settlement markers.** `app_global_get_ex` fails on deleted apps, so vault logic never reads a possibly-deleted campaign's state. The campaign pushes `root`/`N`/`settledAt` into its vault box; `settleOpen` covers vanished-creator campaigns from live globals.
@@ -170,3 +170,19 @@ the supported tree size, capped at 524,287 positions. See
 3. **Delete path.** `delete()` uses the dedicated `send.delete` path (or a manual composer group with `DeleteApplicationOC`). `send.call` with an `onComplete` override mis-encodes the call.
 4. **No `updatable`/`deletable` flags.** Do not pass them to the campaign app factory's `send.create`; the contract TEAL has no deploy-time templates for them.
 5. **Registry program hash.** Registration compares `sha256(itob(approval.length) ‖ approval ‖ clear)` over the approval **and clear-state** programs. The 8-byte length prefix binds the approval/clear split, so moving bytes between the two programs changes the hash. The deploy script hashes the ARC-56 bytecode, exactly what the SDK/AppFactory deploys. The Campaign hash is fixed when the Registry is created; changing the Campaign program requires a new Registry and Vault bundle. See [`limits.md`](limits.md) and [`architecture.md`](architecture.md#registry-binding-and-upgrades).
+
+## AVM and TypeScript notes
+
+- `assert` is imported explicitly; it is not a global.
+- `GlobalState` and `BoxMap` properties take the options object, for example `BoxMap<Account, uint64>({ keyPrefix: 'p' })`.
+- Create-time methods use `@abimethod({ onCreate: 'require' })`.
+- Reading a missing `BoxMap` entry's `.value` fails; use `.get({ default: 0 })` for first-write patterns.
+- ABI payment arguments are `gtxn.PaymentTxn`, asset-transfer arguments are `gtxn.AssetTransferTxn`, and the escrow address is `Global.currentApplicationAddress`.
+- Store an asset id as `GlobalState<uint64>` and wrap it with `Asset(...)` where a reference type is needed.
+- Inner asset transactions and `op.AssetHolding.assetBalance` require the asset in the outer call's foreign assets. Grouped `gtxn` transfers pool their own assets, so `refund(axfer)` needs none.
+- Destroy an ASA with `itxn.assetConfig({ configAsset, fee: Uint64(0) })` and no other fields; this is valid while the creator holds the full supply.
+- Inner app calls that read or write another app's boxes need the box names in the outer call's `boxReferences`. Keep BoxMap keys derivable from ABI arguments so `populateAppCallResources` can fill them; a key derived from an inner-created id cannot be declared.
+- Inner app calls use raw ARC-4 selectors. The emitted signatures flatten `Application` to `uint64` and `Account` to `address`; compute the selectors from the emitted ARC-56 and pin them in a test. A readonly bool return arrives as the inner call's `lastLog` (`0x151f7c75` + `0x80` or `0x00`).
+- Reading a foreign app's global state uses `op.AppGlobal.getExUint64` or `getExBytes(app, key)`. Foreign box reads have no opcode; derive lookups from caller-supplied ids verified against local mappings.
+- A box written by an app is charged to that app's account. The Registry app account must be funded before `register()` writes its registration box.
+- A zero-amount asset transfer opts a receiver in only when sender equals receiver; an app cannot opt another account in.

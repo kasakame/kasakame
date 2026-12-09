@@ -1,5 +1,5 @@
 /**
- * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with python3 scripts/generate-claimtree-vectors.py.
+ * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with npm run generate:vectors.
  */
 export interface ClaimTreeVectorExpect {
   n: number
@@ -31,8 +31,8 @@ export interface ClaimTreeVectorMeta {
 export const CLAIM_TREE_VECTORS: { meta: ClaimTreeVectorMeta; steps: ClaimTreeVectorStep[] } = {
   meta: {
     hash: 'sha512_256',
-    generator: 'scripts/generate-claimtree-vectors.py (deterministic seeds, no randomness)',
-    leaf: 'H(0x01 \u2016 backer \u2016 amount-be64 \u2016 txid)',
+    generator: 'scripts/generate-claimtree-vectors.ts (deterministic seeds, no randomness)',
+    leaf: 'H(0x01 ‖ backer ‖ amount-be64 ‖ txid)',
   },
   steps: [
     {
