@@ -2,7 +2,7 @@
 version: 1
 package:
   name: '@kasakame/sdk'
-  version: 0.2.1
+  version: 0.3.0
 exports:
   - name: BackerLeaf
     kind: interface
