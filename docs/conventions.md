@@ -112,7 +112,7 @@ projects/sdk/
 ├── spec/
 │   ├── declarations.ts  Spec-only per-operation errors, contract refs, roles
 │   └── public-api.ts     Spec-only public role registry
-├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml)
+├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml), generate-claimtree-vectors.ts
 └── src/
     ├── index.ts
     ├── events.ts       Event catalog: EVENTS, SdkEventName, event types
@@ -131,7 +131,7 @@ projects/sdk/
                         `codes.ts`, and `errors.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, and `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables, and `generate-claimtree-vectors.ts`, which regenerates the committed claim-tree vectors. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
 
 #### CLI
 
@@ -164,6 +164,7 @@ projects/contracts/
 projects/utils/
 ├── program-hash.ts    `.` entry
 ├── testing/           `./testing` entry
+│   └── claim-tree/    shared reference oracle and property suite
 ├── scripts/           check-comments.ts and repo scripts
 ├── release/           packaging/, publish/, smoke/
 └── work-tracking/     create-issue.ts, check-issue.ts, config.ts, and helpers
@@ -309,11 +310,13 @@ information.
   checks focused and disabled tests, missing assertions, conditional tests, and
   duplicate titles. The base raises `no-conditional-tests`,
   `no-conditional-in-test`, `no-conditional-expect`, and `prefer-strict-equal`
-  for every test glob. `frontend`, `backend`, `sdk`, and `cli` also raise
-  `require-mock-type-parameters`, so every `vi.fn` declares its signature. The
+  for each project's test glob. `frontend`, `backend`, `sdk`, `cli`, and `utils`
+  also raise `require-mock-type-parameters`, so every `vi.fn` declares its
+  signature. The
   version is pinned until the TypeScript 6 upgrade; 1.6 requires TypeScript 6.
   Contract tests pass `assertFunctionNames` for the shared flow helpers, and the
-  CLI passes the `expectCli*` helpers.
+  CLI passes the `expectCli*` helpers. `utils` scopes the rules to
+  `testing/claim-tree/**/*.spec.ts`; the older specs are tracked in #783.
 - **Tests name their data.** Protocol bounds and shared values come from
   `@kasakame/constants`, including the rejected `MAX + 1` / `MIN - 1` boundary
   cases. Repeated fixture values that are not protocol constants (app IDs,
@@ -324,15 +327,19 @@ information.
   `smart_contracts/artifacts` from `tsc` and ESLint. `sdk` ignores `src/generated/`
   and `scripts/codegen.ts` prepends `// @ts-nocheck` to the clients because the
   SDK imports them.
-- **Committed generated outputs are checked.** `projects/constants/dist` and
-  `projects/sdk/sdk-spec.yaml` are generated and committed. Rebuild or regenerate
-  them with the package command; never edit them by hand. `spec:check` keeps the
-  SDK spec current in CI.
+- **Committed generated outputs are checked.** `projects/constants/dist`,
+  `projects/sdk/sdk-spec.yaml`, and
+  `projects/sdk/src/claim-tree/claim-tree.vectors.ts` are generated and
+  committed. Rebuild or regenerate them with the package command; never edit
+  them by hand. `spec:check` keeps the SDK spec current, and `check-sdk`
+  regenerates the claim-tree vectors.
 
 ## Scripts and config files
 
 Executable scripts use TypeScript and run with Node 24 type stripping, for
-example `node scripts/codegen.ts` or `node scripts/mint-token.ts`. Every
+example `node scripts/codegen.ts` or `node scripts/mint-token.ts`. Scripts that
+import TypeScript from a workspace package run with `tsx`, because Node type
+stripping does not cover `node_modules`. Every
 `scripts/` folder, including `projects/contracts/scripts/packaging/`, belongs to
 its project `tsconfig`, so ESLint type-checks it. The backend keeps its build
 output layout with `tsconfig.build.json`, which includes `src` while the main

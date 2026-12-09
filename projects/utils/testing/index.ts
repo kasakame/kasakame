@@ -1,6 +1,7 @@
 export * from './assertions.js'
 export * from './boxes.js'
 export * from './bytes.js'
+export * from './claim-tree/reference.js'
 export * from './localnet.js'
 export * from './logging.js'
 export * from './platform.js'

@@ -17,7 +17,7 @@ reasoning behind the splits.
 
 - **Build once, share the output.** The compiled contract artifacts (TEAL +
   ARC specs) are gitignored and regenerable. A `contracts_chain`, `utils_core`,
-  `constants`, or `oracle` change triggers `compile-contracts`, which compiles
+  or `constants` change triggers `compile-contracts`, which compiles
   them once and uploads `contracts-artifacts`; `contracts_deploy` also runs it
   so the deploy smoke has the same-run artifacts. `build-sdk`,
   `integration-test-contracts`, and
@@ -63,13 +63,13 @@ reasoning behind the splits.
   filters (contracts, SDK, frontend, CLI, backend, `utils`, `utils_core`,
   `constants`), the chain filters (`contracts_chain`, `sdk_chain`, `cli_chain`),
   `contracts_deploy` (the operator deploy path), `ci` (workflows/scripts),
-  `oracle` (the contract/SDK test oracle), `markdown`,
-  `shell`, and `workspace`. Unknown root paths land in `workspace`, which fails
-  open to the verification lanes but never sets a chain or deploy filter:
-  `compile-contracts` and the LocalNet lanes run only for a chain,
-  `contracts_deploy`, `utils_core`, `constants`, or the oracle, and
-  `check-contracts` runs for any contracts change, `utils_core`, `constants`,
-  the oracle, or workspace changes. Markdown, shell, and
+  `markdown`, `shell`, and `workspace`. The claim-tree reference lives under
+  `utils_core`, so a reference change runs the contract and SDK lanes. Unknown
+  root paths land in `workspace`, which fails open to the verification lanes
+  but never sets a chain or deploy filter: `compile-contracts` and the LocalNet
+  lanes run only for a chain, `contracts_deploy`, `utils_core`, or `constants`,
+  and `check-contracts` runs for any contracts change, `utils_core`,
+  `constants`, or workspace changes. Markdown, shell, and
   workflow files run `repo-lint`; `comment-lint` runs on every change. Docs
   images, licenses, and inert root files run no project lane.
   `.prettierrc.json` is part of `workspace`, so formatting-config changes are
@@ -139,7 +139,7 @@ flowchart TD
     backend["Check backend<br/>(checks + Postgres)"]
     utils["Check utils<br/>(format/lint/types/coverage)"]
     constants["Check constants<br/>(build/format/lint/types/coverage)"]
-    integrationcontracts["Contracts LocalNet integration<br/>(contracts_chain, contracts_deploy, utils_core, constants, or oracle)"]
+    integrationcontracts["Contracts LocalNet integration<br/>(contracts_chain, contracts_deploy, utils_core, or constants)"]
     integrationsdk["SDK LocalNet integration<br/>(sdk_chain, contracts_chain, utils_core, or constants)"]
     integrationcli["CLI LocalNet integration<br/>(cli_chain, sdk_chain, contracts_chain, utils_core, or constants)"]
     gate["Gate<br/>(single required check)"]
@@ -193,16 +193,16 @@ flowchart TD
 | `comment-lint` | always | ✅ | - | - | - |
 | `repo-lint` | `ci`, `shell`, or `markdown` changed | ✅ | - | ✅ (actionlint image) | - |
 | `dependency-review` | PR changes a `package.json` or `package-lock.json` | - | - | - | - |
-| `compile-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | - | - (produces `contracts-artifacts`) |
-| `check-contracts` | contracts, `utils_core`, `constants`, `oracle`, or `workspace` changed | ✅ | - | - | - |
+| `compile-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, or `constants` changed | ✅ | ✅ | - | - (produces `contracts-artifacts`) |
+| `check-contracts` | contracts, `utils_core`, `constants`, or `workspace` changed | ✅ | - | - | - |
 | `build-sdk` | `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | - | - | `contracts-artifacts` when `compile-contracts` ran; produces `sdk-generated` + `sdk-dist` |
-| `check-sdk` | contracts, SDK, `utils_core`, `constants`, `oracle`, or `workspace` changed | ✅ | - | - | `sdk-generated` when the producer ran; regenerates from the pinned release otherwise |
+| `check-sdk` | contracts, SDK, `utils_core`, `constants`, or `workspace` changed | ✅ | - | - | `sdk-generated` when the producer ran; regenerates from the pinned release otherwise |
 | `check-frontend` | contracts, SDK, `constants`, frontend, or `workspace` changed | ✅ | - | - | `sdk-dist` when `run_build_sdk` ran; published package otherwise |
 | `check-cli` | contracts, SDK, `constants`, CLI, or `workspace` changed | ✅ | - | - | `sdk-dist` when `run_build_sdk` ran; published package otherwise |
 | `check-backend` | backend or `workspace` changed | ✅ | - | ✅ (Postgres service) | - |
 | `check-utils` | `utils`, `constants`, or `workspace` changed | ✅ | - | - | - |
 | `check-constants` | `constants` or `workspace` changed | ✅ | - | - | - |
-| `integration-test-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, `constants`, or `oracle` changed | ✅ | ✅ | ✅ (algod + indexer) | `contracts-artifacts` |
+| `integration-test-contracts` | `contracts_chain`, `contracts_deploy`, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `contracts-artifacts` |
 | `integration-test-sdk` | `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-generated` |
 | `integration-test-cli` | `cli_chain`, `sdk_chain`, `contracts_chain`, `utils_core`, or `constants` changed | ✅ | ✅ | ✅ (algod + indexer) | `sdk-dist` when built; `contracts-artifacts` when the contract chain changed |
 | `heavy-tests` (own workflow) | daily schedule or manual | ✅ | ✅ | ✅ (algod only) | - (builds its own artifacts) |
@@ -300,7 +300,7 @@ trigger outputs:
   the inputs they need. `utils` keeps the whole package for `check-utils`;
   `utils_core` is the surface consumers import: `package.json` (exports, `files`,
   and dependencies), `program-hash.ts` (the `.` entry), and `testing/**` (the
-  `./testing` entry). `check-utils` runs the private helper package's format,
+  `./testing` entry, including the shared claim-tree reference). `check-utils` runs the private helper package's format,
   lint, type-check, coverage, and the work-tracking scripts' `--help` smoke
   checks; `check-constants` rebuilds the public constants package, runs its
   coverage gate, and fails when the committed `dist` drifts. Changes to
@@ -324,36 +324,31 @@ trigger outputs:
   `tsconfig*.json`, and the vitest config and setup.
 - `ci` - `.github/**` (workflows, composite actions, and release scripts) and
   `zizmor.yml`.
-- `oracle` - `docs/claim-tree-protocol-reference.py`, the contract/SDK test
-  oracle. `check-sdk` regenerates the committed claim-tree vectors from it and
-  fails on drift, and the contract LocalNet suites call it through
-  `test/utils/oracle.ts`, so an oracle-only change runs `compile-contracts` and
-  `integration-test-contracts` as well.
 - `markdown` - `**/*.md`, `.markdownlint-cli2.jsonc`, and
   `projects/utils/eslint.markdown.config.mjs`.
 - `shell` - tracked shell scripts: `**/*.sh` and `**/*.bash`.
 - `workspace` - any other non-inert root path outside the seven projects (root
   config, `.prettierrc.json`, a new project). It fails open to the verification
   lanes but never sets a chain filter: `compile-contracts` and the LocalNet
-  lanes run only for a chain, `utils_core`, `constants`, or the oracle. Markdown,
+  lanes run only for a chain, `utils_core`, or `constants`. Markdown,
   shell scripts, docs images, licenses, and inert root files are excluded from
   it.
 - `run_repo_lint` - `ci || shell || markdown`; the `ci`, `shell`, and
   `markdown` outputs are true on a manual dispatch.
-- `run_compile_contracts` - `contracts_chain || contracts_deploy || utils_core || constants || oracle`.
-- `run_check_contracts` - `contracts || utils_core || constants || oracle || workspace`.
+- `run_compile_contracts` - `contracts_chain || contracts_deploy || utils_core || constants`.
+- `run_check_contracts` - `contracts || utils_core || constants || workspace`.
 - `run_build_sdk` - `contracts_chain || sdk_chain || utils_core || constants`; the frontend and CLI lanes
   also use it to choose the packed local SDK instead of the published package.
-- `run_check_sdk` - `contracts || sdk || utils_core || constants || oracle || workspace`.
+- `run_check_sdk` - `contracts || sdk || utils_core || constants || workspace`.
 - `run_check_frontend` - `contracts || sdk || constants || frontend || workspace`.
 - `run_check_cli` - `contracts || sdk || constants || cli || workspace`.
 - `run_check_backend` - `backend || workspace`.
 - `run_check_utils` - `utils || constants || workspace`.
 - `run_check_constants` - `constants || workspace`.
-- `run_contracts_suite` - `contracts_chain || utils_core || constants || oracle`;
+- `run_contracts_suite` - `contracts_chain || utils_core || constants`;
   runs the full `test/00`-`08` suite.
 - `run_contracts_integration` - `contracts_chain || contracts_deploy ||
-  utils_core || constants || oracle`; the job runs the full suite when
+  utils_core || constants`; the job runs the full suite when
   `run_contracts_suite` is true and the deploy smoke alone otherwise.
 - `run_sdk_integration` - `sdk_chain || contracts_chain || utils_core || constants`.
 - `run_cli_integration` - `cli_chain || sdk_chain || contracts_chain || utils_core || constants`.
@@ -385,7 +380,7 @@ Every other `run_*` output is true on a manual `workflow_dispatch`.
   clients), and uploads `contracts-artifacts` with `overwrite: true` and 7-day
   retention.
 - **`check-contracts`** - runs when `run_check_contracts` is true (contracts,
-  `utils_core`, oracle, or workspace). Pure Node: format, lint, type-check, and
+  `utils_core`, or workspace). Pure Node: format, lint, type-check, and
   `npm run test:coverage`. The offline suite runs the contract source, deploy
   helpers, and pure scripts directly, so it never needs the compiled artifacts.
   A failed check does not stop the rest.
@@ -395,12 +390,12 @@ Every other `run_*` output is true on a manual `workflow_dispatch`.
   the SDK dependencies, builds the package (`npm run build` → codegen + tsc),
   and uploads `sdk-generated` and `sdk-dist` (7-day retention).
 - **`check-sdk`** - runs when `run_check_sdk` is true (contracts, SDK,
-  `utils_core`, oracle, or workspace). Downloads `sdk-generated` when `build-sdk` ran; when
+  `utils_core`, or workspace). Downloads `sdk-generated` when `build-sdk` ran; when
   the producer was skipped (`workspace`-only changes), regenerates the clients
   from the pinned release. Then format, lint, type-check, `npm run spec:check`, and
   `npm run test:coverage`. `spec:check` fails when `sdk-spec.yaml` differs from the
   generated output. It does not download `contracts-artifacts` directly. It also regenerates
-  `src/claim-tree/claim-tree.vectors.ts` from the Python oracle, formats it, and fails with
+  `src/claim-tree/claim-tree.vectors.ts` from the shared claim-tree reference, formats it, and fails with
   `git diff --exit-code` when the committed vectors are stale.
 - **`check-frontend`** - runs when `run_check_frontend` is true (contracts, SDK,
   frontend, or workspace). Installs the published SDK with `npm ci`, or the
@@ -534,7 +529,7 @@ needs path filters for generated and build output; default setup and advanced
 setup cannot run CodeQL on the same repository at once, so default setup stays
 disabled.
 
-The workflow analyzes `javascript-typescript`, `actions`, and `python` in
+The workflow analyzes `javascript-typescript` and `actions` in
 parallel with `build-mode: none`, so it needs no project build or dependency
 install. It uses the `security-and-quality` query suite, which adds
 maintainability queries to the security set, and ignores
@@ -554,7 +549,7 @@ real findings, dismiss false positives with a reason, and record follow-up
 issues for accepted risk. Alerts notify watchers with security notifications
 enabled, not every contributor.
 
-The three-language matrix typically completes in 5–10 minutes; the job timeout
+The two-language matrix typically completes in 5–10 minutes; the job timeout
 is 30 minutes.
 
 All four release workflows share the same shape: every `prep` job is gated on
@@ -858,7 +853,7 @@ reads, and writes) with a 100% gate on `src`; `build-sdk` runs codegen first
 (from the same-run artifacts with `SDK_SPECS=local`, or the pinned release) and
 SDK verification consumes the generated clients so they resolve at import time.
 SDK verification also regenerates the committed claim-tree vectors from the
-Python oracle and fails if they drifted. Test layers are described in [`testing.md`](testing.md) (contracts and
+shared claim-tree reference and fails if they drifted. Test layers are described in [`testing.md`](testing.md) (contracts and
 [CLI](testing.md#cli-tests)) and [`frontend.md`](frontend.md) (frontend).
 
 The offline contract tests don't need the AlgoKit CLI or Docker because the

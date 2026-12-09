@@ -171,6 +171,7 @@ The domain modules are folders, one concern per file. `src/index.ts` re-exports 
 - `spec/declarations.ts` - spec-only declarations: per-operation error families and contract methods, `operationErrorCodes`, and `OPERATION_ROLES`. Not built or shipped; consumed by `scripts/spec.ts` and its tests.
 - `spec/public-api.ts` - spec-only public role registry: every public function is an `operation`, `span`, `helper`, `config`, or `build`.
 - `scripts/spec.ts` - the spec generator: reads the public exports and vocabulary tables with the TypeScript compiler API and writes `sdk-spec.yaml`.
+- `scripts/generate-claimtree-vectors.ts` - regenerates the committed claim-tree vectors from the shared reference with `npm run generate:vectors`.
 - `sdk-spec.yaml` - the generated, committed public spec. It records every export, operation, event, and error family; `spec:check` keeps it current.
 
 ### Specs version

@@ -1,5 +1,5 @@
 /**
- * Claim-tree math and indexer replay, proven against docs/claim-tree-protocol-reference.py; hashes use SHA-512/256 (the AVM `sha512_256` opcode, not plain SHA-256).
+ * Claim-tree math and indexer replay, proven against the shared claim-tree reference; hashes use SHA-512/256 (the AVM `sha512_256` opcode, not plain SHA-256).
  */
 
 export { MAX_TREE_SIZE, pledgeOpUpIterations, refundOpUpIterations } from './fees.js'

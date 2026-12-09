@@ -20,7 +20,7 @@ Read `docs/testing.md` and the repository `AGENTS.md` before changing tests. Rea
 | Frontend | `cd projects/frontend && npm test` or `npm run test:coverage` | 100% coverage on components and utils. `npm run build:localnet` or `build:testnet` for the bundle. Browser E2E is planned, not implemented. |
 | CLI | `cd projects/cli && npm run test:coverage` | Offline mocks for SDK and WalletConnect; 100% on `src`; `npm run build`. |
 | Backend | `cd projects/backend && npm run db:migrate && npm run test:coverage` | Postgres via `docker compose`, `.env` present. |
-| Utils and constants | `check-types`, `lint`, `format`; `build` for constants | No test suite. |
+| Utils and constants | `check-types`, `lint`, `format`, `test:coverage`; `build` for constants | 100% coverage for the shared testing helpers, program hash, and claim-tree reference. |
 
 ## Verification order
 
@@ -65,7 +65,7 @@ Tags: `smoke`, `happy`, `bad`, `scale`. Every integration title starts with a st
 - Treat a contract change as a measured tradeoff, not a prohibited edit. Compare user cost (app MBR, box MBR, group fees) and opcode headroom; decide explicitly whether the gain justifies any increase.
 - Cover every affected method × branch, including bad paths and state-untouched assertions.
 - Assert the ledger: balances, MBR, fees, vault pool, and parked box MBR.
-- Use the Python oracle for tree root, `n`, `raised`, and vault box totals; do not reimplement the math in the test.
+- Use the reference oracle for tree root, `n`, `raised`, and vault box totals; do not reimplement the math in the test.
 - A contract size, schema, or hash change requires updating `test/utils/contract-budgets.ts` and `docs/limits.md` together. Measured opcode changes update `test/utils/contract-opcodes.json`.
 - Before MainNet, a new Registry + Vault bundle, new constants, and a new SDK build are the normal path. A program-hash change is an expected deployment step; plan it, do not reject the change because of it.
 - The offline suite runs the contract source directly; `npm run build` is only needed for the generated artifacts and `test:size`.

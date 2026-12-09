@@ -112,10 +112,10 @@ constants`, and `Check utils`.
 
 | Suite | File pattern | Command | CI job | Trigger |
 | --- | --- | --- | --- | --- |
-| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request` / push to `main` when contracts, `utils_core`, `constants`, the oracle, or workspace change, manual |
-| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
+| Offline AVM unit | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm run test` / `npm run test:coverage` | Check contracts | `pull_request` / push to `main` when contracts, `utils_core`, `constants`, or workspace change, manual |
+| Contract size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run test:size` | Compile contracts (after `npm run build`) | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, or `constants` change, manual |
 | Contract cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | manual | opt-in; needs LocalNet and a build |
-| Contract LocalNet | `test/00`-`08` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, `constants`, or the oracle change, manual |
+| Contract LocalNet | `test/00`-`08` | `npm run test:integration` | `integration-test-contracts` | `pull_request` / push to `main` when the contract chain, `contracts_deploy`, `utils_core`, or `constants` change, manual |
 | Contract LocalNet, cap | `test/99-cap-*.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | `heavy-tests` (own workflow) | daily `schedule` + `workflow_dispatch`, not required for PRs |
 | SDK LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/sdk` | `integration-test-sdk` | `pull_request` / push to `main` when the SDK chain, contract chain, `utils_core`, or `constants` change, manual |
 | CLI LocalNet | `test/*.test.ts` | `npm run test:integration` in `projects/cli` | `integration-test-cli` | `pull_request` / push to `main` when the CLI chain, SDK chain, contract chain, `utils_core`, or `constants` change, manual |
@@ -260,7 +260,7 @@ contract budget change that requests one more take fails the step. The N=1,023
 rung (h=18, 7 takes) is also the prelude guard: it proves at least 487 of the
 700 base opcodes survive the ABI router and guards, above the ~262 the 2¹⁹−1 cap
 needs for 14 takes + 2 payouts = 16 inners. The offline cap tests use the
-`oracle.py bulk` synthetic tree: N=524,286 accepts the last append, N=524,287
+`ClaimTreeOracle.bulk` synthetic tree: N=524,286 accepts the last append, N=524,287
 rejects the next, and the refund path asserts the SDK funds 15 takes while the
 contract requests 14. The offline emulator does not enforce the 700-op base
 budget, so those counts are asserted from the path shape and the measured
@@ -303,9 +303,9 @@ same file, so `-t` on one of them fails on the missing prerequisite; use
 `vitest list` to find the file, then run the file. `--tags-filter` selects by
 `smoke`, `happy`, `bad`, or `scale`.
 
-## Shared LocalNet helpers
+## Shared testing helpers
 
-Generic LocalNet helpers live in the private `projects/utils` package, never
+Shared testing helpers live in the private `projects/utils` package, never
 published:
 
 - `@kasakame/utils` - `programHash`/`specProgramHash` for the deploy code and
@@ -316,9 +316,9 @@ published:
   `assertRejectedUnchanged` (a failing call plus before/after state equality),
   `appSnapshot` (programs, global state, and update counter), `advanceTime`,
   `selectorOf`, the byte helpers (`addrHex`, `appIdBytes`, `base32ToBytes`,
-  `concatHex`), the vault/registration box references, `decodeCampaignBox`, and
-  Node-`assert` checks. It does not import a test runner, so each consumer keeps
-  Vitest.
+  `concatHex`), the vault/registration box references, `decodeCampaignBox`, the
+  shared claim-tree reference (`testing/claim-tree`), and Node-`assert` checks.
+  It does not import a test runner, so each consumer keeps Vitest.
 
 Tests use `@kasakame/constants` for protocol bounds and shared values, including
 the rejected `MAX + 1` / `MIN - 1` boundary cases, so a bounds test reads as the
@@ -352,9 +352,10 @@ through its `index.ts`:
   and `deleteCampaign` assert the create/register/cleanup fees and MBRs.
 - `pledge`, `spendCampaign`, `spendVault`, and `claimCampaign` send the real
   groups, assert the exact balance/MBR/fee delta for the actor and the vault, and
-  compare campaign state and the vault box with the Python oracle.
-- `ClaimTreeOracle` (`oracle.ts`) wraps `oracle.py`, backed by
-  `docs/claim-tree-protocol-reference.py`, with one state file per campaign.
+  compare campaign state and the vault box with the reference oracle.
+- `ClaimTreeOracle` (`oracle.ts`) evaluates the shared reference
+  (`projects/utils/testing/claim-tree/reference.ts`) in process, with one tree
+  per campaign.
   `pledgeExtraFee`, `spendExtraFee`, and `spendFee` mirror the contract/SDK take
   formulas.
 - `campaignBox` and `campaignBoxExists` read the vault's per-campaign state;
@@ -517,9 +518,9 @@ the approval/clear bytes, page count, schema, app MBR, and program hash in
 `test/utils/contract-budgets.ts`; it runs in the `compile-contracts` CI
 job after `npm run build`. See [`limits.md`](limits.md) for the current values.
 
-**Differential tree assertions.** Pledge/cancel/refund tests drive the Python
-reference oracle (`test/utils/oracle.py`, backed by
-`docs/claim-tree-protocol-reference.py`) with the REAL confirmed payment TxIDs
+**Differential tree assertions.** Pledge/cancel/refund tests drive the reference
+oracle (`test/utils/oracle.ts`, backed by
+`projects/utils/testing/claim-tree/reference.ts`) with the REAL confirmed payment TxIDs
 and assert `root`/`n`/`raised` - plus the vault box's `paidIn`/`paidOut` - after
 every step. Forged frontiers, stale proofs, and double-spends are asserted to
 reject with state untouched.

@@ -518,7 +518,7 @@ describe('05 bad paths', () => {
       const claimedCreator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const claimedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const claimed = await deployCampaign(stack, claimedCreator.addr.toString(), { goal: 1n * MICRO_ALGOS_PER_ALGO })
-      const claimedOracle = new ClaimTreeOracle('claimed-guard-')
+      const claimedOracle = new ClaimTreeOracle()
       const claimedTxid = await pledge(
         stack,
         claimed.appClient,
@@ -607,7 +607,7 @@ describe('05 bad paths', () => {
       const claimedCreator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const claimedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const claimed = await deployCampaign(stack, claimedCreator.addr.toString(), { goal: 1n * MICRO_ALGOS_PER_ALGO })
-      const claimedOracle = new ClaimTreeOracle('settle-claimed-')
+      const claimedOracle = new ClaimTreeOracle()
       await pledge(stack, claimed.appClient, claimed.appId, claimedBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, claimedOracle)
       await advanceTime(fixture, SECONDS_PER_DAY)
       await claimCampaign(stack, claimed.appId, claimedCreator.addr.toString())
