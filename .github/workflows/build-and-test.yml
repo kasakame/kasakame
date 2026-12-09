@@ -35,24 +35,23 @@ jobs:
       sdk_chain: ${{ steps.filter.outputs.sdk_chain }}
       cli_chain: ${{ steps.filter.outputs.cli_chain }}
       ci: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci }}
-      oracle: ${{ steps.filter.outputs.oracle }}
       markdown: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.markdown }}
       shell: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.shell }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
       run_dependency_review: ${{ github.event_name == 'pull_request' && steps.filter.outputs.dependencies == 'true' }}
-      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
-      run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
+      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
-      run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' || steps.filter.outputs.workspace == 'true' }}
+      run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
-      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.oracle == 'true' }}
+      run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
+      run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_cli_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.cli_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
     steps:
@@ -154,8 +153,6 @@ jobs:
               - '.github/**'
               - 'zizmor.yml'
               - '!**/*.md'
-            oracle:
-              - 'docs/claim-tree-protocol-reference.py'
             markdown:
               - '**/*.md'
               - '.agents/skills/**/*.md'
@@ -179,7 +176,6 @@ jobs:
               - '!.github/**'
               - '!zizmor.yml'
               - '!.agents/skills/**'
-              - '!docs/claim-tree-protocol-reference.py'
               - '!docs/**/*.{png,jpg,jpeg,gif,svg,webp,pdf}'
               - '!**/LICENSE'
               - '!**/*.md'
@@ -471,7 +467,7 @@ jobs:
       - name: Check claim-tree vectors are current
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          python3 scripts/generate-claimtree-vectors.py
+          npm run generate:vectors
           npx prettier --write src/claim-tree/claim-tree.vectors.ts
           git diff --exit-code -- src/claim-tree/claim-tree.vectors.ts
         working-directory: projects/sdk

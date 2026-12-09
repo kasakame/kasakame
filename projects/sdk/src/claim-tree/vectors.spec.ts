@@ -22,7 +22,7 @@ function hex(bytes: Uint8Array): string {
 
 /* eslint-disable vitest/no-conditional-expect -- both vector branches assert the oracle state; the branch selects the operation, not whether to assert. */
 
-describe('claim-tree vectors (differential vs the Python oracle)', () => {
+describe('claim-tree vectors (differential vs the reference oracle)', () => {
   it('replays every vector step: roots, totals, frontiers, and paths', () => {
     let state = emptyTree()
     expect(hex(treeRoot(state))).toStrictEqual(hex(zeroLeaf()))

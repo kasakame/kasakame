@@ -92,7 +92,7 @@ export async function runSequence(fixture: AlgorandFixture, stack: ContractStack
     backers.push(await fixture.context.generateAccount({ initialFunds: (300).algo(), suppressLog: true }))
   }
   const campaign = await deployCampaign(stack, creator.addr.toString(), { goal: BigInt(config.maxN + 1) * MICRO_ALGOS_PER_ALGO })
-  const oracle = new ClaimTreeOracle(`sequence-${seed.toString()}-`)
+  const oracle = new ClaimTreeOracle()
   const leaves: Leaf[] = []
   try {
     for (let i = 0; i < config.maxN; i++) {

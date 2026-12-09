@@ -1,7 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import type { TreeHash } from '@kasakame/utils/testing'
+import { ZERO_HASH, append, buildNodes, fromHex, leaf, nullify, pathOf, peaks, rootOf, toHex } from '@kasakame/utils/testing'
 
 /** The oracle's view of a campaign tree. */
 export interface OracleState {
@@ -30,65 +28,23 @@ export interface OracleBulk {
   path: { siblings: string[]; top: string; lower: string[] }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
-
-function isOracleState(value: unknown): value is OracleState {
-  return isRecord(value) && typeof value['n'] === 'number' && typeof value['root'] === 'string' && typeof value['raised'] === 'number'
-}
-
-function parseState(value: unknown): OracleState {
-  if (!isOracleState(value)) throw new Error('unexpected oracle state payload')
-  return value
-}
-
-function isOracleFrontier(value: unknown): value is OracleFrontier {
-  return isRecord(value) && isStringArray(value['peaks'])
-}
-
-function isOraclePath(value: unknown): value is OraclePath {
-  return (
-    isRecord(value) &&
-    isStringArray(value['siblings']) &&
-    (value['top'] === null || typeof value['top'] === 'string') &&
-    isStringArray(value['lower'])
-  )
-}
-
-function parseBulk(value: unknown): OracleBulk {
-  if (!isRecord(value) || typeof value['n'] !== 'number' || typeof value['root'] !== 'string' || !isStringArray(value['peaks'])) {
-    throw new Error('unexpected oracle bulk payload')
-  }
-  const rawPath = value['path']
-  let leafPath: OracleBulk['path'] = { siblings: [], top: '', lower: [] }
-  if (rawPath !== undefined) {
-    if (!isOraclePath(rawPath)) throw new Error('unexpected oracle bulk path payload')
-    leafPath = { siblings: rawPath.siblings, top: rawPath.top ?? '', lower: rawPath.lower }
-  }
-  return { n: value['n'], root: value['root'], peaks: value['peaks'], path: leafPath }
+/** One leaf as the oracle keeps it: the value plus the preimage fields used by path reads. */
+interface LeafRecord {
+  value: TreeHash
+  backer: string
+  amount: bigint
+  txid: string
 }
 
 /**
- * One reference-oracle tree (`oracle.py`) with its own state file, so campaigns stay independent.
+ * One reference tree per campaign, evaluated in process by the shared claim-tree reference.
  */
 export class ClaimTreeOracle {
-  private readonly file: string
+  private readonly leaves: LeafRecord[] = []
+  private raised = 0n
 
-  constructor(prefix = 'claimtree-it-') {
-    this.file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), prefix)), 'state.json')
-    this.cmd('init', isOracleState)
-  }
-
-  private cmd<T>(command: string, parse: (value: unknown) => T, ...args: string[]): T {
-    const out = execFileSync('python3', [path.resolve(__dirname, 'oracle.py'), this.file, command, ...args], {
-      encoding: 'utf8',
-    })
-    return parse(JSON.parse(out))
+  private values(): TreeHash[] {
+    return this.leaves.map((record) => record.value)
   }
 
   /**
@@ -97,10 +53,7 @@ export class ClaimTreeOracle {
    * @returns The current frontier peaks.
    */
   frontier(): OracleFrontier {
-    return this.cmd('frontier', (value) => {
-      if (!isOracleFrontier(value)) throw new Error('unexpected oracle frontier payload')
-      return value
-    })
+    return { peaks: peaks(this.leaves.length, buildNodes(this.values())).map(toHex) }
   }
 
   /**
@@ -112,7 +65,12 @@ export class ClaimTreeOracle {
    * @returns The resulting tree state.
    */
   append(backer: string, amount: bigint, txidHex: string): OracleState {
-    return this.cmd('append', parseState, backer, amount.toString(), txidHex)
+    const result = append(this.values(), leaf(fromHex(backer), amount, fromHex(txidHex)))
+    const value = result.leaves.at(-1)
+    if (value === undefined) throw new Error('append returned no leaf')
+    this.leaves.push({ value, backer, amount, txid: txidHex })
+    this.raised += amount
+    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
   }
 
   /**
@@ -122,14 +80,12 @@ export class ClaimTreeOracle {
    * @returns The refund path for the leaf.
    */
   path(k: number): OraclePath {
-    return this.cmd(
-      'path',
-      (value) => {
-        if (!isOraclePath(value)) throw new Error('unexpected oracle path payload')
-        return value
-      },
-      k.toString(),
-    )
+    const path = pathOf(k, this.values())
+    return {
+      siblings: path.siblings.map(toHex),
+      top: path.top === null ? null : toHex(path.top),
+      lower: path.lower.map(toHex),
+    }
   }
 
   /**
@@ -139,11 +95,11 @@ export class ClaimTreeOracle {
    * @returns The concatenated path bytes.
    */
   pathBlob(k: number): Buffer {
-    const leaf = this.path(k)
+    const path = this.path(k)
     return Buffer.concat([
-      ...leaf.siblings.map((s) => Buffer.from(s, 'hex')),
-      ...(leaf.top === null ? [] : [Buffer.from(leaf.top, 'hex')]),
-      ...leaf.lower.map((s) => Buffer.from(s, 'hex')),
+      ...path.siblings.map((sibling) => Buffer.from(sibling, 'hex')),
+      ...(path.top === null ? [] : [Buffer.from(path.top, 'hex')]),
+      ...path.lower.map((sibling) => Buffer.from(sibling, 'hex')),
     ])
   }
 
@@ -155,7 +111,12 @@ export class ClaimTreeOracle {
    * @returns The resulting tree state.
    */
   spend(k: number, amount: bigint): OracleState {
-    return this.cmd('null', parseState, k.toString(), amount.toString())
+    const result = nullify(k, this.values())
+    const record = this.leaves[k]
+    if (record === undefined) throw new Error('position out of range')
+    record.value = ZERO_HASH
+    this.raised -= amount
+    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
   }
 
   /**
@@ -164,23 +125,42 @@ export class ClaimTreeOracle {
    * @returns The current tree state.
    */
   state(): OracleState {
-    return this.cmd('state', parseState)
+    return { n: this.leaves.length, root: toHex(rootOf(this.values())), raised: Number(this.raised) }
   }
 
   /**
    * Build a synthetic tree of `n` zero leaves, optionally setting one leaf.
    *
    * @param n Tree size.
-   * @param leaf Optional leaf to set.
-   * @param leaf.k Leaf position.
-   * @param leaf.backer Backer address (hex public key).
-   * @param leaf.amount Pledge amount in microAlgos.
-   * @param leaf.txid Confirmed payment TxID (hex).
+   * @param record Optional leaf to set.
+   * @param record.k Leaf position.
+   * @param record.backer Backer address (hex public key).
+   * @param record.amount Pledge amount in microAlgos.
+   * @param record.txid Confirmed payment TxID (hex).
    * @returns The synthetic tree state, with a path when a leaf is set.
    */
-  bulk(n: number | bigint, leaf?: { k: number; backer: string; amount: bigint; txid: string }): OracleBulk {
-    const args = [n.toString()]
-    if (leaf !== undefined) args.push(leaf.k.toString(), leaf.backer, leaf.amount.toString(), leaf.txid)
-    return this.cmd('bulk', parseBulk, ...args)
+  bulk(n: number | bigint, record?: { k: number; backer: string; amount: bigint; txid: string }): OracleBulk {
+    const size = Number(n)
+    const leaves = Array.from({ length: size }, () => ZERO_HASH)
+    if (record !== undefined) {
+      if (record.k < 0 || record.k >= size) throw new Error('position out of range')
+      leaves[record.k] = leaf(fromHex(record.backer), record.amount, fromHex(record.txid))
+    }
+    const nodes = buildNodes(leaves)
+    const result: OracleBulk = {
+      n: size,
+      root: toHex(rootOf(leaves)),
+      peaks: peaks(size, nodes).map(toHex),
+      path: { siblings: [], top: '', lower: [] },
+    }
+    if (record !== undefined) {
+      const path = pathOf(record.k, leaves)
+      result.path = {
+        siblings: path.siblings.map(toHex),
+        top: path.top === null ? '' : toHex(path.top),
+        lower: path.lower.map(toHex),
+      }
+    }
+    return result
   }
 }

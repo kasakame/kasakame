@@ -67,7 +67,7 @@ export async function createBadPathCampaign(
 ): Promise<CampaignFixture> {
   const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
   const campaign = await deployCampaign(stack, creator.addr.toString(), options)
-  return { ...campaign, creator, oracle: new ClaimTreeOracle('bad-path-') }
+  return { ...campaign, creator, oracle: new ClaimTreeOracle() }
 }
 
 /**

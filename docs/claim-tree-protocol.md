@@ -2,9 +2,9 @@
 
 > This document defines the claim tree: a trustless **incremental
 > frontier-Merkle claim tree with in-place null-deletion**. The contracts, the offline and LocalNet test suites, and the frontend proof
-> builder follow it. The language-independent reference model with property tests lives in
-> [`claim-tree-protocol-reference.py`](claim-tree-protocol-reference.py) and serves as the oracle for the contract test suite
-> (driven via `test/utils/oracle.py`).
+> builder follow it. The independent reference implementation with property tests lives in
+> [`reference.ts`](../projects/utils/testing/claim-tree/reference.ts) and serves as the oracle for the contract test suite
+> (driven via `test/utils/oracle.ts`).
 
 The cap, fee coefficients, and zero root live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts).
 
@@ -631,16 +631,16 @@ Resource ceilings (hard limits, not Big-O):
 
 ## 15. Reference implementation
 
-[`claim-tree-protocol-reference.py`](claim-tree-protocol-reference.py) - language-independent (Python 3, stdlib only), implements
-`leaf`, `build_nodes`, `peaks`, `fold`, `root_of`, `append`, `path_of`, `verify`, `null`, and runs these property tests:
+[`reference.ts`](../projects/utils/testing/claim-tree/reference.ts) - an independent TypeScript implementation (`node:crypto` SHA-512/256, not the SDK's hash) of
+`leaf`, `buildNodes`, `peaks`, `fold`, `rootOf`, `append`, `pathOf`, `verify`, and `nullify`. Its property tests
+live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spec.ts):
 
 - fold == naive tree root, N = 1..299;
-- append == naive root over 500 random append sequences;
+- append == naive root over 200 random append sequences;
 - **exhaustive** verification + full null-sequences + double-null rejection for **every** leaf pattern at every N ≤ 12;
 - randomized verify/arbitrary-null-order/double-null at N ∈ {13, 31, 63, 64, 100, 255, 256, 1000};
 - 100 random mixed append/null sequences (the append-after-null invariant);
-- stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity;
-- worst-case path-length table (reproducing §14).
+- stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity.
 
 ## 16. Differential testing plan
 
@@ -725,4 +725,4 @@ sole committer (no auditor, no oracle, no trusted list), all security reduces to
 §17, and the resource model (§14) holds within current AVM limits for every realistic campaign size. Requirements A–F hold as scored
 in §18, with the refund window (Option B) being the one explicit, documented condition attached to A and B.
 
-Contracts, tests, and frontend follow §§2–12; `claim-tree-protocol-reference.py` backs the differential test plan in §16.
+Contracts, tests, and frontend follow §§2–12; the shared claim-tree reference backs the differential test plan in §16.

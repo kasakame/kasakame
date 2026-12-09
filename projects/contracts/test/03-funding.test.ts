@@ -71,7 +71,7 @@ describe('03 funding outcomes', () => {
     test('CON-020 create campaign F', async () => {
       creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       campaign = await deployCampaign(stack, creator.addr.toString())
-      oracle = new ClaimTreeOracle('failed-campaign-')
+      oracle = new ClaimTreeOracle()
       expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
     })
 
@@ -169,7 +169,7 @@ describe('03 funding outcomes', () => {
     test('CON-030 create campaign S with a 3 ALGO goal', async () => {
       creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       campaign = await deployCampaign(stack, creator.addr.toString(), { goal: 3n * MICRO_ALGOS_PER_ALGO })
-      oracle = new ClaimTreeOracle('successful-campaign-')
+      oracle = new ClaimTreeOracle()
       expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
     })
 
@@ -210,7 +210,7 @@ describe('03 funding outcomes', () => {
     const backerA = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const backerB = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('standalone-failed-')
+    const oracle = new ClaimTreeOracle()
 
     const txA = await pledge(stack, campaign.appClient, campaign.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     const txB = await pledge(stack, campaign.appClient, campaign.appId, backerB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, oracle)
@@ -244,7 +244,7 @@ describe('03 funding outcomes', () => {
     const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString(), { goal: 2n * MICRO_ALGOS_PER_ALGO })
-    const oracle = new ClaimTreeOracle('standalone-claim-')
+    const oracle = new ClaimTreeOracle()
 
     await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
@@ -260,7 +260,7 @@ describe('03 funding outcomes', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('settle-open-')
+    const oracle = new ClaimTreeOracle()
     const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
 
@@ -315,7 +315,7 @@ describe('03 funding outcomes', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString())
-    const oracle = new ClaimTreeOracle('settle-open-reject-')
+    const oracle = new ClaimTreeOracle()
     const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
     await stack.vault.client.send.call({
@@ -351,7 +351,7 @@ describe('03 funding outcomes', () => {
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const campaign = await deployCampaign(stack, creator.addr.toString(), { goal: 2n * MICRO_ALGOS_PER_ALGO })
-    const oracle = new ClaimTreeOracle('release-claimed-')
+    const oracle = new ClaimTreeOracle()
     await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
     await claimCampaign(stack, campaign.appId, creator.addr.toString())

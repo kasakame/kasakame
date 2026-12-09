@@ -52,7 +52,7 @@ describe('06 many actors and campaigns', () => {
       for (let i = 0; i < scale.campaigns; i++) {
         const creator = at(creators, i % creators.length)
         const deployed = await deployCampaign(stack, creator.addr.toString(), { goal })
-        const campaign = { ...deployed, oracle: new ClaimTreeOracle('scale-') }
+        const campaign = { ...deployed, oracle: new ClaimTreeOracle() }
         const campaignBackers: Account[] = []
         const campaignTxids: string[] = []
 
