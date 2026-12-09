@@ -558,10 +558,12 @@ modules.
   disables, unused enables, and requires a description after `--` on every
   directive.
 - **JSDoc is required on public and exported declarations.**
-  `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset, with
-  `require-jsdoc` and `require-returns` scoped through `publicOnly` so internal
-  helpers stay exempt. Document exported functions, classes, and interfaces and
-  keep `@param`/`@returns` in the surrounding style.
+  `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset.
+  `require-jsdoc` covers exported functions and classes in every project, and
+  `require-returns` uses the same `publicOnly` scope. The SDK config adds
+  exported interfaces, type aliases, and enums, plus a `@packageDocumentation`
+  block on `src/index.ts` enforced by `require-file-overview`. `check-tag-names`
+  allows the package tag. Document `@param`/`@returns` in the surrounding style.
 - **JSDoc is formatted by Prettier.** `prettier-plugin-jsdoc` inserts one blank
   line between the description and the first tag, and `jsdoc/tag-lines` uses
   `startLines: 1` to match.

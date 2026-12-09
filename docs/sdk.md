@@ -95,6 +95,8 @@ The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation d
 
 `projects/sdk/scripts/spec.ts` emits `projects/sdk/sdk-spec.yaml`. It reads the public exports and TSDoc from `src/index.ts` with the TypeScript compiler API, the operation table from `src/operations.ts`, the event catalog from `src/events.ts`, and the declared errors, contract methods, and roles from `spec/`. The file has four sections: `exports`, `operations`, `events`, and `errors`.
 
+`src/index.ts` carries a `@packageDocumentation` block, and every exported declaration carries a TSDoc summary. `npm run lint` enforces both. `npm run spec:report` copies the summaries into the spec; `npm run spec:check` keeps it current.
+
 Run `npm run spec:report` to rewrite the spec. `npm run spec:check` regenerates it in memory and fails when the committed file differs; the `Check SDK` job runs that check. The spec is generated and committed, is never edited by hand, and is excluded from the npm package.
 
 `*` means the operation's events in the logging catalog below: requested, success, failure, and skip where the operation has one.

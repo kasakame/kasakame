@@ -1,3 +1,8 @@
+/**
+ * The kasakame SDK public surface: campaign reads, claim-tree proofs, and transaction assembly.
+ *
+ * @packageDocumentation
+ */
 export {
   campaignFromHeader,
   campaignStatus,

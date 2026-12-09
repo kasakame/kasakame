@@ -21,6 +21,33 @@ export default createBaseConfig(import.meta.dirname, {
       settings: { 'import/resolver': { typescript: true } },
     },
     {
+      files: ['src/index.ts'],
+      rules: {
+        'jsdoc/require-file-overview': [
+          'error',
+          {
+            tags: {
+              packageDocumentation: { initialCommentsOnly: true, mustExist: true, preventDuplicates: true },
+            },
+          },
+        ],
+      },
+    },
+    {
+      // Committed claim-tree vectors are generated data; docs would be overwritten.
+      files: ['src/**/*.ts'],
+      ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**', 'src/claim-tree/claim-tree.vectors.ts'],
+      rules: {
+        'jsdoc/require-jsdoc': [
+          'error',
+          {
+            publicOnly: true,
+            contexts: ['FunctionDeclaration', 'ClassDeclaration', 'TSInterfaceDeclaration', 'TSTypeAliasDeclaration', 'TSEnumDeclaration'],
+          },
+        ],
+      },
+    },
+    {
       files: ['src/**/*.ts'],
       ignores: ['src/**/*.spec.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
       plugins: { n },
