@@ -112,7 +112,7 @@ projects/sdk/
 ├── spec/
 │   ├── declarations.ts  Spec-only per-operation errors, contract refs, roles
 │   └── public-api.ts     Spec-only public role registry
-├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml)
+├── scripts/          codegen.ts (ARC-56 clients), spec.ts (sdk-spec.yaml), generate-claimtree-vectors.ts
 └── src/
     ├── index.ts
     ├── events.ts       Event catalog: EVENTS, SdkEventName, event types
@@ -131,7 +131,7 @@ projects/sdk/
                         `codes.ts`, and `errors.ts`
 ```
 
-`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, and `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
+`projects/sdk/scripts/` holds `codegen.ts`, which generates the ARC-56 clients and contract error data, `spec.ts`, which generates `sdk-spec.yaml` from the public surface and vocabulary tables, and `generate-claimtree-vectors.ts`, which regenerates the committed claim-tree vectors. The `spec/` folder is not built or shipped. The committed spec is generated, never edited by hand: run `npm run spec:report`, and `npm run spec:check` fails when it is stale.
 
 #### CLI
 

@@ -316,9 +316,9 @@ published:
   `assertRejectedUnchanged` (a failing call plus before/after state equality),
   `appSnapshot` (programs, global state, and update counter), `advanceTime`,
   `selectorOf`, the byte helpers (`addrHex`, `appIdBytes`, `base32ToBytes`,
-  `concatHex`), the vault/registration box references, `decodeCampaignBox`, and
-  Node-`assert` checks. It does not import a test runner, so each consumer keeps
-  Vitest.
+  `concatHex`), the vault/registration box references, `decodeCampaignBox`, the
+  shared claim-tree reference (`testing/claim-tree`), and Node-`assert` checks.
+  It does not import a test runner, so each consumer keeps Vitest.
 
 Tests use `@kasakame/constants` for protocol bounds and shared values, including
 the rejected `MAX + 1` / `MIN - 1` boundary cases, so a bounds test reads as the

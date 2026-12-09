@@ -167,8 +167,8 @@ then `acc := H(top ‖ acc)` if `top` exists; then for each lower peak in **desc
   siblings reproduces exactly the canonical root with `v_k := Z`. Verified symbolically and exhaustively (§15).
 - **B. Append compatibility.** By induction (§4), each operation preserves the invariant, so after *any* sequence of nullifications the
   stored root is still the canonical root of the N-position tree; append (§4) needs only `(root, N)` and therefore composes with any
-  null sequence. The reference model tests exactly the requested trace `append A, B, C; refund B; append D; refund A; append E;
-  refund D; append F` and 100 randomized interleavings.
+  null sequence. The reference model covers 100 randomized interleavings; the contract suite runs the requested trace `append A, B, C; refund B; append D; refund A; append E;
+  refund D; append F`.
 - **C. Arbitrary ordering.** The induction imposes no ordering on positions: `refund(7), refund(2), refund(91), refund(0)` all succeed
   provided each position is `< N` and not yet consumed.
 - **D. Double refund.** After the first refund, position `k` holds `Z`. A second proof carries the genuine leaf `leaf_k ≠ Z`; its path
@@ -632,7 +632,7 @@ Resource ceilings (hard limits, not Big-O):
 ## 15. Reference implementation
 
 [`reference.ts`](../projects/utils/testing/claim-tree/reference.ts) - an independent TypeScript implementation (`node:crypto` SHA-512/256, not the SDK's hash) of
-`leaf`, `buildNodes`, `peaks`, `fold`, `rootOf`, `append`, `pathOf`, `verify`, and `nullify`. The reference is test tooling shared by the contracts and SDK suites, so it lives in `projects/utils/testing/claim-tree`; the production tree math is `projects/sdk/src/claim-tree/`. Its property tests
+`leaf`, `buildNodes`, `peaks`, `fold`, `rootOf`, `append`, `pathOf`, `verify`, and `nullify`. The reference is test tooling used by the contract tests and the SDK vector generator, so it lives in `projects/utils/testing/claim-tree`; the production tree math is `projects/sdk/src/claim-tree/`. Its property tests
 live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spec.ts):
 
 - fold == naive tree root, N = 1..299;
@@ -640,7 +640,8 @@ live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spe
 - **exhaustive** verification and full null-sequences for **every** leaf pattern at every N ≤ 12;
 - randomized verify and arbitrary-null-order at N ∈ {13, 31, 63, 64, 100, 255, 256, 1000};
 - 100 random mixed append/null sequences (the append-after-null invariant);
-- stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity.
+- stale-proof rejection; amount/txid/sender binding; the exact `2·popcount(N)` pledge-cost identity;
+- worst-case path-length table (reproducing §14).
 
 ## 16. Differential testing plan
 

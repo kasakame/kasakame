@@ -161,9 +161,9 @@ export async function pledge(
   const st = await campaignState(appClient)
   expect(st.n).toStrictEqual(BigInt(exp.n))
   expect(st.root).toStrictEqual(exp.root)
-  expect(st.raised).toStrictEqual(BigInt(exp.raised))
+  expect(st.raised).toStrictEqual(exp.raised)
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidIn - box.paidOut).toStrictEqual(BigInt(exp.raised))
+  expect(box.paidIn - box.paidOut).toStrictEqual(exp.raised)
   return txidHex
 }
 
@@ -260,9 +260,9 @@ export async function spendCampaign(
   const st = await campaignState(appClient)
   expect(st.n).toStrictEqual(BigInt(exp.n))
   expect(st.root).toStrictEqual(exp.root)
-  expect(st.raised).toStrictEqual(BigInt(exp.raised))
+  expect(st.raised).toStrictEqual(exp.raised)
   const box = await campaignBox(stack.vault.client, appId)
-  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.paidOut).toStrictEqual(box.paidIn - exp.raised)
   return takes
 }
 
@@ -315,7 +315,7 @@ export async function spendVault(
   const exp = oracle.spend(k, amount)
   const box = await campaignBox(stack.vault.client, appId)
   expect(box.root).toStrictEqual(exp.root)
-  expect(box.paidOut).toStrictEqual(box.paidIn - BigInt(exp.raised))
+  expect(box.paidOut).toStrictEqual(box.paidIn - exp.raised)
   return takes
 }
 

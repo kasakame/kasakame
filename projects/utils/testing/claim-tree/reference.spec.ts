@@ -4,6 +4,7 @@ import {
   ZERO_HASH,
   append,
   buildNodes,
+  bulkTree,
   bytesEqual,
   fold,
   fromHex,
@@ -17,6 +18,7 @@ import {
   rootOf,
   toHex,
   verify,
+  worstCaseRow,
 } from './reference.js'
 
 /** Deterministic PRNG (mulberry32), so the property suite is reproducible. */
@@ -38,6 +40,17 @@ function createRng(seed: number): Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 0x1_0000_0000
   }
   const int = (min: number, max: number): number => min + Math.floor(float() * (max - min + 1))
+  const shuffle = <T>(items: T[]): T[] => {
+    for (let i = items.length - 1; i > 0; i -= 1) {
+      const j = int(0, i)
+      const left = mustGet(items, i)
+      const right = mustGet(items, j)
+      items[i] = right
+      items[j] = left
+    }
+    return items
+  }
+  const sample = <T>(items: readonly T[], count: number): T[] => shuffle([...items]).slice(0, count)
   return {
     float,
     int,
@@ -46,27 +59,8 @@ function createRng(seed: number): Rng {
       for (let i = 0; i < length; i += 1) out[i] = int(0, 255)
       return out
     },
-    sample: (items, count) => {
-      const copy = [...items]
-      for (let i = copy.length - 1; i > 0; i -= 1) {
-        const j = int(0, i)
-        const left = mustGet(copy, i)
-        const right = mustGet(copy, j)
-        copy[i] = right
-        copy[j] = left
-      }
-      return copy.slice(0, count)
-    },
-    shuffle: (items) => {
-      for (let i = items.length - 1; i > 0; i -= 1) {
-        const j = int(0, i)
-        const left = mustGet(items, i)
-        const right = mustGet(items, j)
-        items[i] = right
-        items[j] = left
-      }
-      return items
-    },
+    sample,
+    shuffle,
   }
 }
 
@@ -151,7 +145,7 @@ describe('claim-tree reference', () => {
       for (let i = 0; i < length; i += 1) {
         const { leaves: nextLeaves, root } = append(leaves, randLeaf())
         leaves = nextLeaves
-        expect(bytesEqual(root, rootOf(leaves))).toBe(true)
+        expect(bytesEqual(root, naiveRoot(leaves))).toBe(true)
       }
     }
   })
@@ -267,5 +261,34 @@ describe('claim-tree reference', () => {
     expect(pathToHex(path).lower).toStrictEqual(path.lower.map(toHex))
     const last = pathOf(4, leaves)
     expect(pathToHex(last).top).toStrictEqual(last.top === null ? null : toHex(last.top))
+  })
+
+  it('builds synthetic bulk trees with and without a leaf', () => {
+    expect(bulkTree(0)).toStrictEqual({ n: 0, root: ZERO_HASH, peaks: [], path: null })
+    const value = randLeaf()
+    const tree = bulkTree(5, { k: 4, value })
+    expect(tree.n).toBe(5)
+    expect(tree.path).not.toBeNull()
+    const leaves = Array.from({ length: 5 }, (_, i) => (i === 4 ? value : ZERO_HASH))
+    expect(bytesEqual(tree.root, rootOf(leaves))).toBe(true)
+    expect(() => bulkTree(1, { k: 1, value })).toThrow('position')
+  })
+
+  it('reproduces the §14 worst-case table', () => {
+    const rows = [
+      { n: 1, popcount: 1, pledgeHashes: 2, worstPath: 0, refundHashes: 1 },
+      { n: 10, popcount: 2, pledgeHashes: 4, worstPath: 4, refundHashes: 9 },
+      { n: 100, popcount: 3, pledgeHashes: 6, worstPath: 8, refundHashes: 17 },
+      { n: 1000, popcount: 6, pledgeHashes: 12, worstPath: 14, refundHashes: 29 },
+      { n: 10000, popcount: 5, pledgeHashes: 10, worstPath: 17, refundHashes: 35 },
+      { n: 65535, popcount: 16, pledgeHashes: 32, worstPath: 30, refundHashes: 61 },
+      { n: 65536, popcount: 1, pledgeHashes: 2, worstPath: 16, refundHashes: 33 },
+      { n: 100000, popcount: 6, pledgeHashes: 12, worstPath: 21, refundHashes: 43 },
+      { n: 131071, popcount: 17, pledgeHashes: 34, worstPath: 32, refundHashes: 65 },
+      { n: 131072, popcount: 1, pledgeHashes: 2, worstPath: 17, refundHashes: 35 },
+      { n: 262143, popcount: 18, pledgeHashes: 36, worstPath: 34, refundHashes: 69 },
+      { n: 524287, popcount: 19, pledgeHashes: 38, worstPath: 36, refundHashes: 73 },
+    ]
+    for (const row of rows) expect(worstCaseRow(row.n)).toStrictEqual(row)
   })
 })

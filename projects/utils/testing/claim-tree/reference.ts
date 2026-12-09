@@ -22,8 +22,10 @@ export const ZERO_HASH: TreeHash = new Uint8Array(HASH_BYTES)
  * @returns The value.
  */
 function atIndex<T>(items: readonly T[], index: number): T {
-  // eslint-disable-next-line no-restricted-syntax -- tree invariants guarantee the index; TypeScript cannot see them.
-  return items[index] as unknown as T
+  const value = items[index]
+  /* v8 ignore next - the tree invariants guarantee the index */
+  if (value === undefined) throw new RangeError('missing tree index')
+  return value
 }
 
 /**
@@ -43,7 +45,7 @@ export function hash(data: Uint8Array): TreeHash {
  * @param right Right child.
  * @returns The parent node.
  */
-export function hashPair(left: TreeHash, right: TreeHash): TreeHash {
+function hashPair(left: TreeHash, right: TreeHash): TreeHash {
   const preimage = new Uint8Array(left.length + right.length)
   preimage.set(left, 0)
   preimage.set(right, left.length)
@@ -285,25 +287,18 @@ export function pathToHex(path: LeafPath): HexPath {
  *
  * @param k Leaf position.
  * @param acc Leaf value.
- * @param siblings Sibling hashes, lowest level first.
- * @param top Fold of the higher peaks, or `null`.
- * @param lower Lower peaks, ascending level.
+ * @param path Authentication path and fold markers.
  * @returns The recomputed root.
  */
-export function combinePath(
-  k: number,
-  acc: TreeHash,
-  siblings: readonly TreeHash[],
-  top: TreeHash | null,
-  lower: readonly TreeHash[],
-): TreeHash {
+function combinePath(k: number, acc: TreeHash, path: LeafPath): TreeHash {
   let current = acc
-  for (let level = 0; level < siblings.length; level += 1) {
-    current = ((k >> level) & 1) === 0 ? hashPair(current, atIndex(siblings, level)) : hashPair(atIndex(siblings, level), current)
+  for (let level = 0; level < path.siblings.length; level += 1) {
+    const sibling = atIndex(path.siblings, level)
+    current = ((k >> level) & 1) === 0 ? hashPair(current, sibling) : hashPair(sibling, current)
   }
-  if (top !== null) current = hashPair(top, current)
-  for (let i = lower.length - 1; i >= 0; i -= 1) {
-    current = hashPair(current, atIndex(lower, i))
+  if (path.top !== null) current = hashPair(path.top, current)
+  for (let i = path.lower.length - 1; i >= 0; i -= 1) {
+    current = hashPair(current, atIndex(path.lower, i))
   }
   return current
 }
@@ -318,7 +313,7 @@ export function combinePath(
  * @returns Whether the path recomputes the root.
  */
 export function verify(k: number, leafValue: TreeHash, path: LeafPath, storedRoot: TreeHash): boolean {
-  return bytesEqual(combinePath(k, leafValue, path.siblings, path.top, path.lower), storedRoot)
+  return bytesEqual(combinePath(k, leafValue, path), storedRoot)
 }
 
 /** Result of nulling one leaf. */
@@ -338,10 +333,109 @@ export interface NullifyResult {
  */
 export function nullify(k: number, leaves: readonly TreeHash[]): NullifyResult {
   const path = pathOf(k, leaves)
-  const root = combinePath(k, ZERO_HASH, path.siblings, path.top, path.lower)
+  const root = combinePath(k, ZERO_HASH, path)
   const next = leaves.slice()
   next[k] = ZERO_HASH.slice()
   return { leaves: next, root }
+}
+
+/** A synthetic tree for cap-scale tests. */
+export interface BulkTree {
+  /** Tree size. */
+  n: number
+  /** Root of the synthetic tree. */
+  root: TreeHash
+  /** Frontier peaks, ascending level. */
+  peaks: TreeHash[]
+  /** Path for the set leaf, or `null` when no leaf is set. */
+  path: LeafPath | null
+}
+
+/**
+ * Build a synthetic tree of `n` zero leaves, optionally setting one leaf.
+ *
+ * @param n Tree size.
+ * @param record Optional leaf position and value.
+ * @param record.k Leaf position.
+ * @param record.value Leaf value.
+ * @returns The root, peaks, and optional leaf path.
+ */
+export function bulkTree(n: number, record?: { k: number; value: TreeHash }): BulkTree {
+  const leaves: TreeHash[] = Array.from({ length: n }, () => ZERO_HASH)
+  if (record !== undefined) {
+    if (record.k < 0 || record.k >= n) throw new RangeError('position out of range')
+    leaves[record.k] = record.value
+  }
+  const nodes = buildNodes(leaves)
+  const frontier = peaks(n, nodes)
+  return {
+    n,
+    root: frontier.length === 0 ? ZERO_HASH : fold(frontier),
+    peaks: frontier,
+    path: record === undefined ? null : pathOf(record.k, leaves),
+  }
+}
+
+/**
+ * Population count of a non-negative integer.
+ *
+ * @param n Non-negative integer.
+ * @returns The number of set bits.
+ */
+function popcount(n: number): number {
+  let value = n
+  let count = 0
+  while (value > 0) {
+    count += value & 1
+    value >>>= 1
+  }
+  return count
+}
+
+/**
+ * Worst-case refund path length for a leaf in the peak at `level`.
+ *
+ * @param n Tree size.
+ * @param level Peak level.
+ * @returns The path length in hashes.
+ */
+export function pathLenAnalytic(n: number, level: number): number {
+  const within = popcount(n & ((1 << level) - 1))
+  const higher = n >> (level + 1) === 0 ? 0 : 1
+  return level + within + higher
+}
+
+/** A row of the §14 worst-case table. */
+export interface WorstCaseRow {
+  /** Tree size. */
+  n: number
+  /** Set bits of `n`. */
+  popcount: number
+  /** Pledge hash calls (`2·popcount`). */
+  pledgeHashes: number
+  /** Worst-case refund path length. */
+  worstPath: number
+  /** Refund hash calls (`2·path+1`). */
+  refundHashes: number
+}
+
+/**
+ * Compute one §14 worst-case row.
+ *
+ * @param n Tree size.
+ * @returns The row.
+ */
+export function worstCaseRow(n: number): WorstCaseRow {
+  const levels = peakLevels(n)
+  const worstPath = levels.reduce((worst, level) => Math.max(worst, pathLenAnalytic(n, level)), 0)
+  const count = popcount(n)
+  return {
+    n,
+    popcount: count,
+    pledgeHashes: TREE_FANOUT * count,
+    worstPath,
+    refundHashes: TREE_FANOUT * worstPath + 1,
+  }
 }
 
 /**

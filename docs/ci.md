@@ -549,7 +549,7 @@ real findings, dismiss false positives with a reason, and record follow-up
 issues for accepted risk. Alerts notify watchers with security notifications
 enabled, not every contributor.
 
-The three-language matrix typically completes in 5–10 minutes; the job timeout
+The two-language matrix typically completes in 5–10 minutes; the job timeout
 is 30 minutes.
 
 All four release workflows share the same shape: every `prep` job is gated on

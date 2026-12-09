@@ -1,10 +1,9 @@
-import type { TreeHash } from '@kasakame/utils/testing'
+import type { HexPath, TreeHash } from '@kasakame/utils/testing'
 import {
-  ZERO_HASH,
   append,
   buildNodes,
+  bulkTree,
   bytesEqual,
-  fold,
   fromHex,
   leaf,
   nullify,
@@ -19,15 +18,14 @@ import {
 export interface OracleState {
   n: number
   root: string
-  raised: number
+  raised: bigint
 }
 
 /** A leaf's refund path as the oracle emits it. */
-export interface OraclePath {
-  siblings: string[]
-  top: string | null
-  lower: string[]
-}
+export type OraclePath = HexPath
+
+/** A synthetic tree path with an empty top when the fold is absent. */
+export type OracleBulkPath = Omit<HexPath, 'top'> & { top: string }
 
 /** The frontier peaks before an append. */
 export interface OracleFrontier {
@@ -39,7 +37,7 @@ export interface OracleBulk {
   n: number
   root: string
   peaks: string[]
-  path: { siblings: string[]; top: string; lower: string[] }
+  path: OracleBulkPath
 }
 
 /**
@@ -71,7 +69,7 @@ export class ClaimTreeOracle {
     const result = append(this.leaves, value)
     this.leaves = result.leaves
     this.raised += amount
-    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(result.root), raised: this.raised }
   }
 
   /**
@@ -91,11 +89,11 @@ export class ClaimTreeOracle {
    * @returns The concatenated path bytes.
    */
   pathBlob(k: number): Buffer {
-    const path = this.path(k)
+    const path = pathOf(k, this.leaves)
     return Buffer.concat([
-      ...path.siblings.map((sibling) => Buffer.from(sibling, 'hex')),
-      ...(path.top === null ? [] : [Buffer.from(path.top, 'hex')]),
-      ...path.lower.map((sibling) => Buffer.from(sibling, 'hex')),
+      ...path.siblings.map((sibling) => Buffer.from(sibling)),
+      ...(path.top === null ? [] : [Buffer.from(path.top)]),
+      ...path.lower.map((sibling) => Buffer.from(sibling)),
     ])
   }
 
@@ -111,7 +109,7 @@ export class ClaimTreeOracle {
     if (!bytesEqual(result.root, rootOf(result.leaves))) throw new Error('null root mismatch')
     this.leaves = result.leaves
     this.raised -= amount
-    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(result.root), raised: this.raised }
   }
 
   /**
@@ -120,7 +118,7 @@ export class ClaimTreeOracle {
    * @returns The current tree state.
    */
   state(): OracleState {
-    return { n: this.leaves.length, root: toHex(rootOf(this.leaves)), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(rootOf(this.leaves)), raised: this.raised }
   }
 
   /**
@@ -136,21 +134,18 @@ export class ClaimTreeOracle {
    */
   bulk(n: number | bigint, record?: { k: number; backer: string; amount: bigint; txid: string }): OracleBulk {
     const size = Number(n)
-    const leaves = Array.from({ length: size }, () => ZERO_HASH)
-    if (record !== undefined) {
-      if (record.k < 0 || record.k >= size) throw new Error('position out of range')
-      leaves[record.k] = leaf(fromHex(record.backer), record.amount, fromHex(record.txid))
-    }
-    const nodes = buildNodes(leaves)
-    const peakValues = peaks(size, nodes)
+    const tree = bulkTree(
+      size,
+      record === undefined ? undefined : { k: record.k, value: leaf(fromHex(record.backer), record.amount, fromHex(record.txid)) },
+    )
     const result: OracleBulk = {
-      n: size,
-      root: toHex(peakValues.length === 0 ? ZERO_HASH : fold(peakValues)),
-      peaks: peakValues.map(toHex),
+      n: tree.n,
+      root: toHex(tree.root),
+      peaks: tree.peaks.map(toHex),
       path: { siblings: [], top: '', lower: [] },
     }
-    if (record !== undefined) {
-      const path = pathToHex(pathOf(record.k, leaves))
+    if (tree.path !== null) {
+      const path = pathToHex(tree.path)
       result.path = { ...path, top: path.top ?? '' }
     }
     return result

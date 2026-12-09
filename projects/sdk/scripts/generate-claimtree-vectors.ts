@@ -1,9 +1,10 @@
-import type { TreeHash } from '@kasakame/utils/testing'
+import type { HexPath, TreeHash } from '@kasakame/utils/testing'
 import { append, buildNodes, hash, leaf, nullify, pathOf, pathToHex, peaks, toHex } from '@kasakame/utils/testing'
 import { encodeAddress } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 
+// Vectors are differential: expected values come from the shared independent reference, not the TypeScript under test.
 const OUT_PATH = path.resolve(import.meta.dirname, '../src/claim-tree/claim-tree.vectors.ts')
 
 /** A step of the fixed generation script. */
@@ -56,7 +57,7 @@ interface NullStep {
   op: 'null'
   k: number
   amount: string
-  path: { siblings: string[]; top: string | null; lower: string[] }
+  path: HexPath
   expect: VectorExpect
 }
 
