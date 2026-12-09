@@ -158,8 +158,11 @@ jobs:
               - 'docs/claim-tree-protocol-reference.py'
             markdown:
               - '**/*.md'
+              - '.agents/skills/**/*.md'
               - '.markdownlint-cli2.jsonc'
               - 'projects/utils/eslint.markdown.config.mjs'
+            skills:
+              - '.agents/skills/**'
             shell:
               - '**/*.sh'
               - '**/*.bash'
@@ -175,6 +178,7 @@ jobs:
               - '!projects/constants/**'
               - '!.github/**'
               - '!zizmor.yml'
+              - '!.agents/skills/**'
               - '!docs/claim-tree-protocol-reference.py'
               - '!docs/**/*.{png,jpg,jpeg,gif,svg,webp,pdf}'
               - '!**/LICENSE'

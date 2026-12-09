@@ -15,11 +15,7 @@ const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unkno
 
 vi.mock('@kasakame/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof Sdk>()
-  return {
-    ...sdkMocks,
-    SdkError: actual.SdkError,
-    classifyError: actual.classifyError,
-  }
+  return { ...actual, ...sdkMocks }
 })
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
 vi.mock('../auth/mnemonic/index.js', () => ({ mnemonicAddress: mnemonicAddressMock }))

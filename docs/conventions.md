@@ -55,6 +55,7 @@ zones and naming were introduced in #504 and recorded here for #508.
 SDK runtime metadata imports go through `events.ts`, `codes.ts`, and `operations.ts`; spec declarations live under `spec/`.
 | `utils`     | Private repo-local and test helpers; never published                           | `.` (`program-hash.ts`) and `./testing`                                  |
 | `docs`      | Technical docs and this layout contract                                        | `docs/`                                                                  |
+| `.agents/skills` | Repository workflow, testing, and structure skills for AI agents          | `.agents/skills/<name>/SKILL.md`                                         |
 
 ### Folder maps
 
@@ -241,6 +242,20 @@ re-export declarations from `@kasakame/constants/source`, so the file uses direc
 `export const` declarations. `dist` is committed so consumers can install the
 package without a build step. Splitting constants needs multiple source entry
 points or an explicit size exception.
+
+### Published packages
+
+`projects/constants`, `projects/contracts`, `projects/sdk`, and `projects/cli`
+publish to npm. Each README uses the same shape: a title and one-line
+description, `## Install` with the Node requirement and peer dependencies,
+package-specific usage, `## Documentation` links, and a `## License` footer
+(`MIT. See [LICENSE](.../projects/<package>/LICENSE).`). Repository status, work
+tracking, and contributor instructions stay in the root README or `docs/`.
+
+Each package declares `author`, `description`, `keywords`, `license`,
+`repository.directory`, `homepage`, `bugs`, `engines`,
+`publishConfig.access: public`, and a `files` allowlist. The LICENSE files are
+identical. The release workflows pack and smoke-test the tarballs.
 
 ### Split, move, and deduplicate
 
@@ -543,10 +558,12 @@ modules.
   disables, unused enables, and requires a description after `--` on every
   directive.
 - **JSDoc is required on public and exported declarations.**
-  `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset, with
-  `require-jsdoc` and `require-returns` scoped through `publicOnly` so internal
-  helpers stay exempt. Document exported functions, classes, and interfaces and
-  keep `@param`/`@returns` in the surrounding style.
+  `eslint-plugin-jsdoc` runs the `flat/recommended-typescript-error` preset.
+  `require-jsdoc` covers exported functions and classes in every project, and
+  `require-returns` uses the same `publicOnly` scope. The SDK config adds
+  exported interfaces, type aliases, and enums, plus a `@packageDocumentation`
+  block on `src/index.ts` enforced by `require-file-overview`. `check-tag-names`
+  allows the package tag. Document `@param`/`@returns` in the surrounding style.
 - **JSDoc is formatted by Prettier.** `prettier-plugin-jsdoc` inserts one blank
   line between the description and the first tag, and `jsdoc/tag-lines` uses
   `startLines: 1` to match.

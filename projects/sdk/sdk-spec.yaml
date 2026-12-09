@@ -2,7 +2,7 @@
 version: 1
 package:
   name: '@kasakame/sdk'
-  version: 0.2.1
+  version: 0.3.0
 exports:
   - name: BackerLeaf
     kind: interface
@@ -193,10 +193,10 @@ exports:
       - name: param
         text: logger Optional structured logger; defaults to a no-op.
     role: config
-  - name: CONTRACT_ERROR_CODES
+  - name: CONTRACT_CODES
     kind: const
-    signature: export const CONTRACT_ERROR_CODES = GENERATED_CONTRACT_ERROR_CODES
-    summary: Every stable contract code, sorted and deduplicated.
+    signature: export const CONTRACT_CODES = GENERATED_CONTRACT_CODES
+    summary: Contract code symbols for direct references.
     tags: []
   - name: CONTRACT_ERRORS
     kind: const
@@ -917,6 +917,16 @@ exports:
       - name: returns
         text: Cached campaigns and timestamp, or undefined on first load.
     role: helper
+  - name: isCreatorOnlyErrorCode
+    kind: function
+    signature: 'export function isCreatorOnlyErrorCode(code: SdkErrorCode | undefined): boolean'
+    summary: Whether a code is a creator-only contract failure.
+    tags:
+      - name: param
+        text: code The public error code, when known.
+      - name: returns
+        text: True for the creator-only contract codes.
+    role: helper
   - name: isRegistered
     kind: function
     signature: 'export async function isRegistered(appId: bigint): Promise<boolean>'
@@ -953,10 +963,16 @@ exports:
       - name: returns
         text: The live tree state.
     role: operation
-  - name: LOOKUP_ERROR_CODES
+  - name: LOOKUP_CODES
     kind: const
-    signature: 'export const LOOKUP_ERROR_CODES: readonly LookupErrorCode[] = Object.values(LOOKUP_CODES)'
-    summary: Every lookup code.
+    signature: |-
+      export const LOOKUP_CODES = {
+        campaignNotFound: 'campaign-not-found',
+        campaignNotIndexed: 'campaign-not-indexed',
+        notACampaign: 'not-a-campaign',
+        vaultBoxMissing: 'vault-box-missing',
+      } as const
+    summary: Stable lookup error code.
     tags: []
   - name: LookupErrorCode
     kind: type
@@ -967,6 +983,17 @@ exports:
     kind: const
     signature: export declare const MAX_TREE_SIZE = 524287n;
     summary: 'Maximum claim-tree positions: 2^19 - 1.'
+    tags: []
+  - name: NETWORK_CODES
+    kind: const
+    signature: |-
+      export const NETWORK_CODES = {
+        unreachable: 'unreachable',
+        timeout: 'timeout',
+        rateLimited: 'rate-limited',
+        serverError: 'server-error',
+      } as const
+    summary: Stable network error code.
     tags: []
   - name: NetworkErrorCode
     kind: type
@@ -1069,6 +1096,14 @@ exports:
     signature: export type RegistrationSkipReason = (typeof REGISTRATION_SKIP_REASONS)[keyof typeof REGISTRATION_SKIP_REASONS]
     summary: Why a registration skipped.
     tags: []
+  - name: REGISTRY_CODES
+    kind: const
+    signature: |-
+      export const REGISTRY_CODES = {
+        hashMismatch: 'hash-mismatch',
+      } as const
+    summary: Stable registry error code.
+    tags: []
   - name: RegistryErrorCode
     kind: type
     signature: export type RegistryErrorCode = (typeof REGISTRY_CODES)[keyof typeof REGISTRY_CODES]
@@ -1086,21 +1121,6 @@ exports:
       - name: returns
         text: The confirmed transaction ids, round, and app id.
     role: operation
-  - name: SDK_ERROR_CODES
-    kind: const
-    signature: |-
-      export const SDK_ERROR_CODES: readonly SdkErrorCode[] = [
-        ...CONTRACT_ERROR_CODES,
-        ...VALIDATION_ERROR_CODES,
-        ...LOOKUP_ERROR_CODES,
-        ...STATE_ERROR_CODES,
-        ...REGISTRY_ERROR_CODES,
-        ...WALLET_ERROR_CODES,
-        ...SESSION_ERROR_CODES,
-        ...NETWORK_ERROR_CODES,
-      ].sort()
-    summary: Every public code, sorted.
-    tags: []
   - name: SdkConfig
     kind: interface
     signature: |-
@@ -1273,6 +1293,17 @@ exports:
       }[SdkOperation]
     summary: SDK write operation that sends a transaction.
     tags: []
+  - name: SESSION_CODES
+    kind: const
+    signature: |-
+      export const SESSION_CODES = {
+        notInitialized: 'not-initialized',
+        expired: 'expired',
+        disconnected: 'disconnected',
+        noSigner: 'no-signer',
+      } as const
+    summary: Stable session error code.
+    tags: []
   - name: SessionErrorCode
     kind: type
     signature: export type SessionErrorCode = (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
@@ -1336,6 +1367,17 @@ exports:
       }
     summary: Options for spend replay.
     tags: []
+  - name: STATE_CODES
+    kind: const
+    signature: |-
+      export const STATE_CODES = {
+        missingRegistry: 'missing-registry',
+        missingRefundWindow: 'missing-refund-window',
+        missingSweepTarget: 'missing-sweep-target',
+        invalidBox: 'invalid-box',
+      } as const
+    summary: Stable state error code.
+    tags: []
   - name: StateErrorCode
     kind: type
     signature: export type StateErrorCode = (typeof STATE_CODES)[keyof typeof STATE_CODES]
@@ -1353,6 +1395,15 @@ exports:
         frontier?: Uint8Array[]
       }
     summary: 'Tree working state: live leaves (or `Z` once nulled) in position order, plus the live total and frontier peaks.'
+    tags: []
+  - name: VALIDATION_CODES
+    kind: const
+    signature: |-
+      export const VALIDATION_CODES = {
+        sdkNotConfigured: 'sdk-not-configured',
+        missingBytecode: 'missing-bytecode',
+      } as const
+    summary: Stable validation error code.
     tags: []
   - name: ValidationErrorCode
     kind: type
@@ -1408,6 +1459,15 @@ exports:
       - name: returns
         text: A promise that resolves once the indexer has caught up, or after the timeout.
     role: span
+  - name: WALLET_CODES
+    kind: const
+    signature: |-
+      export const WALLET_CODES = {
+        rejected: 'rejected',
+        dismissed: 'dismissed',
+      } as const
+    summary: Stable wallet error code.
+    tags: []
   - name: WalletErrorCode
     kind: type
     signature: export type WalletErrorCode = (typeof WALLET_CODES)[keyof typeof WALLET_CODES]

@@ -2,7 +2,7 @@
 
 The SDK is the chain layer of kasakame, published as `@kasakame/sdk`. It holds the claim-tree math, campaign reads, and transaction assembly that the frontend and the escape-hatch CLI share. You build transaction groups in the SDK and the wallet signs them; the SDK never holds keys or funds.
 
-Status: version `0.2.1`, published as a public npm package. The frontend and CLI consume `"@kasakame/sdk": "^0.2.0"` from the registry; a packed local copy is installed only to test unreleased SDK changes. See [`cli.md`](cli.md) for the escape-hatch CLI.
+Status: version `0.3.0`, published as a public npm package. The frontend and CLI consume `"@kasakame/sdk": "^0.3.0"` from the registry; a packed local copy is installed only to test unreleased SDK changes. See [`cli.md`](cli.md) for the escape-hatch CLI.
 
 ## Why the SDK exists
 
@@ -12,7 +12,7 @@ Before the SDK, the frontend's `lib/` folder held the chain logic: claim-tree ma
 
 - Location `projects/sdk/`. The AlgoKit workspace discovers `projects/*` entries through their `.algokit.toml`, so the SDK ships a minimal one to take part in `algokit project run` and `bootstrap`.
 - One package. Split only when a consumer needs a subset; today nobody does.
-- Version `0.2.1`, public package (`publishConfig.access: "public"`). Reserve the `@kasakame` npm org early (free, prevents squatting).
+- Version `0.3.0`, public package (`publishConfig.access: "public"`). Reserve the `@kasakame` npm org early (free, prevents squatting).
 - Node.js >= 24, ESM. Entry point is `./dist/index.js` with types in `./dist/index.d.ts`; `files` publishes only `dist/` plus the package metadata and README.
 
 Peer dependencies: `@algorandfoundation/algokit-utils` (`AlgorandClient` and the generated clients' runtime) and `@kasakame/constants`. Direct dependencies: `@noble/hashes` (SHA-512/256, the same function as the AVM opcode) and `algosdk` (indexer and algod access). The SDK receives the consumer's `AlgorandClient`, so `algokit-utils` is a peer; one copy keeps the class and type instances consistent.
@@ -77,23 +77,25 @@ The operation registry lives in `projects/sdk/src/operations.ts`: it defines eve
 
 Every public function has one role in `spec/public-api.ts`: `operation`, `span`, `helper`, `config`, or `build`; the non-operation roles are hand-written. Only operations have lifecycle events and an operation error contract.
 
-Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected lookup, skip, and partial outcomes; every other failure throws. Contract asserts classify as `contract` with a code from `CONTRACT_ERROR_CODES`; input bounds classify as `validation`, a program hash mismatch classifies as `registry`, missing on-chain state classifies as `state`, and wallet failures use `wallet` or `session`.
+Operations throw `SdkError` on a classified failure, except where the table names a nested partial outcome. The table names the expected lookup, skip, and partial outcomes; every other failure throws. Contract asserts classify as `contract` with a code from `CONTRACT_CODES`; input bounds classify as `validation`, a program hash mismatch classifies as `registry`, missing on-chain state classifies as `state`, and wallet failures use `wallet` or `session`.
 
 #### Metadata schema
 
 The runtime vocabulary is split by owner:
 
 - `src/events.ts` — event names, levels, kinds, `SdkEventName`.
-- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, their types, and `SDK_ERROR_CODES`.
+- `src/codes.ts` — `VALIDATION_CODES`, `LOOKUP_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `CONTRACT_CODES`, `isCreatorOnlyErrorCode`, and their types. The flat code lists stay internal for exhaustiveness checks.
 - `src/operations.ts` — one named constant per operation, the `OPERATIONS` table, operation kinds, events, and entry types.
 
-They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
+They are normal TypeScript, committed and imported directly; there is no generated metadata. `as const` keeps the values literal, `satisfies` checks the shapes, and `typeof` derives the unions and entry types. Contract codes still come from the ARC-56-generated `src/generated/contract-errors.ts`. The package root exports every map and list, so consumers reference symbols instead of literals. Production code imports the named operation constant (`PLEDGE`, `FETCH_CAMPAIGN`) and the specific code family (`STATE_CODES.missingRegistry`, not a flat `CODES`), never a raw operation, event, or code string.
 
 The spec-only data lives in `projects/sdk/spec/declarations.ts`: per-operation declared errors, contract method references, public roles, and `operationErrorCodes`. It is not built or shipped, and `scripts/spec.ts` plus its tests consume it. An offline test checks cross-references, unused metadata, and the docs tables.
 
 #### Generated spec
 
 `projects/sdk/scripts/spec.ts` emits `projects/sdk/sdk-spec.yaml`. It reads the public exports and TSDoc from `src/index.ts` with the TypeScript compiler API, the operation table from `src/operations.ts`, the event catalog from `src/events.ts`, and the declared errors, contract methods, and roles from `spec/`. The file has four sections: `exports`, `operations`, `events`, and `errors`.
+
+`src/index.ts` carries a `@packageDocumentation` block, and every exported declaration carries a TSDoc summary. `npm run lint` enforces both. `npm run spec:report` copies the summaries into the spec; `npm run spec:check` keeps it current.
 
 Run `npm run spec:report` to rewrite the spec. `npm run spec:check` regenerates it in memory and fails when the committed file differs; the `Check SDK` job runs that check. The spec is generated and committed, is never edited by hand, and is excluded from the npm package.
 
@@ -135,11 +137,11 @@ Run `npm run spec:report` to rewrite the spec. `npm run spec:check` regenerates 
 
 #### Lookups and skips
 
-A lookup means the requested resource cannot be resolved. A public read throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and logs the read's skip event once at `debug`. A skip means the operation intentionally performs no work. It returns a success result composed with `SkippedResult` (`skipped: true` and a `RegistrationSkipReason`), and logs the operation's skip event at `debug`. Chain operations never return `undefined` to signal either.
+A lookup means the requested resource cannot be resolved. A public read throws `SdkError('lookup')` with a code from `LOOKUP_CODES` and logs the read's skip event once at `debug`. A skip means the operation intentionally performs no work. It returns a success result composed with `SkippedResult` (`skipped: true` and a `RegistrationSkipReason`), and logs the operation's skip event at `debug`. Chain operations never return `undefined` to signal either.
 
 #### Codes and messages
 
-`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus `LookupErrorCode`, `ValidationErrorCode`, `WalletErrorCode`, `SessionErrorCode`, `NetworkErrorCode`, `RegistryErrorCode`, and `StateErrorCode`. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; each family is a public literal type with an internal typed list, and `SDK_ERROR_CODES` is their sorted public union. Do not match message text.
+`SdkError.type` and `SdkError.code` are stable public identifiers. `SdkError.code` is the `SdkErrorCode` union: the generated `ContractErrorCode` plus `LookupErrorCode`, `ValidationErrorCode`, `WalletErrorCode`, `SessionErrorCode`, `NetworkErrorCode`, `RegistryErrorCode`, and `StateErrorCode`. Each contract code is the slug of its assert message (`campaign is not open` becomes `campaign-is-not-open`), so the contract text is the source of truth and a new assert adds a code. Rewording an assert renames its code; the generated union and the consumer copy maps fail to compile, which makes the rename explicit. The message is developer-facing. `type` is derived from `code`; branch on `code` for behavior and use `type` for grouping and copy. `CONTRACT_ERRORS` pairs each assert message with its code; each family is a public literal type backed by a runtime map, and the `SdkErrorCode` union is the complete public set. `isCreatorOnlyErrorCode` is the shared check for the creator-only contract family. Consumers compare these maps, types, and predicates. When a consumer needs a decision the SDK does not express, add the symbol or predicate to the SDK. Do not match message text.
 
 #### Result shapes
 
@@ -158,7 +160,7 @@ Deliberate exceptions: `isRegistered` mirrors the Registry contract and returns 
 The domain modules are folders, one concern per file. `src/index.ts` re-exports the same public names, so imports from `@kasakame/sdk` are unchanged.
 
 - `src/events.ts` - the typed event catalog: every event name, level, kind, and the derived `SdkEventName` union the logger accepts.
-- `src/codes.ts` - the code module: the SDK-owned family maps, their types and sorted lists, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES`, `SdkErrorCode`, and the contract-code adapters. It imports the generated ARC-56 data directly.
+- `src/codes.ts` - the code module: the SDK-owned family maps, their types, `CONTRACT_CODES`, `isCreatorOnlyErrorCode`, `SdkErrorCode`, and the contract-code adapters. Flat code lists are derived from the maps inside the SDK. It imports the generated ARC-56 data directly.
 - `src/operations.ts` - one named constant per operation (`PLEDGE`, `FETCH_CAMPAIGN`), the `OPERATIONS` table, operation kinds, nested events, and the derived entry types. It imports `EVENTS` from `src/events.ts`.
 - `src/errors.ts` - the error behavior module: `SdkError`, `SdkErrorType`, the lookup table, the code-to-type map, the matcher, the classifier, and the stale/reroute predicates. It imports the code maps from `src/codes.ts`.
 - `src/runtime/` - `config.ts` (the SDK session), `log.ts` (the structured logger, `logEvent`, `logAt`, and `createLevelLogger`), `specs-version.ts` (the generated contract version).
@@ -495,7 +497,7 @@ function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string
 function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader>
 ```
 
-`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_ERROR_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-campaign`), or the lookup is not found (`lookup`).
+`fetchCampaignIds` unions Registry-registered ids with vault-box ids, so deleted-but-unfinalized campaigns still surface. `campaignStatus` derives the display word: `successful` when claimed or goal-reached, `failed` when the campaign settled failed, filled its tree at the cap with the goal missed, or passed its deadline unfunded, `open` otherwise. The header carries `n`, so the cap check applies before the deadline. `claimed` keeps the raw Claimed fact, so actions can tell a funded campaign awaiting claim from one already claimed (the display word is `successful` for both). `isRegistered` checks the Registry box and returns a boolean, false when the app is not registered or no Registry is configured. `fetchMyPledgeTotal` returns `0n` when the viewer has no live leaves. `fetchCampaign` and `fetchCampaignHeader` throw `SdkError('lookup')` with a `LOOKUP_CODES` code when the requested app is absent or is not a campaign. For deleted campaigns, `fetchCampaignHeader` decodes the creation transaction's ARC-56 tuple, recovers the live total from the vault box, and, once the box is released, recovers a claimed campaign's status and total from the delete and claim transactions, falling back to `failed` when the creation args are missing and no claim exists; `fetchCampaign` recovers the same fields through it and logs `campaign.recovered` with the source, status, and raised total. `campaignFromHeader` maps either header to the view model (deriving the display status), so the detail view and the deleted section of the browse list agree on a deleted campaign. `listCampaigns` keeps the campaigns whose lookup succeeded when one registered id fails, logs `campaign.read.failed` at `warn` with the app id, and returns the failed ids with their type and code in `failures`; a missing registered id is skipped, and a failed Registry or timestamp read still rejects the call. `fetchCampaign` logs `campaign.read` with the app id, deleted flag, display status, and duration, or `campaign.read.skipped` when the indexer knows no app (`not-indexed`), the app is not a campaign (`not-campaign`), or the lookup is not found (`lookup`).
 
 ### Writes (`transactions/`)
 
@@ -596,9 +598,9 @@ Success is logged by the operation that owns the result (`campaign.read`, `pledg
 
 Fixed-level events go through `logEvent(event, context)`, which selects the catalog level from the event object. `logAt(level, event, context)` is reserved for the two computed levels: a failure's warn/error level and the empty-`txIds` warning on a confirmed write. Public reads open a `startRead(operation, { appId? })` scope; its `success` fills the app id and duration, and its `skip` logs the operation's skip event.
 
-The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert. `ContractErrorCode` is the generated literal union, `CONTRACT_ERRORS` pairs each assert message with its code, and `CONTRACT_ERROR_CODES` is the runtime code list. A new assert adds a code and a failure event, not a new event name per code.
+The operation key selects the failure event; the event names the operation and phase. `code` is the stable identity of a contract assert. `ContractErrorCode` is the generated literal union, `CONTRACT_ERRORS` pairs each assert message with its code, and `CONTRACT_CODES` is the runtime symbol map; iterate `Object.values(CONTRACT_CODES)` for the code list. A new assert adds a code and a failure event, not a new event name per code.
 
-`LOOKUP_ERROR_CODES` is the typed tuple of expected read lookups: `campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`, and `vault-box-missing`. `LOOKUP_ERRORS` maps each code to its internal skip reason and developer message. They use `type: 'lookup'` and do not appear in `CONTRACT_ERROR_CODES`.
+`LOOKUP_CODES` maps the four expected read lookups: `campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`, and `vault-box-missing`. `LOOKUP_ERRORS` maps each code to its internal skip reason and developer message. They use `type: 'lookup'` and do not appear in `CONTRACT_CODES`.
 
 ### Errors
 
@@ -628,7 +630,7 @@ Submission wrappers return `{ value } | { error: SdkError }` internally. `send` 
 
 `fetchVaultConfig` logs `vault.config` with the registry id, refund window, sweep target, and duration once all three read, and throws a state `SdkError` with the vault app id and the missing key when the vault does not expose its registry, refund window, or sweep target.
 
-Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; when a `pc` or `trace` exists, the nested error carries it. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_ERROR_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
+Public reads run through `read`. A thrown read failure becomes an `SdkError` with the read operation and app id, and logs the read's failure event (`campaign.read.failed`, `tree.load.failed`, and so on) through `logFailure` at `warn` for an expected failure or `error` for a network or unknown failure. The event carries `durationMs` and a nested `error`; when a `pc` or `trace` exists, the nested error carries it. A lookup logs the read's skip event at `debug`; the public wrapper then throws `SdkError('lookup')` with a code from `LOOKUP_CODES` and does not log a second failure. Internal callers that need an optional value catch that code. Pure mappers and cache getters keep `undefined` for a domain miss; operation reads do not.
 
 `classifyError` is the boundary normalizer: the SDK calls it on send and read failures, and consumers call it on any caught error. It reads `LogicError.led.msg` from generated-client sends, or finds the contract assert inside a generic simulate error, so helpers never match prose. The types are:
 
@@ -681,11 +683,11 @@ The `contract` family comes from the generated `contractErrorsForMethods` helper
 | `fetchCampaignIds` | read | none | - |
 | `isRegistered` | read | none | - |
 
-`src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/failure-log.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a public literal type with an internal typed list, and `SDK_ERROR_CODES` is their sorted public union.
+`src/errors.ts` defines the taxonomy, matcher, and classifier; `chain/failure-log.ts` logs the classified failure and handles validation. Codegen reads every ARC-56 `sourceInfo` map and emits one `[message, code]` pair per unique assert message, longest text first. Every contract code maps to `contract`. The lookup family covers the four read outcomes; the other families cover the failures the SDK can act on. Each family is a public literal type backed by a runtime map, and the `SdkErrorCode` union is the complete public set.
 
 `SdkError.fromCode(code, message, options)` derives the type from the code family; `SdkError.fromType(type, message, options)` covers a failure with no specific code. Stale-proof retry and refund routing are behavior, not types: the SDK's internal `isStaleProof` checks the two stale contract codes, and `isReroutable` checks a lookup or `campaign-is-not-open`.
 
-`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_ERROR_CODES` is the sorted contract code list, and `ContractErrorCode` is its literal union. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The generated `contractErrorsForMethods` helper feeds the operation entries and stays internal. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
+`CONTRACT_ERRORS` is the generated message-to-code table; `CONTRACT_CODES` is the symbol map, and `ContractErrorCode` is the literal union of its values. `CONTRACT_ERROR_CODES_BY_METHOD` groups those codes by contract and ABI method, including asserts in helper subroutines reachable from each method; codegen fails when an assert has no owning method. The generated `contractErrorsForMethods` helper feeds the operation entries and stays internal. `SdkErrorCode` is the union of `ContractErrorCode` and the client-side family types. Consumer copy maps are `Partial<Record<SdkErrorCode, string>>`: a code either has dedicated copy or appears in the consumer spec's deliberate fallback list, and a new code fails the test with the missing code named.
 
 The contracts enforce the title, metadata URI, goal, deadline, and pledge bounds. The SDK forwards caller values unchanged; consumers such as the frontend validate input before calling it. The contract remains the source of truth.
 
@@ -721,9 +723,9 @@ local artifacts after `SDK_SPECS=local npm run codegen`.
 
 ## Release info
 
-- Version `0.2.1`, following the contracts' breaking changes while they churn.
-- Public npm package, published as `0.2.1`. The frontend and CLI consume
-  `"@kasakame/sdk": "^0.2.0"` from the registry.
+- Version `0.3.0`, following the contracts' breaking changes while they churn.
+- Public npm package, published as `0.3.0`. The frontend and CLI consume
+  `"@kasakame/sdk": "^0.3.0"` from the registry.
 - Release `@kasakame/contracts` and `@kasakame/constants` first: the SDK builds
   from the released contracts package and declares constants as a peer
   dependency.
