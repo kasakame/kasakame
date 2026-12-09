@@ -84,7 +84,12 @@ Agent guidance (commands, gotchas, definition of done) is in [`AGENTS.md`](AGENT
 
 ## Status
 
-Live on TestNet. Registry [`778736539`](https://lora.algokit.io/testnet/application/778736539/), ClaimsVault [`778736545`](https://lora.algokit.io/testnet/application/778736545/). This is the v0.3.0 deployment. Current work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
+Live on TestNet.
+
+- Registry: [`778736539`](https://lora.algokit.io/testnet/application/778736539/)
+- ClaimsVault: [`778736545`](https://lora.algokit.io/testnet/application/778736545/)
+
+Current work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
 
 ## License
 
