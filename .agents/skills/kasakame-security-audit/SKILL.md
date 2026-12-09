@@ -6,7 +6,7 @@ description: Security review and full audit across KasaKame contracts, claim tre
 
 # KasaKame security audit
 
-Read `AGENTS.md` and the area docs for the surface under review (`docs/architecture.md`, `docs/campaign.md`, `docs/claim-tree-protocol.md`, `docs/limits.md`, `docs/sdk.md`, `docs/frontend.md`, `docs/cli.md`, `projects/backend/README.md`, or `docs/ci.md`). Read all of them only for a full audit. Use CodeGraph when `.codegraph/` exists.
+Read `AGENTS.md` and the area docs for the surface under review (`docs/architecture.md`, `docs/campaign.md`, `docs/claim-tree-protocol.md`, `docs/limits.md`, `docs/sdk.md`, `docs/frontend.md`, `docs/cli.md`, `docs/backend.md`, or `docs/ci.md`). Read all of them only for a full audit. Use CodeGraph when `.codegraph/` exists.
 
 ## Load the generic scanner first
 

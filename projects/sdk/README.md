@@ -78,7 +78,7 @@ a stable `type`, `code`, `operation`, and `appId`; `code` is the typed
 an arbitrary failure. Each operation declares the error families and codes it
 can produce; contract codes come from the generated per-method map.
 Missing campaign and vault-box reads reject with `type: 'lookup'` and a code
-from `LOOKUP_ERROR_CODES`; expected lookups are logged as skips, not failures.
+from `LOOKUP_CODES`; expected lookups are logged as skips.
 
 Pass a logger to `configureSdk` to receive structured events, and wrap a sink
 with `createLevelLogger` to filter by severity. The event names, levels, context

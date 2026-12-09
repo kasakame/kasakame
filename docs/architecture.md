@@ -11,7 +11,7 @@ Contract state and methods live in [`campaign.md`](campaign.md); claim-tree math
 | Registry | One ownerless app per deployment | Registers campaigns against the deployment's fixed Campaign hash and official vault |
 | Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly / Exodus (KMD on LocalNet) |
 | CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
-| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning ([`projects/backend/README.md`](../projects/backend/README.md)); catalog and creator updates planned |
+| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning ([`backend.md`](backend.md)); catalog and creator updates planned |
 
 Any Algorand address with a wallet is a creator or backer; no username/password account system exists.
 
@@ -74,7 +74,7 @@ If the contract does not need a piece of data to enforce an outcome, it stays of
 
 ## Optional backend
 
-The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`projects/backend/README.md`](../projects/backend/README.md)) adds wallet-signature auth, profiles/settings, and authenticated IPFS uploads; the campaign catalog ([Catalog](https://github.com/kasakame/kasakame/issues/56)), creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)), and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no keys, funds, or outcome authority.
+The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, and authenticated IPFS uploads; the campaign catalog ([Catalog](https://github.com/kasakame/kasakame/issues/56)), creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)), and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no keys, funds, or outcome authority.
 
 ## Tech stack
 

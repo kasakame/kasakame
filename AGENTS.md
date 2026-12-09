@@ -12,7 +12,7 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 | SDK (`projects/sdk/**`) | [`docs/sdk.md`](docs/sdk.md) |
 | Frontend (`projects/frontend/**`) | [`docs/frontend.md`](docs/frontend.md) |
 | CLI (`projects/cli/**`) | [`docs/cli.md`](docs/cli.md) |
-| Backend (`projects/backend/**`) | [`projects/backend/README.md`](projects/backend/README.md) |
+| Backend (`projects/backend/**`) | [`docs/backend.md`](docs/backend.md) |
 | Tests, LocalNet, or coverage lanes | [`docs/testing.md`](docs/testing.md) and `kasakame-testing` |
 | CI workflows or package releases | [`docs/ci.md`](docs/ci.md) (and `kasakame-release` for releases/TestNet deploys) |
 | Layout, moves, lint, formatting, or packaging | [`docs/conventions.md`](docs/conventions.md) and `kasakame-structure` |

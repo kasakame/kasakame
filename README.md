@@ -58,7 +58,7 @@ Both app IDs are required: the vault checks Registry registration on a campaign'
 | [`docs/sdk.md`](docs/sdk.md) | `@kasakame/sdk` usage, operations, events, and error contract |
 | [`docs/frontend.md`](docs/frontend.md) | UI structure, wallet flow, reads, writes, metadata |
 | [`docs/cli.md`](docs/cli.md) | Escape-hatch CLI: install, signers, commands, networks, self-hosting |
-| [`projects/backend/README.md`](projects/backend/README.md) | Optional auth, profiles, settings, and IPFS upload service |
+| [`docs/backend.md`](docs/backend.md) | Optional auth, profiles, settings, and IPFS upload service |
 | [`docs/testing.md`](docs/testing.md) | Contract, SDK, CLI, frontend, backend, and utils test lanes |
 | [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows, change filters, and package releases |
 | [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
