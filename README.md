@@ -47,25 +47,23 @@ npm run dev:localnet           # frontend on http://localhost:5173
 
 Both app IDs are required: the vault checks Registry registration on a campaign's first pledge, so creation without `VITE_REGISTRY_APP_ID` leaves a campaign unable to accept pledges or delete cleanly (see [Frontend](docs/frontend.md)).
 
-For the optional backend (wallet-signature auth, profiles/settings, and IPFS media/metadata pinning), see [`projects/backend/README.md`](projects/backend/README.md).
-
 ## Docs
 
-| Area | Doc | Covers |
-| --- | --- | --- |
-| Protocol | [`docs/architecture.md`](docs/architecture.md) | System pieces, deployments, Registry upgrades, privacy boundary, tech stack |
-| Protocol | [`docs/campaign.md`](docs/campaign.md) | Campaign contract state, methods, rules, and design decisions |
-| Protocol | [`docs/claim-tree-protocol.md`](docs/claim-tree-protocol.md) | Claim-tree math, proofs, transaction invariants, opcode model, security analysis |
-| Protocol | [`docs/limits.md`](docs/limits.md) | AVM limits, input bounds, compiled sizes, MBR, measured fees, change checklist |
-| Clients | [`docs/sdk.md`](docs/sdk.md) | `@kasakame/sdk` usage, operations, events, and error contract |
-| Clients | [`docs/frontend.md`](docs/frontend.md) | UI structure, wallet flow, reads, writes, metadata |
-| Clients | [`docs/cli.md`](docs/cli.md) | Escape-hatch CLI: install, signers, commands, networks, self-hosting |
-| Backend | [`projects/backend/README.md`](projects/backend/README.md) | Optional auth, profiles, settings, and IPFS upload service |
-| Engineering | [`docs/testing.md`](docs/testing.md) | Contract, SDK, CLI, frontend, backend, and utils test lanes |
-| Engineering | [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows, change filters, and package releases |
-| Engineering | [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
-| Engineering | [`docs/work-tracking.md`](docs/work-tracking.md) | Issue creation, PR linking, and work-tracking automation |
-| Agents | [`AGENTS.md`](AGENTS.md) & [`.agents/skills/`](.agents/skills/) | Agent instructions and repo skills (workflow, testing, structure, release, security) |
+| Doc | Covers |
+| --- | --- |
+| [`docs/architecture.md`](docs/architecture.md) | System pieces, deployments, Registry upgrades, privacy boundary, tech stack |
+| [`docs/campaign.md`](docs/campaign.md) | Campaign contract state, methods, rules, and design decisions |
+| [`docs/claim-tree-protocol.md`](docs/claim-tree-protocol.md) | Claim-tree math, proofs, transaction invariants, opcode model, security analysis |
+| [`docs/limits.md`](docs/limits.md) | AVM limits, input bounds, compiled sizes, MBR, measured fees, change checklist |
+| [`docs/sdk.md`](docs/sdk.md) | `@kasakame/sdk` usage, operations, events, and error contract |
+| [`docs/frontend.md`](docs/frontend.md) | UI structure, wallet flow, reads, writes, metadata |
+| [`docs/cli.md`](docs/cli.md) | Escape-hatch CLI: install, signers, commands, networks, self-hosting |
+| [`projects/backend/README.md`](projects/backend/README.md) | Optional auth, profiles, settings, and IPFS upload service |
+| [`docs/testing.md`](docs/testing.md) | Contract, SDK, CLI, frontend, backend, and utils test lanes |
+| [`docs/ci.md`](docs/ci.md) | GitHub Actions workflows, change filters, and package releases |
+| [`docs/conventions.md`](docs/conventions.md) | Lint, format, TypeScript, naming, and code layout rules |
+| [`docs/work-tracking.md`](docs/work-tracking.md) | Issue creation, PR linking, and work-tracking automation |
+| [`AGENTS.md`](AGENTS.md) & [`.agents/skills/`](.agents/skills/) | Agent instructions and repo skills (workflow, testing, structure, release, security) |
 
 Open work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/projects/1).
 
