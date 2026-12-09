@@ -274,6 +274,7 @@ export function createBaseConfig(projectDir, options = {}) {
       plugins: { jsdoc },
       rules: {
         ...jsdoc.configs['flat/recommended-typescript-error'].rules,
+        'jsdoc/check-tag-names': ['error', { typed: true, definedTags: ['packageDocumentation'] }],
         'jsdoc/require-jsdoc': ['error', { publicOnly: true }],
         'jsdoc/require-returns': ['error', { publicOnly: true }],
         // Match prettier-plugin-jsdoc: one blank line between the description and the first tag.

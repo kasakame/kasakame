@@ -13,6 +13,7 @@ export interface WalletSession {
   signer: TransactionSigner
 }
 
+/** A transaction composer bound to the SDK Algorand client. */
 export type TransactionComposer = ReturnType<AlgorandClient['newGroup']>
 
 /**
