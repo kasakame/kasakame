@@ -632,7 +632,7 @@ Resource ceilings (hard limits, not Big-O):
 ## 15. Reference implementation
 
 [`reference.ts`](../projects/utils/testing/claim-tree/reference.ts) - an independent TypeScript implementation (`node:crypto` SHA-512/256, not the SDK's hash) of
-`leaf`, `buildNodes`, `peaks`, `fold`, `rootOf`, `append`, `pathOf`, `verify`, and `nullify`. Its property tests
+`leaf`, `buildNodes`, `peaks`, `fold`, `rootOf`, `append`, `pathOf`, `verify`, and `nullify`. The reference is test tooling shared by the contracts and SDK suites, so it lives in `projects/utils/testing/claim-tree`; the production tree math is `projects/sdk/src/claim-tree/`. Its property tests
 live in [`reference.spec.ts`](../projects/utils/testing/claim-tree/reference.spec.ts):
 
 - fold == naive tree root, N = 1..299;

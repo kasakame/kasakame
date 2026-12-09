@@ -332,7 +332,9 @@ information.
 ## Scripts and config files
 
 Executable scripts use TypeScript and run with Node 24 type stripping, for
-example `node scripts/codegen.ts` or `node scripts/mint-token.ts`. Every
+example `node scripts/codegen.ts` or `node scripts/mint-token.ts`. Scripts that
+import TypeScript from a workspace package run with `tsx`, because Node type
+stripping does not cover `node_modules`. Every
 `scripts/` folder, including `projects/contracts/scripts/packaging/`, belongs to
 its project `tsconfig`, so ESLint type-checks it. The backend keeps its build
 output layout with `tsconfig.build.json`, which includes `src` while the main

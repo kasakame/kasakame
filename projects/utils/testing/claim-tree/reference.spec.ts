@@ -11,6 +11,7 @@ import {
   naiveRoot,
   nullify,
   pathOf,
+  pathToHex,
   peakLevels,
   peaks,
   rootOf,
@@ -119,9 +120,20 @@ function expectPattern(n: number, mask: number, a: TreeHash, b: TreeHash): void 
   const current = nullAll(leaves)
   const path = pathOf(0, current)
   const original = (mask & 1) === 0 ? a : b
-  if (bytesEqual(mustGet(current, 0), ZERO_HASH) && !bytesEqual(original, ZERO_HASH)) {
-    expect(verify(0, original, path, rootOf(current))).toBe(false)
+  expect(verify(0, original, path, rootOf(current))).toBe(false)
+}
+
+function mixedStep(leaves: TreeHash[]): { leaves: TreeHash[]; root: TreeHash } {
+  const live: number[] = []
+  for (let k = 0; k < leaves.length; k += 1) {
+    if (!bytesEqual(mustGet(leaves, k), ZERO_HASH)) live.push(k)
   }
+  if (rng.float() < 0.6 || live.length === 0) {
+    const { leaves: nextLeaves, root } = append(leaves, randLeaf())
+    return { leaves: nextLeaves, root }
+  }
+  const { leaves: nextLeaves, root } = nullify(mustGet(rng.sample(live, 1), 0), leaves)
+  return { leaves: nextLeaves, root }
 }
 
 describe('claim-tree reference', () => {
@@ -144,6 +156,7 @@ describe('claim-tree reference', () => {
     }
   })
 
+  // eslint-disable-next-line vitest/expect-expect -- the assertions live in expectPattern.
   it('verifies and nulls every leaf pattern at N <= 12', { timeout: 180_000 }, () => {
     const a = leaf(new Uint8Array(32), 1n, new Uint8Array(32))
     const b = leaf(Uint8Array.of(1, ...new Uint8Array(31)), 2n, Uint8Array.of(...new Uint8Array(31), 1))
@@ -170,11 +183,9 @@ describe('claim-tree reference', () => {
           expect(bytesEqual(result.root, rootOf(result.leaves))).toBe(true)
           current = result.leaves
         }
-        if (order.length > 0) {
-          const k0 = mustGet(order, 0)
-          const path = pathOf(k0, current)
-          expect(verify(k0, mustGet(leaves, k0), path, rootOf(current))).toBe(false)
-        }
+        const k0 = mustGet(order, 0)
+        const path = pathOf(k0, current)
+        expect(verify(k0, mustGet(leaves, k0), path, rootOf(current))).toBe(false)
       }
     }
   })
@@ -184,19 +195,9 @@ describe('claim-tree reference', () => {
       let leaves: TreeHash[] = []
       const length = rng.int(1, 120)
       for (let i = 0; i < length; i += 1) {
-        const live: number[] = []
-        for (let k = 0; k < leaves.length; k += 1) {
-          if (!bytesEqual(mustGet(leaves, k), ZERO_HASH)) live.push(k)
-        }
-        if (rng.float() < 0.6 || live.length === 0) {
-          const { leaves: nextLeaves, root } = append(leaves, randLeaf())
-          leaves = nextLeaves
-          expect(bytesEqual(root, rootOf(leaves))).toBe(true)
-        } else {
-          const { leaves: nextLeaves, root } = nullify(mustGet(rng.sample(live, 1), 0), leaves)
-          leaves = nextLeaves
-          expect(bytesEqual(root, rootOf(leaves))).toBe(true)
-        }
+        const { leaves: nextLeaves, root } = mixedStep(leaves)
+        leaves = nextLeaves
+        expect(bytesEqual(root, rootOf(leaves))).toBe(true)
       }
     }
   })
@@ -229,18 +230,18 @@ describe('claim-tree reference', () => {
     expect(verify(k - 1, value, path, root)).toBe(false)
   })
 
-  it('charges 2*popcount(N) hashes per pledge', () => {
-    for (let n = 1; n < 2000; n += 1) {
-      const p = popcount(n)
-      const t = (n & -n).toString(2).length - 1
-      expect(1 + (p - 1) + t + (p - t)).toBe(2 * p)
+  it('charges 2*popcount(N) hashes per pledge', { timeout: 60_000 }, () => {
+    for (let n = 1; n < 300; n += 1) {
+      const leaves = Array.from({ length: n }, randLeaf)
+      const result = append(leaves, randLeaf())
+      expect(result.hashes).toBe(2 * popcount(n))
     }
   })
 
   it('returns the zero root for an empty tree', () => {
-    expect(rootOf([])).toEqual(ZERO_HASH)
-    expect(naiveRoot([])).toEqual(ZERO_HASH)
-    expect(peakLevels(0)).toEqual([])
+    expect(rootOf([])).toStrictEqual(ZERO_HASH)
+    expect(naiveRoot([])).toStrictEqual(ZERO_HASH)
+    expect(peakLevels(0)).toStrictEqual([])
   })
 
   it('rejects malformed leaves and positions', () => {
@@ -255,6 +256,16 @@ describe('claim-tree reference', () => {
 
   it('round-trips hex', () => {
     const bytes = rng.bytes(32)
-    expect(fromHex(toHex(bytes))).toEqual(bytes)
+    expect(fromHex(toHex(bytes))).toStrictEqual(bytes)
+  })
+
+  it('serializes paths as hex, including a null top', () => {
+    const leaves = Array.from({ length: 5 }, randLeaf)
+    const path = pathOf(0, leaves)
+    expect(pathToHex(path).siblings).toStrictEqual(path.siblings.map(toHex))
+    expect(pathToHex(path).top).toStrictEqual(path.top === null ? null : toHex(path.top))
+    expect(pathToHex(path).lower).toStrictEqual(path.lower.map(toHex))
+    const last = pathOf(4, leaves)
+    expect(pathToHex(last).top).toStrictEqual(last.top === null ? null : toHex(last.top))
   })
 })

@@ -1,5 +1,5 @@
 import type { TreeHash } from '@kasakame/utils/testing'
-import { append, buildNodes, hash, leaf, nullify, pathOf, peaks, toHex } from '@kasakame/utils/testing'
+import { append, buildNodes, hash, leaf, nullify, pathOf, pathToHex, peaks, toHex } from '@kasakame/utils/testing'
 import { encodeAddress } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,24 +7,24 @@ import path from 'node:path'
 const OUT_PATH = path.resolve(import.meta.dirname, '../src/claim-tree/claim-tree.vectors.ts')
 
 /** A step of the fixed generation script. */
-type ScriptOp = { kind: 'pledge'; name: string; amount: bigint } | { kind: 'null'; k: number }
+type ScriptOp = { kind: 'append'; name: string; amount: bigint } | { kind: 'null'; k: number }
 
-/** The fixed pledge/null scenario; backers, amounts, and txids derive from names and counters. */
+/** The fixed append/null scenario; a null's k is the leaf position, and backers, amounts, and txids derive from names and counters. */
 const SCRIPT: ScriptOp[] = [
-  { kind: 'pledge', name: 'A', amount: 3_000_000n },
-  { kind: 'pledge', name: 'B', amount: 1_000_000n },
-  { kind: 'pledge', name: 'A', amount: 2_000_000n },
-  { kind: 'pledge', name: 'C', amount: 1_000_000n },
-  { kind: 'pledge', name: 'D', amount: 5_000_000n },
-  { kind: 'pledge', name: 'E', amount: 500n },
-  { kind: 'pledge', name: 'F', amount: 7_000_000n },
-  { kind: 'pledge', name: 'G', amount: 250_000n },
+  { kind: 'append', name: 'A', amount: 3_000_000n },
+  { kind: 'append', name: 'B', amount: 1_000_000n },
+  { kind: 'append', name: 'A', amount: 2_000_000n },
+  { kind: 'append', name: 'C', amount: 1_000_000n },
+  { kind: 'append', name: 'D', amount: 5_000_000n },
+  { kind: 'append', name: 'E', amount: 500n },
+  { kind: 'append', name: 'F', amount: 7_000_000n },
+  { kind: 'append', name: 'G', amount: 250_000n },
   { kind: 'null', k: 5 },
   { kind: 'null', k: 0 },
   { kind: 'null', k: 7 },
   { kind: 'null', k: 3 },
-  { kind: 'pledge', name: 'H', amount: 1_000_000n },
-  { kind: 'pledge', name: 'I', amount: 4_000_000n },
+  { kind: 'append', name: 'H', amount: 1_000_000n },
+  { kind: 'append', name: 'I', amount: 4_000_000n },
   { kind: 'null', k: 9 },
   { kind: 'null', k: 1 },
   { kind: 'null', k: 4 },
@@ -36,7 +36,7 @@ interface LeafRecord {
   txid: TreeHash
 }
 
-interface Expect {
+interface VectorExpect {
   n: number
   root: string
   raised: string
@@ -48,7 +48,7 @@ interface AppendStep {
   backerAddress: string
   amount: string
   txid: string
-  expect: Expect
+  expect: VectorExpect
   frontier: string[]
 }
 
@@ -57,7 +57,7 @@ interface NullStep {
   k: number
   amount: string
   path: { siblings: string[]; top: string | null; lower: string[] }
-  expect: Expect
+  expect: VectorExpect
 }
 
 type Step = AppendStep | NullStep
@@ -78,7 +78,7 @@ function main(): void {
   const steps: Step[] = []
 
   for (const op of SCRIPT) {
-    if (op.kind === 'pledge') {
+    if (op.kind === 'append') {
       const tx = txid(txCounter)
       txCounter += 1
       const backer = pubkey(op.name)
@@ -107,11 +107,7 @@ function main(): void {
         op: 'null',
         k: op.k,
         amount: record.amount.toString(),
-        path: {
-          siblings: refundPath.siblings.map(toHex),
-          top: refundPath.top === null ? null : toHex(refundPath.top),
-          lower: refundPath.lower.map(toHex),
-        },
+        path: pathToHex(refundPath),
         expect: { n: leaves.length, root: toHex(root), raised: raised.toString() },
       })
     }
@@ -127,7 +123,7 @@ function main(): void {
   }
   const header =
     '/**\n' +
-    ' * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with node scripts/generate-claimtree-vectors.ts.\n' +
+    ' * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with npm run generate:vectors.\n' +
     ' */\n' +
     'export interface ClaimTreeVectorExpect {\n' +
     '  n: number\n' +

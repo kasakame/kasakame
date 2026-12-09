@@ -20,7 +20,7 @@ Read `docs/testing.md` and the repository `AGENTS.md` before changing tests. Rea
 | Frontend | `cd projects/frontend && npm test` or `npm run test:coverage` | 100% coverage on components and utils. `npm run build:localnet` or `build:testnet` for the bundle. Browser E2E is planned, not implemented. |
 | CLI | `cd projects/cli && npm run test:coverage` | Offline mocks for SDK and WalletConnect; 100% on `src`; `npm run build`. |
 | Backend | `cd projects/backend && npm run db:migrate && npm run test:coverage` | Postgres via `docker compose`, `.env` present. |
-| Utils and constants | `check-types`, `lint`, `format`; `build` for constants | No test suite. |
+| Utils and constants | `check-types`, `lint`, `format`, `test:coverage`; `build` for constants | 100% coverage for the shared testing helpers, program hash, and claim-tree reference. |
 
 ## Verification order
 

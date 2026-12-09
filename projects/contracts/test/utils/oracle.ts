@@ -1,5 +1,5 @@
 import type { TreeHash } from '@kasakame/utils/testing'
-import { ZERO_HASH, append, buildNodes, fromHex, leaf, nullify, pathOf, peaks, rootOf, toHex } from '@kasakame/utils/testing'
+import { ZERO_HASH, append, buildNodes, fromHex, leaf, nullify, pathOf, pathToHex, peaks, rootOf, toHex } from '@kasakame/utils/testing'
 
 /** The oracle's view of a campaign tree. */
 export interface OracleState {
@@ -28,24 +28,12 @@ export interface OracleBulk {
   path: { siblings: string[]; top: string; lower: string[] }
 }
 
-/** One leaf as the oracle keeps it: the value plus the preimage fields used by path reads. */
-interface LeafRecord {
-  value: TreeHash
-  backer: string
-  amount: bigint
-  txid: string
-}
-
 /**
  * One reference tree per campaign, evaluated in process by the shared claim-tree reference.
  */
 export class ClaimTreeOracle {
-  private readonly leaves: LeafRecord[] = []
+  private readonly leaves: TreeHash[] = []
   private raised = 0n
-
-  private values(): TreeHash[] {
-    return this.leaves.map((record) => record.value)
-  }
 
   /**
    * Return the current frontier peaks.
@@ -53,7 +41,7 @@ export class ClaimTreeOracle {
    * @returns The current frontier peaks.
    */
   frontier(): OracleFrontier {
-    return { peaks: peaks(this.leaves.length, buildNodes(this.values())).map(toHex) }
+    return { peaks: peaks(this.leaves.length, buildNodes(this.leaves)).map(toHex) }
   }
 
   /**
@@ -65,12 +53,11 @@ export class ClaimTreeOracle {
    * @returns The resulting tree state.
    */
   append(backer: string, amount: bigint, txidHex: string): OracleState {
-    const result = append(this.values(), leaf(fromHex(backer), amount, fromHex(txidHex)))
-    const value = result.leaves.at(-1)
-    if (value === undefined) throw new Error('append returned no leaf')
-    this.leaves.push({ value, backer, amount, txid: txidHex })
+    const value = leaf(fromHex(backer), amount, fromHex(txidHex))
+    const { root } = append(this.leaves, value)
+    this.leaves.push(value)
     this.raised += amount
-    return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(root), raised: Number(this.raised) }
   }
 
   /**
@@ -80,12 +67,7 @@ export class ClaimTreeOracle {
    * @returns The refund path for the leaf.
    */
   path(k: number): OraclePath {
-    const path = pathOf(k, this.values())
-    return {
-      siblings: path.siblings.map(toHex),
-      top: path.top === null ? null : toHex(path.top),
-      lower: path.lower.map(toHex),
-    }
+    return pathToHex(pathOf(k, this.leaves))
   }
 
   /**
@@ -111,10 +93,8 @@ export class ClaimTreeOracle {
    * @returns The resulting tree state.
    */
   spend(k: number, amount: bigint): OracleState {
-    const result = nullify(k, this.values())
-    const record = this.leaves[k]
-    if (record === undefined) throw new Error('position out of range')
-    record.value = ZERO_HASH
+    const result = nullify(k, this.leaves)
+    this.leaves[k] = ZERO_HASH.slice()
     this.raised -= amount
     return { n: this.leaves.length, root: toHex(result.root), raised: Number(this.raised) }
   }
@@ -125,7 +105,7 @@ export class ClaimTreeOracle {
    * @returns The current tree state.
    */
   state(): OracleState {
-    return { n: this.leaves.length, root: toHex(rootOf(this.values())), raised: Number(this.raised) }
+    return { n: this.leaves.length, root: toHex(rootOf(this.leaves)), raised: Number(this.raised) }
   }
 
   /**
@@ -154,12 +134,8 @@ export class ClaimTreeOracle {
       path: { siblings: [], top: '', lower: [] },
     }
     if (record !== undefined) {
-      const path = pathOf(record.k, leaves)
-      result.path = {
-        siblings: path.siblings.map(toHex),
-        top: path.top === null ? '' : toHex(path.top),
-        lower: path.lower.map(toHex),
-      }
+      const path = pathToHex(pathOf(record.k, leaves))
+      result.path = { ...path, top: path.top ?? '' }
     }
     return result
   }

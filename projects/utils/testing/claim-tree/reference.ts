@@ -112,6 +112,18 @@ export function peakLevels(n: number): number[] {
 }
 
 /**
+ * One frontier peak value.
+ *
+ * @param nodes Prebuilt node levels.
+ * @param n Tree size.
+ * @param level Peak level.
+ * @returns The peak value.
+ */
+function peakAt(nodes: NodeLevels, n: number, level: number): TreeHash {
+  return mustGet(mustGet(nodes, level), (n >> level) - 1)
+}
+
+/**
  * Frontier peak values, ascending level.
  *
  * @param n Tree size.
@@ -119,7 +131,7 @@ export function peakLevels(n: number): number[] {
  * @returns The peaks.
  */
 export function peaks(n: number, nodes: NodeLevels): TreeHash[] {
-  return peakLevels(n).map((level) => mustGet(mustGet(nodes, level), (n >> level) - 1))
+  return peakLevels(n).map((level) => peakAt(nodes, n, level))
 }
 
 /**
@@ -238,11 +250,35 @@ export function pathOf(k: number, leaves: readonly TreeHash[]): LeafPath {
   const r = level
   const higher = peakLevels(n)
     .filter((peakLevel) => peakLevel > r)
-    .map((peakLevel) => mustGet(mustGet(nodes, peakLevel), (n >> peakLevel) - 1))
+    .map((peakLevel) => peakAt(nodes, n, peakLevel))
   const lower = peakLevels(n)
     .filter((peakLevel) => peakLevel < r)
-    .map((peakLevel) => mustGet(mustGet(nodes, peakLevel), (n >> peakLevel) - 1))
+    .map((peakLevel) => peakAt(nodes, n, peakLevel))
   return { siblings, top: higher.length > 0 ? fold(higher) : null, lower }
+}
+
+/** A leaf path serialized as hex. */
+export interface HexPath {
+  /** Sibling hashes, lowest level first. */
+  siblings: string[]
+  /** Fold of the higher peaks, or `null` when there are none. */
+  top: string | null
+  /** Lower peaks, ascending level. */
+  lower: string[]
+}
+
+/**
+ * Serialize a leaf path as hex.
+ *
+ * @param path Authentication path and fold markers.
+ * @returns The hex path.
+ */
+export function pathToHex(path: LeafPath): HexPath {
+  return {
+    siblings: path.siblings.map(toHex),
+    top: path.top === null ? null : toHex(path.top),
+    lower: path.lower.map(toHex),
+  }
 }
 
 /**
@@ -292,8 +328,6 @@ export interface NullifyResult {
   leaves: TreeHash[]
   /** Root after the null. */
   root: TreeHash
-  /** Hash calls the null model charges. */
-  hashes: number
 }
 
 /**
@@ -301,17 +335,14 @@ export interface NullifyResult {
  *
  * @param k Leaf position.
  * @param leaves Leaf values in position order.
- * @returns The new leaves, root, and hash count.
+ * @returns The new leaves and root.
  */
 export function nullify(k: number, leaves: readonly TreeHash[]): NullifyResult {
   const path = pathOf(k, leaves)
-  let hashes = 1
-  hashes += path.siblings.length + (path.top === null ? 0 : 1) + path.lower.length
   const root = combinePath(k, ZERO_HASH, path.siblings, path.top, path.lower)
-  hashes += path.siblings.length + (path.top === null ? 0 : 1) + path.lower.length
   const next = leaves.slice()
-  next[k] = ZERO_HASH
-  return { leaves: next, root, hashes }
+  next[k] = ZERO_HASH.slice()
+  return { leaves: next, root }
 }
 
 /**

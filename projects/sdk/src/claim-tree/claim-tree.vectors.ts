@@ -1,5 +1,5 @@
 /**
- * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with node scripts/generate-claimtree-vectors.ts.
+ * Committed claim-tree test vectors - DO NOT EDIT. Regenerate with npm run generate:vectors.
  */
 export interface ClaimTreeVectorExpect {
   n: number
