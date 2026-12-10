@@ -3,11 +3,18 @@ import { SdkError, campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchC
 import { isValidAddress } from 'algosdk'
 import { mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
+import { logCli } from '../../log.js'
 import type { CliOptions } from '../../options.js'
 
 export interface CampaignEntry {
   header: CampaignHeader
   status: CampaignStatus
+}
+
+/** Discovered campaign entries alongside the number of non-lookup read failures. */
+export interface CampaignList {
+  entries: CampaignEntry[]
+  failedCount: number
 }
 
 /** A resolved read address and its wallet name, empty unless it came from the stored wallet session. */
@@ -98,20 +105,41 @@ export async function readAddress(options: CliOptions): Promise<string> {
 }
 
 /**
- * List every discovered campaign with its derived status, sorted by app id.
+ * List every readable campaign with its derived status, sorted by app id, keeping partial results when some reads fail.
  *
- * @returns The campaign entries.
+ * @returns Readable campaign entries and the count of failed non-lookup reads.
  */
-export async function listCampaignEntries(): Promise<CampaignEntry[]> {
+export async function listCampaignEntries(): Promise<CampaignList> {
   const nowSeconds = await fetchChainTimestamp()
   const entries: CampaignEntry[] = []
+  let failedCount = 0
+  let firstFailure: Error | undefined
   for (const appId of await fetchCampaignIds()) {
     try {
       const header = await fetchCampaignHeader(appId)
       entries.push({ header, status: campaignStatus(header, nowSeconds) })
     } catch (error) {
-      if (!isNotFound(error)) throw error
+      if (isNotFound(error)) {
+        logCli('debug', 'campaign.lookup.skipped', { appId: appId.toString() })
+        continue
+      }
+      failedCount += 1
+      firstFailure ??= error instanceof Error ? error : new Error(String(error))
+      logCli('warn', 'campaign.read.failed', { appId: appId.toString(), error })
     }
   }
-  return entries.sort((a, b) => Number(a.header.id - b.header.id))
+  if (entries.length === 0 && firstFailure !== undefined) throw firstFailure
+  entries.sort((a, b) => Number(a.header.id - b.header.id))
+  return { entries, failedCount }
+}
+
+/**
+ * Print a short note when one or more campaigns could not be read while building a listing.
+ *
+ * @param failedCount Number of campaigns that failed to read.
+ */
+export function printSkippedCampaignsNote(failedCount: number): void {
+  if (failedCount === 0) return
+  const noun = failedCount === 1 ? 'campaign' : 'campaigns'
+  console.log(`Note: ${String(failedCount)} ${noun} could not be read from the indexer; results may be incomplete.`)
 }

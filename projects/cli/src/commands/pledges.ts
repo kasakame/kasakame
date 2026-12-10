@@ -4,7 +4,7 @@ import type { CommandContext } from './context.js'
 import { cliErrorMessage } from './shared/error-messages.js'
 import { describeStatus, formatAlgo, formatDeadline, pledgeAction, printTable, progress } from './shared/format.js'
 import type { CampaignEntry } from './shared/lookup.js'
-import { listCampaignEntries, readAddress } from './shared/lookup.js'
+import { listCampaignEntries, printSkippedCampaignsNote, readAddress } from './shared/lookup.js'
 
 /**
  * List the address's live pledges and the action each campaign allows now.
@@ -19,8 +19,11 @@ export async function runPledges(context: CommandContext): Promise<number> {
   progress(`Searching ${options.network} for live pledges by ${address}…`)
 
   let result: { rows: string[][]; multiple: boolean }
+  let failedCount: number
   try {
-    result = await pledgeRows(await listCampaignEntries(), address, readOnly)
+    const listed = await listCampaignEntries()
+    ;({ failedCount } = listed)
+    result = await pledgeRows(listed.entries, address, readOnly)
   } catch (error) {
     throw Object.assign(new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`), { cause: error })
   }
@@ -38,6 +41,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
   if (!readOnly && result.multiple) {
     console.log('Use --all to act on every pledge.')
   }
+  printSkippedCampaignsNote(failedCount)
   return 0
 }
 

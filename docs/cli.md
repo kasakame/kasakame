@@ -19,8 +19,8 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 
 | Command | Role | Key rules |
 | --- | --- | --- |
-| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands (`withdraw`/`refund`) for the active signer, or state-only with `--address`. |
-| `campaigns` | Read | Lists campaigns created by the signer (or `--address` state-only). |
+| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands (`withdraw`/`refund`) for the active signer, or state-only with `--address`. Keeps readable campaigns when individual reads fail and notes skipped counts (exits non-zero if all reads fail). |
+| `campaigns` | Read | Lists campaigns created by the signer (or `--address` state-only). Keeps readable campaigns when individual reads fail and notes skipped counts (exits non-zero if all reads fail). |
 | `refund <appId>` | Backer write | Refunds live pledges from a failed campaign (before or after delete). Requires `--pledge <k>` or `--all` if > 1 live pledge; reports partial failures and continues remaining pledges. |
 | `withdraw <appId>` | Backer write | Cancels live pledges while open before deadline (subject to final-day goal protection). Same `--pledge`/`--all` and partial-failure rules as `refund`. |
 | `claim <appId>` | Creator write | Claims `paidIn - paidOut` after deadline on a funded campaign (creator only, once). |
@@ -67,7 +67,7 @@ TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `
 
 Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured JSON diagnostics (`[sdk:<level>] <event> {...}` and `[cli:<level>] <event> {...}`) to stderr. AlgoKit stays pinned to `warningConsoleLogger` so only KasaKame's structured loggers emit diagnostics; the SDK event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
 
-At `--log-level debug`, CLI lifecycle events include `cli.start`, `network.configured`, `wallet.bridge.fallback`, `session.close.failed`, and `cli.exit` (no mnemonics, signers, or tokens enter any event). Failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
+At `--log-level debug`, CLI lifecycle events include `cli.start`, `network.configured`, `wallet.bridge.fallback`, `session.close.failed`, `campaign.lookup.skipped`, and `cli.exit` (no mnemonics, signers, or tokens enter any event); non-lookup campaign read failures log `campaign.read.failed` at `warn`. Failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
 
 ```text
 Error: Another pledge or refund landed first. Retry the command.
