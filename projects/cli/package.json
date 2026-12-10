@@ -1,6 +1,6 @@
 {
   "name": "@kasakame/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Alessio Di Domenico",
     "email": "alessio.661@hotmail.it"
@@ -59,20 +59,17 @@
   "dependencies": {
     "@algorandfoundation/algokit-utils": "^9.0.0",
     "@algorandfoundation/xhd-wallet-api": "^1.0.3",
-    "@kasakame/sdk": "^0.3.0",
+    "@kasakame/constants": "^0.2.0",
+    "@kasakame/sdk": "^0.4.0",
     "@perawallet/walletconnect": "^1.0.3",
     "algosdk": "^3.9.0",
     "bip39": "^3.1.2",
     "libsodium-wrappers-sumo": "0.7.15",
     "qrcode-terminal": "^0.12.0"
   },
-  "peerDependencies": {
-    "@kasakame/constants": "^0.2.0"
-  },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
-    "@kasakame/constants": "file:../constants",
     "@kasakame/contracts": "^0.3.0",
     "@kasakame/utils": "file:../utils",
     "@types/node": "^24.0.0",

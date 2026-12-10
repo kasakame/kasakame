@@ -4,10 +4,10 @@ Escape-hatch CLI for [kasakame](https://github.com/kasakame/kasakame), a non-cus
 
 ## Install
 
-Node.js 24 or newer (`@kasakame/constants@^0.2.0` is a peer dependency):
+Node.js 24 or newer:
 
 ```bash
-npm install --global @kasakame/cli @kasakame/constants
+npm install --global @kasakame/cli
 kasakame --help
 ```
 
