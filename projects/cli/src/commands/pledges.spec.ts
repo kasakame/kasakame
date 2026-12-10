@@ -1,5 +1,7 @@
 import type * as Sdk from '@kasakame/sdk'
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCliLogLevel } from '../log.js'
 import { runPledges } from './pledges.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext, leaf } from './test-fixtures.js'
 
@@ -33,6 +35,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setCliLogLevel(undefined)
   vi.restoreAllMocks()
 })
 
@@ -169,6 +172,33 @@ describe('runPledges', () => {
 
     await expect(runPledges(commandContext({ command: 'pledges', signer: 'wallet' }))).rejects.toThrow(
       'No active wallet session. Run `kasakame login` first, or pass --address',
+    )
+  })
+
+  it('keeps readable pledges when one campaign read fails and one is not found', async () => {
+    setCliLogLevel('debug')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
+      if (id === 1n) return Promise.resolve(HEADER)
+      if (id === 2n) return Promise.reject(new SdkError('lookup', 'not found', { code: 'campaign-not-found' }))
+      return Promise.reject(new Error('indexer timeout'))
+    })
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] campaign.lookup.skipped {"appId":"2"}')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"3","error":{"name":"Error","message":"indexer timeout"}}',
+    )
+  })
+
+  it('wraps indexer failures when every campaign header fails to read', async () => {
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(new Error('indexer down'))
+
+    await expect(runPledges(commandContext({ command: 'pledges' }))).rejects.toThrow(
+      'Could not read pledges from the indexer: indexer down',
     )
   })
 

@@ -1,7 +1,7 @@
 import type { CommandContext } from './context.js'
 import { cliErrorMessage } from './shared/error-messages.js'
 import { campaignAction, describeStatus, formatAlgo, formatDeadline, printTable, progress } from './shared/format.js'
-import { listCampaignEntries, readAddress } from './shared/lookup.js'
+import { listCampaignEntries, printSkippedCampaignsNote, readAddress } from './shared/lookup.js'
 
 /**
  * List the campaigns the address created and the action each one allows now.
@@ -19,8 +19,11 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
   if (!readOnly) headers.push('action')
 
   let rows: string[][]
+  let failedCount: number
   try {
-    rows = (await listCampaignEntries())
+    const listed = await listCampaignEntries()
+    ;({ failedCount } = listed)
+    rows = listed.entries
       .filter(({ header }) => header.creator === address)
       .map(({ header, status }) => {
         const row = [
@@ -44,5 +47,6 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
     rows,
     readOnly ? "Read-only view; claim and delete need the creator's wallet." : undefined,
   )
+  printSkippedCampaignsNote(failedCount)
   return 0
 }

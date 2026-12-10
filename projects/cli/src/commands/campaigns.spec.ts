@@ -1,6 +1,7 @@
 import type * as Sdk from '@kasakame/sdk'
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCliLogLevel } from '../log.js'
 import { runCampaigns } from './campaigns.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext } from './test-fixtures.js'
 
@@ -36,6 +37,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setCliLogLevel(undefined)
   vi.restoreAllMocks()
 })
 
@@ -106,7 +108,8 @@ describe('runCampaigns', () => {
     expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\sdelete$/u))
   })
 
-  it('skips ids the indexer does not know', async () => {
+  it('skips ids the indexer does not know and logs at debug', async () => {
+    setCliLogLevel('debug')
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
       if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
@@ -117,13 +120,55 @@ describe('runCampaigns', () => {
 
     expect(console.log).toHaveBeenCalledWith('Campaigns created by BACKER on testnet:')
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Note:'))
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] campaign.lookup.skipped {"appId":"2"}')
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] campaign.lookup.skipped {"appId":"3"}')
   })
 
-  it('wraps indexer failures', async () => {
+  it('keeps readable campaigns when one read fails and prints a short note', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
+      if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
+      return Promise.reject(new Error('logic eval error: pc=42'))
+    })
+
+    expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith('Campaigns created by BACKER on testnet:')
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('logic eval error'))
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"logic eval error: pc=42"}}',
+    )
+  })
+
+  it('pluralizes the skipped note when several campaign reads fail', async () => {
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n, 3n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => {
+      if (id === 1n) return Promise.resolve(header({ creator: 'BACKER', raisedMicroAlgos: 0n }))
+      return Promise.reject(new Error('indexer 503'))
+    })
+
+    expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read from the indexer; results may be incomplete.')
+  })
+
+  it('wraps indexer failures when every discovered campaign fails to read', async () => {
     sdkMocks.fetchCampaignHeader.mockRejectedValue(new Error('indexer down'))
 
     await expect(runCampaigns(commandContext({ command: 'campaigns' }))).rejects.toThrow(
       'Could not read campaigns from the indexer: indexer down',
+    )
+  })
+
+  it('normalizes non-Error read failures when every campaign fails', async () => {
+    sdkMocks.fetchCampaignHeader.mockRejectedValue('gateway timeout')
+
+    await expect(runCampaigns(commandContext({ command: 'campaigns' }))).rejects.toThrow(
+      'Could not read campaigns from the indexer: gateway timeout',
     )
   })
 
