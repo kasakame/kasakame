@@ -245,4 +245,34 @@ describe('run', () => {
     expect(await run(['refund', '123'])).toBe(1)
     expect(close).toHaveBeenCalledOnce()
   })
+
+  it('logs command start, close failure, and preserved exit code at debug without leaking secrets', async () => {
+    const close = vi.fn<(...args: unknown[]) => unknown>(() => Promise.reject(new Error('relay closed')))
+    openCliSessionMock.mockResolvedValue({ wallet: { address: 'ADDRESS', signer: vi.fn<(...args: unknown[]) => unknown>() }, close })
+    runRefundMock.mockImplementation(async (context: CommandContext) => {
+      await context.session()
+      return 0
+    })
+
+    expect(await run(['refund', '123', '--signer', 'mnemonic', '--mnemonic-file', '/secret/phrase.txt', '--log-level', 'debug'])).toBe(0)
+
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:debug] cli.start {"command":"refund","network":"testnet","appId":"123","dryRun":false}',
+    )
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] session.close.failed {"error":{"name":"Error","message":"relay closed"}}')
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] cli.exit {"command":"refund","exitCode":0}')
+    const output = vi.mocked(console.error).mock.calls.flat().join('\n')
+    expect(output).not.toContain('mnemonic')
+    expect(output).not.toContain('phrase.txt')
+    expect(output).not.toContain('signer')
+  })
+
+  it('logs command exit code 1 when a command fails at debug', async () => {
+    runLoginMock.mockRejectedValue(new Error('relay down'))
+
+    expect(await run(['login', '--verbose'])).toBe(1)
+
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] cli.start {"command":"login","network":"testnet","dryRun":false}')
+    expect(console.error).toHaveBeenCalledWith('[cli:debug] cli.exit {"command":"login","exitCode":1}')
+  })
 })

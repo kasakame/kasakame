@@ -1,5 +1,6 @@
 import type { SignerSession } from '../auth/open-session.js'
 import { openCliSession } from '../auth/open-session.js'
+import { logCli } from '../log.js'
 import type { CliOptions } from '../options.js'
 
 /** Per-invocation command state: parsed options plus a signer opened on first use. */
@@ -35,9 +36,8 @@ export function createCommandContext(options: CliOptions): OpenCommandContext {
       try {
         const session = await pending
         await session.close()
-        // eslint-disable-next-line no-restricted-syntax -- the command result owns the exit code; a close failure must not change it.
-      } catch {
-        // The command result already decides the exit code; a failed open or close must not change it.
+      } catch (error) {
+        logCli('debug', 'session.close.failed', { error })
       }
     },
   }

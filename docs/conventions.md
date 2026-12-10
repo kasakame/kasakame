@@ -103,6 +103,7 @@ projects/sdk/
 projects/cli/src/
 ├── index.ts           Process entry
 ├── options.ts         Shared CliOptions and command/network/signer types
+├── log.ts             Shared CLI/SDK structured log writer and level filter
 ├── app/               run.ts, parse.ts, usage.ts, network.ts
 ├── commands/          one module per command, index.ts, test-fixtures.ts, shared/
 └── auth/              open-session.ts, mnemonic/, wallet/

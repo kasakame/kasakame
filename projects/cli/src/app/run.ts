@@ -14,6 +14,7 @@ import {
   runWithdraw,
 } from '../commands/index.js'
 import { reportFailure } from '../commands/shared/error-messages.js'
+import { logCli, setCliLogLevel } from '../log.js'
 import type { CliOptions } from '../options.js'
 import { configureNetwork } from './network.js'
 import { parseCliOptions } from './parse.js'
@@ -73,14 +74,27 @@ export async function run(argv: string[]): Promise<number> {
 
   let options: CliOptions | undefined
   let context: ReturnType<typeof createCommandContext> | undefined
+  let exitCode = 1
   try {
     options = parseCliOptions(argv)
+    setCliLogLevel(options.logLevel)
+    logCli('debug', 'cli.start', {
+      command: options.command,
+      network: options.network,
+      ...(options.appId === undefined ? {} : { appId: options.appId.toString() }),
+      dryRun: options.dryRun,
+    })
     context = createCommandContext(options)
-    return await dispatch(options, context)
+    exitCode = await dispatch(options, context)
+    return exitCode
   } catch (error) {
     reportFailure('Error', error, options)
-    return 1
+    return exitCode
   } finally {
     await context?.close()
+    if (options !== undefined) {
+      logCli('debug', 'cli.exit', { command: options.command, exitCode })
+    }
+    setCliLogLevel(undefined)
   }
 }

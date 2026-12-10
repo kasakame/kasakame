@@ -1,8 +1,9 @@
 import type * as Sdk from '@kasakame/sdk'
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCliLogLevel } from '../log.js'
 import type { CliOptions } from '../options.js'
-import { configureNetwork, createSdkLogWriter, serializeLogContext } from './network.js'
+import { configureNetwork } from './network.js'
 
 const algorandMocks = vi.hoisted(() => {
   const testnet = { network: 'testnet' }
@@ -51,7 +52,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setCliLogLevel(undefined)
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe('configureNetwork', () => {
@@ -61,9 +64,13 @@ describe('configureNetwork', () => {
     expect(configureConfigMock).toHaveBeenCalledWith({ logger: warningLogger })
   })
 
-  it('writes all diagnostics at debug', () => {
+  it('writes all diagnostics at debug and logs the network configuration', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    configureNetwork(options({ logLevel: 'debug' }))
+    configureNetwork(options({ logLevel: 'debug', registryAppId: 3n, vaultAppId: 2n }))
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[cli:debug] network.configured {"network":"testnet","registryAppId":"3","vaultAppId":"2","logLevel":"debug"}',
+    )
 
     const logger = configureSdkMock.mock.calls[0]?.[1]
     assert(logger !== undefined)
@@ -157,64 +164,5 @@ describe('configureNetwork', () => {
       registryAppId: 0n,
       vaultAppId: 0n,
     })
-  })
-})
-
-describe('serializeLogContext', () => {
-  it('serializes bigint, Error with cause, shared references, and circular structures', () => {
-    const shared = { amount: 500n }
-    const circular: Record<string, unknown> = { label: 'loop' }
-    circular.self = circular
-    const list: unknown[] = [1n]
-    list.push(list)
-    const nestedError = new Error('outer', { cause: new Error('inner') })
-
-    const parsed: unknown = JSON.parse(
-      serializeLogContext({
-        first: shared,
-        second: shared,
-        circular,
-        list,
-        nestedError,
-        bareError: new Error('plain'),
-        empty: null,
-      }),
-    )
-
-    expect(parsed).toStrictEqual({
-      first: { amount: '500' },
-      second: { amount: '500' },
-      circular: { label: 'loop', self: '[Circular]' },
-      list: ['1', '[Circular]'],
-      nestedError: { name: 'Error', message: 'outer', cause: { name: 'Error', message: 'inner' } },
-      bareError: { name: 'Error', message: 'plain' },
-      empty: null,
-    })
-  })
-})
-
-describe('createSdkLogWriter', () => {
-  it('swallows sink and serialization failures without throwing', () => {
-    const throwingSink = createSdkLogWriter(() => {
-      throw new Error('EPIPE')
-    })
-    const poisoned: Record<string, unknown> = {}
-    Object.defineProperty(poisoned, 'boom', {
-      enumerable: true,
-      get() {
-        throw new Error('getter failed')
-      },
-    })
-    const safeLines: string[] = []
-    const writer = createSdkLogWriter((line) => {
-      safeLines.push(line)
-    })
-
-    expect(() => {
-      throwingSink.info('sdk.configured')
-      writer.error('refund.failed', poisoned)
-      writer.debug('refund.reroute', { appId: 42n })
-    }).not.toThrow()
-    expect(safeLines).toStrictEqual(['[sdk:debug] refund.reroute {"appId":"42"}'])
   })
 })
