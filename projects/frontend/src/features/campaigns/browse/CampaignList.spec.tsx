@@ -109,6 +109,27 @@ describe('CampaignList', () => {
     expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
   })
 
+  it('keeps cached campaigns visible when the background refresh fails', async () => {
+    setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockRejectedValue(new Error('boom'))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(screen.getByText('#1')).toBeInTheDocument()
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
+    expect(screen.getByText('#1')).toBeInTheDocument()
+    expect(screen.queryByText(/Failed to load campaigns/u)).not.toBeInTheDocument()
+  })
+
+  it('shows the error when an empty cached list cannot refresh', async () => {
+    setCachedCampaigns({ campaigns: [], nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockRejectedValue(new Error('boom'))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
+  })
+
   it('paints cached campaigns instantly without loading', () => {
     setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
     let resolveRefresh: ((value: CampaignListResult) => void) | undefined

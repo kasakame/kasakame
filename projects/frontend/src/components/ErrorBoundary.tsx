@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import React from 'react'
+import { logError } from '../lib/log'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -24,6 +25,14 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     return { hasError: true, error }
   }
 
+  override componentDidCatch(error: Error): void {
+    logError('render', error)
+  }
+
+  private readonly retry = () => {
+    this.setState({ hasError: false, error: null })
+  }
+
   override render(): ReactNode {
     if (this.state.hasError) {
       // You can render any custom fallback UI
@@ -35,6 +44,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
               <p className="py-6">
                 {this.state.error?.message.includes('Attempt to get default algod configuration') ? CONFIG_HINT : this.state.error?.message}
               </p>
+              <button
+                type="button"
+                className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
+                onClick={this.retry}
+              >
+                Retry
+              </button>
             </div>
           </div>
         </div>

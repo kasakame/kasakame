@@ -7,6 +7,7 @@ import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
 import { logError } from '../../../lib/log'
+import type { WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, fetchVaultBox, fetchVaultConfig, refund } from '../../../lib/transaction'
 import { required } from '../../../test/required'
 import type { WalletManagerMock } from '../../../test/wallet'
@@ -170,6 +171,110 @@ describe('CampaignDetail', () => {
     expect(screen.getByText(/Loading campaign/u)).toBeInTheDocument()
     required(resolveLoad, 'campaign was not requested')(viewModel('open'))
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
+  })
+
+  it('resets the view when the campaign id changes', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('open'))
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
+
+    getCampaignMock.mockReturnValue(new Promise(() => {}))
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+
+    expect(await screen.findByText(/Loading campaign/u)).toBeInTheDocument()
+    expect(screen.queryByText('Campaign #42')).not.toBeInTheDocument()
+  })
+
+  it('ignores a slow read for a campaign the user already left', async () => {
+    let resolveFirst: ((value: CampaignViewModel) => void) | undefined
+    getCampaignMock.mockReturnValueOnce(
+      new Promise<CampaignViewModel>((resolve) => {
+        resolveFirst = resolve
+      }),
+    )
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    getCampaignMock.mockResolvedValueOnce({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveFirst, 'first campaign was not requested')(viewModel('open'))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Campaign #42')).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+  })
+
+  it('ignores a failed read for a campaign the user already left', async () => {
+    let rejectFirst: ((reason: unknown) => void) | undefined
+    getCampaignMock.mockReturnValueOnce(
+      new Promise<CampaignViewModel>((_, reject) => {
+        rejectFirst = reject
+      }),
+    )
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    getCampaignMock.mockResolvedValueOnce({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(rejectFirst, 'first campaign was not requested')(new Error('boom'))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(/Failed to load campaign/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+  })
+
+  it('keeps the newer refresh when an older one lands late', async () => {
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'Initial' }))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await screen.findByText('Initial')
+
+    let resolveFirst: ((value: CampaignViewModel) => void) | undefined
+    getCampaignMock.mockReturnValueOnce(
+      new Promise<CampaignViewModel>((resolve) => {
+        resolveFirst = resolve
+      }),
+    )
+    await user.click(screen.getByText('PLEDGE_FORM'))
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'Newer' }))
+    await user.click(screen.getByText('PLEDGE_FORM'))
+    expect(await screen.findByText('Newer')).toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveFirst, 'first refresh was not requested')(viewModel('open', { title: 'Older' }))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Older')).not.toBeInTheDocument()
+    expect(screen.getByText('Newer')).toBeInTheDocument()
+  })
+
+  it('ignores a failed refresh that lands after a newer one', async () => {
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'Initial' }))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await screen.findByText('Initial')
+
+    let rejectFirst: ((reason: unknown) => void) | undefined
+    getCampaignMock.mockReturnValueOnce(
+      new Promise<CampaignViewModel>((_, reject) => {
+        rejectFirst = reject
+      }),
+    )
+    await user.click(screen.getByText('PLEDGE_FORM'))
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'Newer' }))
+    await user.click(screen.getByText('PLEDGE_FORM'))
+    expect(await screen.findByText('Newer')).toBeInTheDocument()
+
+    await act(async () => {
+      required(rejectFirst, 'first refresh was not requested')(new Error('boom'))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(/Could not refresh data/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Newer')).toBeInTheDocument()
   })
 
   it('renders the campaign once loaded', async () => {
@@ -501,6 +606,30 @@ describe('CampaignDetail', () => {
     expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
   })
 
+  it('shows and retries the leaves error on a deleted campaign', async () => {
+    getCampaignMock.mockResolvedValue({
+      id: APP_ID,
+      creator: 'CREATOR',
+      title: 'Sunk costs',
+      metadataUri: '',
+      goalMicroAlgos: 10_000_000n,
+      raisedMicroAlgos: 1_000_000n,
+      deadlineSeconds: 999_999_999n,
+      status: 'failed',
+      claimed: false,
+      deleted: true,
+    } satisfies CampaignViewModel)
+    fetchMyLeavesMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([])
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Could not load your pledges.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(screen.queryByText('Could not load your pledges.')).not.toBeInTheDocument()
+    })
+  })
+
   it('navigates back after a successful delete', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'] })
@@ -513,6 +642,28 @@ describe('CampaignDetail', () => {
     expect(deleteCampaignMock).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
     expect(onBack).toHaveBeenCalled()
+  })
+
+  it('does not navigate back when unmounted while the delete is signing', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    let resolveDelete: ((value: WriteConfirmation) => void) | undefined
+    deleteCampaignMock.mockReturnValue(
+      new Promise<WriteConfirmation>((resolve) => {
+        resolveDelete = resolve
+      }),
+    )
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    const { unmount } = render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    unmount()
+    await act(async () => {
+      required(resolveDelete, 'delete was not submitted')({ txIds: ['DELETETX'] })
+      await Promise.resolve()
+    })
+    expect(onBack).not.toHaveBeenCalled()
   })
 
   it('shows an error when the indexer fetch throws', async () => {

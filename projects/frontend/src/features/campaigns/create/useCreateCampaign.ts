@@ -1,32 +1,29 @@
-import {
-  MAX_CAMPAIGN_DURATION_SECONDS,
-  MAX_GOAL_MICRO_ALGOS,
-  MAX_METADATA_URI_BYTES,
-  MAX_TITLE_BYTES,
-  MIN_CAMPAIGN_DURATION_SECONDS,
-  SECONDS_PER_DAY,
-} from '@kasakame/constants'
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import type { SdkError } from '@kasakame/sdk'
 import { classifyError } from '@kasakame/sdk'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
-import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
-import { codeMessage, errorMessage } from '../../../lib/errors'
-import { formatDeadline, parseAlgoToMicroAlgos, toDateTimeLocal } from '../../../lib/format'
+import { codeMessage } from '../../../lib/errors'
+import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
-import { createCampaign, registerCampaign } from '../../../lib/transaction'
+import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
+import type { PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
+import {
+  DEADLINE_BUFFER_SECONDS,
+  DEFAULT_DURATION_DAYS,
+  MAX_DURATION_DAYS,
+  MIN_DURATION_DAYS,
+  createFailure,
+  parseDeadline,
+  uploadAttachments,
+  validateCreate,
+} from './submission'
 
-// Keep in sync with Campaign.MIN_DURATION_SECONDS and MAX_DURATION_SECONDS.
-const MIN_DURATION_DAYS = MIN_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
-const MAX_DURATION_DAYS = MAX_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
-const DEFAULT_DURATION_DAYS = 30
-// The create transaction lands in a later block, so keep a margin over the 24-hour minimum.
-const DEADLINE_BUFFER_SECONDS = 300
-const MILLIS_PER_SECOND = 1000
 // Matches the backend upload body cap.
 export const MAX_COVER_BYTES = 5_242_880
 
@@ -58,33 +55,15 @@ function retryRegistrationMessage(appId: bigint, error: unknown): string {
 }
 
 /**
- * Parse a `datetime-local` value as a local date and time.
+ * Cover selection with the local size cap.
  *
- * @param value The input value.
- * @returns UNIX seconds, or undefined when the value is empty or invalid.
+ * @param file Chosen file, or null when the picker was cleared.
+ * @returns The accepted file and any size message.
  */
-export function parseDeadline(value: string): bigint | undefined {
-  if (value === '') return undefined
-  const milliseconds = new Date(value).getTime()
-  if (!Number.isFinite(milliseconds)) return undefined
-  return BigInt(Math.floor(milliseconds / MILLIS_PER_SECOND))
-}
-
-interface ValidationError {
-  message: string
-}
-
-interface ValidatedForm {
-  goalMicroAlgos: bigint
-  chosenDeadline: bigint
-}
-
-interface UploadError {
-  message: string
-}
-
-interface UploadedMetadata {
-  metadataUri: string
+function coverSelection(file: File | null): { file: File | null; message: string | null } {
+  return file !== null && file.size > MAX_COVER_BYTES
+    ? { file: null, message: 'Cover images must be 5 MiB or smaller.' }
+    : { file, message: null }
 }
 
 export interface CreateCampaignState {
@@ -109,6 +88,7 @@ export interface CreateCampaignState {
   maxDeadline: string | undefined
   handleSubmit: () => Promise<void>
   handleRetryRegistration: () => Promise<void>
+  handleDeleteUnregistered: () => Promise<void>
   handleDismissRegistration: () => void
 }
 
@@ -131,15 +111,23 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [unregistered, setUnregistered] = useState<{ appId: bigint } | null>(null)
+  const deadlineEdited = useRef(false)
+
+  const storageScope = (address: string): PendingRegistrationScope => ({
+    network: activeNetworkConfig.caipChainId ?? '',
+    registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
+    address,
+  })
 
   const selectImageFile = (file: File | null) => {
-    if (file !== null && file.size > MAX_COVER_BYTES) {
-      setImageFile(null)
-      setMessage('Cover images must be 5 MiB or smaller.')
-      return
-    }
-    setMessage(null)
-    setImageFile(file)
+    const selection = coverSelection(file)
+    setImageFile(selection.file)
+    setMessage(selection.message)
+  }
+
+  const selectDeadline = (value: string) => {
+    deadlineEdited.current = true
+    setDeadline(value)
   }
 
   const canSubmit =
@@ -152,20 +140,33 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     Boolean(activeAddress && transactionSigner)
 
   useEffect(() => {
+    let cancelled = false
     void fetchChainTimestamp()
       .then((now) => {
+        if (cancelled) return
         setChainNow(now)
-        setDeadline(toDateTimeLocal(now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)))
+        // Keep a deadline the user already typed; the chain time only sets the default.
+        if (!deadlineEdited.current) setDeadline(toDateTimeLocal(now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)))
       })
       .catch(() => {
-        setMessage('Could not read the chain time. Reload the page and try again.')
+        if (!cancelled) setMessage('Could not read the chain time. Reload the page and try again.')
       })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
-    const pending = loadPendingRegistration()
-    setUnregistered(pending !== null && pending.creator === activeAddress ? { appId: pending.appId } : null)
-  }, [activeAddress])
+    setUnregistered(
+      activeAddress === null
+        ? null
+        : loadPendingRegistration({
+            network: activeNetworkConfig.caipChainId ?? '',
+            registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
+            address: activeAddress,
+          }),
+    )
+  }, [activeAddress, activeNetworkConfig.caipChainId])
 
   const chosenDeadlinePreview = parseDeadline(deadline)
   const deadlinePreview = chosenDeadlinePreview === undefined ? undefined : formatDeadline(chosenDeadlinePreview)
@@ -174,63 +175,9 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const maxDeadline = chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY))
 
   const handleCreateError = (error: unknown, fallback?: string) => {
-    logError('create', error)
-    const kind = classifyError(error).type
-    if (kind === 'session') {
-      if (activeWallet) {
-        void disconnectQuietly(activeWallet)
-        setMessage('Wallet session expired. Connect your wallet again to continue.')
-      } else {
-        setMessage('Wallet session expired. Disconnect and reconnect your wallet, then try again.')
-      }
-    } else {
-      setMessage(fallback ?? errorMessage(error, 'create'))
-    }
-  }
-
-  const validateForm = async (): Promise<ValidatedForm | ValidationError> => {
-    if (new TextEncoder().encode(title).length > MAX_TITLE_BYTES) {
-      return { message: `Title must be ${String(MAX_TITLE_BYTES)} bytes or fewer.` }
-    }
-    const goalMicroAlgos = parseAlgoToMicroAlgos(goal)
-    if (goalMicroAlgos <= 0n) return { message: 'Goal must be greater than zero.' }
-    if (goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) return { message: 'Goal must be 10 billion ALGO or less.' }
-    const now = await fetchChainTimestamp()
-    const chosenDeadline = parseDeadline(deadline) ?? now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)
-    if (deadline === '') setDeadline(toDateTimeLocal(chosenDeadline))
-    const earliestDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
-    const latestDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
-    if (chosenDeadline < earliestDeadline) return { message: 'End date must be at least 1 day from now.' }
-    if (chosenDeadline > latestDeadline) return { message: `End date must be ${String(MAX_DURATION_DAYS)} days or less from now.` }
-    return { goalMicroAlgos, chosenDeadline }
-  }
-
-  const uploadAttachments = async (address: string, cover: File): Promise<UploadedMetadata | UploadError> => {
-    try {
-      const sign = adaptSignData(signData)
-      const signTxn = adaptSignTransaction(signTransactions)
-      const baseUrl = backendUrl()
-      const chainId = activeNetworkConfig.caipChainId
-      const coverUri = await uploadCover({ baseUrl, address, chainId, sign, signTxn, file: cover })
-      const metadataUri = await uploadMetadata({
-        baseUrl,
-        address,
-        chainId,
-        sign,
-        signTxn,
-        name: title.trim(),
-        description: description.trim(),
-        image: coverUri,
-        category,
-      })
-      if (new TextEncoder().encode(metadataUri).length > MAX_METADATA_URI_BYTES) {
-        return { message: `Metadata URI must be ${String(MAX_METADATA_URI_BYTES)} bytes or fewer.` }
-      }
-      return { metadataUri }
-    } catch (error) {
-      /* v8 ignore next - upload helpers throw Error; the String fallback is defensive. */
-      return { message: error instanceof Error ? error.message : String(error) }
-    }
+    const failure = createFailure(error, Boolean(activeWallet), fallback)
+    if (failure.disconnect && activeWallet) void disconnectQuietly(activeWallet)
+    setMessage(failure.message)
   }
 
   const handleSubmit = async () => {
@@ -244,13 +191,22 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setBusy(true)
     setMessage(null)
     try {
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      const validated = await validateForm()
+      const validated = await validateCreate({ title, description, goal, deadline, address: activeAddress })
       if ('message' in validated) {
         setMessage(validated.message)
         return
       }
-      const uploaded = await uploadAttachments(activeAddress, imageFile)
+      await ensureLiveSessionFor(getWalletManager(), activeWallet)
+      const uploaded = await uploadAttachments({
+        address: activeAddress,
+        chainId: activeNetworkConfig.caipChainId,
+        signData,
+        signTransactions,
+        title,
+        description,
+        category,
+        file: imageFile,
+      })
       if ('message' in uploaded) {
         setMessage(uploaded.message)
         return
@@ -264,12 +220,12 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       )
       if (!result.registration.ok) {
         logError('create-register', result.registration.error)
-        savePendingRegistration({ appId: result.appId, creator: activeAddress })
+        savePendingRegistration(storageScope(activeAddress), result.appId)
         setUnregistered({ appId: result.appId })
         setMessage(registrationFailureMessage(result.registration.error))
         return
       }
-      clearPendingRegistration()
+      clearPendingRegistration(storageScope(activeAddress))
       onCreated(result.appId)
     } catch (error) {
       handleCreateError(error)
@@ -286,7 +242,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     try {
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
       await registerCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
-      clearPendingRegistration()
+      clearPendingRegistration(storageScope(activeAddress))
       setUnregistered(null)
       onCreated(unregistered.appId)
     } catch (error) {
@@ -296,8 +252,29 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     }
   }
 
+  // Delete recovery: a campaign whose registration cannot succeed still holds the creator's ALGO.
+  const handleDeleteUnregistered = async () => {
+    /* v8 ignore next -- the delete button only renders with a pending app id and a live signer */
+    if (!unregistered || !activeAddress) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      await ensureLiveSessionFor(getWalletManager(), activeWallet)
+      await deleteCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
+      clearPendingRegistration(storageScope(activeAddress))
+      setUnregistered(null)
+      setMessage('Unregistered campaign deleted. The locked ALGO returns to your wallet.')
+    } catch (error) {
+      handleCreateError(error, 'Could not delete the unregistered campaign. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleDismissRegistration = () => {
-    clearPendingRegistration()
+    /* v8 ignore next -- the dismiss button only renders for a connected wallet */
+    if (activeAddress === null) return
+    clearPendingRegistration(storageScope(activeAddress))
     setUnregistered(null)
   }
 
@@ -313,7 +290,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     goal,
     setGoal,
     deadline,
-    setDeadline,
+    setDeadline: selectDeadline,
     busy,
     message,
     unregistered,
@@ -323,6 +300,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     maxDeadline,
     handleSubmit,
     handleRetryRegistration,
+    handleDeleteUnregistered,
     handleDismissRegistration,
   }
 }

@@ -54,11 +54,13 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         title={title}
         windowInfo={detail.windowInfo}
         leaves={detail.leaves}
+        leavesError={detail.leavesError}
         busy={detail.busy}
         busyAction={detail.busyAction}
         message={detail.message}
         confirmation={detail.confirmation}
         onBack={onBack}
+        onRetry={() => void detail.refreshSpend()}
         onSpend={detail.handleSpend}
       />
     )

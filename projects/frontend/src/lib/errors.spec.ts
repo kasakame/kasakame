@@ -34,7 +34,6 @@ const FALLBACK_CODES: readonly string[] = [
   'bad-txid-length',
   'box-must-have-value',
   'campaign-already-claimed',
-  'campaign-balance-outstanding',
   'campaign-is-not-failed',
   'campaign-not-claimed',
   'campaign-not-found',
@@ -43,9 +42,7 @@ const FALLBACK_CODES: readonly string[] = [
   'campaign-state-missing',
   'campaign-vault-is-not-the-official-vault',
   'campaign-vault-mismatch',
-  'cannot-delete-a-campaign-with-live-pledges',
   'check-globalstate-exists',
-  'creator-cannot-pledge-to-their-own-campaign',
   'credit-amount-mismatch',
   'credit-app-mismatch',
   'credit-args-mismatch',
@@ -60,9 +57,7 @@ const FALLBACK_CODES: readonly string[] = [
   'credit-pledge-selector-mismatch',
   'credit-pledge-sender-mismatch',
   'credit-selector-mismatch',
-  'deadline-must-be-at-least-one-day-out',
   'deadline-must-be-in-the-future',
-  'deadline-too-far',
   'delete-args-mismatch',
   'delete-must-be-deleteapplication',
   'delete-must-come-from-the-creator',
@@ -71,8 +66,6 @@ const FALLBACK_CODES: readonly string[] = [
   'delete-selector-mismatch',
   'disconnected',
   'expired',
-  'goal-below-minimum',
-  'goal-too-large',
   'hash-mismatch',
   'insufficient-campaign-balance',
   'invalid-array-length-header',
@@ -83,7 +76,6 @@ const FALLBACK_CODES: readonly string[] = [
   'invalid-number-of-bytes-for-arc4-uint64',
   'leaf-must-not-be-zero',
   'matching-payment-not-found-in-group',
-  'metadata-uri-must-be-117-bytes-or-fewer',
   'missing-bytecode',
   'missing-refund-window',
   'missing-registry',
@@ -112,9 +104,7 @@ const FALLBACK_CODES: readonly string[] = [
   'payment-must-immediately-precede-pledge',
   'payment-must-not-close',
   'payment-must-not-rekey',
-  'pledge-below-minimum',
   'pledge-must-be-greater-than-zero',
-  'pledge-too-large',
   'raised-overflow',
   'rate-limited',
   'refund-must-be-greater-than-zero',
@@ -129,8 +119,6 @@ const FALLBACK_CODES: readonly string[] = [
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
   'timeout',
-  'title-must-be-123-bytes-or-fewer',
-  'title-must-not-be-empty',
   'transaction-type-is-appl',
   'transaction-type-is-pay',
   'unknown-campaign',
@@ -211,6 +199,10 @@ describe('errorMessage', () => {
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'campaign-not-registered' }), 'create')).toBe(
       'This campaign is not registered with the official registry.',
+    )
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'goal-below-minimum' }), 'create')).toBe('Goal must be at least 0.1 ALGO.')
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'cannot-delete-a-campaign-with-live-pledges' }), 'transaction')).toBe(
+      'This campaign still has live pledges, so it cannot be deleted.',
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'campaign-already-claimed' }), 'transaction')).toBe(
       'Transaction failed. Another pledge or refund may have landed first - please try again.',

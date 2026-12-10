@@ -1,4 +1,4 @@
-import type { NetworkConfig, useWallet } from '@txnlab/use-wallet-react'
+import type { useWallet } from '@txnlab/use-wallet-react'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
 
@@ -38,7 +38,7 @@ export interface WalletMock {
 
 /** Partial network context returned by the mocked `useNetwork` hook. */
 export interface NetworkMock {
-  activeNetworkConfig: Pick<NetworkConfig, 'caipChainId'>
+  activeNetworkConfig: { caipChainId: string | undefined }
 }
 
 /**

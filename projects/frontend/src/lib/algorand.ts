@@ -55,4 +55,19 @@ configureSdk(
   frontendSdkLogger,
 )
 
+/**
+ * Read an account's ALGO balance in microAlgos.
+ *
+ * @param address Account address.
+ * @returns The balance, or 0 when the account is unfunded or the lookup fails.
+ */
+export async function fetchAccountBalance(address: string): Promise<bigint> {
+  try {
+    const info = await algorand.account.getInformation(address)
+    return info.balance.microAlgo
+  } catch {
+    return 0n
+  }
+}
+
 export { fetchChainTimestamp, waitForIndexerCatchUp, waitForIndexerRound } from '@kasakame/sdk'

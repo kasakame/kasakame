@@ -134,8 +134,11 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       </div>
       {form.unregistered && (
         <div className="mt-3">
-          <p className="mb-2 text-sm text-muted">Campaign app #{form.unregistered.appId.toString()} is not registered yet.</p>
-          <div className="flex gap-2">
+          <p className="mb-2 text-sm text-muted">
+            Campaign app #{form.unregistered.appId.toString()} is not registered yet, so its pledges are rejected. Resume registration, or
+            delete it to recover the locked ALGO.
+          </p>
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
@@ -143,6 +146,14 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
               onClick={() => void form.handleRetryRegistration()}
             >
               {form.busy ? 'Resuming…' : 'Resume registration'}
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={form.busy}
+              onClick={() => void form.handleDeleteUnregistered()}
+            >
+              Delete unregistered campaign
             </button>
             <button
               type="button"

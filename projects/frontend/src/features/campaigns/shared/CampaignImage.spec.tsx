@@ -61,4 +61,31 @@ describe('CampaignImage', () => {
     fireEvent.error(img)
     expect(screen.getByAltText('Novel').getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
   })
+
+  it('retries the image when the source changes after a failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: () => Promise.resolve({ image: 'https://example.com/a.jpg' }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: () => Promise.resolve({ image: 'https://example.com/b.jpg' }),
+        }),
+    )
+    const { rerender } = render(<CampaignImage metadataUri="ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG" title="Novel" />)
+    const img = await screen.findByAltText('Novel')
+    expect(img).toHaveAttribute('src', 'https://example.com/a.jpg')
+    fireEvent.error(img)
+    expect(screen.getByAltText('Novel').getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
+
+    rerender(<CampaignImage metadataUri="ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi" title="Novel" />)
+    await waitFor(() => {
+      expect(screen.getByAltText('Novel')).toHaveAttribute('src', 'https://example.com/b.jpg')
+    })
+  })
 })

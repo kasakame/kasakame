@@ -1,8 +1,16 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { Suspense, lazy } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logError } from '../lib/log'
 import ErrorBoundary from './ErrorBoundary'
+
+vi.mock('../lib/log', () => ({
+  logError: vi.fn<typeof logError>(),
+}))
+
+const logErrorMock = vi.mocked(logError)
 
 describe('ErrorBoundary', () => {
   // React's DEV error-boundary machinery re-reports thrown errors via jsdom's `window` error event; marking it handled silences the noisy "uncaught" traces.
@@ -74,6 +82,29 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     )
     expect(screen.getByText('custom failure')).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('render', expect.objectContaining({ message: 'custom failure' }))
+    spy.mockRestore()
+  })
+
+  it('renders the children again after Retry', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let shouldThrow = true
+    function Flaky(): ReactElement {
+      if (shouldThrow) throw new Error('flaky render')
+      return <div>recovered child</div>
+    }
+    const user = userEvent.setup()
+    render(
+      <ErrorBoundary>
+        <Flaky />
+      </ErrorBoundary>,
+    )
+    expect(screen.getByText('Error occurred')).toBeInTheDocument()
+
+    shouldThrow = false
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByText('recovered child')).toBeInTheDocument()
+    expect(screen.queryByText('Error occurred')).not.toBeInTheDocument()
     spy.mockRestore()
   })
 })

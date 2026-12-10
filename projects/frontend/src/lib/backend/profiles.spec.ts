@@ -76,6 +76,13 @@ describe('fetchProfile', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('rejects an unreadable body without leaking a JSON error', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new Error('not json')) }))
+
+    await expect(fetchProfile('UNREADABLE')).rejects.toThrow('Could not load the profile. Please try again.')
+  })
+
   it('treats blank names as missing', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ display_name: '', bio: 7 })))
@@ -239,6 +246,19 @@ describe('fetchMyProfile', () => {
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
       'Could not load the profile',
     )
+  })
+
+  it('reports a wallet rejection instead of a network failure', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchMyProfile({
+        address: 'REJECTED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('Transaction rejected by user')),
+      }),
+    ).rejects.toThrow('Signature rejected in your wallet.')
   })
 
   it('returns null without a backend or address', async () => {
@@ -508,6 +528,18 @@ describe('fetchSettings', () => {
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
       'Could not load settings',
     )
+  })
+  it('reports a wallet rejection instead of a network failure', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchSettings({
+        address: 'REJECTED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('Transaction rejected by user')),
+      }),
+    ).rejects.toThrow('Signature rejected in your wallet.')
   })
 })
 
