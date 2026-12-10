@@ -1,34 +1,32 @@
 # @kasakame/constants
 
-Public, dependency-free protocol, fee, and AVM constants shared by the KasaKame contracts, SDK, CLI, and frontend.
+Dependency-free protocol, fee, and AVM constants for [kasakame](https://github.com/kasakame/kasakame), shared across the contracts, SDK, CLI, and frontend.
 
 ## Install
+
+Node.js 24 or newer, ESM.
 
 ```bash
 npm install @kasakame/constants
 ```
 
-Node.js 24 or newer, ESM.
-
 ## Usage
 
-Runtime consumers import the compiled package (`dist/`):
+Import compiled constants in JavaScript or TypeScript:
 
 ```ts
 import { MAX_TREE_SIZE, ZERO_ROOT_HEX } from '@kasakame/constants'
 ```
 
-Algorand TypeScript contracts import the `/source` entry (`src/index.ts`) so the Puya compiler inlines compile-time values directly:
+Algorand TypeScript contracts import the `/source` entry so the Puya compiler inlines compile-time values:
 
 ```ts
 import { MAX_TREE_SIZE } from '@kasakame/constants/source'
 ```
 
-`dist/` is built from `src/index.ts` with `tsc` and committed so `file:` workspace consumers install without a build step; rebuild and commit `dist/` with any `src/` change.
-
 ## Contents
 
-Single `src/index.ts` of direct `export const` declarations grouped by domain:
+Exports grouped by domain (full list in [src/index.ts](https://github.com/kasakame/kasakame/blob/main/projects/constants/src/index.ts)):
 
 - **Units and claim tree:** microAlgos per ALGO, `MAX_UINT64`, `MAX_TREE_SIZE`, zero root, leaf domain.
 - **Campaign bounds and durations:** goal, pledge, title, metadata URI, duration, refund window.
@@ -38,14 +36,14 @@ Single `src/index.ts` of direct `export const` declarations grouped by domain:
 - **AVM program and app MBR inputs:** page size, extra pages, account base, app MBR coefficients.
 - **Protocol encodings:** campaign and vault statuses, packed vault box offsets, box prefixes, byte sizes.
 
-| Encoding | Value |
-| --- | --- |
-| Campaign status | `0` Open, `1` Failed, `2` Claimed |
-| Vault box status | `01` Open, `02` Failed, `03` Claimed |
-| Vault box | 65 bytes: `paidIn` 0, `paidOut` 8, `root` 16, `n` 48, `status` 56, `settledAt` 57 |
-| Leaf domain | `0x01` |
-| Box key | 1-byte prefix (`c` vault campaign, `r` Registry registration) + 8-byte big-endian app ID |
-| Box MBR | `2,500 + 400 × (key bytes + value bytes)` µA |
+| Encoding         | Value                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| Campaign status  | `0` Open, `1` Failed, `2` Claimed                                                        |
+| Vault box status | `01` Open, `02` Failed, `03` Claimed                                                     |
+| Vault box        | 65 bytes: `paidIn` 0, `paidOut` 8, `root` 16, `n` 48, `status` 56, `settledAt` 57        |
+| Leaf domain      | `0x01`                                                                                   |
+| Box key          | 1-byte prefix (`c` vault campaign, `r` Registry registration) + 8-byte big-endian app ID |
+| Box MBR          | `2,500 + 400 × (key bytes + value bytes)` µA                                             |
 
 On-chain 64-bit amounts and caps use `bigint`; counts, byte sizes, seconds, page sizes, and OpUp coefficients use `number`. Contracts convert at the AVM boundary with `Uint64(...)`.
 
