@@ -9,9 +9,9 @@ import {
   VALIDATION_CODES,
   WALLET_CODES,
 } from '@kasakame/sdk'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CommandName } from '../../options.js'
-import { cliErrorMessage, codeMessage } from './error-messages.js'
+import { cliErrorMessage, codeMessage, formatFailureDetail, reportFailure } from './error-messages.js'
 
 const ALL_CODES = [
   ...Object.values(CONTRACT_CODES),
@@ -248,5 +248,91 @@ describe('cliErrorMessage', () => {
     )
     expect(cliErrorMessage(new SdkError('wallet', 'x'), 'refund')).toBe('Transaction rejected in the wallet.')
     expect(cliErrorMessage(new SdkError('session', 'x'), 'refund')).toBe('Wallet session expired. Run `kasakame login` again.')
+  })
+})
+
+describe('formatFailureDetail', () => {
+  it('renders every SdkError field, trace, cause chain, and stack', () => {
+    const rootCause = 'socket closed'
+    const middleCause = new Error('fetch failed', { cause: rootCause })
+    const sdkCause = SdkError.fromCode(NETWORK_CODES.timeout, 'indexer timeout', {
+      operation: 'fetchCampaignHeader',
+      appId: 7n,
+      cause: middleCause,
+    })
+    const error = SdkError.fromCode(CONTRACT_CODES.proofDoesNotMatchRoot, 'logic eval error: proof does not match root', {
+      operation: 'refund',
+      appId: 42n,
+      txId: 'TX123',
+      pc: 128,
+      trace: ['127: assert <--- Error', '128: return'],
+      cause: sdkCause,
+    })
+
+    const lines = formatFailureDetail(error)
+
+    expect(lines[0]).toBe('[detail] type=contract code=proof-does-not-match-root operation=refund appId=42 txId=TX123 pc=128')
+    expect(lines[1]).toBe('[detail] message: logic eval error: proof does not match root')
+    expect(lines).toContain('[detail] trace:')
+    expect(lines).toContain('[detail]   127: assert <--- Error')
+    expect(lines).toContain('[detail]   128: return')
+    expect(lines).toContain('[detail] cause: SdkError (type=network code=timeout operation=fetchCampaignHeader appId=7): indexer timeout')
+    expect(lines).toContain('[detail] cause: Error: fetch failed')
+    expect(lines).toContain('[detail] cause: socket closed')
+    expect(lines).toContain('[detail] stack:')
+    expect(lines.some((line) => line.startsWith('[detail]   SdkError: logic eval error'))).toBe(true)
+  })
+
+  it('omits absent SdkError fields and empty trace or stack', () => {
+    const error = new SdkError('unknown', 'unexpected', { trace: [] })
+    delete error.stack
+
+    expect(formatFailureDetail(error)).toStrictEqual(['[detail] type=unknown', '[detail] message: unexpected'])
+  })
+
+  it('renders a plain Error with its stack and stops on circular causes', () => {
+    const first = new Error('outer')
+    const second = new Error('inner', { cause: first })
+    Object.defineProperty(first, 'cause', { value: second })
+
+    const lines = formatFailureDetail(first)
+
+    expect(lines[0]).toBe('[detail] message: outer')
+    expect(lines[1]).toBe('[detail] cause: Error: inner')
+    expect(lines[2]).toBe('[detail] cause: [Circular]')
+    expect(lines[3]).toBe('[detail] stack:')
+  })
+
+  it('renders a non-Error value as a single detail line', () => {
+    expect(formatFailureDetail('rejected')).toStrictEqual(['[detail] rejected'])
+  })
+})
+
+describe('reportFailure', () => {
+  it('prints only the friendly message outside debug', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      reportFailure('Error', new SdkError('network', 'fetch failed'), { command: 'claim', appId: 1n })
+
+      expect(errorSpy).toHaveBeenCalledTimes(1)
+      expect(errorSpy).toHaveBeenCalledWith('Error: Could not reach the chain. Check your connection and try again.')
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('adds detail lines at debug level', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const error = new SdkError('network', 'fetch failed')
+      delete error.stack
+      reportFailure('Pledge #2 failed', error, { command: 'refund', appId: 9n, logLevel: 'debug' })
+
+      expect(errorSpy).toHaveBeenNthCalledWith(1, 'Pledge #2 failed: Could not reach the chain. Check your connection and try again.')
+      expect(errorSpy).toHaveBeenNthCalledWith(2, '[detail] type=network')
+      expect(errorSpy).toHaveBeenNthCalledWith(3, '[detail] message: fetch failed')
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })

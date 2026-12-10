@@ -204,12 +204,14 @@ describe('run', () => {
     expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('logic eval error'))
   })
 
-  it('prints the raw SDK message only at debug level', async () => {
-    runClaimMock.mockRejectedValue(new SdkError('network', 'fetch failed'))
+  it('prints full SDK failure detail only at debug level', async () => {
+    runClaimMock.mockRejectedValue(new SdkError('network', 'fetch failed', { operation: 'claim', appId: 1n }))
 
     expect(await run(['claim', '1', '--log-level', 'debug'])).toBe(1)
     expect(console.error).toHaveBeenCalledWith('Error: Could not reach the chain. Check your connection and try again.')
-    expect(console.error).toHaveBeenCalledWith('[detail] fetch failed')
+    expect(console.error).toHaveBeenCalledWith('[detail] type=network operation=claim appId=1')
+    expect(console.error).toHaveBeenCalledWith('[detail] message: fetch failed')
+    expect(console.error).toHaveBeenCalledWith('[detail] stack:')
   })
 
   it('does not open the signer for a command that never asks', async () => {

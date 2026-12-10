@@ -13,7 +13,7 @@ import {
   runWhoami,
   runWithdraw,
 } from '../commands/index.js'
-import { cliErrorMessage } from '../commands/shared/error-messages.js'
+import { reportFailure } from '../commands/shared/error-messages.js'
 import type { CliOptions } from '../options.js'
 import { configureNetwork } from './network.js'
 import { parseCliOptions } from './parse.js'
@@ -59,14 +59,6 @@ function dispatch(options: CliOptions, context: ReturnType<typeof createCommandC
   return Promise.resolve(1)
 }
 
-function reportError(error: unknown, options: CliOptions | undefined): void {
-  const message = cliErrorMessage(error, options?.command, options?.appId)
-  console.error(`Error: ${message}`)
-  if (options?.logLevel === 'debug' && error instanceof Error && message !== error.message) {
-    console.error(`[detail] ${error.message}`)
-  }
-}
-
 /**
  * Run the CLI.
  *
@@ -86,7 +78,7 @@ export async function run(argv: string[]): Promise<number> {
     context = createCommandContext(options)
     return await dispatch(options, context)
   } catch (error) {
-    reportError(error, options)
+    reportFailure('Error', error, options)
     return 1
   } finally {
     await context?.close()

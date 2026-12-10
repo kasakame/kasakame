@@ -65,7 +65,20 @@ TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `
 
 ### Verbose diagnostics
 
-Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured SDK JSON diagnostics (refund route, stale-proof retries, reroutes, indexer timeouts, confirmed writes, final failures) to stderr. Event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
+Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured SDK JSON diagnostics (`[sdk:<level>] <event> {...}`) to stderr. Event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
+
+At `--log-level debug`, failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
+
+```text
+Error: Another pledge or refund landed first. Retry the command.
+[detail] type=contract code=proof-does-not-match-root operation=refund appId=42 txId=TX123 pc=128
+[detail] message: transaction TX123: logic eval error: proof does not match root
+[detail] trace:
+[detail]   127: assert <--- Error
+[detail] cause: Error: ...
+[detail] stack:
+[detail]   SdkError: ...
+```
 
 ## Self-hosting
 

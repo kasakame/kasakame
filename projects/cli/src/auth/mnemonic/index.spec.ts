@@ -61,8 +61,17 @@ describe('resolveMnemonic', () => {
     expect(() => resolveMnemonic(undefined, { KASAKAME_MNEMONIC: '   ' })).toThrow('Missing mnemonic')
   })
 
-  it('rejects an unreadable file', () => {
-    expect(() => resolveMnemonic(join(directory, 'missing.mnemonic'), { KASAKAME_MNEMONIC: WORDS })).toThrow('Cannot read mnemonic file')
+  it('rejects an unreadable file with the underlying cause', () => {
+    let caught: unknown
+    try {
+      resolveMnemonic(join(directory, 'missing.mnemonic'), { KASAKAME_MNEMONIC: WORDS })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(Error)
+    assert(caught instanceof Error)
+    expect(caught.message).toContain('Cannot read mnemonic file')
+    expect(caught.cause).toBeInstanceOf(Error)
   })
 })
 
@@ -89,9 +98,13 @@ describe('mnemonicAddress', () => {
     await expect(mnemonicAddress(undefined, {})).rejects.toThrow('Missing mnemonic')
   })
 
-  it('rejects an unknown phrase length', async () => {
+  it('rejects an unknown phrase length with the underlying cause', async () => {
     const invalid = writeMnemonic('invalid.mnemonic', WORDS.split(' ').slice(0, 12).join(' '))
-    await expect(mnemonicAddress(invalid, {})).rejects.toThrow('Invalid mnemonic')
+    const caught: unknown = await mnemonicAddress(invalid, {}).catch((error: unknown) => error)
+    expect(caught).toBeInstanceOf(Error)
+    assert(caught instanceof Error)
+    expect(caught.message).toContain('Invalid mnemonic')
+    expect(caught.cause).toBeInstanceOf(Error)
   })
 
   it('requires an address for a 24-word phrase', async () => {
