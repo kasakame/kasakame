@@ -64,8 +64,12 @@ function algorandForNetwork(network: SdkNetwork): AlgorandClient {
 }
 
 function buildAlgorandClient(config: SdkConfig): AlgorandClient {
-  if ('network' in config) return algorandForNetwork(config.network)
-  return AlgorandClient.fromConfig({ algodConfig: config.algod, indexerConfig: config.indexer })
+  const client =
+    'network' in config
+      ? algorandForNetwork(config.network)
+      : AlgorandClient.fromConfig({ algodConfig: config.algod, indexerConfig: config.indexer })
+  // Disable AlgoKit's 3s suggested-params cache so back-to-back identical writes use fresh rounds instead of duplicate txids.
+  return client.setSuggestedParamsCacheTimeout(0)
 }
 
 /**

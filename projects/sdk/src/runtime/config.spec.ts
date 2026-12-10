@@ -32,6 +32,7 @@ describe('configureSdk', () => {
     const testNetSpy = vi.spyOn(AlgorandClient, 'testNet')
     const mainNetSpy = vi.spyOn(AlgorandClient, 'mainNet')
     const localNetSpy = vi.spyOn(AlgorandClient, 'defaultLocalNet')
+    const cacheTimeoutSpy = vi.spyOn(AlgorandClient.prototype, 'setSuggestedParamsCacheTimeout')
 
     configureSdk({ network: 'testnet', registryAppId: 10n, vaultAppId: 20n }, loggerMock)
     expect(testNetSpy).toHaveBeenCalledOnce()
@@ -45,16 +46,22 @@ describe('configureSdk', () => {
     configureSdk({ network: 'localnet', registryAppId: 50n, vaultAppId: 60n })
     expect(localNetSpy).toHaveBeenCalledOnce()
     expect(getSdkConfig().vaultAppId).toBe(60n)
+    expect(cacheTimeoutSpy).toHaveBeenCalledTimes(3)
+    expect(cacheTimeoutSpy).toHaveBeenNthCalledWith(1, 0)
+    expect(cacheTimeoutSpy).toHaveBeenNthCalledWith(2, 0)
+    expect(cacheTimeoutSpy).toHaveBeenNthCalledWith(3, 0)
   })
 
   it('builds an AlgorandClient from custom algod and indexer endpoints', () => {
     const fromConfigSpy = vi.spyOn(AlgorandClient, 'fromConfig')
+    const cacheTimeoutSpy = vi.spyOn(AlgorandClient.prototype, 'setSuggestedParamsCacheTimeout')
     const algod = { server: 'http://localhost', port: 4001, token: 'a'.repeat(64) }
     const indexer = { server: 'http://localhost', port: 8980, token: 'a'.repeat(64) }
 
     configureSdk({ algod, indexer, registryAppId: 7n, vaultAppId: 8n }, loggerMock)
 
     expect(fromConfigSpy).toHaveBeenCalledWith({ algodConfig: algod, indexerConfig: indexer })
+    expect(cacheTimeoutSpy).toHaveBeenCalledWith(0)
     expect(getSdkConfig().registryAppId).toBe(7n)
     expect(getSdkConfig().vaultAppId).toBe(8n)
   })

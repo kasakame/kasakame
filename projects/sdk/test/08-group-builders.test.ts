@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { vaultAddress } from '../src/chain/vault.js'
 import { deleteCampaign, fetchMyLeaves, fetchVaultBox } from '../src/index.js'
+import { getSdkConfig } from '../src/runtime/config.js'
 import { pledgeGroup } from '../src/transactions/pledge.js'
 import { refundGroup } from '../src/transactions/refund.js'
 import type { SdkStack } from './utils/index.js'
@@ -61,11 +62,12 @@ describe('SDK group builders (localnet)', () => {
     expectVaultBox(await fetchVaultBox(appId), { paidIn: firstAmount })
 
     // A group with the credit transaction removed must fail without adding a leaf or touching the box.
+    const sdkAlgorand = getSdkConfig().algorand
     const malformed = await pledgeGroup(appId, backer, secondAmount)
-    const malformedComposer = stack.algorand.send.newGroup()
+    const malformedComposer = sdkAlgorand.send.newGroup()
     for (const transaction of malformed.slice(0, 2)) malformedComposer.addTransaction(transaction.txn, transaction.signer)
     // A fee-funded non-credit third transaction reaches the contract's group-shape guard.
-    const filler = await stack.algorand.createTransaction.payment({
+    const filler = await sdkAlgorand.createTransaction.payment({
       sender: backer.address,
       receiver: backer.address,
       amount: microAlgos(0n),
