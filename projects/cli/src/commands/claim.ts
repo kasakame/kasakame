@@ -35,8 +35,9 @@ export async function runClaim(context: CommandContext): Promise<number> {
   }
 
   announceSubmit(options, `claim campaign ${appId.toString()}`)
+  const started = Date.now()
   const confirmation = await claim(appId, wallet)
   console.log(`Claimed campaign ${appId.toString()}; the vault paid its live total to ${wallet.address}.`)
-  printConfirmation(confirmation, options.network)
+  printConfirmation(confirmation, options, Date.now() - started)
   return 0
 }

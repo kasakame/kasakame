@@ -31,8 +31,9 @@ export async function runVaultWrite(context: CommandContext, write: VaultWrite):
 
   const { wallet } = await context.session()
   announceSubmit(options, write.announce)
+  const started = Date.now()
   const confirmation = await write.submit(wallet)
   console.log(write.report)
-  printConfirmation(confirmation, options.network)
+  printConfirmation(confirmation, options, Date.now() - started)
   return 0
 }

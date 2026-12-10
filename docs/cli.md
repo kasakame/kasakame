@@ -67,7 +67,16 @@ TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `
 
 Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured JSON diagnostics (`[sdk:<level>] <event> {...}` and `[cli:<level>] <event> {...}`) to stderr. AlgoKit stays pinned to `warningConsoleLogger` so only KasaKame's structured loggers emit diagnostics; the SDK event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
 
-At `--log-level debug`, CLI lifecycle events include `cli.start`, `network.configured`, `wallet.bridge.fallback`, `session.close.failed`, `campaign.lookup.skipped`, and `cli.exit` (no mnemonics, signers, or tokens enter any event); non-lookup campaign read failures log `campaign.read.failed` at `warn`. Failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
+At `--log-level debug`, CLI lifecycle events include `cli.start`, `network.configured`, `wallet.bridge.fallback`, `session.close.failed`, `campaign.lookup.skipped`, and `cli.exit` (no mnemonics, signers, or tokens enter any event); non-lookup campaign read failures log `campaign.read.failed` at `warn`. Confirmed writes also print full group metadata and every transaction ID to stderr while stdout keeps the summary:
+
+```text
+[detail] confirmation: txCount=3 round=99 appId=42 position=0 amount=1.5 ALGO durationMs=412
+[detail] tx[0]: TX0
+[detail] tx[1]: TX1
+[detail] tx[2]: TX2
+```
+
+Failed commands and failed leaves print `[detail]` lines to stderr after the friendly error message:
 
 ```text
 Error: Another pledge or refund landed first. Retry the command.

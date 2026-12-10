@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
-import { printTable } from './format.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { printConfirmation, printTable } from './format.js'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('printTable', () => {
   it('pads short rows and tolerates cells beyond the headers', () => {
@@ -11,6 +15,67 @@ describe('printTable', () => {
     expect(log).toHaveBeenCalledWith('a  b')
     expect(log).toHaveBeenCalledWith('x')
     expect(log).toHaveBeenCalledWith('x  y  z  w')
-    log.mockRestore()
+  })
+})
+
+describe('printConfirmation', () => {
+  it('prints round, primary tx id, and explorer link outside debug', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    printConfirmation({ txIds: ['TX0'], confirmedRound: 99n, appId: 42n }, { network: 'testnet' }, 150)
+
+    expect(log).toHaveBeenNthCalledWith(1, 'Confirmed in round 99.')
+    expect(log).toHaveBeenNthCalledWith(2, 'Transaction: TX0')
+    expect(log).toHaveBeenNthCalledWith(3, 'Explorer: https://lora.algokit.io/testnet/tx/TX0')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('prints every group tx id and confirmation metadata to stderr at debug', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    printConfirmation(
+      {
+        txIds: ['TX0', 'TX1', 'TX2'],
+        confirmedRound: 99n,
+        appId: 42n,
+        position: 0,
+        amount: 1_500_000n,
+      },
+      { network: 'testnet', logLevel: 'debug' },
+      412,
+    )
+
+    expect(log).toHaveBeenNthCalledWith(1, 'Confirmed in round 99.')
+    expect(log).toHaveBeenNthCalledWith(2, 'Transaction: TX0')
+    expect(log).toHaveBeenNthCalledWith(3, 'Explorer: https://lora.algokit.io/testnet/tx/TX0')
+    expect(error).toHaveBeenNthCalledWith(1, '[detail] confirmation: txCount=3 round=99 appId=42 position=0 amount=1.5 ALGO durationMs=412')
+    expect(error).toHaveBeenNthCalledWith(2, '[detail] tx[0]: TX0')
+    expect(error).toHaveBeenNthCalledWith(3, '[detail] tx[1]: TX1')
+    expect(error).toHaveBeenNthCalledWith(4, '[detail] tx[2]: TX2')
+  })
+
+  it('omits the explorer link on custom networks and omits absent debug fields', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    printConfirmation({ txIds: ['TX0'] }, { network: 'custom', logLevel: 'debug' })
+
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('Transaction: TX0')
+    expect(error).toHaveBeenNthCalledWith(1, '[detail] confirmation: txCount=1')
+    expect(error).toHaveBeenNthCalledWith(2, '[detail] tx[0]: TX0')
+  })
+
+  it('handles confirmations without tx ids', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    printConfirmation({ txIds: [] }, { network: 'testnet', logLevel: 'debug' })
+
+    expect(log).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledWith('[detail] confirmation: txCount=0')
   })
 })
