@@ -70,9 +70,10 @@ async function spendSelected(
   for (const leaf of selected) {
     try {
       announceSubmit(options, `${label.verb} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO)`)
+      const started = Date.now()
       const confirmation = await run.spend(run.wallet, leaf)
       console.log(`${label.done} pledge #${String(leaf.position)} (${formatAlgo(leaf.amount)} ALGO).`)
-      printConfirmation(confirmation, options.network)
+      printConfirmation(confirmation, options, Date.now() - started)
     } catch (error) {
       failed += 1
       reportFailure(`Pledge #${String(leaf.position)} failed`, error, { ...options, appId })

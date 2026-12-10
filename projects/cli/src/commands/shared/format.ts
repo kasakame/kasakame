@@ -105,21 +105,43 @@ export function announceSubmit(options: CliOptions, phrase: string): void {
   progress(options.signer === 'wallet' ? `Waiting for wallet approval: ${phrase}…` : `Submitting: ${phrase}…`)
 }
 
+function printConfirmationDetail(confirmation: WriteConfirmation, durationMs?: number): void {
+  const parts = [`txCount=${String(confirmation.txIds.length)}`]
+  if (confirmation.confirmedRound !== undefined) parts.push(`round=${confirmation.confirmedRound.toString()}`)
+  if (confirmation.appId !== undefined) parts.push(`appId=${confirmation.appId.toString()}`)
+  if (confirmation.position !== undefined) parts.push(`position=${String(confirmation.position)}`)
+  if (confirmation.amount !== undefined) parts.push(`amount=${formatAlgo(confirmation.amount)} ALGO`)
+  if (durationMs !== undefined) parts.push(`durationMs=${String(durationMs)}`)
+  console.error(`[detail] confirmation: ${parts.join(' ')}`)
+  for (const [index, id] of confirmation.txIds.entries()) {
+    console.error(`[detail] tx[${String(index)}]: ${id}`)
+  }
+}
+
 /**
- * Print the round and transaction of a confirmed write.
+ * Print the round and transaction of a confirmed write, plus full group detail to stderr at debug level.
  *
  * @param confirmation The SDK confirmation.
- * @param network The active CLI network.
+ * @param options Active CLI network and optional log level.
+ * @param durationMs Elapsed milliseconds for the write, when measured.
  */
-export function printConfirmation(confirmation: WriteConfirmation, network: CliOptions['network']): void {
+export function printConfirmation(
+  confirmation: WriteConfirmation,
+  options: Pick<CliOptions, 'network' | 'logLevel'>,
+  durationMs?: number,
+): void {
   if (confirmation.confirmedRound !== undefined) {
     console.log(`Confirmed in round ${confirmation.confirmedRound.toString()}.`)
   }
   const [txId] = confirmation.txIds
-  if (txId === undefined) return
-  console.log(`Transaction: ${txId}`)
-  if (network !== 'custom') {
-    console.log(`Explorer: https://lora.algokit.io/${network}/tx/${txId}`)
+  if (txId !== undefined) {
+    console.log(`Transaction: ${txId}`)
+    if (options.network !== 'custom') {
+      console.log(`Explorer: https://lora.algokit.io/${options.network}/tx/${txId}`)
+    }
+  }
+  if (options.logLevel === 'debug') {
+    printConfirmationDetail(confirmation, durationMs)
   }
 }
 

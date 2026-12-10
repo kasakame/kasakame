@@ -35,9 +35,10 @@ export async function runDelete(context: CommandContext): Promise<number> {
   }
 
   announceSubmit(options, `delete campaign ${appId.toString()}`)
+  const started = Date.now()
   const confirmation = await deleteCampaign(appId, wallet)
   console.log(`Deleted campaign ${appId.toString()}.`)
-  printConfirmation(confirmation, options.network)
+  printConfirmation(confirmation, options, Date.now() - started)
   if (status === 'failed' && header.raisedMicroAlgos > 0n) {
     console.log('Backers keep refunding from the vault until the refund window closes.')
   }
