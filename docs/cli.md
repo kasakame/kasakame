@@ -65,9 +65,9 @@ TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `
 
 ### Verbose diagnostics
 
-Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured SDK JSON diagnostics (`[sdk:<level>] <event> {...}`) to stderr. Event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
+Pass `--log-level <debug|info|warn|error>` (or `--verbose` for `debug`) to stream structured JSON diagnostics (`[sdk:<level>] <event> {...}` and `[cli:<level>] <event> {...}`) to stderr. AlgoKit stays pinned to `warningConsoleLogger` so only KasaKame's structured loggers emit diagnostics; the SDK event catalog and privacy rules live in [`sdk.md#logging`](sdk.md#logging).
 
-At `--log-level debug`, failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
+At `--log-level debug`, CLI lifecycle events include `cli.start`, `network.configured`, `wallet.bridge.fallback`, `session.close.failed`, and `cli.exit` (no mnemonics, signers, or tokens enter any event). Failed commands and failed leaves also print `[detail]` lines to stderr after the friendly error message:
 
 ```text
 Error: Another pledge or refund landed first. Retry the command.

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCliLogLevel } from '../../log.js'
 import { describeSession } from './client.js'
 import { login, logout, openWalletConnection, whoami } from './index.js'
 import { defaultSessionStoragePath } from './storage.js'
@@ -138,6 +139,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setCliLogLevel(undefined)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -275,7 +277,8 @@ describe('login', () => {
     }
   })
 
-  it('falls back to the known bridge when the config is unreachable', async () => {
+  it('falls back to the known bridge when the config is unreachable and logs at debug', async () => {
+    setCliLogLevel('debug')
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
     vi.stubGlobal(
       'fetch',
@@ -285,15 +288,22 @@ describe('login', () => {
     await login({ storagePath: sessionPath })
 
     expect(walletConnectCtor).toHaveBeenCalledWith(expect.objectContaining({ bridge: 'https://wallet-connect-a.perawallet.app' }))
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:debug] wallet.bridge.fallback {"bridge":"https://wallet-connect-a.perawallet.app","reason":"config fetch failed","error":{"name":"Error","message":"offline"}}',
+    )
   })
 
-  it('falls back when the config lists no bridges', async () => {
+  it('falls back when the config lists no bridges and logs at debug', async () => {
+    setCliLogLevel('debug')
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
     stubBridgeConfig([])
 
     await login({ storagePath: sessionPath })
 
     expect(walletConnectCtor).toHaveBeenCalledWith(expect.objectContaining({ bridge: 'https://wallet-connect-a.perawallet.app' }))
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:debug] wallet.bridge.fallback {"bridge":"https://wallet-connect-a.perawallet.app","reason":"empty bridge list"}',
+    )
   })
 
   it('falls back when the config omits the bridge list', async () => {

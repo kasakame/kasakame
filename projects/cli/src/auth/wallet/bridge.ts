@@ -1,3 +1,4 @@
+import { logCli } from '../../log.js'
 import { withTimeout } from './client.js'
 import type { WalletConnectOptions } from './types.js'
 
@@ -20,9 +21,12 @@ export async function resolveBridge(options: WalletConnectOptions): Promise<stri
       config !== null && typeof config === 'object' && 'servers' in config && Array.isArray(config.servers)
         ? config.servers.filter((server): server is string => typeof server === 'string')
         : []
-    const index = Math.floor(Math.random() * servers.length)
-    return servers[index] ?? FALLBACK_BRIDGE
-  } catch {
+    const chosen = servers[Math.floor(Math.random() * servers.length)]
+    if (chosen !== undefined) return chosen
+    logCli('debug', 'wallet.bridge.fallback', { bridge: FALLBACK_BRIDGE, reason: 'empty bridge list' })
+    return FALLBACK_BRIDGE
+  } catch (error) {
+    logCli('debug', 'wallet.bridge.fallback', { bridge: FALLBACK_BRIDGE, reason: 'config fetch failed', error })
     return FALLBACK_BRIDGE
   }
 }

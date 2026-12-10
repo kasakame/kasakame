@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCliLogLevel } from '../log.js'
 import type { CliOptions } from '../options.js'
 import { createCommandContext } from './context.js'
 
@@ -14,6 +15,11 @@ function options(): CliOptions {
 
 beforeEach(() => {
   vi.clearAllMocks()
+})
+
+afterEach(() => {
+  setCliLogLevel(undefined)
+  vi.restoreAllMocks()
 })
 
 describe('createCommandContext', () => {
@@ -48,7 +54,9 @@ describe('createCommandContext', () => {
     await expect(context.close()).resolves.toBeUndefined()
   })
 
-  it('swallows a close failure during cleanup', async () => {
+  it('swallows a close failure during cleanup and logs it at debug', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setCliLogLevel('debug')
     openCliSessionMock.mockResolvedValue({
       wallet: WALLET,
       close: vi.fn<(...args: unknown[]) => unknown>(() => Promise.reject(new Error('relay down'))),
@@ -57,5 +65,6 @@ describe('createCommandContext', () => {
 
     await context.session()
     await expect(context.close()).resolves.toBeUndefined()
+    expect(errorSpy).toHaveBeenCalledWith('[cli:debug] session.close.failed {"error":{"name":"Error","message":"relay down"}}')
   })
 })
