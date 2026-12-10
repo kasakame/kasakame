@@ -46,6 +46,18 @@ function selectorOf(args: Uint8Array[] | undefined): string | undefined {
 }
 
 /**
+ * Whether a call targets the given app with NoOp completion; the indexer also returns foreign-app references.
+ *
+ * @param call Indexer transaction.
+ * @param appId App the call must target.
+ * @returns True for a NoOp call to that app.
+ */
+function isNoOpCallTo(call: algosdk.indexerModels.Transaction, appId: bigint): boolean {
+  const appCall = call.applicationTransaction
+  return appCall?.applicationId === appId && appCall.onCompletion === 'noop'
+}
+
+/**
  * Decode a spend call's uint64 arg, logging `replay.invalid` and throwing when it is missing or malformed.
  *
  * @param campaignId Campaign application id.
@@ -186,30 +198,28 @@ async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: 
 }
 
 /**
- * The pledge's paired payment: nearest preceding transfer from the same sender to the vault.
+ * The pledge's paired payment: the transaction immediately before the call in the same group, from the same sender, to the vault.
  *
  * @param txns Block transactions.
  * @param callIndex Pledge call position in the block.
- * @param sender Pledge sender.
+ * @param call Pledge call.
  * @param vaultAddress Vault app address.
  * @returns The payment id and amount, or undefined.
  */
 function pairedPayment(
   txns: algosdk.indexerModels.Transaction[],
   callIndex: number,
-  sender: string,
+  call: algosdk.indexerModels.Transaction,
   vaultAddress: string,
 ): { id: string; amount: bigint } | undefined {
-  for (const candidate of txns.slice(0, callIndex).reverse()) {
-    if (candidate.sender !== sender) continue
-    const payFields = candidate.paymentTransaction
-    if (payFields === undefined) continue
-    if (payFields.receiver !== vaultAddress) continue
-    if (payFields.amount <= 0n) continue
-    if (candidate.id === undefined) continue
-    return { id: candidate.id, amount: payFields.amount }
-  }
-  return undefined
+  const candidate = txns[callIndex - 1]
+  if (candidate?.id === undefined) return undefined
+  if (candidate.sender !== call.sender) return undefined
+  const payFields = candidate.paymentTransaction
+  if (payFields?.receiver !== vaultAddress || payFields.amount <= 0n) return undefined
+  if (call.group === undefined || candidate.group === undefined) return undefined
+  if (bytesToHex(candidate.group) !== bytesToHex(call.group)) return undefined
+  return { id: candidate.id, amount: payFields.amount }
 }
 
 /**
@@ -234,7 +244,7 @@ function roundPledges(roundBlock: RoundBlock, vaultAddress: string): PledgeEvent
     if (callIndex === undefined) {
       throw new Error(`pledge call ${call.id ?? 'unknown'} not found in its round block`)
     }
-    const payment = pairedPayment(txns, callIndex, call.sender, vaultAddress)
+    const payment = pairedPayment(txns, callIndex, call, vaultAddress)
     if (payment === undefined) {
       // An id-less call always fails the block-index check above, so the fallback never fires.
       /* v8 ignore next */
@@ -282,7 +292,7 @@ export async function loadPledges(
 ): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId, stats)).filter(
-    (t) => selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,
+    (t) => isNoOpCallTo(t, campaignId) && selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,
   )
   const rounds = await blocksFor(callsByRound(calls), indexer, stats)
   return rounds.flatMap((roundBlock) => roundPledges(roundBlock, vaultAddress))
@@ -293,17 +303,20 @@ export async function loadPledges(
  *
  * @param calls Campaign app calls.
  * @param campaignId Campaign application id.
+ * @param vaultId Vault application id.
  * @returns Spent positions keyed by position.
  */
-function campaignSpendPositions(calls: algosdk.indexerModels.Transaction[], campaignId: bigint): Map<number, SpendEvent> {
+function campaignSpendPositions(calls: algosdk.indexerModels.Transaction[], campaignId: bigint, vaultId: bigint): Map<number, SpendEvent> {
   const positions = new Map<number, SpendEvent>()
   for (const call of calls) {
     const args = call.applicationTransaction?.applicationArgs
     const selector = selectorOf(args)
     if (selector === SELECTOR_CANCEL || selector === SELECTOR_REFUND) {
+      if (!isNoOpCallTo(call, campaignId)) continue
       const position = Number(replayUint64(campaignId, selector, args?.[1]))
       positions.set(position, { position })
     } else if (selector === SELECTOR_VAULT_REFUND) {
+      if (!isNoOpCallTo(call, vaultId)) continue
       const position = vaultRefundPosition(args, campaignId)
       if (position !== undefined) positions.set(position, { position })
     }
@@ -316,10 +329,17 @@ function campaignSpendPositions(calls: algosdk.indexerModels.Transaction[], camp
  *
  * @param calls Vault app calls.
  * @param campaignId Campaign application id.
+ * @param vaultId Vault application id.
  * @param positions Spent positions to add to.
  */
-function addVaultRefunds(calls: algosdk.indexerModels.Transaction[], campaignId: bigint, positions: Map<number, SpendEvent>): void {
+function addVaultRefunds(
+  calls: algosdk.indexerModels.Transaction[],
+  campaignId: bigint,
+  vaultId: bigint,
+  positions: Map<number, SpendEvent>,
+): void {
   for (const call of calls) {
+    if (!isNoOpCallTo(call, vaultId)) continue
     const args = call.applicationTransaction?.applicationArgs
     if (selectorOf(args) !== SELECTOR_VAULT_REFUND) continue
     const position = vaultRefundPosition(args, campaignId)
@@ -366,10 +386,10 @@ export async function loadSpends(
   stats: ReplayStats = emptyReplayStats(),
 ): Promise<SpendEvent[]> {
   const campaignCalls = await searchAppCalls(campaignId, stats)
-  const positions = campaignSpendPositions(campaignCalls, campaignId)
+  const positions = campaignSpendPositions(campaignCalls, campaignId, vaultId)
   if (options.vaultFallback !== false) {
     const minRound = earliestRound(campaignCalls)
-    if (minRound !== undefined) addVaultRefunds(await searchAppCalls(vaultId, stats, minRound), campaignId, positions)
+    if (minRound !== undefined) addVaultRefunds(await searchAppCalls(vaultId, stats, minRound), campaignId, vaultId, positions)
   }
   return [...positions.values()]
 }

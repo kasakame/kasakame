@@ -28,6 +28,16 @@ export const SELECTOR = {
   credit: 'deadbeef',
 } as const
 
+/** Optional transaction fields for replay fixtures. */
+export interface CallOptions {
+  /** Target application id; the fixture's default applies when omitted. */
+  appId?: bigint
+  /** OnCompletion; defaults to NoOp. */
+  onCompletion?: string
+  /** Atomic group bytes. */
+  group?: Uint8Array
+}
+
 /**
  * Minimal app-call fixture: only the fields the fetcher reads.
  *
@@ -35,10 +45,21 @@ export const SELECTOR = {
  * @param sender Sender address.
  * @param round Confirmed round.
  * @param args Application args (selector first).
+ * @param options Target app, completion, and group overrides.
  * @returns The fixture transaction.
  */
-export function appCall(txid: string, sender: string, round: bigint, args: Uint8Array[]): unknown {
-  return { id: txid, sender, confirmedRound: round, applicationTransaction: { applicationId: 0n, applicationArgs: args } }
+export function appCall(txid: string, sender: string, round: bigint, args: Uint8Array[], options: CallOptions = {}): unknown {
+  return {
+    id: txid,
+    sender,
+    confirmedRound: round,
+    group: options.group,
+    applicationTransaction: {
+      applicationId: options.appId ?? CAMPAIGN,
+      onCompletion: options.onCompletion ?? 'noop',
+      applicationArgs: args,
+    },
+  }
 }
 
 /**
@@ -47,10 +68,11 @@ export function appCall(txid: string, sender: string, round: bigint, args: Uint8
  * @param txid Base32 transaction id.
  * @param sender Sender address.
  * @param round Confirmed round.
+ * @param options Target app, completion, and group overrides.
  * @returns The fixture transaction.
  */
-export function pledgeCall(txid: string, sender: string, round: bigint): unknown {
-  return appCall(txid, sender, round, [hexToBytes(SELECTOR.pledge), new Uint8Array()])
+export function pledgeCall(txid: string, sender: string, round: bigint, options: CallOptions = {}): unknown {
+  return appCall(txid, sender, round, [hexToBytes(SELECTOR.pledge), new Uint8Array()], options)
 }
 
 /**
@@ -61,10 +83,11 @@ export function pledgeCall(txid: string, sender: string, round: bigint): unknown
  * @param round Confirmed round.
  * @param selector Spend method selector.
  * @param k Nulled leaf position.
+ * @param options Target app, completion, and group overrides.
  * @returns The fixture transaction.
  */
-export function spendCall(txid: string, sender: string, round: bigint, selector: string, k: bigint): unknown {
-  return appCall(txid, sender, round, [hexToBytes(selector), u64be(k)])
+export function spendCall(txid: string, sender: string, round: bigint, selector: string, k: bigint, options: CallOptions = {}): unknown {
+  return appCall(txid, sender, round, [hexToBytes(selector), u64be(k)], options)
 }
 
 /**
@@ -75,15 +98,14 @@ export function spendCall(txid: string, sender: string, round: bigint, selector:
  * @param round Confirmed round.
  * @param appId Refunded campaign app id.
  * @param k Nulled leaf position.
+ * @param options Target app, completion, and group overrides.
  * @returns The fixture transaction.
  */
-export function vaultRefundCall(txid: string, sender: string, round: bigint, appId: bigint, k: bigint): unknown {
-  return {
-    id: txid,
-    sender,
-    confirmedRound: round,
-    applicationTransaction: { applicationId: VAULT_ID, applicationArgs: [hexToBytes(SELECTOR.vaultRefund), u64be(appId), u64be(k)] },
-  }
+export function vaultRefundCall(txid: string, sender: string, round: bigint, appId: bigint, k: bigint, options: CallOptions = {}): unknown {
+  return appCall(txid, sender, round, [hexToBytes(SELECTOR.vaultRefund), u64be(appId), u64be(k)], {
+    ...options,
+    appId: options.appId ?? VAULT_ID,
+  })
 }
 
 /**
@@ -93,10 +115,11 @@ export function vaultRefundCall(txid: string, sender: string, round: bigint, app
  * @param sender Sender address.
  * @param receiver Receiver address.
  * @param amount Amount in microAlgos.
+ * @param group Atomic group bytes.
  * @returns The fixture transaction.
  */
-export function payment(txid: string, sender: string, receiver: string, amount: bigint): unknown {
-  return { id: txid, sender, paymentTransaction: { amount, receiver } }
+export function payment(txid: string, sender: string, receiver: string, amount: bigint, group?: Uint8Array): unknown {
+  return { id: txid, sender, group, paymentTransaction: { amount, receiver } }
 }
 
 /**

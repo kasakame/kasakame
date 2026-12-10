@@ -38,7 +38,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `fetchCampaignHeader` | `CampaignHeader` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`); recovers deleted campaigns from create tx, vault box, and claim history |
 | `listCampaigns` | `CampaignListResult` | Skips missing registered IDs; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
-| `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level replay with 32-entry LRU memo (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
+| `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with a 32-entry LRU memo (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
 | `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable |
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
 | `fetchVaultBox` | `VaultBoxView` | Throws `lookup` (`vault-box-missing`); wrong byte length throws `state` (`invalid-box`) |

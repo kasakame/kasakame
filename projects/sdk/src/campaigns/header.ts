@@ -35,14 +35,17 @@ const CREATE_ARGS = 6
 const MILLIS_PER_SECOND = 1000
 
 /**
- * Whether an indexer transaction's first app arg carries the given ARC-4 selector.
+ * Whether an indexer transaction's first app arg carries the given ARC-4 selector and targets the given app.
  *
  * @param transaction Indexer transaction.
  * @param selector ARC-4 selector hex.
- * @returns True when the first argument starts with the selector.
+ * @param appId App the call must target.
+ * @returns True when the call targets `appId` and its first argument starts with the selector.
  */
-function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: string): boolean {
-  const arg = transaction.applicationTransaction?.applicationArgs?.[0]
+function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: string, appId: bigint): boolean {
+  const appCall = transaction.applicationTransaction
+  if (appCall?.applicationId !== appId) return false
+  const arg = appCall.applicationArgs?.[0]
   return arg !== undefined && arg.length >= SELECTOR_BYTES && bytesToHex(arg.subarray(0, SELECTOR_BYTES)) === selector
 }
 
@@ -51,10 +54,15 @@ function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: s
  *
  * @param transaction Parent transaction.
  * @param selector ARC-4 selector hex.
+ * @param appId App the inner call must target.
  * @returns The matching inner transaction, or undefined.
  */
-function innerCall(transaction: algosdk.indexerModels.Transaction, selector: string): algosdk.indexerModels.Transaction | undefined {
-  return transaction.innerTxns?.find((inner) => hasSelector(inner, selector))
+function innerCall(
+  transaction: algosdk.indexerModels.Transaction,
+  selector: string,
+  appId: bigint,
+): algosdk.indexerModels.Transaction | undefined {
+  return transaction.innerTxns?.find((inner) => hasSelector(inner, selector, appId))
 }
 
 /**
@@ -65,7 +73,8 @@ function innerCall(transaction: algosdk.indexerModels.Transaction, selector: str
  * @returns The claim payout, or undefined when the delete transaction does not prove a claim.
  */
 async function claimedFromHistory(application: algosdk.indexerModels.Application, deadlineSeconds: bigint): Promise<bigint | undefined> {
-  const { indexer } = getSdkConfig().algorand.client
+  const config = getSdkConfig()
+  const { indexer } = config.algorand.client
   const { deletedAtRound } = application
   if (deletedAtRound === undefined) return undefined
   const block = await indexer.lookupBlock(deletedAtRound).do()
@@ -73,7 +82,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
     (transaction) =>
       transaction.applicationTransaction?.applicationId === application.id && transaction.applicationTransaction.onCompletion === 'delete',
   )
-  if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE) === undefined) return undefined
+  if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE, config.vaultAppId) === undefined) return undefined
   // Without a decoded deadline the search would start at genesis; the claimed fact alone is enough then.
   if (deadlineSeconds <= 0n) return 0n
   // A claimed campaign has only its claim and delete after the deadline, so one page covers them.
@@ -83,8 +92,9 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
     .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
     .limit(INDEXER_PAGE_LIMIT)
     .do()
-  const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM))
-  const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM)
+  // The search also returns calls that only reference the campaign as a foreign app.
+  const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
+  const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM, config.vaultAppId)
   const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
   const amount = payment?.paymentTransaction?.amount
   return amount ?? 0n
