@@ -71,7 +71,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 ### SDK and contract resolution in CI
 
 - **Contracts → SDK:** `scripts/codegen.ts` reads installed `@kasakame/contracts/dist/arc56` by default, or `projects/contracts/smart_contracts/artifacts` when `SDK_SPECS=local` (used whenever `compile-contracts` ran in the same workflow).
-- **SDK → Frontend & CLI:** Frontend-only, CLI-only, and workspace-only runs install published `@kasakame/sdk` via `npm ci`. When `run_build_sdk` is true, downstream lanes download `sdk-dist` and install it via `npm install --no-save --install-links "file:../sdk"` (packing like a real tarball without mutating lockfiles; `npm ci` restores published deps locally).
+- **Constants & SDK → Consumers:** Unchanged lanes install published `@kasakame/constants` and `@kasakame/sdk` via `npm ci`. When `constants` or `run_build_sdk` is true, downstream lanes run `.github/scripts/install-local-sdk.sh` (`LOCAL_CONSTANTS` / `LOCAL_SDK`) to overlay `file:../constants` and/or `file:../sdk` via `npm install --no-save --install-links` (and pass matching `overrides` in `pack-smoke.ts`) without mutating lockfiles; `npm ci` restores published deps locally.
 
 ## Other workflows
 

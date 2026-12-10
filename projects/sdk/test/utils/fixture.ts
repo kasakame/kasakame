@@ -65,7 +65,7 @@ export async function setupSdkStack(fixture: AlgorandFixture, options: SdkStackO
     bindVault: options.bindVault ?? true,
   })
 
-  configureSdk({ algorand, registryAppId: registry.appId, vaultAppId: vault.appId }, testSdkLogger())
+  configureSdk({ network: 'localnet', registryAppId: registry.appId, vaultAppId: vault.appId }, testSdkLogger())
   return {
     algorand,
     minFee,

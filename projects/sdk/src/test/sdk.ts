@@ -1,11 +1,11 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import type { SdkConfig } from '../runtime/config.js'
-import { configureSdk, resetSdkConfig } from '../runtime/config.js'
+import type { SdkSession } from '../runtime/config.js'
+import { resetSdkConfig, setSdkSession } from '../runtime/config.js'
 import type { SdkLogger } from '../runtime/log.js'
 import { fakeAlgorand } from './chain.js'
 
 /** Options for a test SDK session. */
-export interface TestSdkOptions extends Partial<SdkConfig> {
+export interface TestSdkOptions extends Partial<SdkSession> {
   logger?: SdkLogger
 }
 
@@ -17,7 +17,7 @@ export interface TestSdkOptions extends Partial<SdkConfig> {
  */
 export function configureTestSdk(options: TestSdkOptions = {}): AlgorandClient {
   const algorand = options.algorand ?? fakeAlgorand()
-  configureSdk(
+  setSdkSession(
     {
       algorand,
       registryAppId: options.registryAppId ?? 1001n,

@@ -49,12 +49,10 @@
     "access": "public"
   },
   "dependencies": {
+    "@algorandfoundation/algokit-utils": "^9.0.0",
+    "@kasakame/constants": "^0.2.0",
     "@noble/hashes": "^2.4.0",
     "algosdk": "^3.9.0"
-  },
-  "peerDependencies": {
-    "@algorandfoundation/algokit-utils": "^9.0.0",
-    "@kasakame/constants": "^0.2.0"
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
@@ -78,10 +76,8 @@
   },
   "devDependencies": {
     "@algorandfoundation/algokit-client-generator": "^6.0.1",
-    "@algorandfoundation/algokit-utils": "^9.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
-    "@kasakame/constants": "file:../constants",
     "@kasakame/utils": "file:../utils",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^5.0.5",
