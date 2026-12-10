@@ -2,7 +2,7 @@ import type { BackerLeaf, WalletSession, WriteConfirmation } from '@kasakame/sdk
 import { fetchMyLeaves } from '@kasakame/sdk'
 import type { CliOptions } from '../../options.js'
 import type { CommandContext } from '../context.js'
-import { cliErrorMessage } from './error-messages.js'
+import { reportFailure } from './error-messages.js'
 import { announceSubmit, formatAlgo, pledges, printConfirmation, progress } from './format.js'
 
 export interface SpendLabel {
@@ -75,11 +75,7 @@ async function spendSelected(
       printConfirmation(confirmation, options.network)
     } catch (error) {
       failed += 1
-      const message = cliErrorMessage(error, options.command, appId)
-      console.error(`Pledge #${String(leaf.position)} failed: ${message}`)
-      if (options.logLevel === 'debug' && error instanceof Error && message !== error.message) {
-        console.error(`[detail] ${error.message}`)
-      }
+      reportFailure(`Pledge #${String(leaf.position)} failed`, error, { ...options, appId })
     }
   }
 

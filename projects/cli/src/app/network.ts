@@ -1,6 +1,6 @@
 import { AlgorandClient, Config } from '@algorandfoundation/algokit-utils'
 import { warningConsoleLogger } from '@algorandfoundation/algokit-utils/types/logging'
-import type { SdkLogger } from '@kasakame/sdk'
+import type { SdkLogLevel, SdkLogger } from '@kasakame/sdk'
 import { configureSdk, createLevelLogger } from '@kasakame/sdk'
 import type { CliOptions, NetworkName } from '../options.js'
 
@@ -10,24 +10,69 @@ function algorandFor(network: NetworkName): AlgorandClient {
   return AlgorandClient.fromEnvironment()
 }
 
-const verboseLogger: SdkLogger = {
-  debug: (event, context) => {
-    write('debug', event, context)
-  },
-  info: (event, context) => {
-    write('info', event, context)
-  },
-  warn: (event, context) => {
-    write('warn', event, context)
-  },
-  error: (event, context) => {
-    write('error', event, context)
-  },
+function normalizeError(error: Error, seen: Set<unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = { name: error.name, message: error.message }
+  if (error.cause !== undefined) fields.cause = toLogValue(error.cause, seen)
+  return fields
 }
 
-function write(level: string, event: string, context: Readonly<Record<string, unknown>> | undefined): void {
-  console.error(`[sdk:${level}] ${event}${context === undefined ? '' : ` ${JSON.stringify(context)}`}`)
+function toLogValue(value: unknown, seen: Set<unknown>): unknown {
+  if (typeof value === 'bigint') return value.toString()
+  if (typeof value !== 'object' || value === null) return value
+  if (seen.has(value)) return '[Circular]'
+  seen.add(value)
+  try {
+    if (value instanceof Error) return normalizeError(value, seen)
+    if (Array.isArray(value)) return value.map((item) => toLogValue(item, seen))
+    const normalized: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value)) {
+      normalized[key] = toLogValue(entry, seen)
+    }
+    return normalized
+  } finally {
+    seen.delete(value)
+  }
 }
+
+/**
+ * Serialize structured log context safely, handling bigints, Errors, and circular references.
+ *
+ * @param context Structured log context.
+ * @returns A JSON string.
+ */
+export function serializeLogContext(context: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify(toLogValue(context, new Set()))
+}
+
+/**
+ * Build an SDK logger that formats context safely and swallows sink or serialization failures.
+ *
+ * @param sink Line writer; defaults to `console.error`.
+ * @returns An `SdkLogger` whose methods never throw.
+ */
+export function createSdkLogWriter(
+  sink: (line: string) => void = (line) => {
+    console.error(line)
+  },
+): SdkLogger {
+  const emit = (level: SdkLogLevel) => (event: string, context?: Readonly<Record<string, unknown>>) => {
+    try {
+      const suffix = context === undefined ? '' : ` ${serializeLogContext(context)}`
+      sink(`[sdk:${level}] ${event}${suffix}`)
+      // eslint-disable-next-line no-restricted-syntax -- logging is best-effort and must not change command results.
+    } catch {
+      // Logging is best-effort and must never change the command result.
+    }
+  }
+  return {
+    debug: emit('debug'),
+    info: emit('info'),
+    warn: emit('warn'),
+    error: emit('error'),
+  }
+}
+
+const verboseLogger = createSdkLogWriter()
 
 /**
  * Build the Algod/indexer client for the selected network and configure the SDK session.

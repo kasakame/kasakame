@@ -15,18 +15,18 @@ Or run one-off with `npx @kasakame/cli --help`.
 
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `pledges` | List live pledges and available actions (add `--address <addr>` for read-only) |
-| `campaigns` | List created campaigns and available actions |
-| `refund <appId>` | Refund live pledges from a failed campaign (before or after delete) |
-| `withdraw <appId>` | Cancel live pledges while a campaign is open |
-| `claim <appId>` | Claim a successful campaign as its creator |
-| `delete <appId>` | Delete a settled/empty campaign and reclaim MBR + deposit |
-| `settle-open <appId>` | Permissionlessly settle a failed campaign whose creator is gone |
-| `finalize <appId>` | Permissionlessly sweep residual and free a failed vault box after the window |
-| `release-claimed <appId>` | Permissionlessly free a claimed campaign's vault box |
-| `login` / `whoami` / `logout` | Pair, inspect, or disconnect a WalletConnect v1 session (TestNet) |
+| Command                       | Description                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `pledges`                     | List live pledges and available actions (add `--address <addr>` for read-only) |
+| `campaigns`                   | List created campaigns and available actions                                   |
+| `refund <appId>`              | Refund live pledges from a failed campaign (before or after delete)            |
+| `withdraw <appId>`            | Cancel live pledges while a campaign is open                                   |
+| `claim <appId>`               | Claim a successful campaign as its creator                                     |
+| `delete <appId>`              | Delete a settled/empty campaign and reclaim MBR + deposit                      |
+| `settle-open <appId>`         | Permissionlessly settle a failed campaign whose creator is gone                |
+| `finalize <appId>`            | Permissionlessly sweep residual and free a failed vault box after the window   |
+| `release-claimed <appId>`     | Permissionlessly free a claimed campaign's vault box                           |
+| `login` / `whoami` / `logout` | Pair, inspect, or disconnect a WalletConnect v1 session (TestNet)              |
 
 All write commands support `--dry-run`. `refund` and `withdraw` accept `--pledge <position>` or `--all` when multiple live pledges exist.
 

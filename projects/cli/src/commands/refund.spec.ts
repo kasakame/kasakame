@@ -102,19 +102,23 @@ describe('runRefund', () => {
     expect(console.error).toHaveBeenCalledWith('Pledge #0 failed: Could not refund the pledges. Please try again.')
   })
 
-  it('prints the raw failure only at debug level', async () => {
-    sdkMocks.refund.mockRejectedValue(new Error('Transaction rejected by user'))
+  it('prints full failure detail per leaf at debug level', async () => {
+    sdkMocks.refund.mockRejectedValue(
+      new SdkError('wallet', 'Transaction rejected by user', { operation: 'refund', appId: 1n, txId: 'TX0' }),
+    )
 
     expect(await runRefund(ctx({ all: true, logLevel: 'debug' }))).toBe(1)
     expect(console.error).toHaveBeenCalledWith('Pledge #0 failed: Transaction rejected in the wallet.')
-    expect(console.error).toHaveBeenCalledWith('[detail] Transaction rejected by user')
+    expect(console.error).toHaveBeenCalledWith('Pledge #1 failed: Transaction rejected in the wallet.')
+    expect(console.error).toHaveBeenCalledWith('[detail] type=wallet operation=refund appId=1 txId=TX0')
+    expect(console.error).toHaveBeenCalledWith('[detail] message: Transaction rejected by user')
   })
 
-  it('does not print a detail for a non-Error at debug level', async () => {
+  it('prints non-Error detail at debug level', async () => {
     sdkMocks.refund.mockRejectedValue('rejected')
 
     expect(await runRefund(ctx({ all: true, logLevel: 'debug' }))).toBe(1)
-    expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('[detail]'))
+    expect(console.error).toHaveBeenCalledWith('[detail] rejected')
   })
 
   it('reports no live pledges', async () => {

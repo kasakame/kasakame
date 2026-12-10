@@ -16,8 +16,8 @@ export function resolveMnemonic(file: string | undefined, env: NodeJS.ProcessEnv
   if (file !== undefined) {
     try {
       words = readFileSync(file, 'utf8').trim()
-    } catch {
-      throw new Error(`Cannot read mnemonic file: ${file}`)
+    } catch (cause) {
+      throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
     }
   }
 
@@ -42,8 +42,8 @@ function algo25Account(words: string, address: string | undefined): Account {
   let account: Account
   try {
     account = mnemonicToSecretKey(words)
-  } catch {
-    throw new Error('Invalid mnemonic: expected a 25-word Algo25 phrase or a 24-word Pera Universal Wallet phrase')
+  } catch (cause) {
+    throw new Error('Invalid mnemonic: expected a 25-word Algo25 phrase or a 24-word Pera Universal Wallet phrase', { cause })
   }
 
   const derived = account.addr.toString()
