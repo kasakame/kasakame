@@ -13,6 +13,7 @@ const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
 const CAMPAIGN_ID = 42n
+const VAULT_APP_ID = 2002n
 const REGISTRY_APP_ID = 1001n
 
 const { lookupApplicationsMock, lookupBlockMock, searchForTransactionsMock } = vi.hoisted(() => ({
@@ -29,8 +30,8 @@ function hexBytes(hex: string): Uint8Array {
   return bytes
 }
 
-function selectorArg(selector: string): { applicationArgs: Uint8Array[] } {
-  return { applicationArgs: [hexBytes(selector)] }
+function selectorArg(selector: string, appId: bigint = VAULT_APP_ID): { applicationId: bigint; applicationArgs: Uint8Array[] } {
+  return { applicationId: appId, applicationArgs: [hexBytes(selector)] }
 }
 
 function transactionSearch(getTransactions: () => unknown[]): unknown {
@@ -451,7 +452,8 @@ describe('fetchCampaignHeader', () => {
             applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' },
             innerTxns: [
               { paymentTransaction: { amount: 0n } },
-              { applicationTransaction: { applicationArgs: [new Uint8Array([1, 2])] } },
+              { applicationTransaction: { applicationId: VAULT_APP_ID, applicationArgs: [new Uint8Array([1, 2])] } },
+              { applicationTransaction: { applicationId: VAULT_APP_ID } },
               { applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) },
             ],
           },
@@ -460,9 +462,15 @@ describe('fetchCampaignHeader', () => {
     })
     searchForTransactionsMock.mockImplementation(() =>
       transactionSearch(() => [
+        // A call that only references the campaign as a foreign app cannot pass for its claim.
+        { applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, 999n) },
         {
-          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM),
+          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
           innerTxns: [
+            {
+              applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM, 999n),
+              innerTxns: [{ paymentTransaction: { amount: 1n } }],
+            },
             {
               applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM),
               innerTxns: [{ paymentTransaction: { amount: 7_000_000n } }],
@@ -542,7 +550,7 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
     })
     searchForTransactionsMock.mockImplementation(() =>
-      transactionSearch(() => [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM) }]),
+      transactionSearch(() => [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID) }]),
     )
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
@@ -558,7 +566,7 @@ describe('fetchCampaignHeader', () => {
     searchForTransactionsMock.mockImplementation(() =>
       transactionSearch(() => [
         {
-          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM),
+          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
           innerTxns: [{ applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM) }],
         },
       ]),

@@ -1,3 +1,4 @@
+import { hexToBytes } from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
 import { loggerMock } from '../../test/logger.js'
@@ -8,8 +9,9 @@ import { BACKER_A, CAMPAIGN, VAULT, blockMock, indexerMock, payment, pledgeCall,
 beforeEach(setupIndexer)
 
 describe('tree cache', () => {
-  const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
-  const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+  const GROUP = hexToBytes('a1')
+  const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, GROUP)
+  const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group: GROUP })
 
   function mockSuccessfulReplay(): void {
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))

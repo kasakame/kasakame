@@ -25,34 +25,25 @@ import {
 beforeEach(setupIndexer)
 
 describe('fetchPledges', () => {
-  it('pairs each pledge with its group payment across rounds, in chain order', async () => {
-    // Block 100 exercises every scan-skip branch before the match: wrong sender, app call, wrong receiver, zero amount, and a full match without id.
-    const decoySender = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 9n)
-    const decoyApp = appCall('TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', BACKER_A, 100n, [hexToBytes(SELECTOR.claim)])
-    const decoyReceiver = {
-      id: 'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU',
-      sender: BACKER_A,
-      paymentTransaction: { amount: 9n, receiver: BACKER_B },
-    }
-    const decoyZero = {
-      id: 'VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV',
-      sender: BACKER_A,
-      paymentTransaction: { amount: 0n, receiver: VAULT },
-    }
-    const decoyNoId = { sender: BACKER_A, paymentTransaction: { amount: 9n, receiver: VAULT } }
-    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
-    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
-    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 100n)
-    const payC = payment('CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', BACKER_A, VAULT, 2_000_000n)
-    const callC = pledgeCall('OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO', BACKER_A, 101n)
-    const payD = payment('DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD', BACKER_B, VAULT, 4_000_000n)
-    const callD = pledgeCall('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', BACKER_B, 102n)
+  it('pairs each pledge with its grouped payment across rounds, in chain order', async () => {
+    const groupA = hexToBytes('a1')
+    const groupB = hexToBytes('b2')
+    const groupC = hexToBytes('c3')
+    const groupD = hexToBytes('d4')
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, groupA)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group: groupA })
+    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n, groupB)
+    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 100n, { group: groupB })
+    const payC = payment('CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', BACKER_A, VAULT, 2_000_000n, groupC)
+    const callC = pledgeCall('OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO', BACKER_A, 101n, { group: groupC })
+    const payD = payment('DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD', BACKER_B, VAULT, 4_000_000n, groupD)
+    const callD = pledgeCall('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', BACKER_B, 102n, { group: groupD })
     const noRoundCall = {
+      id: 'GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG',
       sender: BACKER_A,
-      applicationTransaction: { applicationArgs: [hexToBytes(SELECTOR.pledge)] },
+      applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.pledge)] },
     }
-    const noArgsCall = {
+    const noAppCall = {
       id: 'HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH',
       sender: BACKER_A,
       confirmedRound: 100n,
@@ -64,7 +55,7 @@ describe('fetchPledges', () => {
             CAMPAIGN,
             [
               [callC, callD],
-              [callA, callB, noRoundCall, noArgsCall],
+              [callA, callB, noRoundCall, noAppCall],
             ],
           ],
         ]),
@@ -73,8 +64,7 @@ describe('fetchPledges', () => {
     indexerMock.lookupBlock.mockImplementation(
       blockMock(
         new Map([
-          // Scan skips backwards from callA: id-less match, zero amount, wrong receiver, app call, wrong sender - the interleaving only exercises the skip branches.
-          [100n, [payA, decoySender, decoyApp, decoyReceiver, decoyZero, decoyNoId, callA, payB, callB]],
+          [100n, [payA, callA, payB, callB]],
           [101n, [payC, callC]],
           [102n, [payD, callD]],
         ]),
@@ -97,8 +87,9 @@ describe('fetchPledges', () => {
     const blocks = new Map<bigint, unknown[]>()
     for (let index = 0; index < 40; index++) {
       const round = 100n + BigInt(index)
-      const pay = payment('A'.repeat(52), BACKER_A, VAULT, 1_000_000n)
-      const call = pledgeCall('B'.repeat(52), BACKER_A, round)
+      const group = new Uint8Array([index])
+      const pay = payment('A'.repeat(52), BACKER_A, VAULT, 1_000_000n, group)
+      const call = pledgeCall('B'.repeat(52), BACKER_A, round, { group })
       calls.push(call)
       blocks.set(round, [pay, call])
     }
@@ -130,11 +121,25 @@ describe('fetchPledges', () => {
     expect(await fetchPledges(CAMPAIGN, VAULT)).toStrictEqual([])
   })
 
+  it('ignores pledge calls that target another app or are not NoOp', async () => {
+    const group = hexToBytes('a1')
+    const pay = payment('A'.repeat(52), BACKER_A, VAULT, 1_000_000n, group)
+    const legit = pledgeCall('M'.repeat(52), BACKER_A, 100n, { group })
+    const foreignApp = pledgeCall('F'.repeat(52), BACKER_A, 100n, { appId: 999n })
+    const clearState = pledgeCall('C'.repeat(52), BACKER_A, 100n, { onCompletion: 'clear' })
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[foreignApp, clearState, legit]]]])))
+    indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [pay, legit]]])))
+
+    const pledges = await fetchPledges(CAMPAIGN, VAULT)
+    expect(pledges.map((p) => [p.backer, p.amount])).toStrictEqual([[BACKER_A, 1_000_000n]])
+  })
+
   it('logs the replay page and block counts', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    const group = hexToBytes('a1')
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, group)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group })
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
 
@@ -145,12 +150,50 @@ describe('fetchPledges', () => {
     expect(readLog?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('throws when a pledge has no pairable payment', async () => {
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+  it('throws when the transaction before a pledge is not its own grouped payment', async () => {
+    const group = hexToBytes('a1')
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group })
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA]]]])))
     indexerMock.lookupBlock.mockImplementation(
-      blockMock(new Map([[100n, [{ sender: BACKER_B, paymentTransaction: { amount: 9n, receiver: VAULT } }, callA]]])),
+      blockMock(new Map([[100n, [payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_B, VAULT, 9n, group), callA]]])),
     )
+
+    await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/u)
+  })
+
+  const pledgeGroupCall = (group?: Uint8Array) => ({
+    id: 'M'.repeat(52),
+    sender: BACKER_A,
+    confirmedRound: 100n,
+    group,
+    applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.pledge)] },
+  })
+  const groupedPayment = {
+    id: 'A'.repeat(52),
+    sender: BACKER_A,
+    group: hexToBytes('a1'),
+    paymentTransaction: { amount: 1n, receiver: VAULT },
+  }
+  // Each row places the listed transactions before the pledge call; the call group overrides the pledge's own group.
+  const unpaired: [string, Uint8Array | undefined, unknown[]][] = [
+    ['no preceding transaction', groupedPayment.group, []],
+    ['a payment without an id', groupedPayment.group, [{ ...groupedPayment, id: undefined }]],
+    ['a payment from another sender', groupedPayment.group, [{ ...groupedPayment, sender: BACKER_B }]],
+    ['a non-payment', groupedPayment.group, [{ ...groupedPayment, paymentTransaction: undefined }]],
+    [
+      'a payment to another receiver',
+      groupedPayment.group,
+      [{ ...groupedPayment, paymentTransaction: { amount: 1n, receiver: BACKER_B } }],
+    ],
+    ['a zero-amount payment', groupedPayment.group, [{ ...groupedPayment, paymentTransaction: { amount: 0n, receiver: VAULT } }]],
+    ['a call outside any group', undefined, [groupedPayment]],
+    ['a payment outside any group', groupedPayment.group, [{ ...groupedPayment, group: undefined }]],
+    ['a payment from another group', groupedPayment.group, [{ ...groupedPayment, group: hexToBytes('b2') }]],
+  ]
+  it.each(unpaired)('rejects an unpaired pledge: %s', async (_label, callGroup, predecessors) => {
+    const call = pledgeGroupCall(callGroup)
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[call]]]])))
+    indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [...predecessors, call]]])))
 
     await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/no paired payment/u)
   })
@@ -159,7 +202,7 @@ describe('fetchPledges', () => {
     const noId = (sender: string) => ({
       sender,
       confirmedRound: 100n,
-      applicationTransaction: { applicationArgs: [hexToBytes(SELECTOR.pledge)] },
+      applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.pledge)] },
     })
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[noId(BACKER_A), noId(BACKER_B)]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, []]])))
@@ -168,10 +211,12 @@ describe('fetchPledges', () => {
   })
 
   it('sorts later rounds arriving first back into chain order', async () => {
-    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
-    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 102n)
-    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    const groupA = hexToBytes('a1')
+    const groupB = hexToBytes('b2')
+    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n, groupB)
+    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 102n, { group: groupB })
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, groupA)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group: groupA })
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callB], [callA]]]])))
     indexerMock.lookupBlock.mockImplementation(
       blockMock(
@@ -190,18 +235,20 @@ describe('fetchPledges', () => {
   })
 
   it('keeps chain order when block indexes decrease across rounds', async () => {
-    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
+    const groupA = hexToBytes('a1')
+    const groupB = hexToBytes('b2')
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, groupA)
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group: groupA })
     const fillers = Array.from({ length: 9 }, (_, index) =>
       appCall(`FILLER${index.toString()}`, BACKER_B, 100n, [hexToBytes(SELECTOR.claim)]),
     )
-    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n)
-    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 101n)
+    const payB = payment('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', BACKER_B, VAULT, 1_000_000n, groupB)
+    const callB = pledgeCall('NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN', BACKER_B, 101n, { group: groupB })
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callB], [callA]]]])))
     indexerMock.lookupBlock.mockImplementation(
       blockMock(
         new Map([
-          [100n, [payA, ...fillers, callA]],
+          [100n, [...fillers, payA, callA]],
           [101n, [payB, callB]],
         ]),
       ),
@@ -215,12 +262,13 @@ describe('fetchPledges', () => {
   })
 
   it('throws when a call has no id to locate with', async () => {
-    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n)
-    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n)
+    const group = hexToBytes('a1')
+    const callA = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group })
+    const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, group)
     const noIdCall = {
       sender: BACKER_A,
       confirmedRound: 100n,
-      applicationTransaction: { applicationArgs: [hexToBytes(SELECTOR.pledge)] },
+      applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.pledge)] },
     }
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[callA, noIdCall]]]])))
     indexerMock.lookupBlock.mockImplementation(blockMock(new Map([[100n, [payA, callA]]])))
@@ -246,7 +294,9 @@ describe('fetchSpends', () => {
     const refund = spendCall('QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ', BACKER_B, 101n, SELECTOR.refund, 0n)
     const vaultOurs = vaultRefundCall('RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR', BACKER_A, 102n, CAMPAIGN, 1n)
     const vaultTheirs = vaultRefundCall('SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS', BACKER_A, 102n, 999n, 5n)
-    const credit = appCall('TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', BACKER_A, 100n, [hexToBytes(SELECTOR.credit)])
+    const credit = appCall('TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', BACKER_A, 100n, [hexToBytes(SELECTOR.credit)], {
+      appId: VAULT_ID,
+    })
     indexerMock.searchForTransactions.mockImplementation(
       searchMock(
         new Map([
@@ -257,6 +307,46 @@ describe('fetchSpends', () => {
     )
 
     expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 0 }, { position: 1 }])
+  })
+
+  it('ignores spend calls that target another app or are not NoOp', async () => {
+    const foreignCancel = spendCall('P'.repeat(52), BACKER_A, 100n, SELECTOR.cancel, 2n, { appId: 999n })
+    const clearRefund = spendCall('Q'.repeat(52), BACKER_A, 100n, SELECTOR.refund, 0n, { onCompletion: 'clear' })
+    const foreignVaultRefund = vaultRefundCall('R'.repeat(52), BACKER_A, 102n, CAMPAIGN, 1n, { appId: 999n })
+    const clearVaultRefund = vaultRefundCall('S'.repeat(52), BACKER_A, 102n, CAMPAIGN, 4n, { onCompletion: 'clear' })
+    const noArgs = {
+      id: 'T'.repeat(52),
+      sender: BACKER_A,
+      confirmedRound: 100n,
+      applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop' },
+    }
+    const shortArgs = appCall('U'.repeat(52), BACKER_A, 100n, [new Uint8Array([1, 2])])
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(new Map([[CAMPAIGN, [[foreignCancel, clearRefund, foreignVaultRefund, clearVaultRefund, noArgs, shortArgs]]]])),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([])
+  })
+
+  it('ignores foreign-app vault refund calls, including the short-args attack', async () => {
+    const attack = {
+      id: 'A'.repeat(52),
+      sender: BACKER_A,
+      confirmedRound: 100n,
+      applicationTransaction: { applicationId: 999n, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.vaultRefund)] },
+    }
+    const cancel = spendCall('P'.repeat(52), BACKER_A, 100n, SELECTOR.cancel, 2n)
+    const fromVault = vaultRefundCall('R'.repeat(52), BACKER_A, 105n, CAMPAIGN, 1n)
+    indexerMock.searchForTransactions.mockImplementation(
+      searchMock(
+        new Map([
+          [CAMPAIGN, [[cancel]]],
+          [VAULT_ID, [[attack, fromVault]]],
+        ]),
+      ),
+    )
+
+    expect(await fetchSpends(CAMPAIGN, VAULT_ID)).toStrictEqual([{ position: 2 }, { position: 1 }])
   })
 
   it('throws and logs when a matched spend has no position', async () => {
@@ -285,10 +375,13 @@ describe('fetchSpends', () => {
   it('throws and logs when a matched vault refund has no position', async () => {
     const { warn } = loggerMock
     setSdkLogger(loggerMock)
-    const shortVault = appCall('JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ', BACKER_A, 102n, [
-      hexToBytes(SELECTOR.vaultRefund),
-      new Uint8Array([0, 0, 0, 0, 0, 0, 0, 42]),
-    ])
+    const shortVault = appCall(
+      'JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ',
+      BACKER_A,
+      102n,
+      [hexToBytes(SELECTOR.vaultRefund), new Uint8Array([0, 0, 0, 0, 0, 0, 0, 42])],
+      { appId: VAULT_ID },
+    )
     indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[shortVault]]]])))
 
     await expect(fetchSpends(CAMPAIGN, VAULT_ID)).rejects.toThrow(/short args/u)
@@ -369,7 +462,10 @@ describe('fetchSpends', () => {
   })
 
   it('skips the vault fallback when the campaign has no confirmed calls', async () => {
-    const noRound = { sender: BACKER_A, applicationTransaction: { applicationArgs: [hexToBytes(SELECTOR.claim)] } }
+    const noRound = {
+      sender: BACKER_A,
+      applicationTransaction: { applicationId: CAMPAIGN, onCompletion: 'noop', applicationArgs: [hexToBytes(SELECTOR.claim)] },
+    }
     const fromVault = vaultRefundCall('R'.repeat(52), BACKER_A, 102n, CAMPAIGN, 1n)
     indexerMock.searchForTransactions.mockImplementation(
       searchMock(
