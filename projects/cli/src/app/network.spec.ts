@@ -5,29 +5,11 @@ import { setCliLogLevel } from '../log.js'
 import type { CliOptions } from '../options.js'
 import { configureNetwork } from './network.js'
 
-const algorandMocks = vi.hoisted(() => {
-  const testnet = { network: 'testnet' }
-  const localnet = { network: 'localnet' }
-  const custom = { network: 'custom' }
-  return {
-    testnet,
-    localnet,
-    custom,
-    testNet: vi.fn<(...args: unknown[]) => unknown>(() => testnet),
-    defaultLocalNet: vi.fn<(...args: unknown[]) => unknown>(() => localnet),
-    fromEnvironment: vi.fn<(...args: unknown[]) => unknown>(() => custom),
-  }
-})
-const configureSdkMock = vi.hoisted(() => vi.fn<(config: unknown, logger: Sdk.SdkLogger) => void>())
+const configureSdkMock = vi.hoisted(() => vi.fn<(config: unknown, logger?: Sdk.SdkLogger) => void>())
 const warningLogger = vi.hoisted(() => ({ level: 'warn' }))
 const configureConfigMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 
 vi.mock('@algorandfoundation/algokit-utils', () => ({
-  AlgorandClient: {
-    testNet: algorandMocks.testNet,
-    defaultLocalNet: algorandMocks.defaultLocalNet,
-    fromEnvironment: algorandMocks.fromEnvironment,
-  },
   Config: { configure: configureConfigMock },
 }))
 vi.mock('@algorandfoundation/algokit-utils/types/logging', () => ({ warningConsoleLogger: warningLogger }))
@@ -58,7 +40,7 @@ afterEach(() => {
 })
 
 describe('configureNetwork', () => {
-  it('keeps the SDK logger at warnings', () => {
+  it('keeps the AlgoKit logger at warnings', () => {
     configureNetwork(options())
 
     expect(configureConfigMock).toHaveBeenCalledWith({ logger: warningLogger })
@@ -103,9 +85,8 @@ describe('configureNetwork', () => {
   it('configures TestNet with explicit app ids', () => {
     configureNetwork(options({ vaultAppId: 2n, registryAppId: 3n }))
 
-    expect(algorandMocks.testNet).toHaveBeenCalled()
     expect(configureSdkMock).toHaveBeenCalledWith({
-      algorand: algorandMocks.testnet,
+      network: 'testnet',
       registryAppId: 3n,
       vaultAppId: 2n,
     })
@@ -114,9 +95,8 @@ describe('configureNetwork', () => {
   it('configures LocalNet and defaults the registry to zero', () => {
     configureNetwork(options({ network: 'localnet', signer: 'mnemonic', vaultAppId: 7n }))
 
-    expect(algorandMocks.defaultLocalNet).toHaveBeenCalled()
     expect(configureSdkMock).toHaveBeenCalledWith({
-      algorand: algorandMocks.localnet,
+      network: 'localnet',
       registryAppId: 0n,
       vaultAppId: 7n,
     })
@@ -124,14 +104,36 @@ describe('configureNetwork', () => {
 
   it('configures a custom network from the environment', () => {
     vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('ALGOD_PORT', '')
+    vi.stubEnv('ALGOD_TOKEN', '')
     vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+    vi.stubEnv('INDEXER_PORT', '')
+    vi.stubEnv('INDEXER_TOKEN', '')
 
     configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n, registryAppId: 0n }))
 
-    expect(algorandMocks.fromEnvironment).toHaveBeenCalled()
     expect(configureSdkMock).toHaveBeenCalledWith({
-      algorand: algorandMocks.custom,
+      algod: { server: 'http://algod' },
+      indexer: { server: 'http://indexer' },
       registryAppId: 0n,
+      vaultAppId: 7n,
+    })
+  })
+
+  it('passes optional custom ports and tokens when set', () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('ALGOD_PORT', '4001')
+    vi.stubEnv('ALGOD_TOKEN', 'algod-token')
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+    vi.stubEnv('INDEXER_PORT', '8980')
+    vi.stubEnv('INDEXER_TOKEN', 'indexer-token')
+
+    configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n, registryAppId: 9n }))
+
+    expect(configureSdkMock).toHaveBeenCalledWith({
+      algod: { server: 'http://algod', port: '4001', token: 'algod-token' },
+      indexer: { server: 'http://indexer', port: '8980', token: 'indexer-token' },
+      registryAppId: 9n,
       vaultAppId: 7n,
     })
   })
@@ -143,7 +145,6 @@ describe('configureNetwork', () => {
     expect(() => {
       configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
     }).toThrow('Custom network requires ALGOD_SERVER and INDEXER_SERVER')
-    expect(algorandMocks.fromEnvironment).not.toHaveBeenCalled()
     expect(configureSdkMock).not.toHaveBeenCalled()
   })
 
@@ -160,7 +161,7 @@ describe('configureNetwork', () => {
     configureNetwork(options())
 
     expect(configureSdkMock).toHaveBeenCalledWith({
-      algorand: algorandMocks.testnet,
+      network: 'testnet',
       registryAppId: 0n,
       vaultAppId: 0n,
     })

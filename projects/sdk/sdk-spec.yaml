@@ -186,10 +186,10 @@ exports:
   - name: configureSdk
     kind: function
     signature: 'export function configureSdk(config: SdkConfig, logger?: SdkLogger): void'
-    summary: 'Configure the SDK session. Call once at startup: the frontend passes its `AlgorandClient`, the CLI builds one from flags/env.'
+    summary: Configure the SDK session. Call once at startup with a named network preset or custom algod/indexer endpoints.
     tags:
       - name: param
-        text: config The session configuration.
+        text: config The network or endpoint settings and deployment app ids.
       - name: param
         text: logger Optional structured logger; defaults to a no-op.
     role: config
@@ -1122,17 +1122,9 @@ exports:
         text: The confirmed transaction ids, round, and app id.
     role: operation
   - name: SdkConfig
-    kind: interface
-    signature: |-
-      export interface SdkConfig {
-        /** The algod/indexer client every SDK read and write goes through. */
-        algorand: AlgorandClient
-        /** Registry app id (the campaign registry). */
-        registryAppId: bigint
-        /** ClaimsVault app id (pledge pool + refunds). */
-        vaultAppId: bigint
-      }
-    summary: 'The session the SDK operates on: one configured `AlgorandClient` plus the app ids.'
+    kind: type
+    signature: export type SdkConfig = SdkNetworkConfig | SdkEndpointsConfig
+    summary: Connection and deployment settings accepted by `configureSdk`.
     tags: []
   - name: SdkDeploymentOperation
     kind: type
@@ -1141,6 +1133,34 @@ exports:
         [N in SdkOperation]: (typeof OPERATIONS)[N]['kind'] extends 'deployment' ? N : never
       }[SdkOperation]
     summary: SDK deployment check that reads the Registry program hash without sending a transaction.
+    tags: []
+  - name: SdkEndpointConfig
+    kind: interface
+    signature: |-
+      export interface SdkEndpointConfig {
+        /** Base URL of the node or indexer (e.g. `https://testnet-api.algonode.cloud`). */
+        server: string
+        /** Optional TCP port. */
+        port?: string | number
+        /** Optional API token or custom header object. */
+        token?: string | TokenHeader
+      }
+    summary: Connection settings for an Algorand HTTP client (algod or indexer).
+    tags: []
+  - name: SdkEndpointsConfig
+    kind: interface
+    signature: |-
+      export interface SdkEndpointsConfig {
+        /** Algod endpoint settings. */
+        algod: SdkEndpointConfig
+        /** Indexer endpoint settings. */
+        indexer: SdkEndpointConfig
+        /** Registry app id (the campaign registry). */
+        registryAppId: bigint
+        /** ClaimsVault app id (pledge pool + refunds). */
+        vaultAppId: bigint
+      }
+    summary: Configure the SDK against custom algod and indexer endpoints.
     tags: []
   - name: SdkError
     kind: class
@@ -1271,6 +1291,24 @@ exports:
     kind: type
     signature: export type SdkLogLevel = 'debug' | 'info' | 'warn' | 'error'
     summary: Minimum severity a logger prints; `debug` is the most verbose.
+    tags: []
+  - name: SdkNetwork
+    kind: type
+    signature: export type SdkNetwork = 'localnet' | 'testnet' | 'mainnet'
+    summary: Built-in Algorand network presets supported by `configureSdk`.
+    tags: []
+  - name: SdkNetworkConfig
+    kind: interface
+    signature: |-
+      export interface SdkNetworkConfig {
+        /** Built-in Algorand network preset. */
+        network: SdkNetwork
+        /** Registry app id (the campaign registry). */
+        registryAppId: bigint
+        /** ClaimsVault app id (pledge pool + refunds). */
+        vaultAppId: bigint
+      }
+    summary: Configure the SDK against a built-in network preset.
     tags: []
   - name: SdkOperation
     kind: type

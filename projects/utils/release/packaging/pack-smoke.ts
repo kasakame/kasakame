@@ -31,15 +31,21 @@ try {
 
   console.log(`tarball contents:\n${execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })}`)
 
+  const overrides: Record<string, string> = {}
+  // The SDK and CLI smokes must exercise unreleased local constants when CI installed them for this run.
+  if (process.env.LOCAL_CONSTANTS === 'true' && (packageName === '@kasakame/sdk' || packageName === '@kasakame/cli')) {
+    const localConstantsTarball = packTarball(path.resolve(packageDir, '../constants'), tempDir)
+    overrides['@kasakame/constants'] = `file:${localConstantsTarball}`
+  }
   // The CLI smoke must exercise the unreleased SDK when CI installed it for this run.
-  const localSdkTarball =
-    process.env.LOCAL_SDK === 'true' && packageName === '@kasakame/cli'
-      ? packTarball(path.resolve(packageDir, '../sdk'), tempDir)
-      : undefined
+  if (process.env.LOCAL_SDK === 'true' && packageName === '@kasakame/cli') {
+    const localSdkTarball = packTarball(path.resolve(packageDir, '../sdk'), tempDir)
+    overrides['@kasakame/sdk'] = `file:${localSdkTarball}`
+  }
   const consumerManifest: Record<string, unknown> = { name: 'pack-smoke', private: true, type: 'module' }
-  if (localSdkTarball !== undefined) {
-    // The CLI declares a released SDK range; the override keeps the smoke on the local tarball.
-    consumerManifest.overrides = { '@kasakame/sdk': `file:${localSdkTarball}` }
+  if (Object.keys(overrides).length > 0) {
+    // The package declares released ranges; overrides keep the smoke on the local tarballs.
+    consumerManifest.overrides = overrides
   }
   fs.writeFileSync(path.join(consumerDir, 'package.json'), JSON.stringify(consumerManifest, null, 2))
   execFileSync('npm', ['install', '--no-audit', '--no-fund', tarball], { cwd: consumerDir, stdio: 'inherit' })

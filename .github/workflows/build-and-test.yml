@@ -371,7 +371,9 @@ jobs:
           path: projects/contracts/smart_contracts/artifacts
 
       - name: Install dependencies
-        run: npm ci
+        env:
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
 
       - name: Install the released contracts package
@@ -390,6 +392,8 @@ jobs:
       - name: Check the npm package
         run: npm run test:pack
         working-directory: projects/sdk
+        env:
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
 
       - name: Upload generated clients
         uses: actions/upload-artifact@v7
@@ -427,7 +431,9 @@ jobs:
           cache-dependency-path: projects/sdk/package-lock.json
       - name: Install dependencies
         id: install
-        run: npm ci
+        env:
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
       - name: Download generated clients
         if: needs.build-sdk.result == 'success'
@@ -547,6 +553,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
       - name: Check formatting
@@ -576,6 +583,7 @@ jobs:
         working-directory: projects/cli
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
 
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations, tests, or the build.
   check-backend:
@@ -802,7 +810,9 @@ jobs:
           cache-dependency-path: projects/sdk/package-lock.json
 
       - name: Install SDK dependencies
-        run: npm ci
+        env:
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
 
       - name: Download generated clients
@@ -856,6 +866,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
 

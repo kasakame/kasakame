@@ -61,7 +61,7 @@ The switch controls both AlgoKit's logger and the SDK structured logger ([`sdk.m
 
 ## Test doubles
 
-Use the narrowest double that exercises the behavior (fixture → stub → spy/mock → fake). Mock boundaries you cannot inject, not SDK internals: configure the fake `AlgorandClient` via `configureSdk` and `setSdkLogger` instead of mocking internal modules (`campaigns/read`, `chain/indexer`, `chain/clock`). Generated clients stay mocked once in `projects/sdk/src/test/setup/generated.ts` for unit specs; LocalNet runs real clients. Vitest enables `clearMocks`, `restoreMocks`, and `unstubEnvs`; call `resetTestSdk()` when clearing session state explicitly.
+Use the narrowest double that exercises the behavior (fixture → stub → spy/mock → fake). Mock boundaries you cannot inject, not SDK internals: configure the fake `AlgorandClient` via `configureTestSdk` (or internal `setSdkSession` and `setSdkLogger`) instead of mocking internal modules (`campaigns/read`, `chain/indexer`, `chain/clock`). Generated clients stay mocked once in `projects/sdk/src/test/setup/generated.ts` for unit specs; LocalNet runs real clients. Vitest enables `clearMocks`, `restoreMocks`, and `unstubEnvs`; call `resetTestSdk()` when clearing session state explicitly.
 
 ## Shared testing helpers
 

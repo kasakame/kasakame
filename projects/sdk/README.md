@@ -9,14 +9,10 @@ The package ships the generated typed clients, so consumers do not need the cont
 ## Install
 
 ```bash
-npm install @kasakame/sdk @kasakame/constants @algorandfoundation/algokit-utils
+npm install @kasakame/sdk
 ```
 
-Node.js 24 or newer, ESM. The SDK declares
-`@kasakame/constants@^0.2.0` and `@algorandfoundation/algokit-utils@^9.0.0` as
-peer dependencies; install them alongside the SDK. `algokit-utils` stays a peer
-because the SDK uses the `AlgorandClient` you pass to `configureSdk`, and a
-second copy can mismatch types and runtime classes.
+Node.js 24 or newer, ESM. All runtime dependencies (including `@algorandfoundation/algokit-utils`, `@kasakame/constants`, and `algosdk`) are installed automatically with zero peer dependencies.
 
 ## Usage
 
@@ -24,15 +20,18 @@ second copy can mismatch types and runtime classes.
 
 ```ts
 import { configureSdk } from '@kasakame/sdk'
-import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 
-const algorand = AlgorandClient.fromConfig({
-  algodConfig: { server, port, token },
-  indexerConfig: { server, port, token },
+// Named network preset ('testnet' | 'localnet' | 'mainnet'):
+configureSdk({
+  network: 'testnet',
+  registryAppId: 778736539n,
+  vaultAppId: 778736545n,
 })
 
+// Or custom algod + indexer endpoints:
 configureSdk({
-  algorand,
+  algod: { server: 'https://testnet-api.algonode.cloud', port: 443, token: '' },
+  indexer: { server: 'https://testnet-idx.algonode.cloud', port: 443, token: '' },
   registryAppId: 778736539n,
   vaultAppId: 778736545n,
 })

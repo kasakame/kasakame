@@ -63,5 +63,5 @@ export async function setupCliStack(fixture: AlgorandFixture): Promise<CliStack>
  * @param registryAppId Registry id to use; `0n` creates campaigns without a registration.
  */
 export function configureCliStack(stack: CliStack, registryAppId = stack.registryAppId): void {
-  configureSdk({ algorand: stack.algorand, registryAppId, vaultAppId: stack.vaultAppId })
+  configureSdk({ network: 'localnet', registryAppId, vaultAppId: stack.vaultAppId })
 }

@@ -27,23 +27,28 @@ function buildIndexerToken(): algosdk.IndexerTokenHeader | string {
 
 export const indexer = new algosdk.Indexer(buildIndexerToken(), indexerConfig.server, indexerConfig.port)
 
+const algod = {
+  server: algodConfig.server,
+  port: algodConfig.port,
+  token: algodConfig.token,
+}
+
+const indexerEndpoint = {
+  server: indexerConfig.server,
+  port: indexerConfig.port,
+  token: indexerConfig.token,
+}
+
 export const algorand = AlgorandClient.fromConfig({
-  algodConfig: {
-    server: algodConfig.server,
-    port: algodConfig.port,
-    token: algodConfig.token,
-  },
-  indexerConfig: {
-    server: indexerConfig.server,
-    port: indexerConfig.port,
-    token: indexerConfig.token,
-  },
+  algodConfig: algod,
+  indexerConfig: indexerEndpoint,
 })
 
 // Hand the session to the SDK at startup; chain plumbing (timestamp, indexer waiters) is re-exported below and replay/campaign reads use the same session.
 configureSdk(
   {
-    algorand,
+    algod,
+    indexer: indexerEndpoint,
     registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
     vaultAppId: appIdFromEnv('VITE_VAULT_APP_ID'),
   },

@@ -6,19 +6,17 @@ Full export signatures, parameters, return types, event definitions, and error m
 
 ## Package and setup
 
-- **Package:** `@kasakame/sdk` (public npm, ESM, Node.js ≥ 24, `dist/` + embedded source maps, no `.d.ts.map`).
-- **Peers:** `@algorandfoundation/algokit-utils` (shared `AlgorandClient` instance) and `@kasakame/constants`.
-- **Direct deps:** `@noble/hashes` (SHA-512/256) and `algosdk`.
+- **Package:** `@kasakame/sdk` (public npm, ESM, Node.js ≥ 24, `dist/` + embedded source maps, no `.d.ts.map`). Zero peer dependencies (`npm install @kasakame/sdk`).
+- **Direct deps:** `@algorandfoundation/algokit-utils`, `@kasakame/constants`, `@noble/hashes` (SHA-512/256), and `algosdk`.
 - **Generated clients:** `scripts/codegen.ts` generates `src/generated/*` (gitignored, tagged `// @ts-nocheck`) from installed `@kasakame/contracts/dist/arc56` (or `projects/contracts/smart_contracts/artifacts` with `SDK_SPECS=local`), exporting `SPECS_VERSION` and `src/generated/contract-errors.ts`.
 
-Configure once at startup:
+Configure once at startup with a named network preset (`'testnet' | 'localnet' | 'mainnet'`) or custom `algod` and `indexer` endpoints:
 
 ```ts
 import { configureSdk } from '@kasakame/sdk'
-import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 
 configureSdk({
-  algorand: AlgorandClient.fromConfig({ algodConfig, indexerConfig }),
+  network: 'testnet',
   registryAppId: 778736539n,
   vaultAppId: 778736545n,
 })

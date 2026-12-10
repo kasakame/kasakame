@@ -22,7 +22,7 @@ describe('SDK delete without a configured Registry (localnet)', () => {
     const afterCreate = await accountInfo(stack.algorand, creator.address)
     const campaignMbr = afterCreate.minBalance - beforeCreate.minBalance
 
-    configureSdk({ algorand: stack.algorand, registryAppId: 0n, vaultAppId: stack.vaultAppId })
+    configureSdk({ network: 'localnet', registryAppId: 0n, vaultAppId: stack.vaultAppId })
     const beforeDelete = await accountInfo(stack.algorand, creator.address)
     await deleteCampaign(appId, creator)
     const afterDelete = await accountInfo(stack.algorand, creator.address)
@@ -35,13 +35,13 @@ describe('SDK delete without a configured Registry (localnet)', () => {
     expect(await accountInfo(stack.algorand, stack.registryAddress)).toStrictEqual(registryBefore)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
-    configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
+    configureSdk({ network: 'localnet', registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
     expect(await isRegistered(appId)).toBe(false)
   })
 
   test('SDK-111 an unregistered campaign deletes with a no-op unregister', { tags: ['happy', 'always'] }, async () => {
     const creator = await session(fixture, 50n)
-    configureSdk({ algorand: stack.algorand, registryAppId: 0n, vaultAppId: stack.vaultAppId })
+    configureSdk({ network: 'localnet', registryAppId: 0n, vaultAppId: stack.vaultAppId })
     const registryBefore = await accountInfo(stack.algorand, stack.registryAddress)
     const beforeCreate = await accountInfo(stack.algorand, creator.address)
     const { appId } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO)
@@ -57,7 +57,7 @@ describe('SDK delete without a configured Registry (localnet)', () => {
     expect(await accountInfo(stack.algorand, stack.registryAddress)).toStrictEqual(registryBefore)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
 
-    configureSdk({ algorand: stack.algorand, registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
+    configureSdk({ network: 'localnet', registryAppId: stack.registryAppId, vaultAppId: stack.vaultAppId })
     expect(await isRegistered(appId)).toBe(false)
   })
 })

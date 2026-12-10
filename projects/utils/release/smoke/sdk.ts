@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const sdkModule = '@kasakame/sdk'
 const sdk = (await import(sdkModule)) as {
   SPECS_VERSION?: unknown
-  configureSdk?: unknown
+  configureSdk?: (config: { network: 'testnet'; registryAppId: bigint; vaultAppId: bigint }) => void
   createCampaign?: unknown
   fetchCampaign?: unknown
   fetchCampaignIds?: unknown
@@ -21,8 +21,10 @@ if (typeof specsVersion !== 'string') {
 for (const name of ['configureSdk', 'createCampaign', 'fetchCampaign', 'fetchCampaignIds', 'fetchVaultBox'] as const) {
   assert.equal(typeof sdk[name], 'function', `missing function export: ${name}`)
 }
-const algokitUtils = (await import('@algorandfoundation/algokit-utils')) as { AlgorandClient?: unknown }
-assert.equal(typeof algokitUtils.AlgorandClient, 'function', 'missing peer: @algorandfoundation/algokit-utils')
+if (typeof sdk.configureSdk !== 'function') {
+  throw new TypeError('missing function export: configureSdk')
+}
+sdk.configureSdk({ network: 'testnet', registryAppId: 1n, vaultAppId: 2n })
 const expectedSpecs = process.env.EXPECTED_SPECS_VERSION
 assert.ok(expectedSpecs, 'EXPECTED_SPECS_VERSION is not set')
 assert.equal(specsVersion, expectedSpecs, `SPECS_VERSION ${specsVersion} does not match ${expectedSpecs}`)

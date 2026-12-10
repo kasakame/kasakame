@@ -1,10 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { AlgorandClient } from '@algorandfoundation/algokit-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { getSdkConfig, resetSdkConfig } from './config.js'
+import { configureSdk, getSdkConfig, resetSdkConfig } from './config.js'
 import { getSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
+
+afterEach(() => {
+  resetSdkConfig()
+  vi.restoreAllMocks()
+})
 
 describe('configureSdk', () => {
   it('requires configuration before use', async () => {
@@ -20,6 +26,37 @@ describe('configureSdk', () => {
 
     expect(failure).toBeInstanceOf(FreshSdkError)
     expect(failure).toMatchObject({ type: 'validation', message: 'SDK not configured: call configureSdk() first' })
+  })
+
+  it('builds an AlgorandClient for testnet, mainnet, and localnet presets', () => {
+    const testNetSpy = vi.spyOn(AlgorandClient, 'testNet')
+    const mainNetSpy = vi.spyOn(AlgorandClient, 'mainNet')
+    const localNetSpy = vi.spyOn(AlgorandClient, 'defaultLocalNet')
+
+    configureSdk({ network: 'testnet', registryAppId: 10n, vaultAppId: 20n }, loggerMock)
+    expect(testNetSpy).toHaveBeenCalledOnce()
+    expect(getSdkConfig().registryAppId).toBe(10n)
+    expect(getSdkConfig().vaultAppId).toBe(20n)
+
+    configureSdk({ network: 'mainnet', registryAppId: 30n, vaultAppId: 40n })
+    expect(mainNetSpy).toHaveBeenCalledOnce()
+    expect(getSdkConfig().registryAppId).toBe(30n)
+
+    configureSdk({ network: 'localnet', registryAppId: 50n, vaultAppId: 60n })
+    expect(localNetSpy).toHaveBeenCalledOnce()
+    expect(getSdkConfig().vaultAppId).toBe(60n)
+  })
+
+  it('builds an AlgorandClient from custom algod and indexer endpoints', () => {
+    const fromConfigSpy = vi.spyOn(AlgorandClient, 'fromConfig')
+    const algod = { server: 'http://localhost', port: 4001, token: 'a'.repeat(64) }
+    const indexer = { server: 'http://localhost', port: 8980, token: 'a'.repeat(64) }
+
+    configureSdk({ algod, indexer, registryAppId: 7n, vaultAppId: 8n }, loggerMock)
+
+    expect(fromConfigSpy).toHaveBeenCalledWith({ algodConfig: algod, indexerConfig: indexer })
+    expect(getSdkConfig().registryAppId).toBe(7n)
+    expect(getSdkConfig().vaultAppId).toBe(8n)
   })
 
   it('stores the session and logs the configuration', () => {
