@@ -86,12 +86,17 @@ vi.mock('../../../lib/wallets', async () => {
   }
 })
 
+const { onPledgedRef } = vi.hoisted(() => ({ onPledgedRef: { current: undefined as (() => void) | undefined } }))
+
 vi.mock('./PledgeForm', () => ({
-  default: ({ onPledged }: { onPledged: () => void }) => (
-    <button type="button" onClick={onPledged}>
-      PLEDGE_FORM
-    </button>
-  ),
+  default: ({ onPledged }: { onPledged: () => void }) => {
+    onPledgedRef.current = onPledged
+    return (
+      <button type="button" onClick={onPledged}>
+        PLEDGE_FORM
+      </button>
+    )
+  },
 }))
 
 function vaultConfig(window: bigint, sweepTarget: string) {
@@ -275,6 +280,74 @@ describe('CampaignDetail', () => {
     })
     expect(screen.queryByText(/Could not refresh data/u)).not.toBeInTheDocument()
     expect(screen.getByText('Newer')).toBeInTheDocument()
+  })
+
+  it('drops an action result for a campaign the user already left', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
+    let resolveClaim: ((value: WriteConfirmation) => void) | undefined
+    claimMock.mockReturnValue(
+      new Promise<WriteConfirmation>((resolve) => {
+        resolveClaim = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByText('Claim funds'))
+
+    getCampaignMock.mockResolvedValue({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveClaim, 'claim was not submitted')({ txIds: ['CLAIMTX'], confirmedRound: 99n })
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Claim submitted!')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Confirmed in round/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+  })
+
+  it('drops an action failure for a campaign the user already left', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
+    let rejectClaim: ((reason: unknown) => void) | undefined
+    claimMock.mockReturnValue(
+      new Promise<WriteConfirmation>((_, reject) => {
+        rejectClaim = reject
+      }),
+    )
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByText('Claim funds'))
+
+    getCampaignMock.mockResolvedValue({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(rejectClaim, 'claim was not submitted')(new Error('boom'))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(/Transaction failed/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+  })
+
+  it('drops a refresh started for a campaign the user already left', async () => {
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'First campaign' }))
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await screen.findByText('First campaign')
+    const lateRefresh = required(onPledgedRef.current, 'pledge form was not rendered')
+
+    getCampaignMock.mockResolvedValue({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'Stale campaign' }))
+    await act(async () => {
+      lateRefresh()
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Stale campaign')).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
   })
 
   it('renders the campaign once loaded', async () => {

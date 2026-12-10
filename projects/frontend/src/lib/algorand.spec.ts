@@ -56,9 +56,15 @@ describe('algorand service', () => {
     expect(getInformation).toHaveBeenCalledWith('ADDRESS')
   })
 
-  it('treats an unfunded or unreachable account as zero', async () => {
+  it('treats an unfunded account as zero', async () => {
     vi.spyOn(algorand.account, 'getInformation').mockRejectedValue(new Error('account not found'))
 
     await expect(fetchAccountBalance('ADDRESS')).resolves.toBe(0n)
+  })
+
+  it('rethrows a failed lookup so callers can show the right copy', async () => {
+    vi.spyOn(algorand.account, 'getInformation').mockRejectedValue(new Error('socket hang up'))
+
+    await expect(fetchAccountBalance('ADDRESS')).rejects.toThrow('socket hang up')
   })
 })

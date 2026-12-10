@@ -1,5 +1,5 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { configureSdk } from '@kasakame/sdk'
+import { classifyError, configureSdk } from '@kasakame/sdk'
 import algosdk from 'algosdk'
 import { appIdFromEnv, getAlgodConfigFromViteEnvironment, getIndexerConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 import { frontendSdkLogger } from './log'
@@ -59,14 +59,16 @@ configureSdk(
  * Read an account's ALGO balance in microAlgos.
  *
  * @param address Account address.
- * @returns The balance, or 0 when the account is unfunded or the lookup fails.
+ * @returns The balance, or 0 for an unfunded account. Rejects when the lookup fails.
  */
 export async function fetchAccountBalance(address: string): Promise<bigint> {
   try {
     const info = await algorand.account.getInformation(address)
     return info.balance.microAlgo
-  } catch {
-    return 0n
+  } catch (error) {
+    // An unfunded account has no record; any other failure leaves the balance unknown.
+    if (classifyError(error).type === 'lookup') return 0n
+    throw error
   }
 }
 

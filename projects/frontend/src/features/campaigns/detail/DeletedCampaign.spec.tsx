@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BackerLeaf } from '../../../lib/transaction'
 import { campaignViewModel } from '../../../test/campaign'
 import DeletedCampaign from './DeletedCampaign'
-import type { WindowInfo } from './window'
+import type { WindowInfo } from './refundWindow'
 
 const LEAF: BackerLeaf = { position: 3, amount: 1_000_000n, txidHex: 'aa' }
 const WINDOW_INFO: WindowInfo = { endsAt: 2_000_000_000n, sweepTarget: 'SWEEP' }

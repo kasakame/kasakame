@@ -1,58 +1,28 @@
 import { SECONDS_PER_DAY } from '@kasakame/constants'
-import type { SdkError } from '@kasakame/sdk'
-import { classifyError } from '@kasakame/sdk'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
-import { codeMessage } from '../../../lib/errors'
 import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
+import { createFailure, REGISTRATION_FAILURE_COPY, RETRY_FAILURE_COPY } from './failure'
 import type { PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
+import { uploadAttachments } from './upload'
 import {
   DEADLINE_BUFFER_SECONDS,
   DEFAULT_DURATION_DAYS,
   MAX_DURATION_DAYS,
   MIN_DURATION_DAYS,
-  createFailure,
   parseDeadline,
-  uploadAttachments,
   validateCreate,
-} from './submission'
+} from './validation'
 
 // Matches the backend upload body cap.
 export const MAX_COVER_BYTES = 5_242_880
-
-/**
- * The create-time registration failure copy, with the SDK code's message when one is mapped.
- *
- * @param error The registration failure from `createCampaign`.
- * @returns The user-facing retry copy.
- */
-function registrationFailureMessage(error: SdkError): string {
-  const reason = codeMessage(error.code)
-  return reason === undefined
-    ? 'Campaign created, but registration failed. Resume registration to finish.'
-    : `Campaign created, but registration failed: ${reason} Resume registration to finish.`
-}
-
-/**
- * The retry-registration failure copy, with the SDK code's message when one is mapped.
- *
- * @param appId Campaign application id.
- * @param error The failure from `registerCampaign`.
- * @returns The user-facing copy.
- */
-function retryRegistrationMessage(appId: bigint, error: unknown): string {
-  const reason = codeMessage(classifyError(error).code)
-  return reason === undefined
-    ? `Registration for app #${appId.toString()} still failed. Please try again.`
-    : `Registration for app #${appId.toString()} still failed: ${reason} Please try again.`
-}
 
 /**
  * Cover selection with the local size cap.
@@ -64,6 +34,17 @@ function coverSelection(file: File | null): { file: File | null; message: string
   return file !== null && file.size > MAX_COVER_BYTES
     ? { file: null, message: 'Cover images must be 5 MiB or smaller.' }
     : { file, message: null }
+}
+
+/**
+ * Scope one pending registration to the current network, registry, and creator.
+ *
+ * @param network CAIP-2 network id, or undefined when the wallet has none.
+ * @param address Creator address.
+ * @returns The storage scope.
+ */
+function scopeFor(network: string | undefined, address: string): PendingRegistrationScope {
+  return { network: network ?? '', registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'), address }
 }
 
 export interface CreateCampaignState {
@@ -113,12 +94,6 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [unregistered, setUnregistered] = useState<{ appId: bigint } | null>(null)
   const deadlineEdited = useRef(false)
 
-  const storageScope = (address: string): PendingRegistrationScope => ({
-    network: activeNetworkConfig.caipChainId ?? '',
-    registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
-    address,
-  })
-
   const selectImageFile = (file: File | null) => {
     const selection = coverSelection(file)
     setImageFile(selection.file)
@@ -157,15 +132,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   }, [])
 
   useEffect(() => {
-    setUnregistered(
-      activeAddress === null
-        ? null
-        : loadPendingRegistration({
-            network: activeNetworkConfig.caipChainId ?? '',
-            registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
-            address: activeAddress,
-          }),
-    )
+    setUnregistered(activeAddress === null ? null : loadPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress)))
   }, [activeAddress, activeNetworkConfig.caipChainId])
 
   const chosenDeadlinePreview = parseDeadline(deadline)
@@ -174,10 +141,18 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS))
   const maxDeadline = chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY))
 
-  const handleCreateError = (error: unknown, fallback?: string) => {
-    const failure = createFailure(error, Boolean(activeWallet), fallback)
-    if (failure.disconnect && activeWallet) void disconnectQuietly(activeWallet)
-    setMessage(failure.message)
+  const runCreateAction = async (action: () => Promise<void>, fallback?: (error: unknown) => string): Promise<void> => {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await action()
+    } catch (error) {
+      const failure = createFailure(error, Boolean(activeWallet), fallback?.(error))
+      if (failure.disconnect && activeWallet) void disconnectQuietly(activeWallet)
+      setMessage(failure.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleSubmit = async () => {
@@ -188,9 +163,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     /* v8 ignore next */
     if (imageFile === null || description.trim() === '') return
 
-    setBusy(true)
-    setMessage(null)
-    try {
+    await runCreateAction(async () => {
       const validated = await validateCreate({ title, description, goal, deadline, address: activeAddress })
       if ('message' in validated) {
         setMessage(validated.message)
@@ -220,61 +193,52 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       )
       if (!result.registration.ok) {
         logError('create-register', result.registration.error)
-        savePendingRegistration(storageScope(activeAddress), result.appId)
+        savePendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress), result.appId)
         setUnregistered({ appId: result.appId })
-        setMessage(registrationFailureMessage(result.registration.error))
+        setMessage(REGISTRATION_FAILURE_COPY)
         return
       }
-      clearPendingRegistration(storageScope(activeAddress))
+      clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
       onCreated(result.appId)
-    } catch (error) {
-      handleCreateError(error)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   const handleRetryRegistration = async () => {
     /* v8 ignore next -- the retry button only renders with a pending app id and a live signer */
     if (!unregistered || !activeAddress) return
-    setBusy(true)
-    setMessage(null)
-    try {
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      await registerCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
-      clearPendingRegistration(storageScope(activeAddress))
-      setUnregistered(null)
-      onCreated(unregistered.appId)
-    } catch (error) {
-      handleCreateError(error, retryRegistrationMessage(unregistered.appId, error))
-    } finally {
-      setBusy(false)
-    }
+    const { appId } = unregistered
+    await runCreateAction(
+      async () => {
+        await ensureLiveSessionFor(getWalletManager(), activeWallet)
+        await registerCampaign(appId, { address: activeAddress, signer: transactionSigner })
+        clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
+        setUnregistered(null)
+        onCreated(appId)
+      },
+      () => RETRY_FAILURE_COPY,
+    )
   }
 
   // Delete recovery: a campaign whose registration cannot succeed still holds the creator's ALGO.
   const handleDeleteUnregistered = async () => {
     /* v8 ignore next -- the delete button only renders with a pending app id and a live signer */
     if (!unregistered || !activeAddress) return
-    setBusy(true)
-    setMessage(null)
-    try {
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      await deleteCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
-      clearPendingRegistration(storageScope(activeAddress))
-      setUnregistered(null)
-      setMessage('Unregistered campaign deleted. The locked ALGO returns to your wallet.')
-    } catch (error) {
-      handleCreateError(error, 'Could not delete the unregistered campaign. Please try again.')
-    } finally {
-      setBusy(false)
-    }
+    await runCreateAction(
+      async () => {
+        await ensureLiveSessionFor(getWalletManager(), activeWallet)
+        await deleteCampaign(unregistered.appId, { address: activeAddress, signer: transactionSigner })
+        clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
+        setUnregistered(null)
+        setMessage('Campaign deleted. The locked ALGO returns to your wallet.')
+      },
+      () => 'Could not delete the campaign. Please try again.',
+    )
   }
 
   const handleDismissRegistration = () => {
     /* v8 ignore next -- the dismiss button only renders for a connected wallet */
     if (activeAddress === null) return
-    clearPendingRegistration(storageScope(activeAddress))
+    clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
     setUnregistered(null)
   }
 

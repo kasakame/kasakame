@@ -1,9 +1,11 @@
+import { classifyError } from '@kasakame/sdk'
 import type { StdSignDataResponse, StdSignMetadata } from '@txnlab/use-wallet'
 import { ScopeType } from '@txnlab/use-wallet'
 import type { useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
 import { canonify } from 'canonify'
 import { algorand } from '../algorand'
+import { logError } from '../log'
 import { bytesToBase64, HTTP_OK, isRecord, postJson } from './client'
 
 /**
@@ -81,6 +83,17 @@ let cachedSession: { address: string; token: string } | null = null
 /** Clear the cached session token (wallet disconnect; tests). */
 export function clearSession(): void {
   cachedSession = null
+}
+
+/**
+ * Rethrow a wallet rejection as user copy; every other failure keeps its own error.
+ *
+ * @param error Failure from a sign-in attempt.
+ */
+export function rethrowWalletRejection(error: unknown): never {
+  if (classifyError(error).type !== 'wallet') throw error
+  logError('wallet-sign', error)
+  throw new Error('Signature rejected in your wallet.')
 }
 
 /**

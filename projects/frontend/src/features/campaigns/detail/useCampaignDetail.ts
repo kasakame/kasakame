@@ -10,8 +10,8 @@ import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
-import type { WindowInfo } from './window'
-import { readWindowInfo } from './window'
+import type { WindowInfo } from './refundWindow'
+import { readWindowInfo } from './refundWindow'
 
 const PERCENT = 100
 
@@ -191,12 +191,12 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     const request = ++latestCoreRequest.current
     try {
       const [{ now, result }, leafResult] = await Promise.all([readCore(), readLeaves()])
-      if (request !== latestCoreRequest.current) return
+      if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
     } catch (refreshError) {
-      if (request !== latestCoreRequest.current) return
+      if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
       setMessage(
         refreshError instanceof SdkError && refreshError.type === 'lookup'
           ? 'This campaign could not be found. It may have been deleted.'
@@ -254,12 +254,15 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
       const result = await action()
+      // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
+      if (lastAppId.current !== appId) return false
       setMessage(success)
       setConfirmation(result)
       await refresh()
       return true
     } catch (actionError) {
       logError('transaction', actionError)
+      if (lastAppId.current !== appId) return false
       const kind = classifyError(actionError).type
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.

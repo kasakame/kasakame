@@ -401,6 +401,15 @@ describe('saveProfile', () => {
     await expect(saveProfile(profileInput())).rejects.toThrow('Is the backend reachable?')
   })
 
+  it('reports a wallet rejection when the sign-in is rejected', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveProfile(profileInput({ address: 'REJECTED', sign: () => Promise.reject(new Error('Transaction rejected by user')) })),
+    ).rejects.toThrow('Signature rejected in your wallet.')
+  })
+
   it('throws on a malformed save response', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
@@ -651,6 +660,15 @@ describe('saveSettings', () => {
         .mockResolvedValueOnce(okJson({ notify_funded: 'yes', notify_failed: true, theme: 'dark' })),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')
+  })
+
+  it('reports a wallet rejection when the sign-in is rejected', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveSettings(settingsInput({ address: 'REJECTED', sign: () => Promise.reject(new Error('Transaction rejected by user')) })),
+    ).rejects.toThrow('Signature rejected in your wallet.')
   })
 
   it('throws when nothing to update', async () => {

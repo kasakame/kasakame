@@ -1,6 +1,7 @@
 import { classifyError } from '@kasakame/sdk'
+import { logError } from '../log'
 import type { SignTxn } from './auth'
-import { clearSession, ensureSession } from './auth'
+import { clearSession, ensureSession, rethrowWalletRejection } from './auth'
 import { HTTP_UNAUTHORIZED, backendUrl, isRecord, readJson } from './client'
 
 const HTTP_OK = 200
@@ -92,7 +93,9 @@ function requireSession(response: Response): void {
  * @returns The error to throw.
  */
 function sessionFailure(error: unknown, fallback: string): Error {
-  return classifyError(error).type === 'wallet' ? new Error('Signature rejected in your wallet.') : new Error(fallback)
+  if (classifyError(error).type !== 'wallet') return new Error(fallback)
+  logError('wallet-sign', error)
+  return new Error('Signature rejected in your wallet.')
 }
 
 /**
@@ -278,15 +281,20 @@ export async function saveProfile({
 
   const base = backendUrl()
   if (base === '') throw new Error('Profiles need the backend configured (VITE_BACKEND_URL).')
-  const token = await ensureSession({
-    baseUrl: base,
-    address,
-    chainId,
-    sign,
-    signTxn,
-    statement: 'Sign in to kasakame to manage your profile.',
-    action: 'profile update',
-  })
+  let token: string
+  try {
+    token = await ensureSession({
+      baseUrl: base,
+      address,
+      chainId,
+      sign,
+      signTxn,
+      statement: 'Sign in to kasakame to manage your profile.',
+      action: 'profile update',
+    })
+  } catch (error) {
+    rethrowWalletRejection(error)
+  }
 
   let response: Response
   try {
@@ -348,15 +356,20 @@ export async function saveSettings({
 
   const base = backendUrl()
   if (base === '') throw new Error('Settings need the backend configured (VITE_BACKEND_URL).')
-  const token = await ensureSession({
-    baseUrl: base,
-    address,
-    chainId,
-    sign,
-    signTxn,
-    statement: 'Sign in to kasakame to manage your settings.',
-    action: 'settings update',
-  })
+  let token: string
+  try {
+    token = await ensureSession({
+      baseUrl: base,
+      address,
+      chainId,
+      sign,
+      signTxn,
+      statement: 'Sign in to kasakame to manage your settings.',
+      action: 'settings update',
+    })
+  } catch (error) {
+    rethrowWalletRejection(error)
+  }
 
   let response: Response
   try {

@@ -4,7 +4,7 @@ import type { BackerLeaf, WriteConfirmation } from '../../../lib/transaction'
 import ConfirmationLine from './ConfirmationLine'
 import LeavesError from './LeavesError'
 import PledgeSpendList from './PledgeSpendList'
-import type { WindowInfo } from './window'
+import type { WindowInfo } from './refundWindow'
 
 interface DeletedCampaignProps {
   campaign: CampaignViewModel

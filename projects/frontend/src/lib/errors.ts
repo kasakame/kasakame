@@ -10,6 +10,20 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
+/** Pre-submit copy shared with the contract-code map so forms and chain rejections read the same. */
+export const VALIDATION_COPY = {
+  goalBelowMinimum: 'Goal must be at least 0.1 ALGO.',
+  goalTooLarge: 'Goal must be 10 billion ALGO or less.',
+  pledgeBelowMinimum: 'Minimum pledge is 0.1 ALGO.',
+  pledgeTooLarge: 'Pledge must be 10 billion ALGO or less.',
+  titleTooLong: 'Title must be 123 bytes or fewer.',
+  deadlineTooSoon: 'End date must be at least 1 day from now.',
+  deadlineTooFar: 'End date must be 180 days or less from now.',
+} as const
+
+/** A successful value, or the user-facing failure copy. */
+export type Result<T> = T | { message: string }
+
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.campaignIsNotOpen]: 'This campaign is no longer open.',
   [CONTRACT_CODES.campaignIsNotRefundable]: 'This campaign is not refundable.',
@@ -22,25 +36,25 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
   [CONTRACT_CODES.campaignReachedMaximumSize]: "This campaign has reached its maximum size and can't accept new pledges.",
   [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: 'This withdrawal would drop the campaign below its goal in the final day.',
-  [CONTRACT_CODES.campaignAlreadyRegistered]: 'This campaign is already registered.',
-  [CONTRACT_CODES.campaignNotRegistered]: 'This campaign is not registered with the official registry.',
-  [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'This campaign is not registered with the official registry.',
+  [CONTRACT_CODES.campaignAlreadyRegistered]: 'This campaign is already set up.',
+  [CONTRACT_CODES.campaignNotRegistered]: 'This campaign is not ready to accept pledges yet.',
+  [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'This campaign is not ready to accept pledges yet.',
   [CONTRACT_CODES.campaignIsStillLive]: 'The campaign is still live.',
   [CONTRACT_CODES.alreadyClaimed]: 'This campaign has already been claimed.',
   [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.creatorCannotPledgeToTheirOwnCampaign]: 'Creators cannot pledge to their own campaign.',
-  [CONTRACT_CODES.goalBelowMinimum]: 'Goal must be at least 0.1 ALGO.',
-  [CONTRACT_CODES.goalTooLarge]: 'Goal must be 10 billion ALGO or less.',
-  [CONTRACT_CODES.pledgeBelowMinimum]: 'Minimum pledge is 0.1 ALGO.',
-  [CONTRACT_CODES.pledgeTooLarge]: 'Pledge must be 10 billion ALGO or less.',
+  [CONTRACT_CODES.goalBelowMinimum]: VALIDATION_COPY.goalBelowMinimum,
+  [CONTRACT_CODES.goalTooLarge]: VALIDATION_COPY.goalTooLarge,
+  [CONTRACT_CODES.pledgeBelowMinimum]: VALIDATION_COPY.pledgeBelowMinimum,
+  [CONTRACT_CODES.pledgeTooLarge]: VALIDATION_COPY.pledgeTooLarge,
   [CONTRACT_CODES.titleMustNotBeEmpty]: 'Title must not be empty.',
-  [CONTRACT_CODES.titleMustBe123BytesOrFewer]: 'Title must be 123 bytes or fewer.',
-  [CONTRACT_CODES.metadataUriMustBe117BytesOrFewer]: 'Campaign metadata is too long.',
-  [CONTRACT_CODES.deadlineMustBeAtLeastOneDayOut]: 'End date must be at least 1 day from now.',
-  [CONTRACT_CODES.deadlineTooFar]: 'End date must be 180 days or less from now.',
+  [CONTRACT_CODES.titleMustBe123BytesOrFewer]: VALIDATION_COPY.titleTooLong,
+  [CONTRACT_CODES.metadataUriMustBe117BytesOrFewer]: 'Campaign details are too long.',
+  [CONTRACT_CODES.deadlineMustBeAtLeastOneDayOut]: VALIDATION_COPY.deadlineTooSoon,
+  [CONTRACT_CODES.deadlineTooFar]: VALIDATION_COPY.deadlineTooFar,
   [CONTRACT_CODES.cannotDeleteACampaignWithLivePledges]: 'This campaign still has live pledges, so it cannot be deleted.',
-  [CONTRACT_CODES.campaignBalanceOutstanding]: 'The campaign still has a vault balance outstanding.',
+  [CONTRACT_CODES.campaignBalanceOutstanding]: 'This campaign still has funds outstanding.',
   [WALLET_CODES.rejected]: 'Transaction rejected in your wallet.',
   [WALLET_CODES.dismissed]: 'Transaction cancelled.',
 }

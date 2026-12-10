@@ -143,7 +143,7 @@ const FALLBACK_CODES: readonly string[] = [
 
 describe('codeMessage', () => {
   it('returns mapped copy for known codes and nothing otherwise', () => {
-    expect(codeMessage('campaign-not-registered')).toBe('This campaign is not registered with the official registry.')
+    expect(codeMessage('campaign-not-registered')).toBe('This campaign is not ready to accept pledges yet.')
     expect(codeMessage('campaign-already-claimed')).toBeUndefined()
     expect(codeMessage(undefined)).toBeUndefined()
   })
@@ -198,7 +198,7 @@ describe('errorMessage', () => {
       "This campaign has reached its maximum size and can't accept new pledges.",
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'campaign-not-registered' }), 'create')).toBe(
-      'This campaign is not registered with the official registry.',
+      'This campaign is not ready to accept pledges yet.',
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'goal-below-minimum' }), 'create')).toBe('Goal must be at least 0.1 ALGO.')
     expect(errorMessage(new SdkError('contract', 'x', { code: 'cannot-delete-a-campaign-with-live-pledges' }), 'transaction')).toBe(

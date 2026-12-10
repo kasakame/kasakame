@@ -110,6 +110,18 @@ describe('PledgeForm', () => {
     expect(pledgeMock).not.toHaveBeenCalled()
   })
 
+  it('blocks a pledge when the wallet balance cannot be read', async () => {
+    fetchAccountBalanceMock.mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText(/Could not read your wallet balance/u)).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
   it('shows an error message when pledge fails', async () => {
     pledgeMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()

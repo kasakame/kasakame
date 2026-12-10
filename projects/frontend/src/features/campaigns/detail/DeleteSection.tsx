@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatDeadline } from '../../../lib/format'
-import type { WindowInfo } from './window'
+import type { WindowInfo } from './refundWindow'
 
 const DELETE_FEE_ALGO = '≈0.005 ALGO'
 

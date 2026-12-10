@@ -1,9 +1,10 @@
-import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS, PLEDGE_FEE_HEADROOM_MICRO_ALGOS } from '@kasakame/constants'
 import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
 import { fetchAccountBalance } from '../../../lib/algorand'
-import { errorMessage } from '../../../lib/errors'
+import type { Result } from '../../../lib/errors'
+import { errorMessage, VALIDATION_COPY } from '../../../lib/errors'
 import { explorerTxUrl } from '../../../lib/explorer'
 import { formatAlgo, parseAlgoToMicroAlgos } from '../../../lib/format'
 import { logError } from '../../../lib/log'
@@ -11,9 +12,6 @@ import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
-
-// Upper end of the displayed fee range; the pre-check keeps the wallet from rejecting for fees.
-const PLEDGE_FEE_MICRO_ALGOS = 10_000n
 
 interface ValidatedPledge {
   microAlgos: bigint
@@ -26,18 +24,24 @@ interface ValidatedPledge {
  * @param address Wallet address.
  * @returns The amount in microAlgos, or the user-facing failure.
  */
-async function validatePledge(amount: string, address: string): Promise<ValidatedPledge | { message: string }> {
+async function validatePledge(amount: string, address: string): Promise<Result<ValidatedPledge>> {
   let microAlgos: bigint
   try {
     microAlgos = parseAlgoToMicroAlgos(amount)
   } catch {
     return { message: 'Enter a valid amount in ALGO with up to 6 decimals.' }
   }
-  if (microAlgos < MIN_PLEDGE_MICRO_ALGOS) return { message: 'Minimum pledge is 0.1 ALGO.' }
-  if (microAlgos > MAX_PLEDGE_MICRO_ALGOS) return { message: 'Pledge must be 10 billion ALGO or less.' }
-  if ((await fetchAccountBalance(address)) < microAlgos + PLEDGE_FEE_MICRO_ALGOS) {
+  if (microAlgos < MIN_PLEDGE_MICRO_ALGOS) return { message: VALIDATION_COPY.pledgeBelowMinimum }
+  if (microAlgos > MAX_PLEDGE_MICRO_ALGOS) return { message: VALIDATION_COPY.pledgeTooLarge }
+  let balance: bigint
+  try {
+    balance = await fetchAccountBalance(address)
+  } catch {
+    return { message: 'Could not read your wallet balance. Check your connection and try again.' }
+  }
+  if (balance < microAlgos + PLEDGE_FEE_HEADROOM_MICRO_ALGOS) {
     return {
-      message: `Your wallet needs at least ${formatAlgo(microAlgos + PLEDGE_FEE_MICRO_ALGOS)} ALGO to cover this pledge and its fees.`,
+      message: `Your wallet needs at least ${formatAlgo(microAlgos + PLEDGE_FEE_HEADROOM_MICRO_ALGOS)} ALGO to cover this pledge and its fees.`,
     }
   }
   return { microAlgos }

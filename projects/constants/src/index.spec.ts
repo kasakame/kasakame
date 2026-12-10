@@ -29,8 +29,12 @@ const PINNED = {
   REGISTER_DEPOSIT_MICRO_ALGOS: 18_900n,
   VAULT_BOX_MBR_MICRO_ALGOS: 32_100n,
   PLATFORM_STORAGE_RESERVE_MICRO_ALGOS: 1_000_000n,
+  CAMPAIGN_APP_MBR_MICRO_ALGOS: 571_000n,
+  CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS: 589_900n,
+  CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS: 600_000n,
   // Fees and group totals.
   FEE_MICRO_ALGOS: 1_000n,
+  PLEDGE_FEE_HEADROOM_MICRO_ALGOS: 10_000n,
   CREDIT_EXTRA_INNERS: 1n,
   CLAIM_EXTRA_INNERS: 2n,
   DELETE_EXTRA_INNERS: 2n,
@@ -107,6 +111,17 @@ describe('derived values', () => {
   it('sizes the title and URI caps from the state entry cap', () => {
     expect(constants.MAX_TITLE_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'title'.length)
     expect(constants.MAX_METADATA_URI_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'metadataUri'.length)
+  })
+
+  it('derives the create capital from the app MBR and Registry deposit', () => {
+    expect(constants.CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS).toBe(
+      constants.CAMPAIGN_APP_MBR_MICRO_ALGOS + constants.REGISTER_DEPOSIT_MICRO_ALGOS,
+    )
+    expect(constants.CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS).toBeGreaterThan(constants.CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS)
+  })
+
+  it('keeps the pledge fee headroom above the group fee', () => {
+    expect(constants.PLEDGE_FEE_HEADROOM_MICRO_ALGOS).toBeGreaterThanOrEqual(constants.PLEDGE_GROUP_FEE_MICRO_ALGOS)
   })
 
   it('keeps the goal and pledge bounds at the ALGO supply', () => {

@@ -1,0 +1,62 @@
+import { MAX_METADATA_URI_BYTES } from '@kasakame/constants'
+import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
+import type { Result } from '../../../lib/errors'
+
+export interface UploadInput {
+  address: string
+  chainId: string | undefined
+  signData: Parameters<typeof adaptSignData>[0]
+  signTransactions: Parameters<typeof adaptSignTransaction>[0]
+  title: string
+  description: string
+  category: string
+  file: File
+}
+
+/**
+ * Pin the cover and metadata for a new campaign.
+ *
+ * @param input Creator, signers, metadata fields, and cover file.
+ * @param input.address Creator address.
+ * @param input.chainId CAIP-2 chain id for the SIWA upload session.
+ * @param input.signData Wallet message signer.
+ * @param input.signTransactions Wallet transaction signer for the fallback.
+ * @param input.title Campaign title.
+ * @param input.description Off-chain description.
+ * @param input.category Optional category.
+ * @param input.file Cover image.
+ * @returns The metadata URI, or the upload failure.
+ */
+export async function uploadAttachments(input: UploadInput): Promise<Result<{ metadataUri: string }>> {
+  try {
+    const sign = adaptSignData(input.signData)
+    const signTxn = adaptSignTransaction(input.signTransactions)
+    const baseUrl = backendUrl()
+    const coverUri = await uploadCover({
+      baseUrl,
+      address: input.address,
+      chainId: input.chainId,
+      sign,
+      signTxn,
+      file: input.file,
+    })
+    const metadataUri = await uploadMetadata({
+      baseUrl,
+      address: input.address,
+      chainId: input.chainId,
+      sign,
+      signTxn,
+      name: input.title.trim(),
+      description: input.description.trim(),
+      image: coverUri,
+      category: input.category,
+    })
+    if (new TextEncoder().encode(metadataUri).length > MAX_METADATA_URI_BYTES) {
+      return { message: "This campaign's details are too long to store. Try again." }
+    }
+    return { metadataUri }
+  } catch (error) {
+    /* v8 ignore next - upload helpers throw Error; the String fallback is defensive. */
+    return { message: error instanceof Error ? error.message : String(error) }
+  }
+}
