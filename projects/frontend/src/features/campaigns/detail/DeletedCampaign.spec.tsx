@@ -19,12 +19,14 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 1_000_000n, deleted: true })}
         title="Sunk costs"
         windowInfo={WINDOW_INFO}
-        leaves={[LEAF]}
-        leavesError={false}
-        busy={false}
-        busyAction={null}
-        message="Refund pending"
-        confirmation={{ txIds: ['REFUNDTX'], confirmedRound: 99n }}
+        run={{
+          leaves: [LEAF],
+          leavesError: false,
+          busy: false,
+          busyAction: null,
+          message: 'Refund pending',
+          confirmation: { txIds: ['REFUNDTX'], confirmedRound: 99n },
+        }}
         onBack={onBack}
         onRetry={() => {}}
         onSpend={onSpend}
@@ -50,12 +52,7 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: '', raisedMicroAlgos: 0n, deleted: true })}
         title="Campaign #42"
         windowInfo={null}
-        leaves={[]}
-        leavesError={false}
-        busy={false}
-        busyAction={null}
-        message={null}
-        confirmation={null}
+        run={{ leaves: [], leavesError: false, busy: false, busyAction: null, message: null, confirmation: null }}
         onBack={() => {}}
         onRetry={() => {}}
         onSpend={() => {}}
@@ -76,12 +73,7 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 0n, deleted: true })}
         title="Sunk costs"
         windowInfo={null}
-        leaves={[]}
-        leavesError
-        busy={false}
-        busyAction={null}
-        message={null}
-        confirmation={null}
+        run={{ leaves: [], leavesError: true, busy: false, busyAction: null, message: null, confirmation: null }}
         onBack={() => {}}
         onRetry={onRetry}
         onSpend={() => {}}

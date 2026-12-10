@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchAccountBalance, fetchChainTimestamp } from '../../../lib/algorand'
+import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import { clearSession } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
@@ -24,7 +24,7 @@ const VALID_DEADLINE = CHAIN_NOW + 30n * DAY_SECONDS
 const createCampaignMock = vi.mocked(createCampaign)
 const deleteCampaignMock = vi.mocked(deleteCampaign)
 const registerCampaignMock = vi.mocked(registerCampaign)
-const fetchAccountBalanceMock = vi.mocked(fetchAccountBalance)
+const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logErrorMock = vi.mocked(logError)
 const signDataMock = vi.fn<WalletSignData>()
@@ -61,7 +61,7 @@ vi.mock('../../../lib/transaction', async () => {
 })
 
 vi.mock('../../../lib/algorand', () => ({
-  fetchAccountBalance: vi.fn<typeof fetchAccountBalance>(),
+  fetchSpendableBalance: vi.fn<typeof fetchSpendableBalance>(),
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
@@ -93,7 +93,7 @@ describe('CreateCampaignForm', () => {
     })
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
     fetchChainTimestampMock.mockResolvedValue(CHAIN_NOW)
-    fetchAccountBalanceMock.mockResolvedValue(1_000_000_000n)
+    fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
   afterEach(() => {
@@ -384,6 +384,34 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
   })
 
+  it('keeps the Resume setup label while a delete is in flight', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
+    let resolveDelete: ((value: Awaited<ReturnType<typeof deleteCampaign>>) => void) | undefined
+    deleteCampaignMock.mockReturnValue(
+      new Promise<Awaited<ReturnType<typeof deleteCampaign>>>((resolve) => {
+        resolveDelete = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    expect(screen.getByRole('button', { name: 'Resume setup' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resuming…' })).not.toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveDelete, 'delete was not submitted')({ txIds: ['DELETETX'] })
+      await Promise.resolve()
+    })
+  })
+
   it('keeps the campaign when the delete confirmation is dismissed', async () => {
     stubPinning()
     createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
@@ -473,7 +501,7 @@ describe('CreateCampaignForm', () => {
   })
 
   it('blocks creation when the wallet balance cannot be read', async () => {
-    fetchAccountBalanceMock.mockRejectedValue(new Error('offline'))
+    fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -488,7 +516,7 @@ describe('CreateCampaignForm', () => {
   it('blocks creation before uploads when the wallet cannot cover the locked capital', async () => {
     const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
-    fetchAccountBalanceMock.mockResolvedValue(100_000n)
+    fetchSpendableBalanceMock.mockResolvedValue(100_000n)
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -685,6 +713,7 @@ describe('CreateCampaignForm', () => {
       10_000_000n,
       VALID_DEADLINE,
     )
+    expect(screen.getByLabelText(/End date and time/u)).toHaveValue(toDateTimeLocal(VALID_DEADLINE))
   })
 
   it('shows an error when creation fails', async () => {
@@ -821,17 +850,17 @@ describe('CreateCampaignForm', () => {
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
   })
 
-  it('shows a message when signing fails', async () => {
+  it('shows the wallet rejection copy when signing fails', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
-    signDataMock.mockRejectedValueOnce(new Error('rejected in wallet'))
+    signDataMock.mockRejectedValueOnce(new Error('Transaction rejected by user'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/rejected in wallet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Signature rejected in your wallet/u)).toBeInTheDocument()
   })
 
   it('shows a message when the backend is not configured', async () => {

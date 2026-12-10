@@ -194,10 +194,10 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput())).rejects.toThrow('Sign-in failed')
   })
 
-  it('lets wallet rejections propagate', async () => {
+  it('normalizes wallet rejections', async () => {
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ nonce: 'abc123' })))
     const sign = () => Promise.reject(new Error('rejected in wallet'))
-    await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('rejected in wallet')
+    await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('Signature rejected in your wallet.')
   })
 
   it('throws when pinning fails', async () => {
@@ -326,10 +326,10 @@ describe('uploadMetadata', () => {
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Sign-in failed')
   })
 
-  it('lets wallet rejections propagate', async () => {
+  it('normalizes wallet rejections', async () => {
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ nonce: 'abc123' })))
     const sign = () => Promise.reject(new Error('rejected in wallet'))
-    await expect(uploadMetadata(metadataInput({ sign }))).rejects.toThrow('rejected in wallet')
+    await expect(uploadMetadata(metadataInput({ sign }))).rejects.toThrow('Signature rejected in your wallet.')
   })
 
   it('throws when pinning fails', async () => {

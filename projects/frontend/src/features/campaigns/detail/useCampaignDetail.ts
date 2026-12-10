@@ -1,10 +1,10 @@
 import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
-import { errorMessage } from '../../../lib/errors'
+import { errorMessage, SESSION_COPY } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
@@ -81,18 +81,21 @@ function walletSession(address: string | null | undefined, signer: WalletSession
   return { address, signer }
 }
 
-export interface CampaignDetailState {
-  campaign: CampaignViewModel | null
-  nowSeconds: bigint | null
-  loading: boolean
-  error: string | null
+export interface PledgeRunState {
+  leaves: BackerLeaf[]
+  leavesError: boolean
   busy: boolean
   busyAction: string | null
   message: string | null
   confirmation: WriteConfirmation | null
+}
+
+export interface CampaignDetailState extends PledgeRunState {
+  campaign: CampaignViewModel | null
+  nowSeconds: bigint | null
+  loading: boolean
+  error: string | null
   windowInfo: WindowInfo | null
-  leaves: BackerLeaf[]
-  leavesError: boolean
   percent: number
   canPledge: boolean
   canClaim: boolean
@@ -211,21 +214,24 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     if (!result.error && result.request === latestWindowRequest.current) setWindowInfo(result.value)
   }, [readWindow])
 
+  // Layout effect: invalidate in-flight reads before paint when the campaign changes, so no late result can reach the new view.
+  useLayoutEffect(() => {
+    if (lastAppId.current === appId) return
+    // Drop every in-flight read and every piece of state that belonged to the previous campaign.
+    lastAppId.current = appId
+    latestCoreRequest.current += 1
+    setCampaign(null)
+    setNowSeconds(null)
+    setWindowInfo(null)
+    setLeafState({ address: null, items: [], error: false })
+    setLoading(true)
+    setError(null)
+    setMessage(null)
+    setConfirmation(null)
+    setBusyAction(null)
+  }, [appId])
+
   useEffect(() => {
-    if (lastAppId.current !== appId) {
-      // Drop every in-flight read and every piece of state that belonged to the previous campaign.
-      lastAppId.current = appId
-      latestCoreRequest.current += 1
-      setCampaign(null)
-      setNowSeconds(null)
-      setWindowInfo(null)
-      setLeafState({ address: null, items: [], error: false })
-      setLoading(true)
-      setError(null)
-      setMessage(null)
-      setConfirmation(null)
-      setBusyAction(null)
-    }
     const cached = getCachedCampaigns()
     const prefill = cached?.campaigns.find((c) => c.id === appId)
     if (cached && prefill) {
@@ -267,7 +273,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       if (kind === 'session') {
         // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
         void disconnectQuietly(activeWallet)
-        setMessage('Wallet session expired. Connect your wallet again to continue.')
+        setMessage(SESSION_COPY.reconnect)
       } else {
         setMessage(errorMessage(actionError, 'transaction'))
       }
@@ -277,16 +283,14 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     }
   }
 
-  const sessionOf = () => walletSession(activeAddress, transactionSigner)
-
   const handleClaim = () => {
-    void runAction('claim', () => claim(appId, sessionOf()), 'Claim submitted!', refreshSpend)
+    void runAction('claim', () => claim(appId, walletSession(activeAddress, transactionSigner)), 'Claim submitted!', refreshSpend)
   }
 
   const handleDelete = () => {
     void runAction(
       'delete',
-      () => deleteCampaign(appId, sessionOf()),
+      () => deleteCampaign(appId, walletSession(activeAddress, transactionSigner)),
       'Campaign deleted!',
       () => Promise.resolve(),
     ).then((ok) => {
@@ -298,7 +302,9 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const handleSpend = (leaf: BackerLeaf, kind: 'cancel' | 'refund') => {
     void runAction(
       `${kind}-${leaf.position.toString()}`,
-      kind === 'cancel' ? () => cancelPledge(appId, sessionOf(), leaf) : () => refund(appId, sessionOf(), leaf),
+      kind === 'cancel'
+        ? () => cancelPledge(appId, walletSession(activeAddress, transactionSigner), leaf)
+        : () => refund(appId, walletSession(activeAddress, transactionSigner), leaf),
       kind === 'cancel' ? 'Pledge withdrawn!' : 'Refund submitted!',
       refreshSpend,
     )

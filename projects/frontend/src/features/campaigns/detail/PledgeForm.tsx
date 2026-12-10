@@ -2,9 +2,9 @@ import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS, PLEDGE_FEE_HEADROOM_MIC
 import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
-import { fetchAccountBalance } from '../../../lib/algorand'
+import { fetchSpendableBalance } from '../../../lib/algorand'
 import type { Result } from '../../../lib/errors'
-import { errorMessage, VALIDATION_COPY } from '../../../lib/errors'
+import { errorMessage, SESSION_COPY, VALIDATION_COPY } from '../../../lib/errors'
 import { explorerTxUrl } from '../../../lib/explorer'
 import { formatAlgo, parseAlgoToMicroAlgos } from '../../../lib/format'
 import { logError } from '../../../lib/log'
@@ -35,7 +35,7 @@ async function validatePledge(amount: string, address: string): Promise<Result<V
   if (microAlgos > MAX_PLEDGE_MICRO_ALGOS) return { message: VALIDATION_COPY.pledgeTooLarge }
   let balance: bigint
   try {
-    balance = await fetchAccountBalance(address)
+    balance = await fetchSpendableBalance(address)
   } catch {
     return { message: 'Could not read your wallet balance. Check your connection and try again.' }
   }
@@ -90,9 +90,9 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
       if (kind === 'session') {
         if (activeWallet) {
           void disconnectQuietly(activeWallet)
-          setMessage('Wallet session expired. Connect your wallet again to continue.')
+          setMessage(SESSION_COPY.reconnect)
         } else {
-          setMessage('Wallet session expired. Disconnect and reconnect your wallet, then try again.')
+          setMessage(SESSION_COPY.reconnectManually)
         }
       } else {
         setMessage(errorMessage(error, 'pledge'))

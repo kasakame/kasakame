@@ -261,6 +261,19 @@ describe('fetchMyProfile', () => {
     ).rejects.toThrow('Signature rejected in your wallet.')
   })
 
+  it('reports a wallet dismissal as cancelled', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchMyProfile({
+        address: 'DISMISSED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('modal_closed')),
+      }),
+    ).rejects.toThrow('Transaction cancelled.')
+  })
+
   it('returns null without a backend or address', async () => {
     vi.stubEnv('VITE_BACKEND_URL', '')
     const fetchMock = mockFetch()

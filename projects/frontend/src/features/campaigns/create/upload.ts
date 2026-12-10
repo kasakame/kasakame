@@ -1,6 +1,8 @@
 import { MAX_METADATA_URI_BYTES } from '@kasakame/constants'
+import { classifyError } from '@kasakame/sdk'
 import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
 import type { Result } from '../../../lib/errors'
+import { WALLET_REJECTION_COPY } from '../../../lib/errors'
 
 export interface UploadInput {
   address: string
@@ -56,6 +58,7 @@ export async function uploadAttachments(input: UploadInput): Promise<Result<{ me
     }
     return { metadataUri }
   } catch (error) {
+    if (classifyError(error).type === 'wallet') return { message: WALLET_REJECTION_COPY }
     /* v8 ignore next - upload helpers throw Error; the String fallback is defensive. */
     return { message: error instanceof Error ? error.message : String(error) }
   }

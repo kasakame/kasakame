@@ -7,7 +7,7 @@ import {
   MIN_GOAL_MICRO_ALGOS,
   SECONDS_PER_DAY,
 } from '@kasakame/constants'
-import { fetchAccountBalance, fetchChainTimestamp } from '../../../lib/algorand'
+import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import type { Result } from '../../../lib/errors'
 import { VALIDATION_COPY } from '../../../lib/errors'
 import { formatAlgo, parseAlgoToMicroAlgos } from '../../../lib/format'
@@ -79,13 +79,13 @@ export async function validateCreate(input: {
   if (goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) return { message: VALIDATION_COPY.goalTooLarge }
   let balance: bigint
   try {
-    balance = await fetchAccountBalance(input.address)
+    balance = await fetchSpendableBalance(input.address)
   } catch {
     return { message: 'Could not read your wallet balance. Check your connection and try again.' }
   }
   if (balance < CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS) {
     return {
-      message: `Creating a campaign locks about 0.59 ALGO plus network fees. Add ALGO to your wallet so it holds at least ${formatAlgo(CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS)} ALGO.`,
+      message: `Your wallet needs at least ${formatAlgo(CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS)} ALGO to create a campaign (app storage and fees).`,
     }
   }
   const now = await fetchChainTimestamp()

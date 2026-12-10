@@ -1,5 +1,5 @@
 import { classifyError } from '@kasakame/sdk'
-import { errorMessage } from '../../../lib/errors'
+import { errorMessage, SESSION_COPY } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 
 /** Copy for a created campaign whose setup step failed. */
@@ -28,9 +28,7 @@ export function createFailure(error: unknown, hasWallet: boolean, fallback?: str
     return { message: fallback ?? errorMessage(error, 'create'), disconnect: false }
   }
   return {
-    message: hasWallet
-      ? 'Wallet session expired. Connect your wallet again to continue.'
-      : 'Wallet session expired. Disconnect and reconnect your wallet, then try again.',
+    message: hasWallet ? SESSION_COPY.reconnect : SESSION_COPY.reconnectManually,
     disconnect: hasWallet,
   }
 }

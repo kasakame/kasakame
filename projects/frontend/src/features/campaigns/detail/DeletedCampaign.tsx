@@ -1,40 +1,23 @@
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatDeadline } from '../../../lib/format'
-import type { BackerLeaf, WriteConfirmation } from '../../../lib/transaction'
+import type { BackerLeaf } from '../../../lib/transaction'
 import ConfirmationLine from './ConfirmationLine'
 import LeavesError from './LeavesError'
 import PledgeSpendList from './PledgeSpendList'
 import type { WindowInfo } from './refundWindow'
+import type { PledgeRunState } from './useCampaignDetail'
 
 interface DeletedCampaignProps {
   campaign: CampaignViewModel
   title: string
   windowInfo: WindowInfo | null
-  leaves: BackerLeaf[]
-  leavesError: boolean
-  busy: boolean
-  busyAction: string | null
-  message: string | null
-  confirmation: WriteConfirmation | null
+  run: PledgeRunState
   onBack: () => void
   onRetry: () => void
   onSpend: (leaf: BackerLeaf, kind: 'cancel' | 'refund') => void
 }
 
-const DeletedCampaign = ({
-  campaign,
-  title,
-  windowInfo,
-  leaves,
-  leavesError,
-  busy,
-  busyAction,
-  message,
-  confirmation,
-  onBack,
-  onRetry,
-  onSpend,
-}: DeletedCampaignProps) => (
+const DeletedCampaign = ({ campaign, title, windowInfo, run, onBack, onRetry, onSpend }: DeletedCampaignProps) => (
   <div>
     <button
       type="button"
@@ -61,10 +44,10 @@ const DeletedCampaign = ({
           Refunds are open until {formatDeadline(windowInfo.endsAt)}. After that, unclaimed funds go to {windowInfo.sweepTarget}.
         </p>
       )}
-      {leavesError && <LeavesError onRetry={onRetry} />}
-      <PledgeSpendList leaves={leaves} kind="refund" busy={busy} busyAction={busyAction} onSpend={onSpend} />
-      {message && <p className="mt-3 mb-0 text-sm text-muted">{message}</p>}
-      <ConfirmationLine confirmation={confirmation} />
+      {run.leavesError && <LeavesError onRetry={onRetry} />}
+      <PledgeSpendList leaves={run.leaves} kind="refund" busy={run.busy} busyAction={run.busyAction} onSpend={onSpend} />
+      {run.message && <p className="mt-3 mb-0 text-sm text-muted">{run.message}</p>}
+      <ConfirmationLine confirmation={run.confirmation} />
     </div>
   </div>
 )

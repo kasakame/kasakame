@@ -1,8 +1,8 @@
-import { classifyError } from '@kasakame/sdk'
-import { logError } from '../log'
+import { classifyError, WALLET_CODES } from '@kasakame/sdk'
+import { WALLET_REJECTION_COPY } from '../errors'
 import type { SignTxn } from './auth'
-import { clearSession, ensureSession, rethrowWalletRejection } from './auth'
-import { HTTP_UNAUTHORIZED, backendUrl, isRecord, readJson } from './client'
+import { clearSession, ensureSession } from './auth'
+import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -93,9 +93,9 @@ function requireSession(response: Response): void {
  * @returns The error to throw.
  */
 function sessionFailure(error: unknown, fallback: string): Error {
-  if (classifyError(error).type !== 'wallet') return new Error(fallback)
-  logError('wallet-sign', error)
-  return new Error('Signature rejected in your wallet.')
+  const { type, code } = classifyError(error)
+  if (type !== 'wallet') return new Error(fallback)
+  return new Error(code === WALLET_CODES.dismissed ? 'Transaction cancelled.' : WALLET_REJECTION_COPY)
 }
 
 /**
@@ -281,20 +281,15 @@ export async function saveProfile({
 
   const base = backendUrl()
   if (base === '') throw new Error('Profiles need the backend configured (VITE_BACKEND_URL).')
-  let token: string
-  try {
-    token = await ensureSession({
-      baseUrl: base,
-      address,
-      chainId,
-      sign,
-      signTxn,
-      statement: 'Sign in to kasakame to manage your profile.',
-      action: 'profile update',
-    })
-  } catch (error) {
-    rethrowWalletRejection(error)
-  }
+  const token = await ensureSession({
+    baseUrl: base,
+    address,
+    chainId,
+    sign,
+    signTxn,
+    statement: 'Sign in to kasakame to manage your profile.',
+    action: 'profile update',
+  })
 
   let response: Response
   try {
@@ -356,20 +351,15 @@ export async function saveSettings({
 
   const base = backendUrl()
   if (base === '') throw new Error('Settings need the backend configured (VITE_BACKEND_URL).')
-  let token: string
-  try {
-    token = await ensureSession({
-      baseUrl: base,
-      address,
-      chainId,
-      sign,
-      signTxn,
-      statement: 'Sign in to kasakame to manage your settings.',
-      action: 'settings update',
-    })
-  } catch (error) {
-    rethrowWalletRejection(error)
-  }
+  const token = await ensureSession({
+    baseUrl: base,
+    address,
+    chainId,
+    sign,
+    signTxn,
+    statement: 'Sign in to kasakame to manage your settings.',
+    action: 'settings update',
+  })
 
   let response: Response
   try {

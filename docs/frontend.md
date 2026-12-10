@@ -52,7 +52,7 @@ Every money-moving action displays estimated network fees beside the button, and
 
 ### Error handling
 
-`src/lib/errors.ts` maps `SdkError` types and codes (`Partial<Record<SdkErrorCode, string>>`, gated against all SDK codes and enforced against raw string literals by `projects/sdk/spec/consumer-literals.spec.ts`) to short user copy: wallet rejections show rejection text, dead sessions disconnect and prompt reconnect, `LOOKUP_CODES` render as empty states, and raw chain traces stay in `logError` only. `ErrorBoundary` logs render failures through `logError` and offers Retry.
+`src/lib/errors.ts` maps `SdkError` types and codes (`Partial<Record<SdkErrorCode, string>>`, gated against all SDK codes and enforced against raw string literals by `projects/sdk/spec/consumer-literals.spec.ts`) to short user copy: wallet rejections show rejection text, dead sessions disconnect and prompt reconnect, `LOOKUP_CODES` render as empty states, and raw chain traces stay in `logError` only. The same module exports `VALIDATION_COPY`, the pre-submit messages shared with the create and pledge forms. `ErrorBoundary` logs render failures through `logError` and offers Retry.
 
 ## Env, gotchas, and tooling
 

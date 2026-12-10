@@ -33,7 +33,6 @@ const FALLBACK_CODES: readonly string[] = [
   'bad-root-length',
   'bad-txid-length',
   'box-must-have-value',
-  'campaign-already-claimed',
   'campaign-is-not-failed',
   'campaign-not-claimed',
   'campaign-not-found',
@@ -42,7 +41,6 @@ const FALLBACK_CODES: readonly string[] = [
   'campaign-state-missing',
   'campaign-vault-is-not-the-official-vault',
   'campaign-vault-mismatch',
-  'check-globalstate-exists',
   'credit-amount-mismatch',
   'credit-app-mismatch',
   'credit-args-mismatch',
@@ -144,7 +142,7 @@ const FALLBACK_CODES: readonly string[] = [
 describe('codeMessage', () => {
   it('returns mapped copy for known codes and nothing otherwise', () => {
     expect(codeMessage('campaign-not-registered')).toBe('This campaign is not ready to accept pledges yet.')
-    expect(codeMessage('campaign-already-claimed')).toBeUndefined()
+    expect(codeMessage('campaign-not-claimed')).toBeUndefined()
     expect(codeMessage(undefined)).toBeUndefined()
   })
 
@@ -204,8 +202,11 @@ describe('errorMessage', () => {
     expect(errorMessage(new SdkError('contract', 'x', { code: 'cannot-delete-a-campaign-with-live-pledges' }), 'transaction')).toBe(
       'This campaign still has live pledges, so it cannot be deleted.',
     )
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'check-globalstate-exists' }), 'transaction')).toBe(
+      'This campaign no longer exists.',
+    )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'campaign-already-claimed' }), 'transaction')).toBe(
-      'Transaction failed. Another pledge or refund may have landed first - please try again.',
+      'This campaign has already been claimed.',
     )
   })
 
@@ -226,7 +227,7 @@ describe('errorMessage', () => {
       'This campaign is no longer open.',
     )
     expect(errorMessage(new SdkError('registry', 'hash mismatch'), 'create')).toBe(
-      'This app is out of date with the campaign registry. Refresh and try again.',
+      'This site is out of date. Refresh the page and try again.',
     )
   })
 

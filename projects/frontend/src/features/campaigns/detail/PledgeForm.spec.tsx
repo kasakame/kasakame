@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchAccountBalance } from '../../../lib/algorand'
+import { fetchSpendableBalance } from '../../../lib/algorand'
 import { logError } from '../../../lib/log'
 import { pledge } from '../../../lib/transaction'
 import type { WalletMock } from '../../../test/wallet'
@@ -9,7 +9,7 @@ import { mockWallet } from '../../../test/wallet'
 import PledgeForm from './PledgeForm'
 
 const pledgeMock = vi.mocked(pledge)
-const fetchAccountBalanceMock = vi.mocked(fetchAccountBalance)
+const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const logErrorMock = vi.mocked(logError)
 
 vi.mock('../../../lib/log', () => ({
@@ -17,7 +17,7 @@ vi.mock('../../../lib/log', () => ({
 }))
 
 vi.mock('../../../lib/algorand', () => ({
-  fetchAccountBalance: vi.fn<typeof fetchAccountBalance>(),
+  fetchSpendableBalance: vi.fn<typeof fetchSpendableBalance>(),
 }))
 
 vi.mock('../../../lib/transaction', () => ({
@@ -44,7 +44,7 @@ describe('PledgeForm', () => {
     disconnectMock.mockResolvedValue(undefined)
     useWalletMock.mockReturnValue(activeWalletSession)
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
-    fetchAccountBalanceMock.mockResolvedValue(1_000_000_000n)
+    fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
   it('submits a pledge and calls onPledged', async () => {
@@ -99,7 +99,7 @@ describe('PledgeForm', () => {
   })
 
   it('rejects a pledge the wallet cannot cover with fees', async () => {
-    fetchAccountBalanceMock.mockResolvedValue(5_000_000n)
+    fetchSpendableBalanceMock.mockResolvedValue(5_000_000n)
     const user = userEvent.setup()
     render(<PledgeForm appId={42n} onPledged={() => {}} />)
 
@@ -111,7 +111,7 @@ describe('PledgeForm', () => {
   })
 
   it('blocks a pledge when the wallet balance cannot be read', async () => {
-    fetchAccountBalanceMock.mockRejectedValue(new Error('offline'))
+    fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
     render(<PledgeForm appId={42n} onPledged={() => {}} />)
 

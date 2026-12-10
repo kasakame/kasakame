@@ -10,6 +10,15 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
+/** Wallet rejection copy shared by sign-in and upload flows. */
+export const WALLET_REJECTION_COPY = 'Signature rejected in your wallet.'
+
+/** Session recovery copy shared by detail and create actions. */
+export const SESSION_COPY = {
+  reconnect: 'Wallet session expired. Connect your wallet again to continue.',
+  reconnectManually: 'Wallet session expired. Disconnect and reconnect your wallet, then try again.',
+} as const
+
 /** Pre-submit copy shared with the contract-code map so forms and chain rejections read the same. */
 export const VALIDATION_COPY = {
   goalBelowMinimum: 'Goal must be at least 0.1 ALGO.',
@@ -41,6 +50,8 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'This campaign is not ready to accept pledges yet.',
   [CONTRACT_CODES.campaignIsStillLive]: 'The campaign is still live.',
   [CONTRACT_CODES.alreadyClaimed]: 'This campaign has already been claimed.',
+  [CONTRACT_CODES.campaignAlreadyClaimed]: 'This campaign has already been claimed.',
+  [CONTRACT_CODES.checkGlobalstateExists]: 'This campaign no longer exists.',
   [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.creatorCannotPledgeToTheirOwnCampaign]: 'Creators cannot pledge to their own campaign.',
@@ -105,7 +116,7 @@ function typeMessage(type: SdkErrorType, action: FailedAction): string {
     case 'network':
       return 'Could not reach the chain. Check your connection and try again.'
     case 'registry':
-      return 'This app is out of date with the campaign registry. Refresh and try again.'
+      return 'This site is out of date. Refresh the page and try again.'
     case 'validation':
     case 'contract':
     case 'state':

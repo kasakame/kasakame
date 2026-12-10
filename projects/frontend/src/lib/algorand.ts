@@ -56,15 +56,16 @@ configureSdk(
 )
 
 /**
- * Read an account's ALGO balance in microAlgos.
+ * Read an account's spendable ALGO balance in microAlgos (balance minus the account's minimum).
  *
  * @param address Account address.
- * @returns The balance, or 0 for an unfunded account. Rejects when the lookup fails.
+ * @returns Spendable microAlgos, or 0 for an unfunded account. Rejects when the lookup fails.
  */
-export async function fetchAccountBalance(address: string): Promise<bigint> {
+export async function fetchSpendableBalance(address: string): Promise<bigint> {
   try {
     const info = await algorand.account.getInformation(address)
-    return info.balance.microAlgo
+    const spendable = info.balance.microAlgo - info.minBalance.microAlgo
+    return spendable > 0n ? spendable : 0n
   } catch (error) {
     // An unfunded account has no record; any other failure leaves the balance unknown.
     if (classifyError(error).type === 'lookup') return 0n

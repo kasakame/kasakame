@@ -661,6 +661,23 @@ describe('CampaignDetail', () => {
     expect(claimMock).not.toHaveBeenCalled()
   })
 
+  it('resets the delete confirmation when the campaign changes', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByText('Delete campaign'))
+    expect(screen.getByText('Confirm delete')).toBeInTheDocument()
+
+    const second = { ...viewModel('failed', { creator: 'ADDRESS' }), id: 43n, title: 'Second campaign' }
+    setCachedCampaigns({ campaigns: [second], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(second)
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+    expect(screen.queryByText('Confirm delete')).not.toBeInTheDocument()
+    expect(screen.getByText('Delete campaign')).toBeInTheDocument()
+  })
+
   it('routes a deleted campaign to the deleted view', async () => {
     getCampaignMock.mockResolvedValue({
       id: APP_ID,

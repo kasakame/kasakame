@@ -17,7 +17,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
 
   useEffect(() => {
     setConfirmingDelete(false)
-  }, [form.unregistered])
+  }, [form.pendingSetup])
 
   return (
     <div className="mt-5 border-t border-line pt-5">
@@ -135,10 +135,10 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           disabled={!form.canSubmit}
           onClick={() => void form.handleSubmit()}
         >
-          {form.busy ? 'Creating…' : 'Create'}
+          {form.busyAction === 'create' ? 'Creating…' : 'Create'}
         </button>
       </div>
-      {form.unregistered && (
+      {form.pendingSetup && (
         <div className="mt-3">
           <p className="mb-2 text-sm text-muted">
             Your campaign was created, but its setup did not finish, so it cannot accept pledges yet. Resume setup, or delete the campaign
@@ -151,7 +151,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
               disabled={form.busy}
               onClick={() => void form.handleRetryRegistration()}
             >
-              {form.busy ? 'Resuming…' : 'Resume setup'}
+              {form.busyAction === 'retry' ? 'Resuming…' : 'Resume setup'}
             </button>
             {confirmingDelete ? (
               <>
