@@ -1,8 +1,19 @@
+import { MAX_UINT64 } from '@kasakame/constants'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { printConfirmation, printTable } from './format.js'
+import { formatDeadline, printConfirmation, printTable } from './format.js'
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('formatDeadline', () => {
+  it('formats a UNIX timestamp as an ISO-like UTC minute', () => {
+    expect(formatDeadline(1_000n)).toBe('1970-01-01 00:16 UTC')
+  })
+
+  it('returns a stable label for timestamps outside the Date range', () => {
+    expect(formatDeadline(MAX_UINT64)).toBe('out of range')
+  })
 })
 
 describe('printTable', () => {

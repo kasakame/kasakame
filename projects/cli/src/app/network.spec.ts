@@ -157,6 +157,75 @@ describe('configureNetwork', () => {
     }).toThrow('Custom network requires ALGOD_SERVER and INDEXER_SERVER')
   })
 
+  it('rejects a custom server that is not an http(s) URL', () => {
+    vi.stubEnv('ALGOD_SERVER', 'not a url')
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('ALGOD_SERVER must be an http(s) URL')
+    expect(configureSdkMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a non-http custom server protocol', () => {
+    vi.stubEnv('ALGOD_SERVER', 'ftp://algod')
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('ALGOD_SERVER must be an http(s) URL')
+  })
+
+  it('rejects a non-numeric custom port', () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('ALGOD_PORT', 'abc')
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('ALGOD_PORT must be a port between 1 and 65535')
+  })
+
+  it('rejects an out-of-range custom port', () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('ALGOD_PORT', '70000')
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('ALGOD_PORT must be a port between 1 and 65535')
+  })
+
+  it('rejects an invalid indexer URL and port', () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('INDEXER_SERVER', 'not a url')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('INDEXER_SERVER must be an http(s) URL')
+
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+    vi.stubEnv('INDEXER_PORT', 'abc')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('INDEXER_PORT must be a port between 1 and 65535')
+  })
+
+  it('accepts https custom servers', () => {
+    vi.stubEnv('ALGOD_SERVER', 'https://algod')
+    vi.stubEnv('INDEXER_SERVER', 'https://indexer')
+
+    configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n, registryAppId: 0n }))
+
+    expect(configureSdkMock).toHaveBeenCalledWith({
+      algod: { server: 'https://algod' },
+      indexer: { server: 'https://indexer' },
+      registryAppId: 0n,
+      vaultAppId: 7n,
+    })
+  })
+
   it('passes zero for missing app ids', () => {
     configureNetwork(options())
 

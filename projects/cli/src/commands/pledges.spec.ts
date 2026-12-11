@@ -1,16 +1,19 @@
 import type * as Sdk from '@kasakame/sdk'
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Mnemonic from '../auth/mnemonic/index.js'
 import { setCliLogLevel } from '../log.js'
 import { runPledges } from './pledges.js'
-import { HEADER, VALID_ADDRESS, WALLET, commandContext, leaf } from './test-fixtures.js'
+import { HEADER, VALID_ADDRESS, VAULT_FAILED, VAULT_OPEN, WALLET, commandContext, leaf, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignIds: vi.fn<(...args: unknown[]) => unknown>(),
-  fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader>>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(header: Sdk.CampaignHeader) => Sdk.CampaignStatus>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const mnemonicAddressMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -20,7 +23,10 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return { ...actual, ...sdkMocks }
 })
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
-vi.mock('../auth/mnemonic/index.js', () => ({ mnemonicAddress: mnemonicAddressMock }))
+vi.mock('../auth/mnemonic/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Mnemonic>()
+  return { ...actual, mnemonicAddress: mnemonicAddressMock }
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -31,11 +37,14 @@ beforeEach(() => {
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.campaignStatus.mockReturnValue('open')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n)])
+  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
+  sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 86_400n, registryAppId: 1n, sweepTarget: 'SWEEP' })
   mnemonicAddressMock.mockResolvedValue(WALLET.address)
 })
 
 afterEach(() => {
   setCliLogLevel(undefined)
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -124,6 +133,71 @@ describe('runPledges', () => {
     )
   })
 
+  it('marks a refund window that has expired', async () => {
+    sdkMocks.campaignStatus.mockReturnValue('failed')
+    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 500n, registryAppId: 1n, sweepTarget: 'SWEEP' })
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+window closed$/u),
+    )
+  })
+
+  it('keeps a settled refund available inside its window', async () => {
+    sdkMocks.campaignStatus.mockReturnValue('failed')
+    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 10_000n, registryAppId: 1n, sweepTarget: 'SWEEP' })
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u))
+  })
+
+  it('marks a failed refund without a vault box', async () => {
+    sdkMocks.campaignStatus.mockReturnValue('failed')
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+no vault box$/u),
+    )
+  })
+
+  it('keeps readable pledges when one vault read fails', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
+    sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
+    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('algod down'))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"algod down"}}',
+    )
+  })
+
+  it('keeps readable pledges when the vault config fails', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
+    sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
+    sdkMocks.fetchVaultConfig.mockRejectedValue(new Error('vault config down'))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"vault config down"}}',
+    )
+  })
+
   it('reports no live pledges', async () => {
     sdkMocks.fetchMyLeaves.mockResolvedValue([])
 
@@ -133,7 +207,7 @@ describe('runPledges', () => {
   })
 
   it('shows a state-only view for an explicit address', async () => {
-    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS }))).toBe(0)
+    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'wallet' }))).toBe(0)
 
     expect(mnemonicAddressMock).not.toHaveBeenCalled()
     expect(whoamiMock).not.toHaveBeenCalled()
@@ -144,10 +218,40 @@ describe('runPledges', () => {
     expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\swithdraw$/u))
   })
 
+  it('keeps actions when --address selects a mnemonic account', async () => {
+    mnemonicAddressMock.mockResolvedValue(VALID_ADDRESS)
+
+    expect(
+      await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic', mnemonicFile: '/tmp/mnemonic' })),
+    ).toBe(0)
+
+    expect(mnemonicAddressMock).toHaveBeenCalledWith('/tmp/mnemonic', undefined, VALID_ADDRESS)
+    expect(sdkMocks.fetchMyLeaves).toHaveBeenCalledWith(1n, VALID_ADDRESS)
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Read-only view'))
+  })
+
+  it('keeps --address read-only when no mnemonic is supplied', async () => {
+    vi.stubEnv('KASAKAME_MNEMONIC', '')
+
+    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic' }))).toBe(0)
+
+    expect(mnemonicAddressMock).not.toHaveBeenCalled()
+    expect(console.log).toHaveBeenCalledWith("Read-only view; withdraw and refund need the pledge owner's wallet.")
+  })
+
+  it('rejects a mnemonic that does not control --address', async () => {
+    mnemonicAddressMock.mockRejectedValue(new Error(`The mnemonic does not control ${VALID_ADDRESS}`))
+
+    await expect(
+      runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic', mnemonicFile: '/tmp/mnemonic' })),
+    ).rejects.toThrow(`The mnemonic does not control ${VALID_ADDRESS}`)
+  })
+
   it('hides pledge actions in a read-only view with several pledges', async () => {
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 500_000n), leaf(3, 1_000_000n)])
 
-    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS }))).toBe(0)
+    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'wallet' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+0\.5 ALGO$/u))
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+3\s+1 ALGO$/u))
@@ -155,7 +259,9 @@ describe('runPledges', () => {
   })
 
   it('rejects an invalid address', async () => {
-    await expect(runPledges(commandContext({ command: 'pledges', address: 'ADDRESS' }))).rejects.toThrow('Invalid address: ADDRESS')
+    await expect(runPledges(commandContext({ command: 'pledges', address: 'ADDRESS', signer: 'wallet' }))).rejects.toThrow(
+      'Invalid address: ADDRESS',
+    )
   })
 
   it('reads the address from the stored wallet session', async () => {
@@ -187,11 +293,39 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
-    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
     expect(console.error).toHaveBeenCalledWith('[cli:debug] campaign.lookup.skipped {"appId":"2"}')
     expect(console.error).toHaveBeenCalledWith(
       '[cli:warn] campaign.read.failed {"appId":"3","error":{"name":"Error","message":"indexer timeout"}}',
     )
+  })
+
+  it('keeps readable pledges when one pledge read fails', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id }))
+    sdkMocks.fetchMyLeaves.mockImplementation((id) =>
+      id === 1n ? Promise.resolve([leaf(0, 1_500_000n)]) : Promise.reject(new Error('replay failed')),
+    )
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"replay failed"}}',
+    )
+  })
+
+  it('exits non-zero when every pledge read fails', async () => {
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id }))
+    sdkMocks.fetchMyLeaves.mockRejectedValue(new Error('indexer down'))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(1)
+
+    expect(console.log).toHaveBeenCalledWith('Could not read live pledges by BACKER on testnet.')
+    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read; results may be incomplete.')
   })
 
   it('wraps indexer failures when every campaign header fails to read', async () => {

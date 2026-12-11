@@ -1,8 +1,7 @@
-import type { VaultBoxView } from '@kasakame/sdk'
-import { campaignStatus, fetchChainTimestamp, fetchVaultBox, LOOKUP_CODES, SdkError, settleOpen } from '@kasakame/sdk'
+import { settleOpen } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
-import { campaignHeader, requireAppId } from './shared/lookup.js'
-import { runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
+import { readCampaign, requireAppId } from './shared/lookup.js'
+import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
 
 /**
  * Settle a failed campaign permissionlessly when its creator is gone, so backers refund through the vault; the campaign app must still exist.
@@ -13,19 +12,17 @@ import { runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from '.
 export async function runSettleOpen(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'settle-open')
-  const header = await campaignHeader(appId, options.network)
+  const { header, status } = await readCampaign(appId, options.network)
   if (header.deleted) {
     throw new Error(`Campaign ${appId.toString()} was already deleted; deleting a failed campaign settles its vault box`)
   }
-  if (campaignStatus(header, await fetchChainTimestamp()) === 'successful') {
+  if (status === 'open') {
+    throw new Error(`Campaign ${appId.toString()} is still open; there is nothing to settle`)
+  }
+  if (status === 'successful') {
     throw new Error(`Campaign ${appId.toString()} reached its goal; there is nothing to settle`)
   }
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(appId)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(appId)
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; there is nothing to settle`)
   }

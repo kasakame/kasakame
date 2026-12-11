@@ -15,6 +15,31 @@ function endpointConfig(server: string, port: string | undefined, token: string 
   }
 }
 
+const MAX_PORT = 65535
+
+function portError(name: string): Error {
+  return new Error(`${name} must be a port between 1 and ${String(MAX_PORT)}`)
+}
+
+function parseServer(value: string, name: string): string {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error(`${name} must be an http(s) URL`)
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${name} must be an http(s) URL`)
+  return value
+}
+
+function parsePort(value: string | undefined, name: string): string | undefined {
+  if (value === undefined || value === '') return undefined
+  if (!/^\d+$/u.test(value)) throw portError(name)
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) throw portError(name)
+  return value
+}
+
 function sdkConfigFor(options: CliOptions, registryAppId: bigint, vaultAppId: bigint): SdkConfig {
   if (options.network !== 'custom') {
     return { network: options.network, registryAppId, vaultAppId }
@@ -24,8 +49,16 @@ function sdkConfigFor(options: CliOptions, registryAppId: bigint, vaultAppId: bi
     throw new Error('Custom network requires ALGOD_SERVER and INDEXER_SERVER')
   }
   return {
-    algod: endpointConfig(algodServer, process.env.ALGOD_PORT, process.env.ALGOD_TOKEN),
-    indexer: endpointConfig(indexerServer, process.env.INDEXER_PORT, process.env.INDEXER_TOKEN),
+    algod: endpointConfig(
+      parseServer(algodServer, 'ALGOD_SERVER'),
+      parsePort(process.env.ALGOD_PORT, 'ALGOD_PORT'),
+      process.env.ALGOD_TOKEN,
+    ),
+    indexer: endpointConfig(
+      parseServer(indexerServer, 'INDEXER_SERVER'),
+      parsePort(process.env.INDEXER_PORT, 'INDEXER_PORT'),
+      process.env.INDEXER_TOKEN,
+    ),
     registryAppId,
     vaultAppId,
   }

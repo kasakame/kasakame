@@ -1,7 +1,10 @@
+import { FINAL_DAY_SECONDS } from '@kasakame/constants'
+import type { BackerLeaf, CampaignHeader } from '@kasakame/sdk'
 import { cancelPledge } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
+import { FINAL_DAY_GOAL_MESSAGE } from './shared/error-messages.js'
 import { spendLeaves } from './shared/leaves.js'
-import { fetchCampaignStatus, requireAppId } from './shared/lookup.js'
+import { readCampaign, requireAppId } from './shared/lookup.js'
 
 /**
  * Withdraw every live pledge of an open campaign, one wallet approval per pledge; `--pledge` picks one and `--all` takes every one.
@@ -12,7 +15,7 @@ import { fetchCampaignStatus, requireAppId } from './shared/lookup.js'
 export async function runWithdraw(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'withdraw')
-  const status = await fetchCampaignStatus(appId, options.network)
+  const { header, status, nowSeconds } = await readCampaign(appId, options.network)
   if (status === 'failed') {
     throw new Error(`Campaign ${appId.toString()} already failed; use \`kasakame refund\` instead`)
   }
@@ -20,5 +23,27 @@ export async function runWithdraw(context: CommandContext): Promise<number> {
     throw new Error(`Campaign ${appId.toString()} succeeded; its pledges can no longer be withdrawn`)
   }
 
-  return spendLeaves(context, appId, { verb: 'withdraw', done: 'Withdrawn' }, (wallet, leaf) => cancelPledge(appId, wallet, leaf))
+  return spendLeaves(
+    context,
+    appId,
+    { verb: 'withdraw', done: 'Withdrawn' },
+    (wallet, leaf) => cancelPledge(appId, wallet, leaf),
+    (leaves) => {
+      assertFinalDayGoalProtection(header, nowSeconds, leaves)
+    },
+  )
+}
+
+// Mirrors Campaign.cancelPledge in contract.algo.ts; keep the CLI guard in sync with the contract.
+function assertFinalDayGoalProtection(header: CampaignHeader, nowSeconds: bigint, leaves: BackerLeaf[]): void {
+  if (header.raisedMicroAlgos < header.goalMicroAlgos) return
+  if (nowSeconds + BigInt(FINAL_DAY_SECONDS) < header.deadlineSeconds) return
+
+  let raised = header.raisedMicroAlgos
+  for (const leaf of leaves) {
+    if (leaf.amount > raised - header.goalMicroAlgos) {
+      throw new Error(FINAL_DAY_GOAL_MESSAGE)
+    }
+    raised -= leaf.amount
+  }
 }

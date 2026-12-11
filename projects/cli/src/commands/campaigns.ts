@@ -11,8 +11,8 @@ import { listCampaignEntries, printSkippedCampaignsNote, readAddress } from './s
  */
 export async function runCampaigns(context: CommandContext): Promise<number> {
   const { options } = context
-  const address = await readAddress(options)
-  const readOnly = options.address !== undefined
+  const { address, actionable } = await readAddress(options)
+  const readOnly = !actionable
   progress(`Searching ${options.network} for campaigns created by ${address}…`)
 
   const headers = ['app id', 'title', 'status', 'raised / goal', 'deadline']

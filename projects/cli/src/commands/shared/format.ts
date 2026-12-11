@@ -9,6 +9,9 @@ const ISO_TIME_START = 11
 const ISO_MINUTE_END = 16
 const ALGO_DECIMALS = 6
 
+/** Refund availability for a failed campaign. */
+export type RefundState = 'available' | 'missing' | 'expired'
+
 /**
  * Status label for a campaign table row.
  *
@@ -26,12 +29,16 @@ export function describeStatus(header: CampaignHeader, status: CampaignStatus): 
  *
  * @param header The campaign header.
  * @param status The derived campaign status.
+ * @param refund Whether the vault can still pay refunds.
  * @returns The action label.
  */
-export function pledgeAction(header: CampaignHeader, status: CampaignStatus): string {
+export function pledgeAction(header: CampaignHeader, status: CampaignStatus, refund: RefundState): string {
   if (status === 'successful') return '-'
   if (header.deleted && status === 'open') return 'window closed'
-  return status === 'open' ? 'withdraw' : 'refund'
+  if (status === 'open') return 'withdraw'
+  if (refund === 'missing') return 'no vault box'
+  if (refund === 'expired') return 'window closed'
+  return 'refund'
 }
 
 /**
@@ -82,7 +89,9 @@ export function printTable(title: string, empty: string, headers: string[], rows
  * @returns The formatted deadline.
  */
 export function formatDeadline(seconds: bigint): string {
-  const iso = new Date(Number(seconds) * MILLIS_PER_SECOND).toISOString()
+  const date = new Date(Number(seconds) * MILLIS_PER_SECOND)
+  if (Number.isNaN(date.getTime())) return 'out of range'
+  const iso = date.toISOString()
   return `${iso.slice(0, ISO_DATE_END)} ${iso.slice(ISO_TIME_START, ISO_MINUTE_END)} UTC`
 }
 

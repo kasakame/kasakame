@@ -1,7 +1,7 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { SdkError, campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchChainTimestamp } from '@kasakame/sdk'
 import { isValidAddress } from 'algosdk'
-import { mnemonicAddress } from '../../auth/mnemonic/index.js'
+import { hasMnemonicSource, mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
 import { logCli } from '../../log.js'
 import type { CliOptions } from '../../options.js'
@@ -15,12 +15,20 @@ export interface CampaignEntry {
 export interface CampaignList {
   entries: CampaignEntry[]
   failedCount: number
+  /** Chain timestamp used to derive the statuses. */
+  nowSeconds: bigint
 }
 
 /** A resolved read address and its wallet name, empty unless it came from the stored wallet session. */
 export interface ResolvedAddress {
   address: string
   walletName: string
+}
+
+/** The address a read should inspect and whether its signer can act on the results. */
+export interface ReadAddress {
+  address: string
+  actionable: boolean
 }
 
 function isNotFound(error: unknown): boolean {
@@ -59,17 +67,6 @@ export async function campaignHeader(appId: bigint, network: string): Promise<Ca
 }
 
 /**
- * Read a campaign's derived status from the indexer and the chain clock.
- *
- * @param appId Campaign application id.
- * @param network The active network for the error message.
- * @returns The derived campaign status.
- */
-export async function fetchCampaignStatus(appId: bigint, network: string): Promise<CampaignStatus> {
-  return campaignStatus(await campaignHeader(appId, network), await fetchChainTimestamp())
-}
-
-/**
  * Resolve the address a command reads: an explicit `--address` for inspection, the mnemonic's address, or the stored wallet's address.
  *
  * @param options Parsed CLI options.
@@ -91,17 +88,38 @@ export async function resolveAddress(options: CliOptions, inspect = true): Promi
 }
 
 /**
- * Resolve the address a read should inspect.
+ * Resolve the address a read should inspect and whether its signer can act.
  *
  * @param options Parsed CLI options.
- * @returns The address to read.
+ * @returns The address to read and whether it came from an actionable signer.
  */
-export async function readAddress(options: CliOptions): Promise<string> {
-  const resolved = await resolveAddress(options)
+export async function readAddress(options: CliOptions): Promise<ReadAddress> {
+  const actionable = options.address === undefined || (options.signer === 'mnemonic' && hasMnemonicSource(options.mnemonicFile))
+  const resolved = await resolveAddress(options, !actionable)
   if (resolved === undefined) {
     throw new Error('No active wallet session. Run `kasakame login` first, or pass --address')
   }
-  return resolved.address
+  return { address: resolved.address, actionable }
+}
+
+/** A campaign's header, derived status, and the chain timestamp used to derive it. */
+export interface CampaignRead {
+  header: CampaignHeader
+  status: CampaignStatus
+  nowSeconds: bigint
+}
+
+/**
+ * Read a campaign's header, derived status, and the chain timestamp used to derive it.
+ *
+ * @param appId Campaign application id.
+ * @param network The active network for the error message.
+ * @returns The campaign read.
+ */
+export async function readCampaign(appId: bigint, network: string): Promise<CampaignRead> {
+  const header = await campaignHeader(appId, network)
+  const nowSeconds = await fetchChainTimestamp()
+  return { header, status: campaignStatus(header, nowSeconds), nowSeconds }
 }
 
 /**
@@ -129,8 +147,9 @@ export async function listCampaignEntries(): Promise<CampaignList> {
     }
   }
   if (entries.length === 0 && firstFailure !== undefined) throw firstFailure
-  entries.sort((a, b) => Number(a.header.id - b.header.id))
-  return { entries, failedCount }
+  // Campaign ids come from a Set, so the comparator never sees equal ids.
+  entries.sort((a, b) => (a.header.id < b.header.id ? -1 : 1))
+  return { entries, failedCount, nowSeconds }
 }
 
 /**
@@ -141,5 +160,5 @@ export async function listCampaignEntries(): Promise<CampaignList> {
 export function printSkippedCampaignsNote(failedCount: number): void {
   if (failedCount === 0) return
   const noun = failedCount === 1 ? 'campaign' : 'campaigns'
-  console.log(`Note: ${String(failedCount)} ${noun} could not be read from the indexer; results may be incomplete.`)
+  console.log(`Note: ${String(failedCount)} ${noun} could not be read; results may be incomplete.`)
 }

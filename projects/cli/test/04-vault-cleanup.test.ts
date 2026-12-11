@@ -75,7 +75,7 @@ describe('CLI vault cleanup (localnet)', () => {
     await pledge(open.appId, backer.wallet, MICRO_ALGOS_PER_ALGO)
     const openSnapshot = await campaignState(open.appId, backer.address)
     const openResult = await runCli(['settle-open', open.appId.toString()], options(backer))
-    expectCliError(openResult, 'The deadline has not passed yet.')
+    expectCliError(openResult, `Campaign ${open.appId.toString()} is still open; there is nothing to settle`)
     expect(await campaignState(open.appId, backer.address)).toStrictEqual(openSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n
@@ -101,7 +101,10 @@ describe('CLI vault cleanup (localnet)', () => {
     const settledResult = await runCli(['settle-open', settled.appId.toString()], options(backer))
     expectCliError(settledResult, `Campaign ${settled.appId.toString()} is already settled; backers can refund it`)
 
-    const pristine = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO)
+    const pristineDeadline = (await fetchChainTimestamp()) + DAY + 60n
+    const pristine = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, { deadline: pristineDeadline })
+    await advancePastDeadline(fixture, pristineDeadline)
+    await waitForIndexerCatchUp()
     const missingBox = await runCli(['settle-open', pristine.appId.toString()], options(backer))
     expectCliError(missingBox, `Campaign ${pristine.appId.toString()} has no vault box; there is nothing to settle`)
 

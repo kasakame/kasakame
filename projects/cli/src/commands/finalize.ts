@@ -1,9 +1,8 @@
-import type { VaultBoxView } from '@kasakame/sdk'
-import { fetchChainTimestamp, fetchVaultBox, fetchVaultConfig, finalize, LOOKUP_CODES, refundWindowEndsAt, SdkError } from '@kasakame/sdk'
+import { fetchChainTimestamp, fetchVaultConfig, finalize, refundWindowEndsAt } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatAlgo, formatDeadline } from './shared/format.js'
 import { requireAppId } from './shared/lookup.js'
-import { runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
+import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
 
 /**
  * Finalize a settled-failed campaign permissionlessly: sweep the residual to the vault's sweep target and release the box once the refund window closes or the box is fully paid out.
@@ -14,12 +13,7 @@ import { runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
 export async function runFinalize(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'finalize')
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(appId)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(appId)
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; it was already finalized or never funded`)
   }

@@ -1,3 +1,4 @@
+import { MAX_UINT64 } from '@kasakame/constants'
 import { describe, expect, it } from 'vitest'
 import { parseCliOptions } from './parse.js'
 
@@ -238,6 +239,20 @@ describe('parseCliOptions', () => {
   it('rejects invalid and zero app ids', () => {
     expect(() => parseCliOptions(['refund', 'abc'])).toThrow('App id must be a positive integer')
     expect(() => parseCliOptions(['refund', '0'])).toThrow('App id must be a positive integer')
+  })
+
+  it('bounds app ids to uint64', () => {
+    const overflow = (MAX_UINT64 + 1n).toString()
+
+    expect(() => parseCliOptions(['refund', overflow])).toThrow(`App id must be at most ${MAX_UINT64.toString()}`)
+    expect(() => parseCliOptions(['refund', '1', '--vault', overflow])).toThrow(`--vault must be at most ${MAX_UINT64.toString()}`)
+    expect(() => parseCliOptions(['refund', '1', '--registry', overflow])).toThrow(`--registry must be at most ${MAX_UINT64.toString()}`)
+  })
+
+  it('accepts the largest uint64 app id', () => {
+    expect(parseCliOptions(['refund', MAX_UINT64.toString()]).appId).toBe(MAX_UINT64)
+    expect(parseCliOptions(['refund', '1', '--vault', MAX_UINT64.toString()]).vaultAppId).toBe(MAX_UINT64)
+    expect(parseCliOptions(['refund', '1', '--registry', MAX_UINT64.toString()]).registryAppId).toBe(MAX_UINT64)
   })
 
   it('requires a vault on localnet and custom networks', () => {

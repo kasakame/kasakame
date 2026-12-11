@@ -5,13 +5,15 @@ import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
 import { runRefund } from './refund.js'
 import type { FakeContext } from './test-fixtures.js'
-import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from './test-fixtures.js'
+import { HEADER, VAULT_FAILED, VAULT_OPEN, WALLET, commandContext, commandContextWithoutAppId, leaf, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
   campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
   refund: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
@@ -35,6 +37,8 @@ beforeEach(() => {
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.campaignStatus.mockReturnValue('failed')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1n)])
+  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
+  sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 86_400n, registryAppId: 1n, sweepTarget: 'SWEEP' })
   sdkMocks.refund.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
 })
 
@@ -148,6 +152,40 @@ describe('runRefund', () => {
     sdkMocks.campaignStatus.mockReturnValue('successful')
 
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 succeeded; there is nothing to refund')
+    expect(lastContext.session).not.toHaveBeenCalled()
+  })
+
+  it('rejects a failed campaign without a vault box before opening the wallet', async () => {
+    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+
+    await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 has no vault box; there is nothing to refund')
+    expect(lastContext.session).not.toHaveBeenCalled()
+    expect(sdkMocks.refund).not.toHaveBeenCalled()
+  })
+
+  it('rejects an expired refund window before opening the wallet', async () => {
+    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 500n, registryAppId: 1n, sweepTarget: 'SWEEP' })
+
+    await expect(runRefund(ctx())).rejects.toThrow('The refund window has closed. Campaign 1 was refundable until 1970-01-01 00:25 UTC.')
+    expect(lastContext.session).not.toHaveBeenCalled()
+    expect(sdkMocks.refund).not.toHaveBeenCalled()
+  })
+
+  it('refunds a settled campaign inside its window', async () => {
+    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 10_000n, registryAppId: 1n, sweepTarget: 'SWEEP' })
+
+    expect(await runRefund(ctx({ all: true }))).toBe(0)
+
+    expect(sdkMocks.refund).toHaveBeenCalledTimes(2)
+    expect(lastContext.session).toHaveBeenCalled()
+  })
+
+  it('propagates other vault box failures', async () => {
+    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('algod down'))
+
+    await expect(runRefund(ctx())).rejects.toThrow('algod down')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
