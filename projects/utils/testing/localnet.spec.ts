@@ -1,17 +1,19 @@
-/* eslint-disable no-restricted-syntax -- test doubles for the SDK client and fixture */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- test doubles for the SDK client and fixture */
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
 import { describe, expect, it, vi } from 'vitest'
 import { accountInfo, advanceTime, appSnapshot, balanceOf, minBalanceOf } from './localnet.js'
 
-const setBlockOffsetTimestamp = vi.fn()
-const getApplicationByID = vi.fn()
-const payment = vi.fn()
+const setBlockOffsetTimestamp = vi.fn<(offset: number) => { do: () => Promise<unknown> }>()
+const getApplicationByID = vi.fn<(appId: number) => { do: () => Promise<unknown> }>()
+const payment = vi.fn<(args: Record<string, unknown>) => Promise<unknown>>()
 
 function algorandMock(): AlgorandClient {
   return {
     account: {
-      getInformation: vi.fn().mockResolvedValue({ balance: { microAlgo: 10n }, minBalance: { microAlgo: 4n } }),
+      getInformation: vi
+        .fn<(address: string) => Promise<{ balance: { microAlgo: bigint }; minBalance: { microAlgo: bigint } }>>()
+        .mockResolvedValue({ balance: { microAlgo: 10n }, minBalance: { microAlgo: 4n } }),
     },
     client: {
       algod: { getApplicationByID, setBlockOffsetTimestamp },
@@ -22,7 +24,7 @@ function algorandMock(): AlgorandClient {
 
 describe('accountInfo', () => {
   it('maps the SDK amounts', async () => {
-    await expect(accountInfo(algorandMock(), 'ADDRESS')).resolves.toEqual({ balance: 10n, minBalance: 4n })
+    await expect(accountInfo(algorandMock(), 'ADDRESS')).resolves.toStrictEqual({ balance: 10n, minBalance: 4n })
   })
 })
 
@@ -35,13 +37,13 @@ describe('balanceOf and minBalanceOf', () => {
 
 describe('appSnapshot', () => {
   it('rejects an app with no params', async () => {
-    getApplicationByID.mockReturnValue({ do: vi.fn().mockResolvedValue({ params: undefined }) })
+    getApplicationByID.mockReturnValue({ do: vi.fn<() => Promise<unknown>>().mockResolvedValue({ params: undefined }) })
     await expect(appSnapshot(algorandMock(), 1n)).rejects.toThrow('app 1 has no params')
   })
 
   it('normalizes and sorts the global state', async () => {
     getApplicationByID.mockReturnValue({
-      do: vi.fn().mockResolvedValue({
+      do: vi.fn<() => Promise<unknown>>().mockResolvedValue({
         params: {
           approvalProgram: new Uint8Array([1]),
           clearStateProgram: new Uint8Array([2]),
@@ -53,7 +55,7 @@ describe('appSnapshot', () => {
         },
       }),
     })
-    await expect(appSnapshot(algorandMock(), 1n)).resolves.toEqual({
+    await expect(appSnapshot(algorandMock(), 1n)).resolves.toStrictEqual({
       approval: 'AQ==',
       clear: 'Ag==',
       version: '0',
@@ -66,7 +68,7 @@ describe('appSnapshot', () => {
 
   it('defaults a missing global state', async () => {
     getApplicationByID.mockReturnValue({
-      do: vi.fn().mockResolvedValue({
+      do: vi.fn<() => Promise<unknown>>().mockResolvedValue({
         params: {
           approvalProgram: new Uint8Array(),
           clearStateProgram: new Uint8Array(),
@@ -74,7 +76,7 @@ describe('appSnapshot', () => {
         },
       }),
     })
-    await expect(appSnapshot(algorandMock(), 1n)).resolves.toEqual({
+    await expect(appSnapshot(algorandMock(), 1n)).resolves.toStrictEqual({
       approval: '',
       clear: '',
       version: '3',
@@ -87,7 +89,7 @@ describe('advanceTime', () => {
   it('sets the offset, mines a block, and resets it', async () => {
     const algorand = algorandMock()
     payment.mockResolvedValue({})
-    setBlockOffsetTimestamp.mockReturnValue({ do: vi.fn().mockResolvedValue({}) })
+    setBlockOffsetTimestamp.mockReturnValue({ do: vi.fn<() => Promise<unknown>>().mockResolvedValue({}) })
     const fixture = { context: { algorand, testAccount: { addr: 'TEST' } } } as unknown as AlgorandFixture
 
     await advanceTime(fixture, 60)
@@ -100,7 +102,7 @@ describe('advanceTime', () => {
   it('resets the offset when the block payment fails', async () => {
     const algorand = algorandMock()
     payment.mockRejectedValueOnce(new Error('payment failed'))
-    setBlockOffsetTimestamp.mockReturnValue({ do: vi.fn().mockResolvedValue({}) })
+    setBlockOffsetTimestamp.mockReturnValue({ do: vi.fn<() => Promise<unknown>>().mockResolvedValue({}) })
     const fixture = { context: { algorand, testAccount: { addr: 'TEST' } } } as unknown as AlgorandFixture
 
     await expect(advanceTime(fixture, 60)).rejects.toThrow('payment failed')

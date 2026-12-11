@@ -30,7 +30,7 @@ describe('box references', () => {
 
 describe('decodeCampaignBox', () => {
   it('decodes the 65-byte layout', () => {
-    expect(decodeCampaignBox(packedBox())).toEqual({
+    expect(decodeCampaignBox(packedBox())).toStrictEqual({
       paidIn: 11n,
       paidOut: 22n,
       root: 'ab'.repeat(32),

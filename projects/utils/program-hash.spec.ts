@@ -22,7 +22,7 @@ describe('specProgramHash', () => {
         clear: Buffer.from(clear).toString('base64'),
       },
     }
-    expect(specProgramHash(spec, 'fallback')).toEqual(programHash(approval, clear))
+    expect(specProgramHash(spec, 'fallback')).toStrictEqual(programHash(approval, clear))
   })
 
   it('uses the spec name in the missing-bytecode error', () => {

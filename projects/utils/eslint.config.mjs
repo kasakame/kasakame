@@ -5,8 +5,7 @@ import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.con
 
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs', 'vitest.config.ts'],
-  // Older utils specs predate the Vitest rules; the new claim-tree spec is linted with them.
-  testFiles: ['testing/claim-tree/**/*.spec.ts'],
+  testFiles: ['**/*.spec.ts'],
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,

@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const execFileSyncMock = vi.hoisted(() => vi.fn())
-const readFileSyncMock = vi.hoisted(() => vi.fn())
+const execFileSyncMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => string>())
+const readFileSyncMock = vi.hoisted(() => vi.fn<(file: string) => string>())
 vi.mock('node:child_process', () => ({ execFileSync: execFileSyncMock }))
 vi.mock('node:fs', () => ({ default: { readFileSync: readFileSyncMock }, readFileSync: readFileSyncMock }))
 

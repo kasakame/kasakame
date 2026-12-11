@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import config from './config.json'
 
-const readFileSyncMock = vi.hoisted(() => vi.fn())
+const readFileSyncMock = vi.hoisted(() => vi.fn<(file: string) => string>())
 
 vi.mock('node:fs', () => ({ readFileSync: readFileSyncMock }))
 
@@ -22,7 +22,7 @@ beforeEach(() => {
 
 describe('parseWorkTracking', () => {
   it('accepts the committed config', () => {
-    expect(parseWorkTracking(JSON.stringify(valid))).toEqual(valid)
+    expect(parseWorkTracking(JSON.stringify(valid))).toStrictEqual(valid)
   })
 
   it.each([
