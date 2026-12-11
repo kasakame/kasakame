@@ -47,9 +47,6 @@ export function clearTreeCache(): void {
   blockCache.clear()
 }
 
-// Runtime config cannot import feature caches; register the reset instead.
-registerSessionCache(clearTreeCache)
-
 /**
  * Memoized fetch so duplicate and repeat reads reuse one download; only resolved values stick, so a transient failure retries naturally.
  *
@@ -67,6 +64,8 @@ export function loadOnce<T>(
   kind: CacheKind,
   stats?: ReplayStats,
 ): Promise<T> {
+  // Register on use, not at module load, so `sideEffects: false` cannot drop the reset.
+  registerSessionCache(clearTreeCache)
   const hit = cache.get(key)
   if (hit !== undefined) {
     // Promote the hit so recently read campaigns survive eviction.

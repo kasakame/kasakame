@@ -1,14 +1,11 @@
-/** A cache reset registered by a feature module. */
-export type SessionCacheReset = () => void
-
-const resetters = new Set<SessionCacheReset>()
+const resetters = new Set<() => void>()
 
 /**
  * Register a cache reset to run when the SDK session changes.
  *
  * @param reset Cache clear function.
  */
-export function registerSessionCache(reset: SessionCacheReset): void {
+export function registerSessionCache(reset: () => void): void {
   resetters.add(reset)
 }
 

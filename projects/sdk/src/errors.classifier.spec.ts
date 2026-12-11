@@ -198,7 +198,15 @@ describe('classifyError', () => {
     expect(classifyError(new Error('transaction rejected')).type).toBe('unknown')
     expect(classifyError(new Error('HTTP 403 Permission Denied')).type).toBe('unknown')
     expect(classifyError(new Error('logic eval error: transaction rejected')).type).toBe('unknown')
-    expect(classifyError(new Error('User canceled the request')).code).toBe('rejected')
+    expect(classifyError(new Error('User canceled the request')).code).toBe('dismissed')
+    expect(classifyError(new Error('Request cancelled')).code).toBe('dismissed')
+  })
+
+  it('recognizes bare rejections, named aborts, and wallet aborts', () => {
+    expect(classifyError(new Error('rejected')).code).toBe('rejected')
+    expect(classifyError(new Error('canceled')).code).toBe('dismissed')
+    expect(classifyError(Object.assign(new Error(''), { name: 'AbortError' })).code).toBe('unreachable')
+    expect(classifyError(new Error('Signing aborted by user')).code).toBe('dismissed')
   })
 
   it('classifies a torn indexer block as state', () => {

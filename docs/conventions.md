@@ -95,7 +95,7 @@ projects/sdk/
     ├── claim-tree/    tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts, indexer/
     ├── transactions/  submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts,
     │                  delete.ts, cleanup.ts, confirmation.ts, write-log.ts, index.ts
-    ├── runtime/       config.ts, log.ts, specs-version.ts
+    ├── runtime/       config.ts, log.ts, session-cache.ts, specs-version.ts
     └── generated/     Gitignored codegen output (imported via chain/clients.ts, codes.ts, errors.ts)
 ```
 
@@ -133,7 +133,7 @@ projects/constants/
 Enforced by `import/no-restricted-paths` (TypeScript resolver):
 
 - **Frontend:** `lib`, `components`, and `utils` never import `features`; cross-feature imports go through `features/<domain>/index.ts`.
-- **SDK:** `src/generated/` enters only through `chain/clients.ts`, `src/codes.ts`, and `src/errors.ts`. Layering: `events` & `codes` → `operations` / `errors` → `runtime` → `chain` → `claim-tree` & `campaigns` → `transactions`. `src/` never imports `spec/`.
+- **SDK:** `src/generated/` enters only through `chain/clients.ts`, `src/codes.ts`, and `src/errors.ts`. Layering: `events` & `codes` → `operations` / `errors` → `runtime` → `chain` → `claim-tree` & `campaigns` → `transactions`. `src/` never imports `spec/`. The one inversion is the session-cache reset registry: feature caches register a reset with `runtime`, which never imports them.
 - **CLI:** `app → commands → auth`, with `src/options.ts` below all three.
 - **Backend:** `auth`, `profiles`, and `uploads` never import `app.ts`.
 - **Contracts:** `smart_contracts/` never imports `deploy`, `scripts`, or `test`.

@@ -21,6 +21,8 @@ export function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSecon
  * @param result.nowSeconds Chain timestamp.
  */
 export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void {
+  // Register on use, not at module load, so `sideEffects: false` cannot drop the reset.
+  registerSessionCache(clearCachedCampaigns)
   cachedList = result
 }
 
@@ -30,6 +32,3 @@ export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; now
 export function clearCachedCampaigns(): void {
   cachedList = undefined
 }
-
-// Runtime config cannot import feature caches; register the reset instead.
-registerSessionCache(clearCachedCampaigns)
