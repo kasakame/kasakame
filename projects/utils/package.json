@@ -18,7 +18,7 @@
     "test:coverage": "vitest run --coverage",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "lint:docs": "cd ../.. && npm exec --prefix projects/utils -- eslint --config projects/utils/eslint.markdown.config.mjs docs README.md projects/*/README.md",
+    "lint:docs": "cd ../.. && npm exec --prefix projects/utils -- eslint --config projects/utils/eslint.markdown.config.mjs docs README.md AGENTS.md projects/*/README.md '.agents/skills/**/*.md'",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "check:comments": "node scripts/check-comments.ts",

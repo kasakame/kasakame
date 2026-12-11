@@ -6,14 +6,11 @@ import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.con
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['src/generated/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
-  sonarjs: true,
-  unicorn: true,
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'src/**/test-fixtures.ts', 'src/test/**'],
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
     'vitest/require-mock-type-parameters': 'error',
-    '@typescript-eslint/no-unsafe-type-assertion': 'error',
   },
   overrides: [
     {

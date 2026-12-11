@@ -125,11 +125,23 @@ const SOURCE_STYLE_RULES = {
   '@typescript-eslint/no-import-type-side-effects': 'error',
 }
 
+/** Imports every package blocks so consumers use the published entry point. */
+export const RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'],
+    message: 'Import the package entry point.',
+  },
+  {
+    group: ['@kasakame/constants/source'],
+    message: 'Import @kasakame/constants; /source is only for Puya contract programs.',
+  },
+]
+
 /**
  * Build the shared ESLint config for one project, resolving plugins from that project's install.
  *
  * @param {string} projectDir Absolute project directory.
- * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, SonarJS, Unicorn, and overrides.
+ * @param {object} [options] Project-specific files, globals, ignores, test plugins and rules, Unicorn ignores, and overrides.
  * @returns {import('eslint').Linter.Config[]} Flat config blocks.
  */
 export function createBaseConfig(projectDir, options = {}) {
@@ -155,17 +167,14 @@ export function createBaseConfig(projectDir, options = {}) {
     testFiles,
     testPlugins = {},
     testRules = {},
-    sonarjs = false,
-    unicorn = false,
-    styleIgnores = [],
     unicornIgnores = [],
     overrides = [],
   } = options
 
-  const sonarjsModule = sonarjs ? require('eslint-plugin-sonarjs') : null
-  const sonarjsPlugin = sonarjsModule ? (sonarjsModule.default ?? sonarjsModule) : null
-  const unicornModule = unicorn ? require('eslint-plugin-unicorn') : null
-  const unicornPlugin = unicornModule ? (unicornModule.default ?? unicornModule) : null
+  const sonarjsModule = require('eslint-plugin-sonarjs')
+  const sonarjsPlugin = sonarjsModule.default ?? sonarjsModule
+  const unicornModule = require('eslint-plugin-unicorn')
+  const unicornPlugin = unicornModule.default ?? unicornModule
 
   const testConfig = testFiles
     ? [
@@ -234,21 +243,7 @@ export function createBaseConfig(projectDir, options = {}) {
         'no-promise-executor-return': 'error',
         'no-proto': 'error',
         'no-restricted-globals': ['error', 'isNaN', 'isFinite'],
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              {
-                group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'],
-                message: 'Import the package entry point.',
-              },
-              {
-                group: ['@kasakame/constants/source'],
-                message: 'Import @kasakame/constants; /source is only for Puya contract programs.',
-              },
-            ],
-          },
-        ],
+        'no-restricted-imports': ['error', { patterns: RESTRICTED_IMPORT_PATTERNS }],
         'no-return-assign': 'error',
         'no-script-url': 'error',
         'no-shadow': 'error',
@@ -332,7 +327,6 @@ export function createBaseConfig(projectDir, options = {}) {
     {
       files,
       // Source and tests follow the house style; contract programs are outside style scope because the compiled program is pinned.
-      ignores: styleIgnores,
       plugins: { jsdoc },
       rules: {
         ...SOURCE_STYLE_RULES,
@@ -349,25 +343,17 @@ export function createBaseConfig(projectDir, options = {}) {
         '@eslint-community/eslint-plugin-eslint-comments/require-description': 'error',
       },
     },
-    ...(sonarjsPlugin
-      ? [
-          {
-            files,
-            plugins: { sonarjs: sonarjsPlugin },
-            rules: SONAR_RULES,
-          },
-        ]
-      : []),
-    ...(unicornPlugin
-      ? [
-          {
-            files,
-            ignores: unicornIgnores,
-            plugins: { unicorn: unicornPlugin },
-            rules: UNICORN_RULES,
-          },
-        ]
-      : []),
+    {
+      files,
+      plugins: { sonarjs: sonarjsPlugin },
+      rules: SONAR_RULES,
+    },
+    {
+      files,
+      ignores: unicornIgnores,
+      plugins: { unicorn: unicornPlugin },
+      rules: UNICORN_RULES,
+    },
     ...testConfig,
     ...overrides,
     prettier,

@@ -2,18 +2,15 @@ import vitest from '@vitest/eslint-plugin'
 import checkFile from 'eslint-plugin-check-file'
 import n from 'eslint-plugin-n'
 import security from 'eslint-plugin-security'
-import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES, SECURITY_RULES } from '../../eslint.config.base.mjs'
+import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES, RESTRICTED_IMPORT_PATTERNS, SECURITY_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
-  sonarjs: true,
-  unicorn: true,
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
   testPlugins: { vitest },
   testRules: {
     ...vitest.configs.recommended.rules,
     'vitest/require-mock-type-parameters': 'error',
-    '@typescript-eslint/no-unsafe-type-assertion': 'error',
     'vitest/expect-expect': ['error', { assertFunctionNames: ['expect*'] }],
   },
   overrides: [
@@ -62,7 +59,7 @@ export default createBaseConfig(import.meta.dirname, {
         'no-restricted-imports': [
           'error',
           {
-            patterns: [{ group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
+            patterns: [...RESTRICTED_IMPORT_PATTERNS, { group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
           },
         ],
       },
