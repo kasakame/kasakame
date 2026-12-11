@@ -180,5 +180,5 @@ Non-obvious overrides and pinned choices:
 ## Comments, Markdown, and shell
 
 - **Comments:** one line of prose, at most 200 characters, no step narration (`Here we`, `First,`, `Step N`); JSDoc `@param`/`@returns` tags may stack. Checked by `node projects/utils/scripts/check-comments.ts` (`--report` prints per-area counts).
-- **Markdown:** `npx --yes markdownlint-cli2@0.23.2` (rules in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) plus `npm run lint:docs --prefix projects/utils` (`@eslint/markdown` over fenced `ts`/`js` blocks in `docs/`, `README.md`, and `projects/*/README.md`).
+- **Markdown:** `npx --yes markdownlint-cli2@0.23.2` (rules in [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc)) plus `npm run lint:docs --prefix projects/utils` (`@eslint/markdown` over fenced `ts`/`js` blocks in `docs/`, `README.md`, `AGENTS.md`, `projects/*/README.md`, and `.agents/skills/**/*.md`).
 - **Shell scripts:** `shellcheck -x` on tracked `.sh`/`.bash` files; workflow `run:` blocks are checked by `actionlint`.

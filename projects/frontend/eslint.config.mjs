@@ -8,26 +8,19 @@ import reactRefreshPlugin from 'eslint-plugin-react-refresh'
 import tailwindcss from 'eslint-plugin-tailwindcss'
 import testingLibrary from 'eslint-plugin-testing-library'
 import globals from 'globals'
-import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs'
+import { createBaseConfig, NO_MAGIC_NUMBERS, RESTRICTED_IMPORT_PATTERNS } from '../../eslint.config.base.mjs'
 
 const testingLibraryReact = testingLibrary.configs['flat/react']
 
 export default createBaseConfig(import.meta.dirname, {
   files: ['**/*.{js,mjs,cjs,ts,tsx}'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
-  sonarjs: true,
-  unicorn: true,
   testFiles: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx', 'src/test/**/*.ts'],
   testPlugins: { vitest, 'testing-library': testingLibrary },
   testRules: {
     ...vitest.configs.recommended.rules,
     ...testingLibraryReact.rules,
     'vitest/require-mock-type-parameters': 'error',
-    'vitest/no-conditional-tests': 'error',
-    'vitest/no-conditional-in-test': 'error',
-    'vitest/no-conditional-expect': 'error',
-    'vitest/prefer-strict-equal': 'error',
-    '@typescript-eslint/no-unsafe-type-assertion': 'error',
   },
   overrides: [
     {
@@ -36,7 +29,7 @@ export default createBaseConfig(import.meta.dirname, {
     },
     {
       files: ['src/**/*.{ts,tsx}'],
-      languageOptions: { globals: { ...globals.browser, ...globals.node } },
+      languageOptions: { globals: globals.browser },
     },
     {
       files: ['src/**/*.{ts,tsx}'],
@@ -146,7 +139,7 @@ export default createBaseConfig(import.meta.dirname, {
         'no-restricted-imports': [
           'error',
           {
-            patterns: [{ group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
+            patterns: [...RESTRICTED_IMPORT_PATTERNS, { group: ['@kasakame/sdk/*'], message: 'Import from @kasakame/sdk.' }],
           },
         ],
       },

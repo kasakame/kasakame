@@ -5,8 +5,6 @@ import { createBaseConfig, NO_MAGIC_NUMBERS } from '../../eslint.config.base.mjs
 export default createBaseConfig(import.meta.dirname, {
   ignores: ['smart_contracts/artifacts/', '.algokit/'],
   allowDefaultProject: ['eslint.config.mjs', 'vitest.config.mts'],
-  sonarjs: true,
-  unicorn: true,
   // Unicorn suggests JavaScript/Node APIs Puya does not implement; style and max-params apply to contract source.
   unicornIgnores: ['smart_contracts/**/*.algo.ts'],
   testFiles: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
