@@ -5,6 +5,7 @@ import { REGISTER_DEPOSIT_MICRO_ALGOS, SECONDS_PER_DAY } from '@kasakame/constan
 import { ABIMethod } from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
+import { runScript } from '../run-script'
 import { CAMPAIGNS_LOCALNET, CAMPAIGNS_TESTNET } from './campaigns'
 import type { SeedEntry } from './state'
 import { STATE_PATH, appIdBytes, isLocalNet, writeSeedState } from './state'
@@ -21,7 +22,7 @@ function toMicroAlgos(algo: number): bigint {
   return BigInt(Math.round(algo * 1_000_000))
 }
 
-void (async () => {
+void runScript('seed', async () => {
   const algorand = isLocalNet ? AlgorandClient.defaultLocalNet() : AlgorandClient.fromEnvironment()
   const campaigns = isLocalNet ? CAMPAIGNS_LOCALNET : CAMPAIGNS_TESTNET
   const spec = JSON.parse(fs.readFileSync(SPEC_PATH, 'utf8')) as Arc56Contract
@@ -118,7 +119,4 @@ void (async () => {
 
   writeSeedState({ registryId: registryId.toString(), vaultId: vaultId.toString(), campaigns: seeded })
   console.log(`seed state written to ${path.relative(process.cwd(), STATE_PATH)}`)
-})().catch((error: unknown) => {
-  console.error('seed failed:', error)
-  process.exitCode = 1
 })

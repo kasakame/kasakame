@@ -1,13 +1,59 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
+import type { AppState } from '@algorandfoundation/algokit-utils/types/app'
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
 import { AppFactory } from '@algorandfoundation/algokit-utils/types/app-factory'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
 import { specProgramHash } from '@kasakame/utils'
+import algosdk from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolveDeployerAccount } from './deployer'
 import { isLocalNetServer } from './network'
 import { parseRefundWindow, resolveSweepTarget } from './refund-window'
+
+/** The Registry id and vault config a ClaimsVault deploy targets. */
+export interface VaultDeployment {
+  registryId: bigint
+  sweepTarget: string
+  refundWindow: bigint
+}
+
+/**
+ * Whether a Registry byte field holds the given address.
+ *
+ * @param field The Registry global-state field.
+ * @param address The address to compare.
+ * @returns True when the raw bytes match.
+ */
+function sameAddress(field: AppState[string] | undefined, address: string): boolean {
+  return field !== undefined && 'valueRaw' in field && algosdk.encodeAddress(field.valueRaw) === address
+}
+
+/**
+ * Reject a Registry that is already bound or configured differently, before any vault MBR is spent.
+ *
+ * @param algorand Algorand client.
+ * @param deployment The Registry id and vault config to deploy.
+ */
+export async function assertUnboundRegistry(algorand: AlgorandClient, deployment: VaultDeployment): Promise<void> {
+  const state = await algorand.app.getGlobalState(deployment.registryId)
+  if (state.vault === undefined) {
+    throw new Error(`App ${deployment.registryId.toString()} is not a Registry (no vault global); check REGISTRY_APP_ID.`)
+  }
+  if (state.vault.value !== 0n) {
+    throw new Error(`Registry ${deployment.registryId.toString()} already has a vault bound; refusing to deploy another.`)
+  }
+  if (!sameAddress(state.expectedSweepTarget, deployment.sweepTarget)) {
+    throw new Error(
+      `Registry ${deployment.registryId.toString()} was created with a different sweep target; match SWEEP_TARGET or deploy a new Registry.`,
+    )
+  }
+  if (state.expectedRefundWindow?.value !== deployment.refundWindow) {
+    throw new Error(
+      `Registry ${deployment.registryId.toString()} was created with a different refund window; match REFUND_WINDOW_SECONDS or deploy a new Registry.`,
+    )
+  }
+}
 
 /**
  * Read a compiled ARC-56 spec and return its program hash.

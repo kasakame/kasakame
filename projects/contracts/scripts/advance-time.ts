@@ -1,9 +1,10 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
+import { runScript } from './run-script'
 
 /**
  * Moves the LocalNet clock by `SECONDS` (replaces the current offset; 0 resets) and mines a block; LocalNet only.
  */
-void (async () => {
+void runScript('advance-time', async () => {
   const seconds = process.env.SECONDS
   if (seconds === undefined || seconds === '') {
     throw new Error('SECONDS must be set (offset from real time, e.g. 2592000 for 30 days; 0 resets).')
@@ -20,7 +21,4 @@ void (async () => {
   console.log(
     `round ${String(status.lastRound)} chain time: ${new Date(Number(block.block.header.timestamp) * 1000).toISOString()} (offset ${seconds}s)`,
   )
-})().catch((error: unknown) => {
-  console.error('advance-time failed:', error)
-  process.exitCode = 1
 })

@@ -14,7 +14,8 @@ vi.mock('node:fs', () => ({
 
 const originalAlgodServer = process.env.ALGOD_SERVER
 delete process.env.ALGOD_SERVER
-const { NETWORK, STATE_PATH, appIdBytes, clearSeedState, isLocalNet, readSeedState, vaultBoxName, writeSeedState } = await import('./state')
+const { NETWORK, STATE_PATH, appIdBytes, clearSeedState, isLocalNet, readSeedState, requireRegistryId, vaultBoxName, writeSeedState } =
+  await import('./state')
 
 const existsSync = vi.mocked(fs.existsSync)
 const readFileSync = vi.mocked(fs.readFileSync)
@@ -102,5 +103,16 @@ describe('ABI helpers', () => {
   it('builds the vault box key from the campaign app id', () => {
     expect([...vaultBoxName(0x0102_0304_0506_0708n)]).toStrictEqual([0x63, 1, 2, 3, 4, 5, 6, 7, 8])
     expect([...vaultBoxName(0n)]).toStrictEqual([0x63, 0, 0, 0, 0, 0, 0, 0, 0])
+  })
+})
+
+describe('requireRegistryId', () => {
+  it('returns the configured Registry id', () => {
+    expect(requireRegistryId(seedState)).toBe(1001n)
+  })
+
+  it('fails when the state has no Registry id', () => {
+    expect(() => requireRegistryId({ vaultId: '2002', campaigns: [] })).toThrow('seed state has no registryId')
+    expect(() => requireRegistryId({ registryId: '', vaultId: '2002', campaigns: [] })).toThrow('seed state has no registryId')
   })
 })

@@ -7,7 +7,7 @@
 export function isLocalNetServer(server: string | undefined): boolean {
   if (server === undefined || server === '') return true
   try {
-    const { hostname } = new URL(server)
+    const { hostname } = new URL(server.includes('://') ? server : `http://${server}`)
     return hostname === 'localhost' || hostname === '127.0.0.1'
   } catch {
     return false

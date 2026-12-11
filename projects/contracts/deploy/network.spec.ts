@@ -12,6 +12,11 @@ describe('isLocalNetServer', () => {
     expect(isLocalNetServer('http://127.0.0.1:4001')).toBe(true)
   })
 
+  it('accepts schemeless localhost and 127.0.0.1 values', () => {
+    expect(isLocalNetServer('localhost:4001')).toBe(true)
+    expect(isLocalNetServer('127.0.0.1:4001')).toBe(true)
+  })
+
   it('rejects a shared-network host', () => {
     expect(isLocalNetServer('https://testnet-api.algonode.cloud')).toBe(false)
   })

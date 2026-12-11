@@ -25,6 +25,19 @@ export interface SeedState {
 }
 
 /**
+ * Read the Registry id from seed state, failing when the state predates the field.
+ *
+ * @param state Seed state.
+ * @returns The Registry app id.
+ */
+export function requireRegistryId(state: SeedState): bigint {
+  if (state.registryId === undefined || state.registryId === '') {
+    throw new Error('seed state has no registryId - reseed with seed.ts before unseeding.')
+  }
+  return BigInt(state.registryId)
+}
+
+/**
  * Big-endian uint64 bytes for ABI app args.
  *
  * @param appId The application id.
