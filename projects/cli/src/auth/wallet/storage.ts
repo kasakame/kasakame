@@ -1,6 +1,6 @@
 import type { ISessionStorage, IWalletConnectSession } from '@perawallet/walletconnect'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -39,16 +39,11 @@ function isWalletSession(value: unknown): value is IWalletConnectSession {
 /** Store one WalletConnect session in a JSON file. */
 export class FileSessionStorage implements ISessionStorage {
   /**
-   * Create the storage and its private directory.
+   * Create the storage for a session file.
    *
    * @param file Session file path.
    */
-  constructor(private readonly file: string) {
-    const directory = dirname(file)
-    mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE })
-    chmodSync(directory, DIRECTORY_MODE)
-    if (existsSync(file)) chmodSync(file, FILE_MODE)
-  }
+  constructor(private readonly file: string) {}
 
   getSession(): IWalletConnectSession | null {
     try {
@@ -60,11 +55,13 @@ export class FileSessionStorage implements ISessionStorage {
   }
 
   setSession(session: IWalletConnectSession): IWalletConnectSession {
+    const directory = dirname(this.file)
+    mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE })
+    chmodSync(directory, DIRECTORY_MODE)
     const temporary = `${this.file}.${randomUUID()}.tmp`
     try {
       writeFileSync(temporary, `${JSON.stringify(session)}\n`, { mode: FILE_MODE })
       renameSync(temporary, this.file)
-      chmodSync(this.file, FILE_MODE)
     } finally {
       rmSync(temporary, { force: true })
     }

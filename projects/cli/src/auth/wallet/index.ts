@@ -23,7 +23,7 @@ export async function openWalletConnection(options: WalletConnectOptions = {}): 
 
   let info: WalletSessionInfo
   try {
-    info = describeSession(client)
+    info = describeSession(client.session)
   } catch (error) {
     client.transportClose()
     throw error
@@ -49,7 +49,7 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
   const client = createConnector(bridge, options.storagePath)
   try {
     if (client.connected) {
-      return { session: describeSession(client), reused: true }
+      return { session: describeSession(client.session), reused: true }
     }
 
     console.error('Connecting to the WalletConnect bridge…')
@@ -79,24 +79,21 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
       'Timed out waiting for the wallet. Run `kasakame login` again.',
     )
 
-    return { session: describeSession(client), reused: false }
+    return { session: describeSession(client.session), reused: false }
   } finally {
     client.transportClose()
   }
 }
 
 /**
- * Read the stored wallet session without contacting the bridge.
+ * Read the stored wallet session without contacting the bridge or touching the filesystem.
  *
  * @param options Overrides for the session storage.
  * @returns The stored session, or undefined when none is stored.
  */
-export function whoami(options: WalletConnectOptions = {}): Promise<WalletSessionInfo | undefined> {
-  const storage = new FileSessionStorage(options.storagePath ?? defaultSessionStoragePath())
-  const session = storage.getSession()
-  return Promise.resolve().then(() =>
-    session === null ? undefined : describeSession({ accounts: session.accounts, session, chainId: session.chainId }),
-  )
+export function whoami(options: Pick<WalletConnectOptions, 'storagePath'> = {}): WalletSessionInfo | undefined {
+  const session = new FileSessionStorage(options.storagePath ?? defaultSessionStoragePath()).getSession()
+  return session === null ? undefined : describeSession(session)
 }
 
 /**
@@ -106,15 +103,19 @@ export function whoami(options: WalletConnectOptions = {}): Promise<WalletSessio
  * @returns True when a session was disconnected, false when there was none.
  */
 export async function logout(options: WalletConnectOptions = {}): Promise<boolean> {
-  const bridge = await resolveBridge(options)
   const storage = new FileSessionStorage(options.storagePath ?? defaultSessionStoragePath())
-  const client = createConnector(bridge, options.storagePath)
+  let client: ReturnType<typeof createConnector> | undefined
   try {
+    const bridge = await resolveBridge(options)
+    client = createConnector(bridge, options.storagePath)
     if (!client.connected) return false
     await withTimeout(client.killSession(), KILL_TIMEOUT_MS, 'Timed out disconnecting the wallet session')
     return true
   } finally {
-    client.transportClose()
-    storage.removeSession()
+    try {
+      client?.transportClose()
+    } finally {
+      storage.removeSession()
+    }
   }
 }

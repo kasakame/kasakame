@@ -17,12 +17,6 @@ const METADATA: IClientMeta = {
   icons: [],
 }
 
-interface SessionView {
-  accounts: string[]
-  session: IWalletConnectSession
-  chainId: number
-}
-
 /**
  * Reject a promise after a timeout.
  *
@@ -61,20 +55,20 @@ export function createConnector(bridge: string, storagePath: string | undefined)
 }
 
 /**
- * Map a paired client to the wallet details the CLI needs.
+ * Map a paired session to the wallet details the CLI needs.
  *
- * @param client Connected WalletConnect client.
+ * @param session Connected WalletConnect session.
  * @returns The address and wallet name.
  */
-export function describeSession(client: SessionView): WalletSessionInfo {
-  if (client.chainId !== ALGORAND_CHAIN_ID) {
-    throw new Error(`Wallet session is for chain ${String(client.chainId)}; expected Algorand TestNet (${String(ALGORAND_CHAIN_ID)})`)
+export function describeSession(session: IWalletConnectSession): WalletSessionInfo {
+  if (session.chainId !== ALGORAND_CHAIN_ID) {
+    throw new Error(`Wallet session is for chain ${String(session.chainId)}; expected Algorand TestNet (${String(ALGORAND_CHAIN_ID)})`)
   }
-  const [address] = client.accounts
+  const [address] = session.accounts
   if (address === undefined || !isValidAddress(address)) {
     throw new Error('Wallet session has no valid Algorand account')
   }
-  return { address, walletName: client.session.peerMeta?.name ?? 'WalletConnect wallet' }
+  return { address, walletName: session.peerMeta?.name ?? 'WalletConnect wallet' }
 }
 
 function decodeSignature(value: unknown): Uint8Array {
@@ -83,6 +77,14 @@ function decodeSignature(value: unknown): Uint8Array {
     throw new Error('Wallet returned an unsupported signature payload')
   }
   return Uint8Array.from(value)
+}
+
+function orderSignatures(result: unknown, groupSize: number, indexesToSign: number[]): unknown[] {
+  if (!Array.isArray(result)) return indexesToSign.length === 1 ? [result] : []
+  const entries = result as unknown[]
+  // Wallets return either one entry per group transaction or only the signed ones.
+  if (entries.length === indexesToSign.length && entries.length < groupSize) return entries
+  return indexesToSign.map((index) => entries[index])
 }
 
 /**
@@ -100,16 +102,13 @@ export function createSigner(client: InstanceType<typeof WalletConnect>, address
       return toSign.has(index) && txn.sender.toString() === address ? { txn: encoded } : { txn: encoded, signers: [] }
     })
 
-    const result = await withTimeout(
-      Promise.resolve<unknown>(client.sendCustomRequest({ method: 'algo_signTxn', params: [walletTxns] })),
+    const result = await withTimeout<unknown>(
+      client.sendCustomRequest({ method: 'algo_signTxn', params: [walletTxns] }),
       SIGN_TIMEOUT_MS,
       'Timed out waiting for the wallet to sign',
     )
-    const returned: unknown[] = Array.isArray(result) ? result : [result]
-    const signed = indexesToSign.flatMap((index) => {
-      const value = returned[index]
-      return value === null || value === undefined ? [] : [decodeSignature(value)]
-    })
+    const signatures = orderSignatures(result, txnGroup.length, indexesToSign)
+    const signed = signatures.flatMap((value) => (value === null || value === undefined ? [] : [decodeSignature(value)]))
     if (signed.length !== indexesToSign.length) {
       throw new Error(`Wallet returned ${String(signed.length)} signatures for ${String(indexesToSign.length)} transactions`)
     }

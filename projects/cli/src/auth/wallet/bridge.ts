@@ -13,11 +13,6 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
-function requireHttpsBridge(value: string): string {
-  if (!isHttpsUrl(value)) throw new Error(`WalletConnect bridge must be an https URL: ${value}`)
-  return value
-}
-
 /**
  * Pick a WalletConnect v1 bridge from the Pera config, with a known fallback.
  *
@@ -25,7 +20,10 @@ function requireHttpsBridge(value: string): string {
  * @returns The bridge URL.
  */
 export async function resolveBridge(options: WalletConnectOptions): Promise<string> {
-  if (options.bridge !== undefined) return requireHttpsBridge(options.bridge)
+  if (options.bridge !== undefined) {
+    if (!isHttpsUrl(options.bridge)) throw new Error(`WalletConnect bridge must be an https URL: ${options.bridge}`)
+    return options.bridge
+  }
   try {
     const response = await fetch(BRIDGE_CONFIG_URL, { signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS) })
     if (!response.ok) throw new Error(`Bridge config responded ${String(response.status)}`)

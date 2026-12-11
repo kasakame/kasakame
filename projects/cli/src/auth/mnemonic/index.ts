@@ -1,15 +1,36 @@
-import type { WalletSession } from '@kasakame/sdk'
 import type { Account } from 'algosdk'
 import { makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
-import { readFileSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 import { peraAddress, peraSession } from './pera.js'
+import type { MnemonicSession } from './types.js'
 
 function normalizeMnemonic(words: string): string {
-  // eslint-disable-next-line unicorn/prefer-string-replace-all -- the CLI TS lib predates replaceAll.
-  return words.trim().toLowerCase().replace(/\s+/gu, ' ')
+  return words.trim().split(/\s+/u).join(' ')
 }
 
 const PERMISSIVE_MODE_MASK = 0o077
+
+function readMnemonicFile(file: string): string {
+  let descriptor: number
+  try {
+    descriptor = openSync(file, 'r')
+  } catch (cause) {
+    throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
+  }
+  try {
+    const stats = fstatSync(descriptor)
+    if (!stats.isFile()) throw new Error(`Cannot read mnemonic file: ${file}`)
+    /* v8 ignore next 3 - Windows has no POSIX group/other permission bits. */
+    if (process.platform !== 'win32' && (stats.mode & PERMISSIVE_MODE_MASK) !== 0) {
+      throw new Error(`Mnemonic file ${file} is accessible by group or others; run chmod 600 ${file}`)
+    }
+    const words = readFileSync(descriptor, 'utf8')
+    if (words.trim() === '') throw new Error(`Mnemonic file is empty: ${file}`)
+    return words
+  } finally {
+    closeSync(descriptor)
+  }
+}
 
 /**
  * Read the mnemonic from a file or the environment.
@@ -19,28 +40,7 @@ const PERMISSIVE_MODE_MASK = 0o077
  * @returns The normalized mnemonic.
  */
 export function resolveMnemonic(file: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
-  let words: string | undefined
-  if (file === undefined) {
-    words = env.KASAKAME_MNEMONIC
-  } else {
-    let mode: number
-    try {
-      const { mode: fileMode } = statSync(file)
-      mode = fileMode
-    } catch (cause) {
-      throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
-    }
-    /* v8 ignore next 3 - Windows has no POSIX group/other permission bits. */
-    if (process.platform !== 'win32' && (mode & PERMISSIVE_MODE_MASK) !== 0) {
-      throw new Error(`Mnemonic file ${file} is accessible by group or others; run chmod 600 ${file}`)
-    }
-    try {
-      words = readFileSync(file, 'utf8')
-    } catch (cause) {
-      throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
-    }
-    if (words.trim() === '') throw new Error(`Mnemonic file is empty: ${file}`)
-  }
+  const words = file === undefined ? env.KASAKAME_MNEMONIC : readMnemonicFile(file)
   if (words === undefined || words.trim() === '') {
     throw new Error('Missing mnemonic: pass --mnemonic-file or set KASAKAME_MNEMONIC')
   }
@@ -66,6 +66,7 @@ function algo25Account(words: string, address: string | undefined): Account {
 
   const derived = account.addr.toString()
   if (address !== undefined && address !== derived) {
+    account.sk.fill(0)
     throw new Error(`The mnemonic does not control ${address}`)
   }
   return account
@@ -91,12 +92,6 @@ export async function mnemonicAddress(file: string | undefined, env: NodeJS.Proc
 }
 
 const PERA_WORD_COUNT = 24
-
-/** A mnemonic signer session and the cleanup that zeroes its secret key material. */
-export interface MnemonicSession {
-  wallet: WalletSession
-  close: () => void
-}
 
 /**
  * Decode a 25-word Algo25 or 24-word Pera Universal Wallet mnemonic into an SDK wallet session; a 24-word phrase uses `address` to pick the signing account.

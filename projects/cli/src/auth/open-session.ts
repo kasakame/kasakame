@@ -5,7 +5,7 @@ import { openWalletConnection } from './wallet/index.js'
 
 export interface SignerSession {
   wallet: WalletSession
-  close: () => Promise<void>
+  close: () => Promise<void> | void
 }
 
 /**
@@ -16,16 +16,8 @@ export interface SignerSession {
  */
 export async function openCliSession(options: CliOptions): Promise<SignerSession> {
   if (options.signer === 'mnemonic') {
-    const mnemonic = await mnemonicSession(options.mnemonicFile, undefined, options.address)
-    return {
-      wallet: mnemonic.wallet,
-      close: () => {
-        mnemonic.close()
-        return Promise.resolve()
-      },
-    }
+    return mnemonicSession(options.mnemonicFile, undefined, options.address)
   }
 
-  const connection = await openWalletConnection()
-  return { wallet: connection.wallet, close: connection.close }
+  return openWalletConnection()
 }

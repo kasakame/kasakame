@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('runWhoami', () => {
   it('shows the current wallet session', async () => {
-    whoamiMock.mockResolvedValue(SESSION)
+    whoamiMock.mockReturnValue(SESSION)
 
     expect(await runWhoami(commandContext({ command: 'whoami', signer: 'wallet' }))).toBe(0)
     expect(console.log).toHaveBeenCalledWith('Wallet: Pera Wallet')
@@ -51,7 +51,7 @@ describe('runWhoami', () => {
   })
 
   it('fails when there is no session', async () => {
-    whoamiMock.mockResolvedValue(undefined)
+    whoamiMock.mockReturnValue(undefined)
 
     expect(await runWhoami(commandContext({ command: 'whoami', signer: 'wallet' }))).toBe(1)
     expect(console.error).toHaveBeenCalledWith('No active wallet session. Run `kasakame login` first.')
