@@ -3,7 +3,7 @@
  */
 
 import type { SdkErrorCode, SdkErrorType } from '@kasakame/sdk'
-import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, WALLET_CODES } from '@kasakame/sdk'
+import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, SdkError, WALLET_CODES } from '@kasakame/sdk'
 
 export type FailedAction = 'pledge' | 'create' | 'transaction'
 
@@ -113,7 +113,7 @@ export function codeMessage(code: SdkErrorCode | undefined): string | undefined 
  * @returns True when no error message should be shown.
  */
 export function isDismissalError(error: unknown): boolean {
-  return error instanceof Error && DISMISSAL_PATTERN.test(error.message)
+  return error instanceof Error && !(error instanceof SdkError) && DISMISSAL_PATTERN.test(error.message)
 }
 
 /**

@@ -158,6 +158,7 @@ describe('error predicates', () => {
     expect(isDismissalError(new Error('Exodus is not available.'))).toBe(false)
     expect(isDismissalError(new Error('no extension'))).toBe(false)
     expect(isDismissalError(undefined)).toBe(false)
+    expect(isDismissalError(new SdkError('state', 'cancelled by user'))).toBe(false)
   })
 })
 
@@ -171,6 +172,16 @@ describe('errorMessage', () => {
     expect(errorMessage(new SdkError('session', 'x'), 'transaction')).toBe(
       'Transaction failed. Another pledge or refund may have landed first - please try again.',
     )
+  })
+
+  it('keeps an existing SdkError type ahead of wallet prose', () => {
+    expect(errorMessage(new SdkError('state', 'cancelled by user'), 'transaction')).toBe(
+      'Transaction failed. Another pledge or refund may have landed first - please try again.',
+    )
+    expect(errorMessage(new SdkError('network', 'disconnected'), 'transaction')).toBe(
+      'Could not reach the chain. Check your connection and try again.',
+    )
+    expect(errorMessage(new SdkError('wallet', 'rejected'), 'pledge')).toBe('Transaction rejected in your wallet.')
   })
 
   it('maps known codes to user copy', () => {
