@@ -1,7 +1,11 @@
 import type { ISessionStorage, IWalletConnectSession } from '@perawallet/walletconnect'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+
+const DIRECTORY_MODE = 0o700
+const FILE_MODE = 0o600
 
 const SESSION_PRIMITIVES: readonly (readonly [keyof IWalletConnectSession, 'boolean' | 'number' | 'string'])[] = [
   ['connected', 'boolean'],
@@ -35,13 +39,11 @@ function isWalletSession(value: unknown): value is IWalletConnectSession {
 /** Store one WalletConnect session in a JSON file. */
 export class FileSessionStorage implements ISessionStorage {
   /**
-   * Create the storage and its private directory.
+   * Create the storage for a session file.
    *
    * @param file Session file path.
    */
-  constructor(private readonly file: string) {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-  }
+  constructor(private readonly file: string) {}
 
   getSession(): IWalletConnectSession | null {
     try {
@@ -53,7 +55,16 @@ export class FileSessionStorage implements ISessionStorage {
   }
 
   setSession(session: IWalletConnectSession): IWalletConnectSession {
-    writeFileSync(this.file, `${JSON.stringify(session)}\n`, { mode: 0o600 })
+    const directory = dirname(this.file)
+    mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE })
+    chmodSync(directory, DIRECTORY_MODE)
+    const temporary = `${this.file}.${randomUUID()}.tmp`
+    try {
+      writeFileSync(temporary, `${JSON.stringify(session)}\n`, { mode: FILE_MODE })
+      renameSync(temporary, this.file)
+    } finally {
+      rmSync(temporary, { force: true })
+    }
     return session
   }
 
@@ -69,4 +80,14 @@ export class FileSessionStorage implements ISessionStorage {
  */
 export function defaultSessionStoragePath(): string {
   return join(homedir(), '.kasakame', 'walletconnect', 'testnet.json')
+}
+
+/**
+ * Resolve the session file path, defaulting to the TestNet location.
+ *
+ * @param storagePath Optional session file path.
+ * @returns The session file path.
+ */
+export function resolveSessionStoragePath(storagePath: string | undefined): string {
+  return storagePath ?? defaultSessionStoragePath()
 }

@@ -86,7 +86,7 @@ export async function resolveAddress(options: CliOptions, inspect = true): Promi
   if (options.signer === 'mnemonic') {
     return { address: await mnemonicAddress(options.mnemonicFile, undefined, options.address), walletName: '' }
   }
-  const session = await whoami()
+  const session = whoami()
   return session === undefined ? undefined : { address: session.address, walletName: session.walletName }
 }
 

@@ -27,13 +27,15 @@ beforeEach(() => {
 
 describe('openCliSession', () => {
   it('opens the mnemonic signer without a relay connection', async () => {
-    mnemonicSessionMock.mockResolvedValue(WALLET)
+    const close = vi.fn<() => void>()
+    mnemonicSessionMock.mockResolvedValue({ wallet: WALLET, close })
 
     const session = await openCliSession(options({ mnemonicFile: '/tmp/mnemonic', address: 'ADDRESS' }))
 
     expect(mnemonicSessionMock).toHaveBeenCalledWith('/tmp/mnemonic', undefined, 'ADDRESS')
     expect(session.wallet).toBe(WALLET)
     await session.close()
+    expect(close).toHaveBeenCalled()
     expect(openWalletConnectionMock).not.toHaveBeenCalled()
   })
 

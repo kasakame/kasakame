@@ -1,32 +1,54 @@
-import type { WalletSession } from '@kasakame/sdk'
 import type { Account } from 'algosdk'
 import { makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
-import { readFileSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
+import type { SignerSession } from '../types.js'
 import { peraAddress, peraSession } from './pera.js'
+
+function normalizeMnemonic(words: string): string {
+  return words.trim().toLowerCase().split(/\s+/u).join(' ')
+}
+
+function zeroSecretKey(account: Account): void {
+  account.sk.fill(0)
+}
+
+const PERMISSIVE_MODE_MASK = 0o077
+
+function readMnemonicFile(file: string): string {
+  let descriptor: number
+  try {
+    descriptor = openSync(file, 'r')
+  } catch (cause) {
+    throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
+  }
+  try {
+    const stats = fstatSync(descriptor)
+    if (!stats.isFile()) throw new Error(`Cannot read mnemonic file: ${file}`)
+    /* v8 ignore next 3 - Windows has no POSIX group/other permission bits. */
+    if (process.platform !== 'win32' && (stats.mode & PERMISSIVE_MODE_MASK) !== 0) {
+      throw new Error(`Mnemonic file ${file} is accessible by group or others; run chmod 600 ${file}`)
+    }
+    const words = readFileSync(descriptor, 'utf8')
+    if (words.trim() === '') throw new Error(`Mnemonic file is empty: ${file}`)
+    return words
+  } finally {
+    closeSync(descriptor)
+  }
+}
 
 /**
  * Read the mnemonic from a file or the environment.
  *
  * @param file Optional mnemonic file path.
  * @param env Environment variables to read.
- * @returns The trimmed mnemonic.
+ * @returns The normalized mnemonic.
  */
 export function resolveMnemonic(file: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
-  let words: string | undefined
-  if (file !== undefined) {
-    try {
-      words = readFileSync(file, 'utf8').trim()
-    } catch (cause) {
-      throw new Error(`Cannot read mnemonic file: ${file}`, { cause })
-    }
-  }
-
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty mnemonic file must fall back to the environment value.
-  words ||= env.KASAKAME_MNEMONIC?.trim()
-  if (!words) {
+  const words = file === undefined ? env.KASAKAME_MNEMONIC : readMnemonicFile(file)
+  if (words === undefined || words.trim() === '') {
     throw new Error('Missing mnemonic: pass --mnemonic-file or set KASAKAME_MNEMONIC')
   }
-  return words
+  return normalizeMnemonic(words)
 }
 
 function peraTarget(address: string | undefined): string {
@@ -48,6 +70,7 @@ function algo25Account(words: string, address: string | undefined): Account {
 
   const derived = account.addr.toString()
   if (address !== undefined && address !== derived) {
+    zeroSecretKey(account)
     throw new Error(`The mnemonic does not control ${address}`)
   }
   return account
@@ -66,7 +89,10 @@ export async function mnemonicAddress(file: string | undefined, env: NodeJS.Proc
   if (words.split(/\s+/u).length === PERA_WORD_COUNT) {
     return peraAddress(words, peraTarget(address))
   }
-  return algo25Account(words, address).addr.toString()
+  const account = algo25Account(words, address)
+  const derived = account.addr.toString()
+  zeroSecretKey(account)
+  return derived
 }
 
 const PERA_WORD_COUNT = 24
@@ -77,18 +103,29 @@ const PERA_WORD_COUNT = 24
  * @param file Optional mnemonic file path.
  * @param env Environment variables to read.
  * @param address Address the phrase must control; required for 24-word phrases.
- * @returns The address and local signer.
+ * @returns The address, local signer, and cleanup.
  */
 export async function mnemonicSession(
   file: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   address?: string,
-): Promise<WalletSession> {
+): Promise<SignerSession> {
   const words = resolveMnemonic(file, env)
   if (words.split(/\s+/u).length === PERA_WORD_COUNT) {
     return peraSession(words, peraTarget(address))
   }
 
   const account = algo25Account(words, address)
-  return { address: account.addr.toString(), signer: makeBasicAccountTransactionSigner(account) }
+  try {
+    const signer = makeBasicAccountTransactionSigner(account)
+    return {
+      wallet: { address: account.addr.toString(), signer },
+      close: () => {
+        zeroSecretKey(account)
+      },
+    }
+  } catch (error) {
+    zeroSecretKey(account)
+    throw error
+  }
 }

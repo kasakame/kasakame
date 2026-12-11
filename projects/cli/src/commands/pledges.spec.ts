@@ -159,7 +159,7 @@ describe('runPledges', () => {
   })
 
   it('reads the address from the stored wallet session', async () => {
-    whoamiMock.mockResolvedValue({ address: 'WALLET_ADDRESS' })
+    whoamiMock.mockReturnValue({ address: 'WALLET_ADDRESS' })
 
     expect(await runPledges(commandContext({ command: 'pledges', signer: 'wallet' }))).toBe(0)
 
@@ -168,7 +168,7 @@ describe('runPledges', () => {
   })
 
   it('requires a wallet session or an address', async () => {
-    whoamiMock.mockResolvedValue(undefined)
+    whoamiMock.mockReturnValue(undefined)
 
     await expect(runPledges(commandContext({ command: 'pledges', signer: 'wallet' }))).rejects.toThrow(
       'No active wallet session. Run `kasakame login` first, or pass --address',

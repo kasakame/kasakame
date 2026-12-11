@@ -1,4 +1,4 @@
-import type { TransactionSigner } from 'algosdk'
+import type { SignerSession } from '../types.js'
 
 export interface WalletConnectOptions {
   bridge?: string
@@ -15,8 +15,6 @@ export interface LoginResult {
   reused: boolean
 }
 
-export interface WalletConnection {
+export interface WalletConnection extends SignerSession {
   info: WalletSessionInfo
-  wallet: { address: string; signer: TransactionSigner }
-  close: () => Promise<void>
 }

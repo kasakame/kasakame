@@ -1,5 +1,5 @@
-import type { SignerSession } from '../auth/open-session.js'
 import { openCliSession } from '../auth/open-session.js'
+import type { SignerSession } from '../auth/types.js'
 import { logCli } from '../log.js'
 import type { CliOptions } from '../options.js'
 

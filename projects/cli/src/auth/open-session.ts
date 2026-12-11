@@ -1,12 +1,7 @@
-import type { WalletSession } from '@kasakame/sdk'
 import type { CliOptions } from '../options.js'
 import { mnemonicSession } from './mnemonic/index.js'
+import type { SignerSession } from './types.js'
 import { openWalletConnection } from './wallet/index.js'
-
-export interface SignerSession {
-  wallet: WalletSession
-  close: () => Promise<void>
-}
 
 /**
  * Open the configured signer as an SDK wallet session.
@@ -16,12 +11,8 @@ export interface SignerSession {
  */
 export async function openCliSession(options: CliOptions): Promise<SignerSession> {
   if (options.signer === 'mnemonic') {
-    return {
-      wallet: await mnemonicSession(options.mnemonicFile, undefined, options.address),
-      close: () => Promise.resolve(),
-    }
+    return mnemonicSession(options.mnemonicFile, undefined, options.address)
   }
 
-  const connection = await openWalletConnection()
-  return { wallet: connection.wallet, close: connection.close }
+  return openWalletConnection()
 }
