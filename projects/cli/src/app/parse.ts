@@ -1,3 +1,4 @@
+import { MAX_UINT64 } from '@kasakame/constants'
 import type { SdkLogLevel } from '@kasakame/sdk'
 import { parseArgs } from 'node:util'
 import type { CliOptions, CommandName, NetworkName, SignerName } from '../options.js'
@@ -218,6 +219,9 @@ function parsePositiveAppId(value: string, name: string): bigint {
   if (appId <= 0n) {
     throw new Error(`${name} must be a positive integer`)
   }
+  if (appId > MAX_UINT64) {
+    throw new Error(`${name} must be at most ${MAX_UINT64.toString()}`)
+  }
   return appId
 }
 
@@ -225,7 +229,11 @@ function parseRegistryAppId(value: string): bigint {
   if (!/^\d+$/u.test(value)) {
     throw new Error('--registry must be a non-negative integer')
   }
-  return BigInt(value)
+  const appId = BigInt(value)
+  if (appId > MAX_UINT64) {
+    throw new Error(`--registry must be at most ${MAX_UINT64.toString()}`)
+  }
+  return appId
 }
 
 function parsePledge(value: string): number {

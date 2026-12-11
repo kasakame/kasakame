@@ -129,6 +129,91 @@ describe('runWithdraw', () => {
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
+  it('rejects a final-day cancel that would drop the campaign below its goal', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 100_000n,
+      raisedMicroAlgos: 12_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
+
+    await expect(runWithdraw(ctx({ command: 'withdraw' }))).rejects.toThrow(
+      'Pledge #0 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
+    )
+    expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
+  })
+
+  it('rejects a final-day batch that crosses the goal after earlier cancels', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 100_000n,
+      raisedMicroAlgos: 12_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1_000_000n)])
+
+    await expect(runWithdraw(ctx({ command: 'withdraw', all: true }))).rejects.toThrow(
+      'Pledge #1 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
+    )
+    expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
+  })
+
+  it('allows a final-day cancel that keeps the campaign at its goal', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 100_000n,
+      raisedMicroAlgos: 12_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 500_000n)])
+
+    expect(await runWithdraw(ctx({ command: 'withdraw', all: true }))).toBe(0)
+    expect(sdkMocks.cancelPledge).toHaveBeenCalledTimes(2)
+  })
+
+  it('allows final-day cancels when the campaign is below its goal', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 100_000n,
+      raisedMicroAlgos: 9_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
+
+    expect(await runWithdraw(ctx({ command: 'withdraw' }))).toBe(0)
+    expect(sdkMocks.cancelPledge).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows a cancel above the goal outside the final day', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 200_000n,
+      raisedMicroAlgos: 12_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
+
+    expect(await runWithdraw(ctx({ command: 'withdraw' }))).toBe(0)
+    expect(sdkMocks.cancelPledge).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a final-day dry run that would drop below the goal', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({
+      ...HEADER,
+      deadlineSeconds: 100_000n,
+      raisedMicroAlgos: 12_000_000n,
+    })
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
+    sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
+
+    await expect(runWithdraw(ctx({ command: 'withdraw', dryRun: true }))).rejects.toThrow(
+      'Pledge #0 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
+    )
+    expect(console.log).not.toHaveBeenCalledWith('Would withdraw pledge #0 (3 ALGO).')
+    expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
+  })
+
   it('requires an app id', async () => {
     await expect(
       runWithdraw(commandContextWithoutAppId({ command: 'withdraw', network: 'testnet', signer: 'mnemonic', dryRun: false })),

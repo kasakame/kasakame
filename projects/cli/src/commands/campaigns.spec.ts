@@ -1,3 +1,4 @@
+import { MAX_UINT64 } from '@kasakame/constants'
 import type * as Sdk from '@kasakame/sdk'
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -89,6 +90,22 @@ describe('runCampaigns', () => {
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Other'))
   })
 
+  it('sorts large app ids exactly', async () => {
+    const lower = MAX_UINT64 - 1n
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([MAX_UINT64, lower]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve(header({ id, creator: 'BACKER', raisedMicroAlgos: 0n })))
+
+    expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
+
+    const rows = vi
+      .mocked(console.log)
+      .mock.calls.map((call: unknown[]) => call[0])
+      .filter((line): line is string => typeof line === 'string' && /^\d+\s+Title/u.test(line))
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain(lower.toString())
+    expect(rows[1]).toContain(MAX_UINT64.toString())
+  })
+
   it('reports no campaigns for the address', async () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set())
 
@@ -100,12 +117,24 @@ describe('runCampaigns', () => {
   it('hides creator actions in a read-only view', async () => {
     sdkMocks.fetchCampaignHeader.mockResolvedValue(header({ creator: VALID_ADDRESS, raisedMicroAlgos: 0n }))
 
-    expect(await runCampaigns(commandContext({ command: 'campaigns', address: VALID_ADDRESS }))).toBe(0)
+    expect(await runCampaigns(commandContext({ command: 'campaigns', address: VALID_ADDRESS, signer: 'wallet' }))).toBe(0)
 
+    expect(mnemonicAddressMock).not.toHaveBeenCalled()
     expect(console.log).toHaveBeenCalledWith("Read-only view; claim and delete need the creator's wallet.")
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline$/u))
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC$/u))
     expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\sdelete$/u))
+  })
+
+  it('keeps actions when --address selects a mnemonic account', async () => {
+    mnemonicAddressMock.mockResolvedValue(VALID_ADDRESS)
+    sdkMocks.fetchCampaignHeader.mockResolvedValue(header({ creator: VALID_ADDRESS, raisedMicroAlgos: 0n }))
+
+    expect(await runCampaigns(commandContext({ command: 'campaigns', address: VALID_ADDRESS, signer: 'mnemonic' }))).toBe(0)
+
+    expect(mnemonicAddressMock).toHaveBeenCalledWith(undefined, undefined, VALID_ADDRESS)
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Read-only view'))
   })
 
   it('skips ids the indexer does not know and logs at debug', async () => {

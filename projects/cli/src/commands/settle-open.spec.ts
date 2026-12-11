@@ -86,6 +86,14 @@ describe('runSettleOpen', () => {
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
+  it('rejects an open campaign before vault checks', async () => {
+    sdkMocks.campaignStatus.mockReturnValue('open')
+
+    await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 is still open; there is nothing to settle')
+    expect(sdkMocks.fetchVaultBox).not.toHaveBeenCalled()
+    expect(lastContext.session).not.toHaveBeenCalled()
+  })
+
   it('rejects a campaign without a vault box', async () => {
     sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
 

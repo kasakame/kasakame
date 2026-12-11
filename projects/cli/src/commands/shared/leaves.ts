@@ -22,6 +22,7 @@ interface SpendRun {
  * @param appId Campaign application id.
  * @param label Words for the progress and summary lines.
  * @param spend Submits one leaf spend through the wallet session.
+ * @param guard Optional pre-flight check for the selected leaves.
  * @returns Process exit code.
  */
 export async function spendLeaves(
@@ -29,6 +30,7 @@ export async function spendLeaves(
   appId: bigint,
   label: SpendLabel,
   spend: (wallet: WalletSession, leaf: BackerLeaf) => Promise<WriteConfirmation>,
+  guard?: (leaves: BackerLeaf[]) => void,
 ): Promise<number> {
   const { options } = context
   const { wallet } = await context.session()
@@ -38,6 +40,7 @@ export async function spendLeaves(
     return 0
   }
   const selected = selectLeaves(leaves, options, appId)
+  guard?.(selected)
 
   if (options.dryRun) {
     for (const leaf of selected) {
