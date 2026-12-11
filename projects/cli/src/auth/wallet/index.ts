@@ -1,9 +1,11 @@
 import qrcode from 'qrcode-terminal'
 import { resolveBridge } from './bridge.js'
 import { ALGORAND_CHAIN_ID, createConnector, createSigner, describeSession, withTimeout } from './client.js'
+import { FileSessionStorage, defaultSessionStoragePath } from './storage.js'
 import type { LoginResult, WalletConnectOptions, WalletConnection, WalletSessionInfo } from './types.js'
 
 const APPROVAL_TIMEOUT_MS = 300_000
+const KILL_TIMEOUT_MS = 10_000
 
 /**
  * Open the stored wallet session as the SDK's `WalletSession`.
@@ -19,7 +21,13 @@ export async function openWalletConnection(options: WalletConnectOptions = {}): 
     throw new Error('No active wallet session. Run `kasakame login` first.')
   }
 
-  const info = describeSession(client)
+  let info: WalletSessionInfo
+  try {
+    info = describeSession(client)
+  } catch (error) {
+    client.transportClose()
+    throw error
+  }
   return {
     info,
     wallet: { address: info.address, signer: createSigner(client, info.address) },
@@ -78,35 +86,35 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
 }
 
 /**
- * Read the stored wallet session.
+ * Read the stored wallet session without contacting the bridge.
  *
- * @param options Overrides for the bridge and session storage.
+ * @param options Overrides for the session storage.
  * @returns The stored session, or undefined when none is stored.
  */
-export async function whoami(options: WalletConnectOptions = {}): Promise<WalletSessionInfo | undefined> {
-  const bridge = await resolveBridge(options)
-  const client = createConnector(bridge, options.storagePath)
-  try {
-    return client.connected ? describeSession(client) : undefined
-  } finally {
-    client.transportClose()
-  }
+export function whoami(options: WalletConnectOptions = {}): Promise<WalletSessionInfo | undefined> {
+  const storage = new FileSessionStorage(options.storagePath ?? defaultSessionStoragePath())
+  const session = storage.getSession()
+  return Promise.resolve().then(() =>
+    session === null ? undefined : describeSession({ accounts: session.accounts, session, chainId: session.chainId }),
+  )
 }
 
 /**
- * Disconnect the stored wallet session.
+ * Disconnect the stored wallet session and remove its local storage even when the bridge fails.
  *
  * @param options Overrides for the bridge and session storage.
  * @returns True when a session was disconnected, false when there was none.
  */
 export async function logout(options: WalletConnectOptions = {}): Promise<boolean> {
   const bridge = await resolveBridge(options)
+  const storage = new FileSessionStorage(options.storagePath ?? defaultSessionStoragePath())
   const client = createConnector(bridge, options.storagePath)
   try {
     if (!client.connected) return false
-    await client.killSession()
+    await withTimeout(client.killSession(), KILL_TIMEOUT_MS, 'Timed out disconnecting the wallet session')
     return true
   } finally {
     client.transportClose()
+    storage.removeSession()
   }
 }

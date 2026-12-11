@@ -6,14 +6,15 @@ import {
   makePaymentTxnWithSuggestedParamsFromObject,
   signTransactionWithSigner,
 } from 'algosdk'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCliLogLevel } from '../../log.js'
+import { resolveBridge } from './bridge.js'
 import { describeSession } from './client.js'
 import { login, logout, openWalletConnection, whoami } from './index.js'
-import { defaultSessionStoragePath } from './storage.js'
+import { defaultSessionStoragePath, FileSessionStorage } from './storage.js'
 
 const walletConnectCtor = vi.hoisted(() => vi.fn<(options: { storage: ISessionStorage; bridge?: string }) => FakeClient>())
 const qrGenerate = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -68,7 +69,7 @@ function makeClient(storage: ISessionStorage): FakeClient {
     accounts: stored?.accounts ?? [],
     session: stored ?? makeSession({ connected: false, accounts: [] }),
     uri: 'wc:test-uri',
-    chainId: 4160,
+    chainId: stored?.chainId ?? 4160,
     storage,
     createSession: vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve()),
     killSession: vi.fn<(...args: unknown[]) => unknown>(() => {
@@ -119,7 +120,7 @@ function makeTxn(sender: string = ADDRESS): Transaction {
 function stubBridgeConfig(servers: string[]): void {
   vi.stubGlobal(
     'fetch',
-    vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve({ json: () => Promise.resolve({ servers }) })),
+    vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ servers }) })),
   )
 }
 
@@ -146,9 +147,63 @@ afterEach(() => {
   rmSync(workDir, { recursive: true, force: true })
 })
 
+describe('FileSessionStorage', () => {
+  it.skipIf(process.platform === 'win32')('tightens existing permissions and writes atomically', () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession()), { mode: 0o644 })
+    const storage = new FileSessionStorage(sessionPath)
+
+    storage.setSession(makeSession({ peerId: 'next' }))
+
+    expect(JSON.parse(readFileSync(sessionPath, 'utf8'))).toMatchObject({ peerId: 'next' })
+    expect(readdirSync(dirname(sessionPath)).filter((name) => name.endsWith('.tmp'))).toStrictEqual([])
+    expect(statSync(sessionPath).mode & 0o777).toBe(0o600)
+    expect(statSync(dirname(sessionPath)).mode & 0o777).toBe(0o700)
+  })
+})
+
 describe('defaultSessionStoragePath', () => {
   it('keeps the TestNet session under the kasakame home', () => {
     expect(defaultSessionStoragePath()).toContain(join('.kasakame', 'walletconnect', 'testnet.json'))
+  })
+})
+
+describe('resolveBridge', () => {
+  it('rejects a non-https override', async () => {
+    await expect(resolveBridge({ bridge: 'http://insecure.example' })).rejects.toThrow('https URL')
+  })
+
+  it('rejects an unparseable override', async () => {
+    await expect(resolveBridge({ bridge: 'not a url' })).rejects.toThrow('https URL')
+  })
+
+  it('filters non-https bridges from the config', async () => {
+    stubBridgeConfig(['http://insecure.example'])
+
+    await expect(resolveBridge({})).resolves.toBe('https://wallet-connect-a.perawallet.app')
+  })
+
+  it('falls back when the config response is not ok', async () => {
+    const fetchMock = vi.fn<(...args: unknown[]) => unknown>(() =>
+      Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ servers: ['https://bridge'] }) }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(resolveBridge({})).resolves.toBe('https://wallet-connect-a.perawallet.app')
+  })
+
+  it('bounds the config fetch with an abort signal', async () => {
+    const fetchMock = vi.fn<(...args: unknown[]) => unknown>(() =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ servers: ['https://bridge'] }) }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await resolveBridge({})
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://wc.perawallet.app/config.json',
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- asymmetric matcher returns any.
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
   })
 })
 
@@ -185,6 +240,16 @@ describe('describeSession', () => {
     })
 
     expect(() => describeSession(client)).toThrow('no valid Algorand account')
+  })
+
+  it('rejects a session from another chain', () => {
+    const client = makeClient({
+      getSession: () => makeSession({ chainId: 1 }),
+      setSession: (s) => s,
+      removeSession: () => {},
+    })
+
+    expect(() => describeSession(client)).toThrow('expected Algorand TestNet')
   })
 })
 
@@ -310,7 +375,7 @@ describe('login', () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
     vi.stubGlobal(
       'fetch',
-      vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve({ json: () => Promise.resolve({}) })),
+      vi.fn<(...args: unknown[]) => unknown>(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) })),
     )
 
     await login({ storagePath: sessionPath })
@@ -320,19 +385,40 @@ describe('login', () => {
 })
 
 describe('whoami', () => {
-  it('returns the stored session', async () => {
+  it('returns the stored session without contacting the bridge', async () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
+    const fetchMock = vi.fn<(...args: unknown[]) => unknown>()
+    vi.stubGlobal('fetch', fetchMock)
 
     expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toStrictEqual({
       address: ADDRESS,
       walletName: 'Pera Wallet',
     })
-    expect(lastClient().transportClose).toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('returns undefined without a session', async () => {
     expect(await whoami({ bridge: 'https://bridge', storagePath: sessionPath })).toBeUndefined()
-    expect(lastClient().transportClose).toHaveBeenCalled()
+  })
+
+  it('uses the default storage path when none is provided', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'kasakame-home-'))
+    vi.stubEnv('HOME', home)
+    const file = join(home, '.kasakame', 'walletconnect', 'testnet.json')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify(makeSession()))
+
+    try {
+      expect(await whoami()).toMatchObject({ address: ADDRESS })
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a session from another chain', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession({ chainId: 1 })))
+
+    await expect(whoami({ storagePath: sessionPath })).rejects.toThrow('expected Algorand TestNet')
   })
 
   it('treats a corrupt session file as empty', async () => {
@@ -378,6 +464,21 @@ describe('logout', () => {
     expect(lastClient().killSession).not.toHaveBeenCalled()
   })
 
+  it('uses the default session path when none is provided', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'kasakame-home-'))
+    vi.stubEnv('HOME', home)
+    const file = join(home, '.kasakame', 'walletconnect', 'testnet.json')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify(makeSession()))
+
+    try {
+      expect(await logout({ bridge: 'https://bridge' })).toBe(true)
+      expect(await whoami({ storagePath: file })).toBeUndefined()
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
   it('propagates a failed disconnect', async () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession()))
     walletConnectCtor.mockImplementationOnce(function MockFailingWalletConnect(options: { storage: ISessionStorage }) {
@@ -387,12 +488,42 @@ describe('logout', () => {
     })
 
     await expect(logout({ bridge: 'https://bridge', storagePath: sessionPath })).rejects.toThrow('bridge down')
+    expect(await whoami({ storagePath: sessionPath })).toBeUndefined()
+  })
+
+  it('times out a stalled disconnect and still removes the local session', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession()))
+    walletConnectCtor.mockImplementationOnce(function MockStalledWalletConnect(options: { storage: ISessionStorage }) {
+      const client = makeClient(options.storage)
+      client.killSession.mockReturnValue(new Promise(() => {}))
+      return client
+    })
+
+    vi.useFakeTimers()
+    try {
+      const pending = logout({ bridge: 'https://bridge', storagePath: sessionPath })
+      // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the timeout fires.
+      const assertion = expect(pending).rejects.toThrow('Timed out disconnecting the wallet session')
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await whoami({ storagePath: sessionPath })).toBeUndefined()
   })
 })
 
 describe('openWalletConnection', () => {
   it('fails without a session and closes the client', async () => {
     await expect(openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })).rejects.toThrow('No active wallet session')
+    expect(lastClient().transportClose).toHaveBeenCalled()
+  })
+
+  it('closes the client when the stored session is from another chain', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession({ chainId: 1 })))
+
+    await expect(openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })).rejects.toThrow('expected Algorand TestNet')
     expect(lastClient().transportClose).toHaveBeenCalled()
   })
 
@@ -445,6 +576,24 @@ describe('openWalletConnection', () => {
     lastClient().sendCustomRequest.mockRejectedValue(new Error('Request rejected by user'))
 
     await expect(connection.wallet.signer([makeTxn()], [0])).rejects.toThrow('Request rejected by user')
+  })
+
+  it('times out a stalled signing request', async () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession()))
+    const connection = await openWalletConnection({ bridge: 'https://bridge', storagePath: sessionPath })
+    lastClient().sendCustomRequest.mockReturnValue(new Promise(() => {}))
+
+    vi.useFakeTimers()
+    try {
+      const pending = connection.wallet.signer([makeTxn()], [0])
+      // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the timeout fires.
+      const assertion = expect(pending).rejects.toThrow('Timed out waiting for the wallet to sign')
+      await vi.advanceTimersByTimeAsync(120_000)
+
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rejects an unsupported signature payload', async () => {

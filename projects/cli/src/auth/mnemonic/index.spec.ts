@@ -7,7 +7,7 @@ import {
   secretKeyToMnemonic,
 } from 'algosdk'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -35,7 +35,7 @@ afterEach(() => {
 
 function writeMnemonic(name: string, words: string): string {
   const file = join(directory, name)
-  writeFileSync(file, `${words}\n`)
+  writeFileSync(file, `${words}\n`, { mode: 0o600 })
   return file
 }
 
@@ -52,8 +52,23 @@ describe('resolveMnemonic', () => {
     expect(resolveMnemonic(writeMnemonic('test.mnemonic', WORDS), { KASAKAME_MNEMONIC: OTHER_WORDS })).toBe(WORDS)
   })
 
-  it('falls back to the environment when the file is empty', () => {
-    expect(resolveMnemonic(writeMnemonic('empty.mnemonic', ''), { KASAKAME_MNEMONIC: WORDS })).toBe(WORDS)
+  it('rejects an empty file instead of falling back to the environment', () => {
+    expect(() => resolveMnemonic(writeMnemonic('empty.mnemonic', ''), { KASAKAME_MNEMONIC: WORDS })).toThrow('Mnemonic file is empty')
+  })
+
+  it('collapses internal whitespace', () => {
+    expect(resolveMnemonic(writeMnemonic('lines.mnemonic', WORDS.split(' ').join('\n')), {})).toBe(WORDS)
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects a file readable by group or others', () => {
+    const file = writeMnemonic('open.mnemonic', WORDS)
+    chmodSync(file, 0o644)
+
+    expect(() => resolveMnemonic(file, {})).toThrow('accessible by group or others')
+  })
+
+  it('rejects a directory path as a mnemonic file', () => {
+    expect(() => resolveMnemonic(directory, {})).toThrow('Cannot read mnemonic file')
   })
 
   it('rejects a missing mnemonic', () => {
@@ -121,6 +136,16 @@ describe('mnemonicAddress', () => {
     expect(await mnemonicAddress(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)).toBe(UNIVERSAL_ADDRESS)
   })
 
+  it('normalizes a multi-line 24-word file', async () => {
+    const file = writeMnemonic('pera-lines.mnemonic', UNIVERSAL_WORDS.split(' ').join('\n'))
+    expect(await mnemonicAddress(file, {}, UNIVERSAL_ADDRESS)).toBe(UNIVERSAL_ADDRESS)
+  })
+
+  it('rejects an invalid 24-word phrase', async () => {
+    const invalid = Array.from({ length: 24 }, () => 'zoo').join(' ')
+    await expect(mnemonicAddress(undefined, { KASAKAME_MNEMONIC: invalid }, UNIVERSAL_ADDRESS)).rejects.toThrow('Invalid 24-word')
+  })
+
   it('rejects a 24-word address the phrase does not control', async () => {
     await expect(mnemonicAddress(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, OTHER_ACCOUNT.addr.toString())).rejects.toThrow(
       `No account in the 24-word mnemonic matches ${OTHER_ACCOUNT.addr.toString()}`,
@@ -130,18 +155,21 @@ describe('mnemonicAddress', () => {
 
 describe('mnemonicSession', () => {
   it('decodes the environment mnemonic', async () => {
-    const wallet = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: WORDS })
+    const { wallet, close } = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: WORDS })
 
     expect(wallet.address).toBe(ACCOUNT.addr.toString())
     expect(typeof wallet.signer).toBe('function')
+    close()
   })
 
   it('decodes a mnemonic file', async () => {
-    expect((await mnemonicSession(writeMnemonic('test.mnemonic', WORDS), {})).address).toBe(ACCOUNT.addr.toString())
+    expect((await mnemonicSession(writeMnemonic('test.mnemonic', WORDS), {})).wallet.address).toBe(ACCOUNT.addr.toString())
   })
 
   it('accepts an address the Algo25 phrase controls', async () => {
-    expect((await mnemonicSession(undefined, { KASAKAME_MNEMONIC: WORDS }, ACCOUNT.addr.toString())).address).toBe(ACCOUNT.addr.toString())
+    expect((await mnemonicSession(undefined, { KASAKAME_MNEMONIC: WORDS }, ACCOUNT.addr.toString())).wallet.address).toBe(
+      ACCOUNT.addr.toString(),
+    )
   })
 
   it('rejects an address the Algo25 phrase does not control', async () => {
@@ -170,7 +198,7 @@ describe('mnemonicSession', () => {
   })
 
   it('derives and signs for the ARC-52 reference vector', async () => {
-    const wallet = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)
+    const { wallet, close } = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)
     expect(wallet.address).toBe(UNIVERSAL_ADDRESS)
 
     const txn = makePaymentTxnWithSuggestedParamsFromObject({
@@ -196,6 +224,7 @@ describe('mnemonicSession', () => {
     expect(
       await new XHDWalletAPI().verifyWithPublicKey(decoded.sig, decoded.txn.bytesToSign(), decodeAddress(UNIVERSAL_ADDRESS).publicKey),
     ).toBe(true)
+    close()
   })
 
   it('rejects an address the 24-word phrase does not control', async () => {

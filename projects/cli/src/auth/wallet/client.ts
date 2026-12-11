@@ -8,6 +8,8 @@ import type { WalletSessionInfo } from './types.js'
 /** Algorand chain id used by WalletConnect v1. */
 export const ALGORAND_CHAIN_ID = 4160
 
+const SIGN_TIMEOUT_MS = 120_000
+
 const METADATA: IClientMeta = {
   name: 'kasakame CLI',
   description: 'Refund, withdraw, claim, and delete kasakame pledges and campaigns',
@@ -18,6 +20,7 @@ const METADATA: IClientMeta = {
 interface SessionView {
   accounts: string[]
   session: IWalletConnectSession
+  chainId: number
 }
 
 /**
@@ -64,11 +67,22 @@ export function createConnector(bridge: string, storagePath: string | undefined)
  * @returns The address and wallet name.
  */
 export function describeSession(client: SessionView): WalletSessionInfo {
+  if (client.chainId !== ALGORAND_CHAIN_ID) {
+    throw new Error(`Wallet session is for chain ${String(client.chainId)}; expected Algorand TestNet (${String(ALGORAND_CHAIN_ID)})`)
+  }
   const [address] = client.accounts
   if (address === undefined || !isValidAddress(address)) {
     throw new Error('Wallet session has no valid Algorand account')
   }
   return { address, walletName: client.session.peerMeta?.name ?? 'WalletConnect wallet' }
+}
+
+function decodeSignature(value: unknown): Uint8Array {
+  if (typeof value === 'string') return new Uint8Array(Buffer.from(value, 'base64'))
+  if (!Array.isArray(value) || !value.every((byte): byte is number => typeof byte === 'number')) {
+    throw new Error('Wallet returned an unsupported signature payload')
+  }
+  return Uint8Array.from(value)
 }
 
 /**
@@ -86,19 +100,18 @@ export function createSigner(client: InstanceType<typeof WalletConnect>, address
       return toSign.has(index) && txn.sender.toString() === address ? { txn: encoded } : { txn: encoded, signers: [] }
     })
 
-    const result: unknown = await client.sendCustomRequest({ method: 'algo_signTxn', params: [walletTxns] })
-    const returned = (Array.isArray(result) ? result : [result]) as unknown[]
-    const signed = returned
-      .filter((value) => value !== null)
-      .map((value) => {
-        if (typeof value === 'string') return new Uint8Array(Buffer.from(value, 'base64'))
-        if (!Array.isArray(value) || !value.every((byte): byte is number => typeof byte === 'number')) {
-          throw new Error('Wallet returned an unsupported signature payload')
-        }
-        return Uint8Array.from(value)
-      })
-    if (signed.length !== toSign.size) {
-      throw new Error(`Wallet returned ${String(signed.length)} signatures for ${String(toSign.size)} transactions`)
+    const result = await withTimeout(
+      Promise.resolve<unknown>(client.sendCustomRequest({ method: 'algo_signTxn', params: [walletTxns] })),
+      SIGN_TIMEOUT_MS,
+      'Timed out waiting for the wallet to sign',
+    )
+    const returned: unknown[] = Array.isArray(result) ? result : [result]
+    const signed = indexesToSign.flatMap((index) => {
+      const value = returned[index]
+      return value === null || value === undefined ? [] : [decodeSignature(value)]
+    })
+    if (signed.length !== indexesToSign.length) {
+      throw new Error(`Wallet returned ${String(signed.length)} signatures for ${String(indexesToSign.length)} transactions`)
     }
     return signed
   }

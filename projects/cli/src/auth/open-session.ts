@@ -16,9 +16,13 @@ export interface SignerSession {
  */
 export async function openCliSession(options: CliOptions): Promise<SignerSession> {
   if (options.signer === 'mnemonic') {
+    const mnemonic = await mnemonicSession(options.mnemonicFile, undefined, options.address)
     return {
-      wallet: await mnemonicSession(options.mnemonicFile, undefined, options.address),
-      close: () => Promise.resolve(),
+      wallet: mnemonic.wallet,
+      close: () => {
+        mnemonic.close()
+        return Promise.resolve()
+      },
     }
   }
 
