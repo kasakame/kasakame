@@ -95,7 +95,7 @@ describe('runCampaigns', () => {
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Other'))
   })
 
-  it('sorts large app ids exactly', async () => {
+  it('sorts large app ids in ascending order', async () => {
     const lower = MAX_UINT64 - 1n
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([MAX_UINT64, lower]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve(header({ id, creator: 'BACKER', raisedMicroAlgos: 0n })))

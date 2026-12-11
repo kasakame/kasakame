@@ -47,6 +47,8 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 | `--verbose` | all | Shorthand for `--log-level debug` |
 | `--help`, `-h` | all | Print usage |
 
+When a mnemonic is configured, `--address` must be controlled by it. Clear `KASAKAME_MNEMONIC` for a one-off read-only inspection: `KASAKAME_MNEMONIC= kasakame pledges --address <address>`.
+
 ## Networks
 
 TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `--registry`/`--vault`):
