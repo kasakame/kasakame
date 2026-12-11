@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- objectContaining matchers are untyped */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const execFileSyncMock = vi.hoisted(() => vi.fn())
+const execFileSyncMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => string>())
 vi.mock('node:child_process', () => ({ execFileSync: execFileSyncMock }))
 
 const { errorMessage, fail, graphql, runGh } = await import('./gh.js')
@@ -55,7 +55,7 @@ describe('runGh', () => {
 describe('graphql', () => {
   it('returns the data object', () => {
     execFileSyncMock.mockReturnValue(JSON.stringify({ data: { viewer: 'me' } }))
-    expect(graphql('query { viewer }')).toEqual({ viewer: 'me' })
+    expect(graphql('query { viewer }')).toStrictEqual({ viewer: 'me' })
   })
 
   it('joins GraphQL errors', () => {

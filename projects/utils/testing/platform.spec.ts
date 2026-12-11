@@ -1,4 +1,5 @@
-/* eslint-disable @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-unsafe-class-instance-assignment, @typescript-eslint/no-unsafe-return, no-restricted-syntax -- SDK doubles */
+/* eslint-disable @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-unsafe-class-instance-assignment -- SDK doubles */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- SDK doubles */
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
 import type { Account } from 'algosdk'
@@ -7,10 +8,10 @@ import { specProgramHash } from '../program-hash.js'
 import { deployPlatform } from './platform.js'
 
 const mocks = vi.hoisted(() => ({
-  create: vi.fn(),
-  call: vi.fn(),
-  payment: vi.fn(),
-  getInformation: vi.fn(),
+  create: vi.fn<(options: unknown, args: unknown) => Promise<unknown>>(),
+  call: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  payment: vi.fn<(args: Record<string, unknown>) => Promise<unknown>>(),
+  getInformation: vi.fn<(address: string) => Promise<{ balance: { microAlgo: bigint }; minBalance: { microAlgo: bigint } }>>(),
 }))
 
 vi.mock('@algorandfoundation/algokit-utils/types/app-factory', () => ({
@@ -37,8 +38,9 @@ function algorandMock(): AlgorandClient {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.create.mockImplementation((options: { appSpec: Arc56Contract }) => {
-    const isRegistry = options.appSpec === specs.registry
+  mocks.create.mockImplementation((options: unknown) => {
+    const { appSpec } = options as { appSpec: Arc56Contract }
+    const isRegistry = appSpec === specs.registry
     return Promise.resolve({
       appClient: {
         appId: isRegistry ? 100n : 200n,
@@ -89,10 +91,12 @@ describe('deployPlatform', () => {
   })
 
   it('honors overrides and skips funding and binding', async () => {
-    mocks.getInformation.mockImplementation((address: string) => ({
-      balance: { microAlgo: address === 'REGISTRY' ? 0n : 5n },
-      minBalance: { microAlgo: 0n },
-    }))
+    mocks.getInformation.mockImplementation((address: string) =>
+      Promise.resolve({
+        balance: { microAlgo: address === 'REGISTRY' ? 0n : 5n },
+        minBalance: { microAlgo: 0n },
+      }),
+    )
     const customVaultHash = new Uint8Array([7])
     const stack = await deployPlatform(algorandMock(), {
       specs,
@@ -120,10 +124,12 @@ describe('deployPlatform', () => {
   })
 
   it('funds the registry and skips the vault', async () => {
-    mocks.getInformation.mockImplementation((address: string) => ({
-      balance: { microAlgo: address === 'REGISTRY' ? 7n : 0n },
-      minBalance: { microAlgo: 0n },
-    }))
+    mocks.getInformation.mockImplementation((address: string) =>
+      Promise.resolve({
+        balance: { microAlgo: address === 'REGISTRY' ? 7n : 0n },
+        minBalance: { microAlgo: 0n },
+      }),
+    )
     await deployPlatform(algorandMock(), {
       specs,
       owner,
