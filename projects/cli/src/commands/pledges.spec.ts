@@ -1,6 +1,7 @@
 import type * as Sdk from '@kasakame/sdk'
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Mnemonic from '../auth/mnemonic/index.js'
 import { setCliLogLevel } from '../log.js'
 import { runPledges } from './pledges.js'
 import { HEADER, VALID_ADDRESS, VAULT_FAILED, VAULT_OPEN, WALLET, commandContext, leaf, vaultBox } from './test-fixtures.js'
@@ -22,7 +23,10 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return { ...actual, ...sdkMocks }
 })
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
-vi.mock('../auth/mnemonic/index.js', () => ({ mnemonicAddress: mnemonicAddressMock }))
+vi.mock('../auth/mnemonic/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Mnemonic>()
+  return { ...actual, mnemonicAddress: mnemonicAddressMock }
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -172,9 +176,25 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
-    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
     expect(console.error).toHaveBeenCalledWith(
       '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"algod down"}}',
+    )
+  })
+
+  it('keeps readable pledges when the vault config fails', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
+    sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
+    sdkMocks.fetchVaultConfig.mockRejectedValue(new Error('vault config down'))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"vault config down"}}',
     )
   })
 
@@ -218,6 +238,14 @@ describe('runPledges', () => {
 
     expect(mnemonicAddressMock).not.toHaveBeenCalled()
     expect(console.log).toHaveBeenCalledWith("Read-only view; withdraw and refund need the pledge owner's wallet.")
+  })
+
+  it('rejects a mnemonic that does not control --address', async () => {
+    mnemonicAddressMock.mockRejectedValue(new Error(`The mnemonic does not control ${VALID_ADDRESS}`))
+
+    await expect(
+      runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic', mnemonicFile: '/tmp/mnemonic' })),
+    ).rejects.toThrow(`The mnemonic does not control ${VALID_ADDRESS}`)
   })
 
   it('hides pledge actions in a read-only view with several pledges', async () => {
@@ -265,7 +293,7 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
-    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
     expect(console.error).toHaveBeenCalledWith('[cli:debug] campaign.lookup.skipped {"appId":"2"}')
     expect(console.error).toHaveBeenCalledWith(
       '[cli:warn] campaign.read.failed {"appId":"3","error":{"name":"Error","message":"indexer timeout"}}',
@@ -283,7 +311,7 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
-    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
     expect(console.error).toHaveBeenCalledWith(
       '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"replay failed"}}',
     )
@@ -297,7 +325,7 @@ describe('runPledges', () => {
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(1)
 
     expect(console.log).toHaveBeenCalledWith('Could not read live pledges by BACKER on testnet.')
-    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read; results may be incomplete.')
   })
 
   it('wraps indexer failures when every campaign header fails to read', async () => {

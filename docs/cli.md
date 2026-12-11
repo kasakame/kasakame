@@ -39,7 +39,7 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 | `--vault <appId>` | reads, writes | ClaimsVault app ID as a uint64 (required off TestNet) |
 | `--registry <appId>` | reads, writes | Registry app ID as a uint64 (optional off TestNet; omit to scan vault boxes only) |
 | `--mnemonic-file <path>` | mnemonic signer | Phrase file (otherwise `KASAKAME_MNEMONIC`) |
-| `--address <address>` | reads, mnemonic signer | Inspect an address read-only, or select the account when a mnemonic signer is configured |
+| `--address <address>` | reads, mnemonic signer | Inspect an address read-only, or select the account when a mnemonic signer is configured; the phrase must control it |
 | `--pledge <position>` | `refund`, `withdraw` | Target one 0-based live pledge (mutually exclusive with `--all`) |
 | `--all` | `refund`, `withdraw` | Target every live pledge |
 | `--dry-run` | all writes | Print plan without submitting |

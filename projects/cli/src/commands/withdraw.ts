@@ -34,7 +34,7 @@ export async function runWithdraw(context: CommandContext): Promise<number> {
   )
 }
 
-// Mirrors Campaign.cancelPledge's final-day guard; keep in sync with docs/campaign.md.
+// Mirrors Campaign.cancelPledge in contract.algo.ts; keep the CLI guard in sync with the contract.
 function assertFinalDayGoalProtection(header: CampaignHeader, nowSeconds: bigint, leaves: BackerLeaf[]): void {
   if (header.raisedMicroAlgos < header.goalMicroAlgos) return
   if (nowSeconds + BigInt(FINAL_DAY_SECONDS) < header.deadlineSeconds) return

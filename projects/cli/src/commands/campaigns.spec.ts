@@ -2,6 +2,7 @@ import { MAX_UINT64 } from '@kasakame/constants'
 import type * as Sdk from '@kasakame/sdk'
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Mnemonic from '../auth/mnemonic/index.js'
 import { setCliLogLevel } from '../log.js'
 import { runCampaigns } from './campaigns.js'
 import { HEADER, VALID_ADDRESS, WALLET, commandContext } from './test-fixtures.js'
@@ -20,7 +21,10 @@ vi.mock('@kasakame/sdk', async (importOriginal) => {
   return { ...actual, ...sdkMocks }
 })
 vi.mock('../auth/wallet/index.js', () => ({ whoami: whoamiMock }))
-vi.mock('../auth/mnemonic/index.js', () => ({ mnemonicAddress: mnemonicAddressMock }))
+vi.mock('../auth/mnemonic/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Mnemonic>()
+  return { ...actual, mnemonicAddress: mnemonicAddressMock }
+})
 
 function header(overrides: Record<string, unknown>) {
   return { ...HEADER, ...overrides }
@@ -168,7 +172,7 @@ describe('runCampaigns', () => {
 
     expect(console.log).toHaveBeenCalledWith('Campaigns created by BACKER on testnet:')
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
-    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read; results may be incomplete.')
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('logic eval error'))
     expect(console.error).toHaveBeenCalledWith(
       '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"logic eval error: pc=42"}}',
@@ -184,7 +188,7 @@ describe('runCampaigns', () => {
 
     expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
 
-    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read from the indexer; results may be incomplete.')
+    expect(console.log).toHaveBeenCalledWith('Note: 2 campaigns could not be read; results may be incomplete.')
   })
 
   it('wraps indexer failures when every discovered campaign fails to read', async () => {

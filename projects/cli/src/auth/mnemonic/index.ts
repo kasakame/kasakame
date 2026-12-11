@@ -37,6 +37,17 @@ function readMnemonicFile(file: string): string {
 }
 
 /**
+ * Whether a mnemonic source (file or environment) is configured.
+ *
+ * @param file Optional mnemonic file path.
+ * @param env Environment variables to read.
+ * @returns True when a source is configured.
+ */
+export function hasMnemonicSource(file: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return file !== undefined || Boolean(env.KASAKAME_MNEMONIC?.trim())
+}
+
+/**
  * Read the mnemonic from a file or the environment.
  *
  * @param file Optional mnemonic file path.

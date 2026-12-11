@@ -1,7 +1,7 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { SdkError, campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchChainTimestamp } from '@kasakame/sdk'
 import { isValidAddress } from 'algosdk'
-import { mnemonicAddress } from '../../auth/mnemonic/index.js'
+import { hasMnemonicSource, mnemonicAddress } from '../../auth/mnemonic/index.js'
 import { whoami } from '../../auth/wallet/index.js'
 import { logCli } from '../../log.js'
 import type { CliOptions } from '../../options.js'
@@ -87,10 +87,6 @@ export async function resolveAddress(options: CliOptions, inspect = true): Promi
   return session === undefined ? undefined : { address: session.address, walletName: session.walletName }
 }
 
-function hasMnemonic(options: CliOptions): boolean {
-  return options.mnemonicFile !== undefined || Boolean(process.env.KASAKAME_MNEMONIC?.trim())
-}
-
 /**
  * Resolve the address a read should inspect and whether its signer can act.
  *
@@ -98,7 +94,7 @@ function hasMnemonic(options: CliOptions): boolean {
  * @returns The address to read and whether it came from an actionable signer.
  */
 export async function readAddress(options: CliOptions): Promise<ReadAddress> {
-  const actionable = options.address === undefined || (options.signer === 'mnemonic' && hasMnemonic(options))
+  const actionable = options.address === undefined || (options.signer === 'mnemonic' && hasMnemonicSource(options.mnemonicFile))
   const resolved = await resolveAddress(options, !actionable)
   if (resolved === undefined) {
     throw new Error('No active wallet session. Run `kasakame login` first, or pass --address')
@@ -164,5 +160,5 @@ export async function listCampaignEntries(): Promise<CampaignList> {
 export function printSkippedCampaignsNote(failedCount: number): void {
   if (failedCount === 0) return
   const noun = failedCount === 1 ? 'campaign' : 'campaigns'
-  console.log(`Note: ${String(failedCount)} ${noun} could not be read from the indexer; results may be incomplete.`)
+  console.log(`Note: ${String(failedCount)} ${noun} could not be read; results may be incomplete.`)
 }

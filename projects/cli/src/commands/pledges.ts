@@ -26,8 +26,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
   let allCampaignReadsFailed: boolean
   try {
     const listed = await listCampaignEntries()
-    const refundWindow = !readOnly && listed.entries.some(({ status }) => status === 'failed') ? (await fetchVaultConfig()).window : 0n
-    result = await pledgeRows(listed.entries, address, readOnly, listed.nowSeconds, refundWindow)
+    result = await pledgeRows(listed.entries, address, readOnly, listed.nowSeconds)
     failedCount = listed.failedCount + result.failed
     allCampaignReadsFailed = listed.entries.length > 0 && result.failed === listed.entries.length
   } catch (error) {
@@ -58,13 +57,12 @@ async function pledgeRows(
   address: string,
   readOnly: boolean,
   nowSeconds: bigint,
-  refundWindow: bigint,
 ): Promise<{ rows: string[][]; multiple: boolean; failed: number }> {
   const rows: string[][] = []
   let multiple = false
   let failed = 0
   for (const entry of entries) {
-    const context = await readPledgeContext(entry, address, readOnly, nowSeconds, refundWindow)
+    const context = await readPledgeContext(entry, address, readOnly, nowSeconds)
     if (context === undefined) {
       failed += 1
       continue
@@ -97,7 +95,6 @@ async function readPledgeContext(
   address: string,
   readOnly: boolean,
   nowSeconds: bigint,
-  refundWindow: bigint,
 ): Promise<PledgeContext | undefined> {
   let leaves: BackerLeaf[]
   try {
@@ -109,7 +106,8 @@ async function readPledgeContext(
   if (leaves.length === 0) return { leaves, refund: 'available' }
   if (readOnly || entry.status !== 'failed') return { leaves, refund: 'available' }
   try {
-    return { leaves, refund: await readRefundState(entry.header.id, nowSeconds, refundWindow) }
+    const { window } = await fetchVaultConfig()
+    return { leaves, refund: await readRefundState(entry.header.id, nowSeconds, window) }
   } catch (error) {
     logCampaignReadFailure(entry.header.id, error)
     return undefined

@@ -15,6 +15,12 @@ function endpointConfig(server: string, port: string | undefined, token: string 
   }
 }
 
+const MAX_PORT = 65535
+
+function portError(name: string): Error {
+  return new Error(`${name} must be a port between 1 and ${String(MAX_PORT)}`)
+}
+
 function parseServer(value: string, name: string): string {
   let url: URL
   try {
@@ -26,15 +32,11 @@ function parseServer(value: string, name: string): string {
   return value
 }
 
-const MAX_PORT = 65535
-
 function parsePort(value: string | undefined, name: string): string | undefined {
   if (value === undefined || value === '') return undefined
-  if (!/^\d+$/u.test(value)) throw new Error(`${name} must be a port between 1 and ${String(MAX_PORT)}`)
+  if (!/^\d+$/u.test(value)) throw portError(name)
   const port = Number(value)
-  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
-    throw new Error(`${name} must be a port between 1 and ${String(MAX_PORT)}`)
-  }
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) throw portError(name)
   return value
 }
 
