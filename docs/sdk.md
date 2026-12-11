@@ -22,7 +22,7 @@ configureSdk({
 })
 ```
 
-An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring or resetting the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
+An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
 

@@ -208,10 +208,11 @@ export function isMissingBoxFailure(error: SdkError): boolean {
 
 const WALLET_DISMISSAL_PATTERN = /dismissed|cancell?ed by user|aborted by user|closed by user|modal_closed/iu
 const WALLET_CANCELLATION_PATTERN = /\b(?:cancelled|canceled|aborted)\b/iu
+const WALLET_REQUEST_PATTERN = /\brequest\b/iu
 const BARE_WALLET_DISMISSAL_PATTERN = /^(?:cancelled|canceled)$/iu
 const WALLET_REJECTION_PATTERN = /\b(?:rejected|denied)\b/iu
-const BARE_WALLET_REJECTION_PATTERN = /^(?:rejected|denied)$/iu
-const WALLET_CONTEXT_PATTERN = /\b(?:wallet|user|signature|sign|request)\b/iu
+const BARE_WALLET_REJECTION_PATTERN = /^rejected$/iu
+const WALLET_CONTEXT_PATTERN = /\b(?:wallet|user|signature|sign)\b/iu
 const SESSION_NOT_INITIALIZED_PATTERN = /not initialized correctly/iu
 const SESSION_EXPIRED_PATTERN = /session expired/iu
 const SESSION_DISCONNECTED_PATTERN = /has disconnected|disconnected/iu
@@ -392,7 +393,7 @@ function classifyWalletOrSession(text: string): ClassifiedText | undefined {
   if (
     WALLET_DISMISSAL_PATTERN.test(text) ||
     BARE_WALLET_DISMISSAL_PATTERN.test(text) ||
-    (WALLET_CANCELLATION_PATTERN.test(text) && WALLET_CONTEXT_PATTERN.test(text))
+    (WALLET_CANCELLATION_PATTERN.test(text) && (WALLET_CONTEXT_PATTERN.test(text) || WALLET_REQUEST_PATTERN.test(text)))
   ) {
     return { type: 'wallet', code: WALLET_CODES.dismissed }
   }

@@ -5,7 +5,7 @@ const resetters = new Set<() => void>()
  *
  * @param reset Cache clear function.
  */
-export function registerSessionCache(reset: () => void): void {
+export function registerSessionReset(reset: () => void): void {
   resetters.add(reset)
 }
 
