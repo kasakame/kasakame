@@ -1,7 +1,7 @@
 import { BIP32DerivationType, KeyContext, XHDWalletAPI, fromSeed } from '@algorandfoundation/xhd-wallet-api'
 import { addressWithSignersFromRawEd25519Signer, encodeAddress, isValidAddress } from 'algosdk'
 import { mnemonicToSeedSync, validateMnemonic } from 'bip39'
-import type { MnemonicSession } from './types.js'
+import type { SignerSession } from '../types.js'
 
 const PERA_ACCOUNT_LIMIT = 50
 
@@ -11,6 +11,10 @@ interface PeraAccount {
   publicKey: Uint8Array
   account: number
   mode: BIP32DerivationType
+}
+
+function zeroRootKey(rootKey: Uint8Array): void {
+  rootKey.fill(0)
 }
 
 async function findPeraAccount(words: string, address: string): Promise<PeraAccount> {
@@ -35,7 +39,7 @@ async function findPeraAccount(words: string, address: string): Promise<PeraAcco
       `No account in the 24-word mnemonic matches ${address} (checked ARC-52 Peikert/Khovratovich, accounts 0-${String(PERA_ACCOUNT_LIMIT - 1)}).`,
     )
   } catch (error) {
-    rootKey.fill(0)
+    zeroRootKey(rootKey)
     throw error
   }
 }
@@ -49,7 +53,7 @@ async function findPeraAccount(words: string, address: string): Promise<PeraAcco
  */
 export async function peraAddress(words: string, address: string): Promise<string> {
   const { rootKey } = await findPeraAccount(words, address)
-  rootKey.fill(0)
+  zeroRootKey(rootKey)
   return address
 }
 
@@ -60,16 +64,21 @@ export async function peraAddress(words: string, address: string): Promise<strin
  * @param address The address the phrase must control.
  * @returns The matched address, its transaction signer, and a cleanup that zeroes the root key.
  */
-export async function peraSession(words: string, address: string): Promise<MnemonicSession> {
+export async function peraSession(words: string, address: string): Promise<SignerSession> {
   const { xhd, rootKey, publicKey, account, mode } = await findPeraAccount(words, address)
-  const { txnSigner } = addressWithSignersFromRawEd25519Signer({
-    ed25519PublicKey: publicKey,
-    ed25519Signer: (bytes) => xhd.signAlgoTransaction(rootKey, KeyContext.Address, account, 0, bytes, mode),
-  })
-  return {
-    wallet: { address, signer: txnSigner },
-    close: () => {
-      rootKey.fill(0)
-    },
+  try {
+    const { txnSigner } = addressWithSignersFromRawEd25519Signer({
+      ed25519PublicKey: publicKey,
+      ed25519Signer: (bytes) => xhd.signAlgoTransaction(rootKey, KeyContext.Address, account, 0, bytes, mode),
+    })
+    return {
+      wallet: { address, signer: txnSigner },
+      close: () => {
+        zeroRootKey(rootKey)
+      },
+    }
+  } catch (error) {
+    zeroRootKey(rootKey)
+    throw error
   }
 }

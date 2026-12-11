@@ -1,8 +1,7 @@
-import type { IClientMeta, IWalletConnectSession } from '@perawallet/walletconnect'
+import type { IClientMeta, ISessionStorage, IWalletConnectSession } from '@perawallet/walletconnect'
 import { WalletConnect } from '@perawallet/walletconnect'
 import type { Transaction, TransactionSigner } from 'algosdk'
 import { isValidAddress } from 'algosdk'
-import { FileSessionStorage, defaultSessionStoragePath } from './storage.js'
 import type { WalletSessionInfo } from './types.js'
 
 /** Algorand chain id used by WalletConnect v1. */
@@ -40,18 +39,14 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, mes
 }
 
 /**
- * Create a WalletConnect client with the CLI metadata and file-backed session.
+ * Create a WalletConnect client with the CLI metadata and session storage.
  *
  * @param bridge The WalletConnect bridge URL.
- * @param storagePath Optional session file path.
+ * @param storage Session storage.
  * @returns The WalletConnect client.
  */
-export function createConnector(bridge: string, storagePath: string | undefined): InstanceType<typeof WalletConnect> {
-  return new WalletConnect({
-    bridge,
-    storage: new FileSessionStorage(storagePath ?? defaultSessionStoragePath()),
-    clientMeta: METADATA,
-  })
+export function createConnector(bridge: string, storage: ISessionStorage): InstanceType<typeof WalletConnect> {
+  return new WalletConnect({ bridge, storage, clientMeta: METADATA })
 }
 
 /**

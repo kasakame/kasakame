@@ -81,3 +81,13 @@ export class FileSessionStorage implements ISessionStorage {
 export function defaultSessionStoragePath(): string {
   return join(homedir(), '.kasakame', 'walletconnect', 'testnet.json')
 }
+
+/**
+ * Resolve the session file path, defaulting to the TestNet location.
+ *
+ * @param storagePath Optional session file path.
+ * @returns The session file path.
+ */
+export function resolveSessionStoragePath(storagePath: string | undefined): string {
+  return storagePath ?? defaultSessionStoragePath()
+}

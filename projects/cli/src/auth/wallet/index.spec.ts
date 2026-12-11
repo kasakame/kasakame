@@ -206,11 +206,10 @@ describe('resolveBridge', () => {
 
     await resolveBridge({})
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://wc.perawallet.app/config.json',
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- asymmetric matcher returns any.
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect(url).toBe('https://wc.perawallet.app/config.json')
+    const signal = typeof init === 'object' && init !== null && 'signal' in init ? init.signal : undefined
+    expect(signal).toBeInstanceOf(AbortSignal)
   })
 })
 
@@ -390,6 +389,12 @@ describe('whoami', () => {
     expect(existsSync(dirname(file))).toBe(false)
   })
 
+  it('returns undefined for a disconnected stored session', () => {
+    writeFileSync(sessionPath, JSON.stringify(makeSession({ connected: false })))
+
+    expect(whoami({ storagePath: sessionPath })).toBeUndefined()
+  })
+
   it('uses the default storage path when none is provided', () => {
     const home = mkdtempSync(join(tmpdir(), 'kasakame-home-'))
     vi.stubEnv('HOME', home)
@@ -404,10 +409,10 @@ describe('whoami', () => {
     }
   })
 
-  it('rejects a session from another chain', () => {
+  it('returns undefined for a session from another chain', () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession({ chainId: 1 })))
 
-    expect(() => whoami({ storagePath: sessionPath })).toThrow('expected Algorand TestNet')
+    expect(whoami({ storagePath: sessionPath })).toBeUndefined()
   })
 
   it('treats a corrupt session file as empty', () => {

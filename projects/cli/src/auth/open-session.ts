@@ -1,12 +1,7 @@
-import type { WalletSession } from '@kasakame/sdk'
 import type { CliOptions } from '../options.js'
 import { mnemonicSession } from './mnemonic/index.js'
+import type { SignerSession } from './types.js'
 import { openWalletConnection } from './wallet/index.js'
-
-export interface SignerSession {
-  wallet: WalletSession
-  close: () => Promise<void> | void
-}
 
 /**
  * Open the configured signer as an SDK wallet session.

@@ -1,11 +1,15 @@
 import type { Account } from 'algosdk'
 import { makeBasicAccountTransactionSigner, mnemonicToSecretKey } from 'algosdk'
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
+import type { SignerSession } from '../types.js'
 import { peraAddress, peraSession } from './pera.js'
-import type { MnemonicSession } from './types.js'
 
 function normalizeMnemonic(words: string): string {
-  return words.trim().split(/\s+/u).join(' ')
+  return words.trim().toLowerCase().split(/\s+/u).join(' ')
+}
+
+function zeroSecretKey(account: Account): void {
+  account.sk.fill(0)
 }
 
 const PERMISSIVE_MODE_MASK = 0o077
@@ -66,7 +70,7 @@ function algo25Account(words: string, address: string | undefined): Account {
 
   const derived = account.addr.toString()
   if (address !== undefined && address !== derived) {
-    account.sk.fill(0)
+    zeroSecretKey(account)
     throw new Error(`The mnemonic does not control ${address}`)
   }
   return account
@@ -87,7 +91,7 @@ export async function mnemonicAddress(file: string | undefined, env: NodeJS.Proc
   }
   const account = algo25Account(words, address)
   const derived = account.addr.toString()
-  account.sk.fill(0)
+  zeroSecretKey(account)
   return derived
 }
 
@@ -105,17 +109,23 @@ export async function mnemonicSession(
   file: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   address?: string,
-): Promise<MnemonicSession> {
+): Promise<SignerSession> {
   const words = resolveMnemonic(file, env)
   if (words.split(/\s+/u).length === PERA_WORD_COUNT) {
     return peraSession(words, peraTarget(address))
   }
 
   const account = algo25Account(words, address)
-  return {
-    wallet: { address: account.addr.toString(), signer: makeBasicAccountTransactionSigner(account) },
-    close: () => {
-      account.sk.fill(0)
-    },
+  try {
+    const signer = makeBasicAccountTransactionSigner(account)
+    return {
+      wallet: { address: account.addr.toString(), signer },
+      close: () => {
+        zeroSecretKey(account)
+      },
+    }
+  } catch (error) {
+    zeroSecretKey(account)
+    throw error
   }
 }

@@ -16,17 +16,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mnemonicAddress, mnemonicSession, resolveMnemonic } from './index.js'
 
 const mnemonicToSecretKeyMock = vi.hoisted(() => vi.fn<(words: string) => algosdk.Account>())
-const fromSeedMock = vi.hoisted(() => vi.fn<(seed: Uint8Array) => Uint8Array>())
+const fromSeedMock = vi.hoisted(() => vi.fn<(seed: Buffer) => Uint8Array>())
+const makeBasicSignerMock = vi.hoisted(() => vi.fn<typeof algosdk.makeBasicAccountTransactionSigner>())
+const addressWithSignersMock = vi.hoisted(() => vi.fn<typeof algosdk.addressWithSignersFromRawEd25519Signer>())
 
 vi.mock('algosdk', async (importOriginal) => {
   const actual = await importOriginal<typeof algosdk>()
   mnemonicToSecretKeyMock.mockImplementation(actual.mnemonicToSecretKey)
-  return { ...actual, mnemonicToSecretKey: mnemonicToSecretKeyMock }
+  makeBasicSignerMock.mockImplementation(actual.makeBasicAccountTransactionSigner)
+  addressWithSignersMock.mockImplementation(actual.addressWithSignersFromRawEd25519Signer)
+  return {
+    ...actual,
+    mnemonicToSecretKey: mnemonicToSecretKeyMock,
+    makeBasicAccountTransactionSigner: makeBasicSignerMock,
+    addressWithSignersFromRawEd25519Signer: addressWithSignersMock,
+  }
 })
 
 vi.mock('@algorandfoundation/xhd-wallet-api', async (importOriginal) => {
   const actual = await importOriginal<typeof xhd>()
-  fromSeedMock.mockImplementation((seed) => actual.fromSeed(Buffer.from(seed)))
+  fromSeedMock.mockImplementation(actual.fromSeed)
   return { ...actual, fromSeed: fromSeedMock }
 })
 
@@ -45,6 +54,8 @@ let directory: string
 beforeEach(() => {
   mnemonicToSecretKeyMock.mockClear()
   fromSeedMock.mockClear()
+  makeBasicSignerMock.mockClear()
+  addressWithSignersMock.mockClear()
   directory = mkdtempSync(join(tmpdir(), 'kasakame-mnemonic-'))
 })
 
@@ -77,6 +88,10 @@ function isZeroed(bytes: Uint8Array): boolean {
 describe('resolveMnemonic', () => {
   it('reads KASAKAME_MNEMONIC', () => {
     expect(resolveMnemonic(undefined, { KASAKAME_MNEMONIC: WORDS })).toBe(WORDS)
+  })
+
+  it('lowercases the phrase', () => {
+    expect(resolveMnemonic(undefined, { KASAKAME_MNEMONIC: WORDS.toUpperCase() })).toBe(WORDS)
   })
 
   it('reads a mnemonic file', () => {
@@ -179,6 +194,12 @@ describe('mnemonicAddress', () => {
     expect(await mnemonicAddress(file, {}, UNIVERSAL_ADDRESS)).toBe(UNIVERSAL_ADDRESS)
   })
 
+  it('normalizes an uppercase 24-word phrase', async () => {
+    expect(await mnemonicAddress(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS.toUpperCase() }, UNIVERSAL_ADDRESS)).toBe(
+      UNIVERSAL_ADDRESS,
+    )
+  })
+
   it('rejects an invalid 24-word phrase', async () => {
     const invalid = Array.from({ length: 24 }, () => 'zoo').join(' ')
     await expect(mnemonicAddress(undefined, { KASAKAME_MNEMONIC: invalid }, UNIVERSAL_ADDRESS)).rejects.toThrow('Invalid 24-word')
@@ -198,7 +219,7 @@ describe('mnemonicSession', () => {
 
     expect(wallet.address).toBe(ACCOUNT.addr.toString())
     expect(typeof wallet.signer).toBe('function')
-    close()
+    await close()
   })
 
   it('zeroes the Algo25 key when the session closes', async () => {
@@ -206,9 +227,18 @@ describe('mnemonicSession', () => {
     const secretKey = lastSecretKey()
     expect(isZeroed(secretKey)).toBe(false)
 
-    close()
+    await close()
 
     expect(isZeroed(secretKey)).toBe(true)
+  })
+
+  it('zeroes the Algo25 key when the signer cannot be created', async () => {
+    makeBasicSignerMock.mockImplementationOnce(() => {
+      throw new Error('signer failed')
+    })
+
+    await expect(mnemonicSession(undefined, { KASAKAME_MNEMONIC: WORDS })).rejects.toThrow('signer failed')
+    expect(isZeroed(lastSecretKey())).toBe(true)
   })
 
   it('decodes a mnemonic file', async () => {
@@ -275,8 +305,17 @@ describe('mnemonicSession', () => {
     expect(
       await new XHDWalletAPI().verifyWithPublicKey(decoded.sig, decoded.txn.bytesToSign(), decodeAddress(UNIVERSAL_ADDRESS).publicKey),
     ).toBe(true)
-    close()
+    await close()
     expect(isZeroed(rootKey)).toBe(true)
+  })
+
+  it('zeroes the Pera root key when the signer cannot be created', async () => {
+    addressWithSignersMock.mockImplementationOnce(() => {
+      throw new Error('signer failed')
+    })
+
+    await expect(mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)).rejects.toThrow('signer failed')
+    expect(isZeroed(lastRootKey())).toBe(true)
   })
 
   it('rejects an address the 24-word phrase does not control and zeroes the root key', async () => {
