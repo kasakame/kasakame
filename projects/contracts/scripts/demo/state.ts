@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isLocalNetServer } from '../../deploy/network'
 
 /** Whether the script is targeting LocalNet (the default when ALGOD_SERVER is unset). */
-export const isLocalNet = process.env.ALGOD_SERVER === undefined || process.env.ALGOD_SERVER.includes('localhost')
+export const isLocalNet = isLocalNetServer(process.env.ALGOD_SERVER)
 
 /** The network name used in the seed-state file. */
 export const NETWORK = isLocalNet ? 'localnet' : 'testnet'

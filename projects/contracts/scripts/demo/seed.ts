@@ -118,4 +118,7 @@ void (async () => {
 
   writeSeedState({ registryId: registryId.toString(), vaultId: vaultId.toString(), campaigns: seeded })
   console.log(`seed state written to ${path.relative(process.cwd(), STATE_PATH)}`)
-})()
+})().catch((error: unknown) => {
+  console.error('seed failed:', error)
+  process.exitCode = 1
+})

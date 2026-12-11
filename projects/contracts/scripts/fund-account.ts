@@ -17,4 +17,7 @@ void (async () => {
 
   const info = await algorand.account.getInformation(address)
   console.log(`funded ${address} balance=${String(info.balance.microAlgo)}`)
-})()
+})().catch((error: unknown) => {
+  console.error('fund-account failed:', error)
+  process.exitCode = 1
+})

@@ -11,7 +11,10 @@ void (async () => {
   const state = readSeedState()
   const algorand = isLocalNet ? AlgorandClient.defaultLocalNet() : AlgorandClient.fromEnvironment()
 
-  const registryId = BigInt(state.registryId ?? '0')
+  if (state.registryId === undefined || state.registryId === '') {
+    throw new Error('seed state has no registryId - reseed with seed.ts before unseeding.')
+  }
+  const registryId = BigInt(state.registryId)
   const vaultId = BigInt(state.vaultId)
   const remaining: SeedEntry[] = []
   for (const entry of state.campaigns) {
@@ -52,4 +55,7 @@ void (async () => {
   } else {
     writeSeedState({ ...state, campaigns: remaining })
   }
-})()
+})().catch((error: unknown) => {
+  console.error('unseed failed:', error)
+  process.exitCode = 1
+})

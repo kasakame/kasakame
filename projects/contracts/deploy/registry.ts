@@ -6,6 +6,7 @@ import { specProgramHash } from '@kasakame/utils'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolveDeployerAccount } from './deployer'
+import { isLocalNetServer } from './network'
 import { parseRefundWindow, resolveSweepTarget } from './refund-window'
 
 /**
@@ -30,7 +31,7 @@ export async function deploy() {
   const algorand = AlgorandClient.fromEnvironment()
 
   const deployer = await resolveDeployerAccount(algorand)
-  const isLocalNet = process.env.ALGOD_SERVER === undefined || process.env.ALGOD_SERVER.includes('localhost')
+  const isLocalNet = isLocalNetServer(process.env.ALGOD_SERVER)
   const sweepTarget = resolveSweepTarget(process.env.SWEEP_TARGET, deployer.addr.toString(), isLocalNet)
   const refundWindow = parseRefundWindow(process.env.REFUND_WINDOW_SECONDS)
 

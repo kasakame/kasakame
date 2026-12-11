@@ -20,4 +20,7 @@ void (async () => {
   console.log(
     `round ${String(status.lastRound)} chain time: ${new Date(Number(block.block.header.timestamp) * 1000).toISOString()} (offset ${seconds}s)`,
   )
-})()
+})().catch((error: unknown) => {
+  console.error('advance-time failed:', error)
+  process.exitCode = 1
+})
