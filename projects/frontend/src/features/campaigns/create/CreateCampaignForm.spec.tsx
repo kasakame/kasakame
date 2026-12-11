@@ -1,33 +1,48 @@
 import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { SdkError } from '@kasakame/sdk'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchChainTimestamp } from '../../../lib/algorand'
+import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import { clearSession } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
-import { createCampaign, registerCampaign } from '../../../lib/transaction'
+import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { mockFetch } from '../../../test/fetch'
 import { record, required } from '../../../test/required'
 import type { WalletSignData } from '../../../test/wallet'
 import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
-import { MAX_COVER_BYTES, parseDeadline } from './useCreateCampaign'
+import { MAX_COVER_BYTES } from './useCreateCampaign'
+import { parseDeadline } from './validation'
 
 const CHAIN_NOW = 1_000_000_020n
 const DAY_SECONDS = BigInt(SECONDS_PER_DAY)
 const VALID_DEADLINE = CHAIN_NOW + 30n * DAY_SECONDS
 
 const createCampaignMock = vi.mocked(createCampaign)
+const deleteCampaignMock = vi.mocked(deleteCampaign)
 const registerCampaignMock = vi.mocked(registerCampaign)
+const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logErrorMock = vi.mocked(logError)
 const signDataMock = vi.fn<WalletSignData>()
 
 const COVER = new File(['bytes'], 'cover.png', { type: 'image/png' })
 const DESCRIPTION = 'A tale of algorithms'
+
+type CreateResult = Awaited<ReturnType<typeof createCampaign>>
+
+/**
+ * A create result with the standard test app; override registration to exercise retry.
+ *
+ * @param registration Registration outcome.
+ * @returns The create result.
+ */
+function createResult(registration: CreateResult['registration'] = { ok: true, txIds: [] }): CreateResult {
+  return { appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration }
+}
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -40,11 +55,13 @@ vi.mock('../../../lib/transaction', async () => {
   return {
     ...actual,
     createCampaign: vi.fn<typeof createCampaign>(),
+    deleteCampaign: vi.fn<typeof deleteCampaign>(),
     registerCampaign: vi.fn<typeof registerCampaign>(),
   }
 })
 
 vi.mock('../../../lib/algorand', () => ({
+  fetchSpendableBalance: vi.fn<typeof fetchSpendableBalance>(),
   fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
@@ -76,10 +93,12 @@ describe('CreateCampaignForm', () => {
     })
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
     fetchChainTimestampMock.mockResolvedValue(CHAIN_NOW)
+    fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
   afterEach(() => {
     clearSession()
+    localStorage.clear()
     sessionStorage.clear()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
@@ -120,7 +139,7 @@ describe('CreateCampaignForm', () => {
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
     vi.stubGlobal('fetch', fetchMock)
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
+    createCampaignMock.mockResolvedValue(createResult())
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
@@ -164,17 +183,12 @@ describe('CreateCampaignForm', () => {
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
-  it('shows the app id and retries registration when registration fails', async () => {
+  it('shows the setup notice and retries setup when registration fails', async () => {
     stubPinning()
     const registerError = new SdkError('contract', 'not an official kasakame campaign', {
       code: 'not-an-official-kasakame-campaign',
     })
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: registerError },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: registerError }))
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
@@ -184,28 +198,21 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
-    expect(
-      screen.getByText(/Campaign created, but registration failed: This campaign is not registered with the official registry\./u),
-    ).toBeInTheDocument()
-    expect(screen.getByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign created, but setup did not finish\. Resume setup to finish\./u)).toBeInTheDocument()
+    expect(screen.getByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    expect(screen.queryByText(/registry/u)).not.toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
     expect(logErrorMock).toHaveBeenCalledWith('create-register', registerError)
 
-    await user.click(screen.getByRole('button', { name: 'Resume registration' }))
+    await user.click(screen.getByRole('button', { name: 'Resume setup' }))
 
     expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
     expect(onCreated).toHaveBeenCalledWith(99n)
   })
 
-  it('uses the generic retry copy when the registration failure has no code', async () => {
+  it('shows the setup failure copy regardless of the error code', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -213,17 +220,12 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Campaign created, but registration failed\. Resume registration to finish\./u)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign created, but setup did not finish\. Resume setup to finish\./u)).toBeInTheDocument()
   })
 
   it('keeps the retry action when registration retry fails', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     registerCampaignMock.mockRejectedValue(new Error('boom'))
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
@@ -232,21 +234,16 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    await user.click(await screen.findByRole('button', { name: 'Resume registration' }))
+    await user.click(await screen.findByRole('button', { name: 'Resume setup' }))
 
-    expect(await screen.findByText(/Registration for app #99 still failed/u)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Resume registration' })).toBeInTheDocument()
+    expect(await screen.findByText(/Setup still failed\. Please try again\./u)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resume setup' })).toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
   })
 
-  it('maps the retry failure code to the retry copy', async () => {
+  it('keeps setup failure copy free of internal registry terms', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     registerCampaignMock.mockRejectedValue(
       new SdkError('contract', 'not an official kasakame campaign', { code: 'not-an-official-kasakame-campaign' }),
     )
@@ -256,21 +253,15 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    await user.click(await screen.findByRole('button', { name: 'Resume registration' }))
+    await user.click(await screen.findByRole('button', { name: 'Resume setup' }))
 
-    expect(
-      await screen.findByText(/Registration for app #99 still failed: This campaign is not registered with the official registry\./u),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Setup still failed/u)).toBeInTheDocument()
+    expect(screen.queryByText(/registry|official|app #99/iu)).not.toBeInTheDocument()
   })
 
   it('resumes a failed registration after a reload', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     registerCampaignMock.mockResolvedValue({ txIds: ['TX'] })
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
@@ -279,33 +270,28 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    expect(await screen.findByText(/Campaign created, but registration failed/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Campaign created, but setup did not finish/u)).toBeInTheDocument()
     view.unmount()
 
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
-    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Resume registration' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resume setup' }))
 
     expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
     expect(onCreated).toHaveBeenCalledWith(99n)
-    expect(screen.queryByRole('button', { name: 'Resume registration' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resume setup' })).not.toBeInTheDocument()
   })
 
   it('scopes the pending registration to the connected wallet', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     const user = userEvent.setup()
     const { rerender } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
 
     useWalletMock.mockReturnValue({
       activeAddress: 'OTHER',
@@ -314,7 +300,7 @@ describe('CreateCampaignForm', () => {
       transactionSigner: {},
     })
     rerender(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
-    expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
 
     useWalletMock.mockReturnValue({
       activeAddress: 'ADDRESS',
@@ -323,43 +309,224 @@ describe('CreateCampaignForm', () => {
       transactionSigner: {},
     })
     rerender(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
-    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
   })
 
   it('dismisses a pending registration and clears it from storage', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({
-      appId: 99n,
-      appAddress: 'ESCROW',
-      txIds: ['TX'],
-      registration: { ok: false, error: new SdkError('unknown', 'offline') },
-    })
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     const user = userEvent.setup()
     const view = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    expect(await screen.findByText(/Campaign app #99 is not registered yet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
     view.unmount()
 
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
     await waitFor(() => {
-      expect(screen.queryByText(/Campaign app #99 is not registered yet/u)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
     })
   })
 
-  it('shows an error for a zero goal', async () => {
+  it('shows no pending registration without a connected wallet', () => {
+    useWalletMock.mockReturnValue({ activeAddress: null, activeWallet: null, signData: signDataMock, transactionSigner: null })
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
+  })
+
+  it('deletes a campaign whose setup did not finish to recover the locked ALGO', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
+    deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'], confirmedRound: 99n })
+    const user = userEvent.setup()
+    const view = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    expect(deleteCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
+    expect(await screen.findByText(/Campaign deleted\. The locked ALGO returns/u)).toBeInTheDocument()
+    expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
+
+    view.unmount()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps the pending registration when the delete fails', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
+    deleteCampaignMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
-    await fillRequired(user, 'My first novel', '0')
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    expect(await screen.findByText(/Could not delete the campaign/u)).toBeInTheDocument()
+    expect(screen.getByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+  })
+
+  it('keeps the Resume setup label while a delete is in flight', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
+    let resolveDelete: ((value: Awaited<ReturnType<typeof deleteCampaign>>) => void) | undefined
+    deleteCampaignMock.mockReturnValue(
+      new Promise<Awaited<ReturnType<typeof deleteCampaign>>>((resolve) => {
+        resolveDelete = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    expect(screen.getByRole('button', { name: 'Resume setup' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resuming…' })).not.toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveDelete, 'delete was not submitted')({ txIds: ['DELETETX'] })
+      await Promise.resolve()
+    })
+  })
+
+  it('keeps the campaign when the delete confirmation is dismissed', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    await user.click(screen.getByRole('button', { name: 'Keep campaign' }))
+
+    expect(deleteCampaignMock).not.toHaveBeenCalled()
+    expect(screen.getByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
+  })
+
+  it('shows an error for a goal below the contract minimum', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user, 'My first novel', '0.05')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Goal must be greater than zero/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Goal must be at least 0.1 ALGO/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a goal with more than six decimals', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user, 'My first novel', '1.1234567')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Enter a valid goal in ALGO with up to 6 decimals/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a description over the backend cap', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    fireEvent.change(screen.getByLabelText(/Description/u), { target: { value: 'x'.repeat(2_001) } })
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Description must be 2000 characters or fewer/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores surrounding whitespace when checking the title cap', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult())
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user, 'ignored')
+    fireEvent.change(screen.getByLabelText(/Title/u), { target: { value: `${' '.repeat(200)}${'x'.repeat(123)}` } })
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'x'.repeat(123),
+      'ipfs://QmMeta',
+      10_000_000n,
+      VALID_DEADLINE,
+    )
+    expect(screen.queryByText(/Title must be/u)).not.toBeInTheDocument()
+  })
+
+  it.each(['VITE_REGISTRY_APP_ID', 'VITE_VAULT_APP_ID'])('blocks creation before uploads when %s is zero', async (key) => {
+    vi.stubEnv(key, '0')
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Campaign creation is unavailable on this deployment/u)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('blocks creation when the wallet balance cannot be read', async () => {
+    fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Could not read your wallet balance/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('blocks creation before uploads when the wallet cannot cover the locked capital', async () => {
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    fetchSpendableBalanceMock.mockResolvedValue(100_000n)
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/at least 0.6 ALGO/u)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
   it('shows an error for a goal above the total ALGO supply', async () => {
@@ -398,7 +565,7 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Metadata URI must be 117 bytes or fewer/u)).toBeInTheDocument()
+    expect(await screen.findByText(/details are too long to store/u)).toBeInTheDocument()
   })
 
   it('rejects a deadline below the one-day minimum', async () => {
@@ -415,7 +582,7 @@ describe('CreateCampaignForm', () => {
 
   it('accepts a deadline at the picker minimum', async () => {
     stubPinning()
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
+    createCampaignMock.mockResolvedValue(createResult())
     const onCreated = vi.fn<(appId: bigint) => void>()
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
@@ -475,15 +642,71 @@ describe('CreateCampaignForm', () => {
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
   })
 
-  it('uses the default deadline when the chain time failed on load', async () => {
+  it('keeps a deadline the user picked before the chain time arrives', async () => {
+    let resolveNow: ((value: bigint) => void) | undefined
+    fetchChainTimestampMock.mockReturnValueOnce(
+      new Promise<bigint>((resolve) => {
+        resolveNow = resolve
+      }),
+    )
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const input = screen.getByLabelText(/End date and time/u)
+    const picked = CHAIN_NOW + 10n * DAY_SECONDS
+    fireEvent.change(input, { target: { value: toDateTimeLocal(picked) } })
+
+    await act(async () => {
+      required(resolveNow, 'chain time was not requested')(CHAIN_NOW)
+      await Promise.resolve()
+    })
+    expect(input).toHaveValue(toDateTimeLocal(picked))
+  })
+
+  it('ignores the chain time when unmounted before it resolves', async () => {
+    let resolveNow: ((value: bigint) => void) | undefined
+    fetchChainTimestampMock.mockReturnValueOnce(
+      new Promise<bigint>((resolve) => {
+        resolveNow = resolve
+      }),
+    )
+    const { unmount } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    unmount()
+
+    await act(async () => {
+      required(resolveNow, 'chain time was not requested')(CHAIN_NOW)
+      await Promise.resolve()
+    })
+    expect(fetchChainTimestampMock).toHaveBeenCalledOnce()
+  })
+
+  it('ignores a chain-time failure after unmount', async () => {
+    let rejectNow: ((reason: unknown) => void) | undefined
+    fetchChainTimestampMock.mockReturnValueOnce(
+      new Promise<bigint>((_, reject) => {
+        rejectNow = reject
+      }),
+    )
+    const { unmount } = render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    unmount()
+
+    await act(async () => {
+      required(rejectNow, 'chain time was not requested')(new Error('offline'))
+      await Promise.resolve()
+    })
+    expect(fetchChainTimestampMock).toHaveBeenCalledOnce()
+  })
+
+  it('requires a visible deadline when the chain time failed on load', async () => {
     stubPinning()
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
+    createCampaignMock.mockResolvedValue(createResult())
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
     await fillRequired(user)
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/End date and time/u), { target: { value: toDateTimeLocal(VALID_DEADLINE) } })
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(createCampaignMock).toHaveBeenCalledWith(
@@ -565,7 +788,7 @@ describe('CreateCampaignForm', () => {
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
     )
-    createCampaignMock.mockResolvedValue({ appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration: { ok: true, txIds: [] } })
+    createCampaignMock.mockResolvedValue(createResult())
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
@@ -581,6 +804,21 @@ describe('CreateCampaignForm', () => {
     })
     expect(record(siwa, 'sign-in payload has no nonce').nonce).toBeTruthy()
     expect(signDataMock).toHaveBeenCalledWith(payload, { encoding: 'base64', scope: ScopeType.AUTH })
+  })
+
+  it('falls back to an empty network scope when the wallet has no CAIP id', async () => {
+    stubPinning()
+    useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: undefined } })
+    createCampaignMock.mockResolvedValue(createResult())
+    const onCreated = vi.fn<(appId: bigint) => void>()
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={onCreated} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(onCreated).toHaveBeenCalledWith(99n)
   })
 
   it('shows a message when the metadata upload fails', async () => {
@@ -614,17 +852,30 @@ describe('CreateCampaignForm', () => {
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
   })
 
-  it('shows a message when signing fails', async () => {
+  it('reports a wallet dismissal during upload as cancelled', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
-    signDataMock.mockRejectedValueOnce(new Error('rejected in wallet'))
+    signDataMock.mockRejectedValueOnce(new Error('modal_closed'))
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/rejected in wallet/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Transaction cancelled/u)).toBeInTheDocument()
+  })
+
+  it('shows the wallet rejection copy when signing fails', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
+    signDataMock.mockRejectedValueOnce(new Error('Transaction rejected by user'))
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Signature rejected in your wallet/u)).toBeInTheDocument()
   })
 
   it('shows a message when the backend is not configured', async () => {

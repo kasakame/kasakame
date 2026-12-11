@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BackerLeaf } from '../../../lib/transaction'
 import { campaignViewModel } from '../../../test/campaign'
 import DeletedCampaign from './DeletedCampaign'
-import type { WindowInfo } from './useCampaignDetail'
+import type { WindowInfo } from './refundWindow'
 
 const LEAF: BackerLeaf = { position: 3, amount: 1_000_000n, txidHex: 'aa' }
 const WINDOW_INFO: WindowInfo = { endsAt: 2_000_000_000n, sweepTarget: 'SWEEP' }
@@ -19,12 +19,16 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 1_000_000n, deleted: true })}
         title="Sunk costs"
         windowInfo={WINDOW_INFO}
-        leaves={[LEAF]}
-        busy={false}
-        busyAction={null}
-        message="Refund pending"
-        confirmation={{ txIds: ['REFUNDTX'], confirmedRound: 99n }}
+        run={{
+          leaves: [LEAF],
+          leavesError: false,
+          busy: false,
+          busyAction: null,
+          message: 'Refund pending',
+          confirmation: { txIds: ['REFUNDTX'], confirmedRound: 99n },
+        }}
         onBack={onBack}
+        onRetry={() => {}}
         onSpend={onSpend}
       />,
     )
@@ -48,12 +52,9 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: '', raisedMicroAlgos: 0n, deleted: true })}
         title="Campaign #42"
         windowInfo={null}
-        leaves={[]}
-        busy={false}
-        busyAction={null}
-        message={null}
-        confirmation={null}
+        run={{ leaves: [], leavesError: false, busy: false, busyAction: null, message: null, confirmation: null }}
         onBack={() => {}}
+        onRetry={() => {}}
         onSpend={() => {}}
       />,
     )
@@ -62,5 +63,25 @@ describe('DeletedCampaign', () => {
     expect(screen.queryByText(/Created by/u)).not.toBeInTheDocument()
     expect(screen.queryByText(/still unrefunded/u)).not.toBeInTheDocument()
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
+  it('shows the leaves error with a retry action', async () => {
+    const onRetry = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(
+      <DeletedCampaign
+        campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 0n, deleted: true })}
+        title="Sunk costs"
+        windowInfo={null}
+        run={{ leaves: [], leavesError: true, busy: false, busyAction: null, message: null, confirmation: null }}
+        onBack={() => {}}
+        onRetry={onRetry}
+        onSpend={() => {}}
+      />,
+    )
+
+    expect(screen.getByText('Could not load your pledges.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetry).toHaveBeenCalledOnce()
   })
 })

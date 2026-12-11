@@ -2,7 +2,7 @@ import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from '../shared/CampaignImage'
 import type { CampaignMetadata } from '../shared/metadata'
-import type { WindowInfo } from './useCampaignDetail'
+import type { WindowInfo } from './refundWindow'
 
 const PERCENT = 100
 

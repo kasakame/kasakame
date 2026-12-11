@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CAMPAIGN_NOW_SECONDS, campaignViewModel } from '../../../test/campaign'
 import CampaignSummary from './CampaignSummary'
-import type { WindowInfo } from './useCampaignDetail'
+import type { WindowInfo } from './refundWindow'
 
 vi.mock('../shared/CampaignImage', () => ({
   default: ({ metadataUri, title }: { metadataUri: string; title: string }) => (

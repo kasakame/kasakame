@@ -1,5 +1,5 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
-import { configureSdk } from '@kasakame/sdk'
+import { classifyError, configureSdk } from '@kasakame/sdk'
 import algosdk from 'algosdk'
 import { appIdFromEnv, getAlgodConfigFromViteEnvironment, getIndexerConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 import { frontendSdkLogger } from './log'
@@ -54,5 +54,23 @@ configureSdk(
   },
   frontendSdkLogger,
 )
+
+/**
+ * Read an account's spendable ALGO balance in microAlgos (balance minus the account's minimum).
+ *
+ * @param address Account address.
+ * @returns Spendable microAlgos, or 0 for an unfunded account. Rejects when the lookup fails.
+ */
+export async function fetchSpendableBalance(address: string): Promise<bigint> {
+  try {
+    const info = await algorand.account.getInformation(address)
+    const spendable = info.balance.microAlgo - info.minBalance.microAlgo
+    return spendable > 0n ? spendable : 0n
+  } catch (error) {
+    // An unfunded account has no record; any other failure leaves the balance unknown.
+    if (classifyError(error).type === 'lookup') return 0n
+    throw error
+  }
+}
 
 export { fetchChainTimestamp, waitForIndexerCatchUp, waitForIndexerRound } from '@kasakame/sdk'

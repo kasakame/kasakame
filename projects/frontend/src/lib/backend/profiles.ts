@@ -1,6 +1,8 @@
+import { classifyError, WALLET_CODES } from '@kasakame/sdk'
+import { SESSION_COPY, WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
 import type { SignTxn } from './auth'
 import { clearSession, ensureSession } from './auth'
-import { HTTP_UNAUTHORIZED, backendUrl, isRecord } from './client'
+import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -80,7 +82,20 @@ function textField(value: unknown): string | null {
 function requireSession(response: Response): void {
   if (response.status !== HTTP_UNAUTHORIZED) return
   clearSession()
-  throw new Error('Session expired. Try again.')
+  throw new Error(SESSION_COPY.expired)
+}
+
+/**
+ * Turn a sign-in failure into the right user copy: a wallet rejection is not a network problem.
+ *
+ * @param error Failure from `ensureSession`.
+ * @param fallback Copy for every non-wallet failure.
+ * @returns The error to throw.
+ */
+function sessionFailure(error: unknown, fallback: string): Error {
+  if (error instanceof Error && error.message === WALLET_REJECTION_COPY.signIn) return error
+  if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY)
+  return new Error(fallback)
 }
 
 /**
@@ -105,7 +120,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
     return null
   }
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
-  const json: unknown = await response.json()
+  const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
   const profile: UserProfile = {
     address,
@@ -151,8 +166,8 @@ export async function fetchMyProfile({
       statement: 'Sign in to kasakame to manage your profile.',
       action: 'profile fetch',
     })
-  } catch {
-    throw new Error('Could not load the profile. Check your connection and try again.')
+  } catch (error) {
+    throw sessionFailure(error, 'Could not load the profile. Check your connection and try again.')
   }
   let response: Response
   try {
@@ -163,7 +178,7 @@ export async function fetchMyProfile({
   requireSession(response)
   if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
-  const json: unknown = await response.json()
+  const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
   return {
     address,
@@ -210,8 +225,8 @@ export async function fetchSettings({
       statement: 'Sign in to kasakame to manage your settings.',
       action: 'settings fetch',
     })
-  } catch {
-    throw new Error('Could not load settings. Check your connection and try again.')
+  } catch (error) {
+    throw sessionFailure(error, 'Could not load settings. Check your connection and try again.')
   }
   let response: Response
   try {
@@ -221,7 +236,7 @@ export async function fetchSettings({
   }
   requireSession(response)
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
-  const json: unknown = await response.json()
+  const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
   const settings = settingsFromJson(json, address)
   if (settings === undefined) throw new Error('Could not load settings. Please try again.')
@@ -288,7 +303,7 @@ export async function saveProfile({
   }
   requireSession(response)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
-  const json: unknown = await response.json()
+  const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const profile: MyProfile = {
     address,
@@ -358,7 +373,7 @@ export async function saveSettings({
   }
   requireSession(response)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
-  const json: unknown = await response.json()
+  const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const settings = settingsFromJson(json, address)
   if (settings === undefined) throw new Error('Saving failed. Try again.')

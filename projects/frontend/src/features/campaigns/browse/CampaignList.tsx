@@ -83,7 +83,10 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
         }
       })
       .catch(() => {
-        if (!cancelled) setError('Failed to load campaigns. Is the indexer reachable?')
+        // A failed background refresh keeps a painted cached list; only an empty view shows the error.
+        if (!cancelled && (cached === undefined || cached.campaigns.length === 0)) {
+          setError('Failed to load campaigns. Is the indexer reachable?')
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

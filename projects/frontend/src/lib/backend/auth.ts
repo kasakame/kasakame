@@ -1,9 +1,12 @@
+import { classifyError, WALLET_CODES } from '@kasakame/sdk'
 import type { StdSignDataResponse, StdSignMetadata } from '@txnlab/use-wallet'
 import { ScopeType } from '@txnlab/use-wallet'
 import type { useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
 import { canonify } from 'canonify'
 import { algorand } from '../algorand'
+import { WALLET_REJECTION_COPY } from '../errors'
+import { logError } from '../log'
 import { bytesToBase64, HTTP_OK, isRecord, postJson } from './client'
 
 /**
@@ -84,6 +87,18 @@ export function clearSession(): void {
 }
 
 /**
+ * Rethrow a wallet rejection as user copy; every other failure keeps its own error.
+ *
+ * @param error Failure from a sign-in attempt.
+ */
+function rethrowWalletRejection(error: unknown): never {
+  const classified = classifyError(error)
+  if (classified.code !== WALLET_CODES.rejected) throw error
+  logError('wallet-sign', error)
+  throw new Error(WALLET_REJECTION_COPY.signIn)
+}
+
+/**
  * Sign in with the wallet: challenge, ARC-60 signature over the SIWA request, verify.
  *
  * @param input Sign-in inputs.
@@ -133,10 +148,14 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
  */
 export async function ensureSession(input: SignIn): Promise<string> {
   if (cachedSession !== null && cachedSession.address === input.address) return cachedSession.token
-  const token = await signInWithFallback(input)
-  // eslint-disable-next-line require-atomic-updates -- concurrent sign-ins for different addresses each store their own token; the last write wins by design.
-  cachedSession = { address: input.address, token }
-  return token
+  try {
+    const token = await signInWithFallback(input)
+    // eslint-disable-next-line require-atomic-updates -- concurrent sign-ins for different addresses each store their own token; the last write wins by design.
+    cachedSession = { address: input.address, token }
+    return token
+  } catch (error) {
+    rethrowWalletRejection(error)
+  }
 }
 
 const CAPABILITY_PATTERN = /method not supported/iu

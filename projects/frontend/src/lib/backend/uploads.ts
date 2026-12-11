@@ -1,3 +1,4 @@
+import { SESSION_COPY } from '../errors'
 import type { SignTxn } from './auth'
 import { clearSession, ensureSession } from './auth'
 import { HTTP_OK, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
@@ -61,7 +62,7 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, fi
   }
   if (upload.status === HTTP_UNAUTHORIZED) {
     clearSession()
-    throw new Error('Session expired. Try again.')
+    throw new Error(SESSION_COPY.expired)
   }
   if (upload.status !== HTTP_OK) throw new Error('Pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`
@@ -134,7 +135,7 @@ export async function uploadMetadata({
   }
   if (upload.status === HTTP_UNAUTHORIZED) {
     clearSession()
-    throw new Error('Session expired. Try again.')
+    throw new Error(SESSION_COPY.expired)
   }
   if (upload.status !== HTTP_OK) throw new Error('Metadata pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`

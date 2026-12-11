@@ -23,10 +23,11 @@ const FALLBACK_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
  */
 const CampaignImage = ({ metadataUri, title, className }: CampaignImageProps) => {
   const metadata = useCampaignMetadata(metadataUri)
-  const [broken, setBroken] = useState(false)
+  // Track the broken source so a new image gets another chance without an effect.
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
 
   const src = resolveImageSrc(metadataUri, metadata)
-  const displaySrc = broken || src === null ? FALLBACK_SRC : src
+  const displaySrc = src !== null && src !== brokenSrc ? src : FALLBACK_SRC
 
   return (
     <img
@@ -35,7 +36,7 @@ const CampaignImage = ({ metadataUri, title, className }: CampaignImageProps) =>
       loading="lazy"
       className={className}
       onError={() => {
-        setBroken(true)
+        setBrokenSrc(src)
       }}
     />
   )

@@ -1,4 +1,5 @@
 import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
+import { useEffect, useState } from 'react'
 import { useCreateCampaign } from './useCreateCampaign'
 
 interface CreateCampaignFormProps {
@@ -12,6 +13,11 @@ const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
 
 const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) => {
   const form = useCreateCampaign(onCreated)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
+  useEffect(() => {
+    setConfirmingDelete(false)
+  }, [form.pendingSetup])
 
   return (
     <div className="mt-5 border-t border-line pt-5">
@@ -129,21 +135,57 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           disabled={!form.canSubmit}
           onClick={() => void form.handleSubmit()}
         >
-          {form.busy ? 'Creating…' : 'Create'}
+          {form.busyAction === 'create' ? 'Creating…' : 'Create'}
         </button>
       </div>
-      {form.unregistered && (
+      {form.pendingSetup && (
         <div className="mt-3">
-          <p className="mb-2 text-sm text-muted">Campaign app #{form.unregistered.appId.toString()} is not registered yet.</p>
-          <div className="flex gap-2">
+          <p className="mb-2 text-sm text-muted">
+            Your campaign was created, but its setup did not finish, so it cannot accept pledges yet. Resume setup, or delete the campaign
+            to recover the locked ALGO.
+          </p>
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
               disabled={form.busy}
               onClick={() => void form.handleRetryRegistration()}
             >
-              {form.busy ? 'Resuming…' : 'Resume registration'}
+              {form.busyAction === 'retry' ? 'Resuming…' : 'Resume setup'}
             </button>
+            {confirmingDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={form.busy}
+                  onClick={() => void form.handleDeletePendingCampaign()}
+                >
+                  Confirm delete
+                </button>
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={form.busy}
+                  onClick={() => {
+                    setConfirmingDelete(false)
+                  }}
+                >
+                  Keep campaign
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={form.busy}
+                onClick={() => {
+                  setConfirmingDelete(true)
+                }}
+              >
+                Delete campaign
+              </button>
+            )}
             <button
               type="button"
               className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"

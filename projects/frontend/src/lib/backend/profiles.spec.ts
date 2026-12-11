@@ -76,6 +76,13 @@ describe('fetchProfile', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('rejects an unreadable body without leaking a JSON error', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new Error('not json')) }))
+
+    await expect(fetchProfile('UNREADABLE')).rejects.toThrow('Could not load the profile. Please try again.')
+  })
+
   it('treats blank names as missing', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ display_name: '', bio: 7 })))
@@ -241,6 +248,32 @@ describe('fetchMyProfile', () => {
     )
   })
 
+  it('reports a wallet rejection instead of a network failure', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchMyProfile({
+        address: 'REJECTED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('Transaction rejected by user')),
+      }),
+    ).rejects.toThrow('Signature rejected in your wallet.')
+  })
+
+  it('reports a wallet dismissal as cancelled', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchMyProfile({
+        address: 'DISMISSED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('modal_closed')),
+      }),
+    ).rejects.toThrow('Transaction cancelled.')
+  })
+
   it('returns null without a backend or address', async () => {
     vi.stubEnv('VITE_BACKEND_URL', '')
     const fetchMock = mockFetch()
@@ -381,6 +414,15 @@ describe('saveProfile', () => {
     await expect(saveProfile(profileInput())).rejects.toThrow('Is the backend reachable?')
   })
 
+  it('reports a wallet rejection when the sign-in is rejected', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveProfile(profileInput({ address: 'REJECTED', sign: () => Promise.reject(new Error('Transaction rejected by user')) })),
+    ).rejects.toThrow('Signature rejected in your wallet.')
+  })
+
   it('throws on a malformed save response', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
@@ -509,6 +551,18 @@ describe('fetchSettings', () => {
       'Could not load settings',
     )
   })
+  it('reports a wallet rejection instead of a network failure', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'a' })))
+
+    await expect(
+      fetchSettings({
+        address: 'REJECTED',
+        chainId: 'algorand:testnet',
+        sign: () => Promise.reject(new Error('Transaction rejected by user')),
+      }),
+    ).rejects.toThrow('Signature rejected in your wallet.')
+  })
 })
 
 describe('saveSettings', () => {
@@ -619,6 +673,15 @@ describe('saveSettings', () => {
         .mockResolvedValueOnce(okJson({ notify_funded: 'yes', notify_failed: true, theme: 'dark' })),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')
+  })
+
+  it('reports a wallet rejection when the sign-in is rejected', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveSettings(settingsInput({ address: 'REJECTED', sign: () => Promise.reject(new Error('Transaction rejected by user')) })),
+    ).rejects.toThrow('Signature rejected in your wallet.')
   })
 
   it('throws when nothing to update', async () => {

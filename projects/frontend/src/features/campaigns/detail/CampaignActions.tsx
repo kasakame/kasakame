@@ -1,5 +1,6 @@
 import ConfirmationLine from './ConfirmationLine'
 import DeleteSection from './DeleteSection'
+import LeavesError from './LeavesError'
 import PledgeForm from './PledgeForm'
 import PledgeSpendList from './PledgeSpendList'
 import type { CampaignDetailState } from './useCampaignDetail'
@@ -31,18 +32,7 @@ const CampaignActions = ({ appId, detail }: CampaignActionsProps) => (
       </div>
     )}
 
-    {detail.leavesError && (
-      <div className="mt-5 rounded-md border border-badge-failed p-3 text-sm">
-        <p className="m-0">Could not load your pledges.</p>
-        <button
-          type="button"
-          className="mt-2 cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
-          onClick={() => void detail.refreshSpend()}
-        >
-          Retry
-        </button>
-      </div>
-    )}
+    {detail.leavesError && <LeavesError onRetry={() => void detail.refreshSpend()} />}
 
     {detail.canCancelPledge && (
       <PledgeSpendList

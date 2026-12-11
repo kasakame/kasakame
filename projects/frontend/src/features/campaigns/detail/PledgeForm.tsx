@@ -1,15 +1,16 @@
-import { MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS, PLEDGE_FEE_HEADROOM_MICRO_ALGOS } from '@kasakame/constants'
 import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
-import { errorMessage } from '../../../lib/errors'
+import { errorMessage, sessionRecovery, VALIDATION_COPY } from '../../../lib/errors'
 import { explorerTxUrl } from '../../../lib/explorer'
-import { parseAlgoToMicroAlgos } from '../../../lib/format'
+import { formatAlgo } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { validateAmount } from '../shared/amount'
 
 interface PledgeFormProps {
   appId: bigint
@@ -37,12 +38,20 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
     setMessage(null)
     setConfirmation(null)
     try {
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      const microAlgos = parseAlgoToMicroAlgos(amount)
-      if (microAlgos < MIN_PLEDGE_MICRO_ALGOS) {
-        setMessage('Minimum pledge is 0.1 ALGO.')
+      const microAlgos = await validateAmount(amount, activeAddress, {
+        min: MIN_PLEDGE_MICRO_ALGOS,
+        minMessage: VALIDATION_COPY.pledgeBelowMinimum,
+        max: MAX_PLEDGE_MICRO_ALGOS,
+        maxMessage: VALIDATION_COPY.pledgeTooLarge,
+        invalidMessage: 'Enter a valid amount in ALGO with up to 6 decimals.',
+        requiredBalance: (value) => value + PLEDGE_FEE_HEADROOM_MICRO_ALGOS,
+        shortfall: (required) => `Your wallet needs at least ${formatAlgo(required)} ALGO to cover this pledge and its fees.`,
+      })
+      if (typeof microAlgos !== 'bigint') {
+        setMessage(microAlgos.message)
         return
       }
+      await ensureLiveSessionFor(getWalletManager(), activeWallet)
       const result = await pledge(appId, { address: activeAddress, signer: transactionSigner }, microAlgos)
       setAmount('')
       setMessage('Pledge sent!')
@@ -52,12 +61,9 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
       logError('pledge', error)
       const kind = classifyError(error).type
       if (kind === 'session') {
-        if (activeWallet) {
-          void disconnectQuietly(activeWallet)
-          setMessage('Wallet session expired. Connect your wallet again to continue.')
-        } else {
-          setMessage('Wallet session expired. Disconnect and reconnect your wallet, then try again.')
-        }
+        const recovery = sessionRecovery(Boolean(activeWallet))
+        if (recovery.disconnect) void disconnectQuietly(activeWallet)
+        setMessage(recovery.message)
       } else {
         setMessage(errorMessage(error, 'pledge'))
       }

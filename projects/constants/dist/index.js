@@ -47,9 +47,17 @@ export const REGISTER_DEPOSIT_MICRO_ALGOS = 18900n;
 export const VAULT_BOX_MBR_MICRO_ALGOS = 32100n;
 /** Platform storage reserve funded to each deployed app account, in microAlgos. */
 export const PLATFORM_STORAGE_RESERVE_MICRO_ALGOS = 1000000n;
+/** Campaign app MBR, in microAlgos: 4 byte-slices + 6 uints + 1 extra page. */
+export const CAMPAIGN_APP_MBR_MICRO_ALGOS = 571000n;
+/** Capital a creator locks on create + register, in microAlgos: app MBR + Registry deposit. */
+export const CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS = CAMPAIGN_APP_MBR_MICRO_ALGOS + REGISTER_DEPOSIT_MICRO_ALGOS;
+/** Conservative create-balance floor for wallet pre-checks: locked capital plus fees, in microAlgos. */
+export const CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS = 600000n;
 // --- Fees and group totals --------------------------------------------------
 /** Minimum transaction fee, in microAlgos. */
 export const FEE_MICRO_ALGOS = 1000n;
+/** Conservative pledge fee for wallet pre-checks, in microAlgos: group fee plus OpUp takes. */
+export const PLEDGE_FEE_HEADROOM_MICRO_ALGOS = 10000n;
 /** Inner transactions funded by the credit call: the first-touch Registry check. */
 export const CREDIT_EXTRA_INNERS = 1n;
 /** Inner transactions funded by the claim call: the vault app call and payment. */

@@ -42,10 +42,12 @@ projects/frontend/src/
 │   └── campaigns/
 │       ├── index.ts
 │       ├── browse/    CampaignList.tsx
-│       ├── create/    CreateCampaignForm.tsx, pendingRegistration.ts, useCreateCampaign.ts
+│       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
+│       │              upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, CampaignSummary.tsx,
 │       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
-│       │              PledgeForm.tsx, PledgeSpendList.tsx, useCampaignDetail.ts
+│       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
+│       │              refundWindow.ts, useCampaignDetail.ts
 │       ├── pledges/   MyPledges.tsx
 │       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, claimtree.ts, errors.ts,

@@ -39,6 +39,9 @@ describe('parseAlgoToMicroAlgos', () => {
     expect(() => parseAlgoToMicroAlgos('')).toThrow()
     expect(() => parseAlgoToMicroAlgos('abc')).toThrow()
     expect(() => parseAlgoToMicroAlgos('1.2.3')).toThrow()
+    expect(() => parseAlgoToMicroAlgos('1.1234567')).toThrow()
+    expect(() => parseAlgoToMicroAlgos('.5')).toThrow()
+    expect(() => parseAlgoToMicroAlgos('1.')).toThrow()
   })
 
   it('trims surrounding whitespace', () => {

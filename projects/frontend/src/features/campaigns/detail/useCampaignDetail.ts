@@ -1,39 +1,21 @@
-import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
-import { classifyError, LOOKUP_CODES, SdkError } from '@kasakame/sdk'
+import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
-import { errorMessage } from '../../../lib/errors'
+import { errorMessage, sessionRecovery } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
-import type { BackerLeaf, WriteConfirmation } from '../../../lib/transaction'
-import {
-  cancelPledge,
-  claim,
-  deleteCampaign,
-  fetchMyLeaves,
-  fetchVaultBox,
-  fetchVaultConfig,
-  refund,
-  refundWindowEndsAt,
-} from '../../../lib/transaction'
+import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
+import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import type { WindowInfo } from './refundWindow'
+import { readWindowInfo } from './refundWindow'
 
-const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const PERCENT = 100
 
-export interface WindowInfo {
-  /** Refund window ends at this UNIX timestamp (seconds). */
-  endsAt: bigint
-  /** Where unclaimed residuals go after the window. */
-  sweepTarget: string
-}
-
 interface LeafState {
-  /** Monotonic request id; later requests win over earlier in-flight ones. */
-  request: number
   /** Wallet address the leaves were fetched for. */
   address: string | null
   /** Live leaves owned by that address. */
@@ -58,13 +40,17 @@ function leavesFor(leafState: LeafState, activeAddress: string | null): { leaves
   return { leaves: matches ? leafState.items : [], error: matches && leafState.error }
 }
 
+function isCampaignCreator(campaign: CampaignViewModel | null, activeAddress: string | null, connected: boolean): boolean {
+  return connected && campaign !== null && campaign.creator !== '' && activeAddress === campaign.creator
+}
+
 function campaignFlags(
   campaign: CampaignViewModel | null,
   leafState: LeafState,
   activeAddress: string | null,
   connected: boolean,
-  isCreator: boolean,
 ): CampaignFlags {
+  const isCreator = isCampaignCreator(campaign, activeAddress, connected)
   const { leaves, error: leavesError } = leavesFor(leafState, activeAddress)
   if (campaign === null) {
     return {
@@ -88,18 +74,28 @@ function campaignFlags(
   return { leaves, leavesError, percent, canPledge, canClaim, canRefund, canCancelPledge, canDelete }
 }
 
-export interface CampaignDetailState {
-  campaign: CampaignViewModel | null
-  nowSeconds: bigint | null
-  loading: boolean
-  error: string | null
+function walletSession(address: string | null | undefined, signer: WalletSession['signer']): WalletSession {
+  // Defensive: every caller is gated on `connected`, so this is unreachable in the UI.
+  /* v8 ignore next */
+  if (!address) throw new Error('no wallet')
+  return { address, signer }
+}
+
+export interface PledgeRunState {
+  leaves: BackerLeaf[]
+  leavesError: boolean
   busy: boolean
   busyAction: string | null
   message: string | null
   confirmation: WriteConfirmation | null
+}
+
+export interface CampaignDetailState extends PledgeRunState {
+  campaign: CampaignViewModel | null
+  nowSeconds: bigint | null
+  loading: boolean
+  error: string | null
   windowInfo: WindowInfo | null
-  leaves: BackerLeaf[]
-  leavesError: boolean
   percent: number
   canPledge: boolean
   canClaim: boolean
@@ -123,15 +119,24 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const { activeAddress, activeWallet, transactionSigner } = useWallet()
   const [campaign, setCampaign] = useState<CampaignViewModel | null>(null)
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
-  const [leafState, setLeafState] = useState<LeafState>({ request: 0, address: null, items: [], error: false })
-  const latestLeafRequest = useRef(0)
+  const [leafState, setLeafState] = useState<LeafState>({ address: null, items: [], error: false })
+  const latestCoreRequest = useRef(0)
+  const latestWindowRequest = useRef(0)
+  const mounted = useRef(true)
+  const lastAppId = useRef(appId)
   const [windowInfo, setWindowInfo] = useState<WindowInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const readCore = useCallback(async () => {
     const now = await fetchChainTimestamp()
@@ -140,66 +145,61 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   }, [appId, activeAddress])
 
   const readLeaves = useCallback(async (): Promise<LeafState> => {
-    const request = ++latestLeafRequest.current
     const address = activeAddress ?? null
-    if (!address) return { request, address, items: [], error: false }
+    if (!address) return { address, items: [], error: false }
     try {
-      return { request, address, items: await fetchMyLeaves(appId, address), error: false }
+      return { address, items: await fetchMyLeaves(appId, address), error: false }
     } catch {
-      return { request, address, items: [], error: true }
+      return { address, items: [], error: true }
     }
   }, [appId, activeAddress])
 
+  // Core request guards already drop superseded loads; keep stale items when only the latest refresh failed.
   const applyLeaves = useCallback((result: LeafState) => {
-    setLeafState((current) => {
-      if (result.request <= current.request) return current
-      if (result.error && current.address === result.address) return { ...current, request: result.request, error: true }
-      return result
-    })
+    setLeafState((current) => (result.error && current.address === result.address ? { ...current, error: true } : result))
   }, [])
 
-  const readWindow = useCallback(async (): Promise<{ value: WindowInfo | null; error: boolean }> => {
-    try {
-      const box = await fetchVaultBox(appId)
-      if (box.status !== VAULT_BOX_STATUS_FAILED || box.settledAt <= 0n) return { value: null, error: false }
-      const config = await fetchVaultConfig().catch(() => null)
-      if (config === null) return { value: null, error: true }
-      return { value: { endsAt: refundWindowEndsAt(box.settledAt, config.window), sweepTarget: config.sweepTarget }, error: false }
-    } catch (readError) {
-      if (readError instanceof SdkError && readError.code === LOOKUP_CODES.vaultBoxMissing) return { value: null, error: false }
-      return { value: null, error: true }
-    }
+  const readWindow = useCallback(async (): Promise<{ request: number; value: WindowInfo | null; error: boolean }> => {
+    const request = ++latestWindowRequest.current
+    return { request, ...(await readWindowInfo(appId)) }
   }, [appId])
 
   // Full initial load with a spinner. Later refreshes use refreshSpend so the page never flashes.
   const loadAll = useCallback(async () => {
+    const request = ++latestCoreRequest.current
     setLoading(true)
     setError(null)
     try {
       const [{ now, result }, leafResult, window] = await Promise.all([readCore(), readLeaves(), readWindow()])
+      // A newer load (different campaign or wallet) owns the state now.
+      if (request !== latestCoreRequest.current) return
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
-      if (!window.error) setWindowInfo(window.value)
+      if (!window.error && window.request === latestWindowRequest.current) setWindowInfo(window.value)
     } catch (loadError) {
+      if (request !== latestCoreRequest.current) return
       setError(
         loadError instanceof SdkError && loadError.type === 'lookup'
           ? 'Campaign not found (or it is not a Campaign app).'
           : 'Failed to load campaign. Is the indexer reachable?',
       )
     } finally {
-      setLoading(false)
+      if (request === latestCoreRequest.current) setLoading(false)
     }
   }, [readCore, readLeaves, readWindow, applyLeaves])
 
   // Post-action refresh: raised, status, and leaves only; metadata, window, and timestamp cannot change, and the old UI stays visible (no spinner).
   const refreshSpend = useCallback(async () => {
+    const request = ++latestCoreRequest.current
     try {
       const [{ now, result }, leafResult] = await Promise.all([readCore(), readLeaves()])
+      if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
     } catch (refreshError) {
+      if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
       setMessage(
         refreshError instanceof SdkError && refreshError.type === 'lookup'
           ? 'This campaign could not be found. It may have been deleted.'
@@ -208,13 +208,29 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     }
   }, [readCore, readLeaves, applyLeaves])
 
-  const noRefresh = useCallback(() => Promise.resolve(), [])
-
-  // Window banner reload (background only): keep the last good banner when a read fails.
+  // Window banner reload (background only): keep the last good banner when a read fails or a newer view owns it.
   const refreshWindow = useCallback(async () => {
     const result = await readWindow()
-    if (!result.error) setWindowInfo(result.value)
+    if (!result.error && result.request === latestWindowRequest.current) setWindowInfo(result.value)
   }, [readWindow])
+
+  // Layout effect: invalidate in-flight reads before paint when the campaign changes, so no late result can reach the new view.
+  useLayoutEffect(() => {
+    if (lastAppId.current === appId) return
+    // Drop every in-flight read and every piece of state that belonged to the previous campaign.
+    lastAppId.current = appId
+    latestCoreRequest.current += 1
+    latestWindowRequest.current += 1
+    setCampaign(null)
+    setNowSeconds(null)
+    setWindowInfo(null)
+    setLeafState({ address: null, items: [], error: false })
+    setLoading(true)
+    setError(null)
+    setMessage(null)
+    setConfirmation(null)
+    setBusyAction(null)
+  }, [appId])
 
   useEffect(() => {
     const cached = getCachedCampaigns()
@@ -230,9 +246,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     }
   }, [appId, loadAll, refreshSpend, refreshWindow])
 
-  const connected = Boolean(activeWallet && activeAddress && transactionSigner)
-  const isCreator = connected && campaign !== null && campaign.creator !== '' && activeAddress === campaign.creator
-  const flags = campaignFlags(campaign, leafState, activeAddress ?? null, connected, isCreator)
+  const flags = campaignFlags(campaign, leafState, activeAddress ?? null, Boolean(activeWallet && activeAddress && transactionSigner))
 
   const runAction = async (
     key: string,
@@ -240,7 +254,6 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     success: string,
     refresh: () => Promise<unknown>,
   ): Promise<boolean> => {
-    setBusy(true)
     setBusyAction(key)
     setMessage(null)
     setConfirmation(null)
@@ -248,48 +261,55 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
       const result = await action()
+      // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
+      if (lastAppId.current !== appId) return false
       setMessage(success)
       setConfirmation(result)
       await refresh()
       return true
     } catch (actionError) {
       logError('transaction', actionError)
+      if (lastAppId.current !== appId) return false
       const kind = classifyError(actionError).type
       if (kind === 'session') {
-        // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
-        void disconnectQuietly(activeWallet)
-        setMessage('Wallet session expired. Connect your wallet again to continue.')
+        const recovery = sessionRecovery(Boolean(activeWallet))
+        /* v8 ignore next - action buttons render only with a connected wallet, so this is always true in the UI */
+        if (recovery.disconnect) void disconnectQuietly(activeWallet)
+        setMessage(recovery.message)
       } else {
         setMessage(errorMessage(actionError, 'transaction'))
       }
       return false
     } finally {
-      setBusy(false)
       setBusyAction(null)
     }
   }
 
-  const sessionOf = () => {
-    // Defensive: every caller is gated on `connected`, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (!activeAddress) throw new Error('no wallet')
-    return { address: activeAddress, signer: transactionSigner }
-  }
-
   const handleClaim = () => {
-    void runAction('claim', () => claim(appId, sessionOf()), 'Claim submitted!', refreshSpend)
+    void runAction('claim', () => claim(appId, walletSession(activeAddress, transactionSigner)), 'Claim submitted!', refreshSpend)
   }
 
   const handleDelete = () => {
-    void runAction('delete', () => deleteCampaign(appId, sessionOf()), 'Campaign deleted!', noRefresh).then((ok) => {
-      if (ok) onBack()
+    void runAction(
+      'delete',
+      () => deleteCampaign(appId, walletSession(activeAddress, transactionSigner)),
+      'Campaign deleted!',
+      () => Promise.resolve(),
+    ).then((ok) => {
+      // The user may have navigated away while the wallet was signing; do not pull them back.
+      if (ok && mounted.current) onBack()
     })
   }
 
   const handleSpend = (leaf: BackerLeaf, kind: 'cancel' | 'refund') => {
-    const key = `${kind}-${leaf.position.toString()}`
-    const action = kind === 'cancel' ? () => cancelPledge(appId, sessionOf(), leaf) : () => refund(appId, sessionOf(), leaf)
-    void runAction(key, action, kind === 'cancel' ? 'Pledge withdrawn!' : 'Refund submitted!', refreshSpend)
+    void runAction(
+      `${kind}-${leaf.position.toString()}`,
+      kind === 'cancel'
+        ? () => cancelPledge(appId, walletSession(activeAddress, transactionSigner), leaf)
+        : () => refund(appId, walletSession(activeAddress, transactionSigner), leaf),
+      kind === 'cancel' ? 'Pledge withdrawn!' : 'Refund submitted!',
+      refreshSpend,
+    )
   }
 
   return {
@@ -297,7 +317,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     nowSeconds,
     loading,
     error,
-    busy,
+    busy: busyAction !== null,
     busyAction,
     message,
     confirmation,

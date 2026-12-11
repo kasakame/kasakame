@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchSpendableBalance } from '../../../lib/algorand'
 import { logError } from '../../../lib/log'
 import { pledge } from '../../../lib/transaction'
 import type { WalletMock } from '../../../test/wallet'
@@ -8,10 +9,15 @@ import { mockWallet } from '../../../test/wallet'
 import PledgeForm from './PledgeForm'
 
 const pledgeMock = vi.mocked(pledge)
+const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const logErrorMock = vi.mocked(logError)
 
 vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
+}))
+
+vi.mock('../../../lib/algorand', () => ({
+  fetchSpendableBalance: vi.fn<typeof fetchSpendableBalance>(),
 }))
 
 vi.mock('../../../lib/transaction', () => ({
@@ -38,6 +44,7 @@ describe('PledgeForm', () => {
     disconnectMock.mockResolvedValue(undefined)
     useWalletMock.mockReturnValue(activeWalletSession)
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
+    fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
   it('submits a pledge and calls onPledged', async () => {
@@ -78,6 +85,41 @@ describe('PledgeForm', () => {
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 100_000n)
     expect(onPledged).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
+  })
+
+  it('rejects a pledge above the 10 billion ALGO cap', async () => {
+    const user = userEvent.setup()
+    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText(/Pledge must be 10 billion ALGO or less/u)).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a pledge the wallet cannot cover with fees', async () => {
+    fetchSpendableBalanceMock.mockResolvedValue(5_000_000n)
+    const user = userEvent.setup()
+    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText(/at least 5\.01 ALGO/u)).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('blocks a pledge when the wallet balance cannot be read', async () => {
+    fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText(/Could not read your wallet balance/u)).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
   })
 
   it('shows an error message when pledge fails', async () => {
@@ -139,10 +181,11 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     render(<PledgeForm appId={42n} onPledged={() => {}} />)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), 'abc')
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '1.1234567')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Failed to pledge/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Enter a valid amount in ALGO with up to 6 decimals/u)).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
   })
 
   it('does nothing when the wallet is not connected', async () => {
