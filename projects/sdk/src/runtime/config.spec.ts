@@ -1,5 +1,7 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getCachedCampaigns, setCachedCampaigns } from '../campaigns/cache.js'
+import { appCallCache, blockCache } from '../claim-tree/indexer/cache.js'
 import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -92,5 +94,27 @@ describe('configureSdk', () => {
     configureTestSdk()
     resetSdkConfig()
     expect(() => getSdkConfig()).toThrow('SDK not configured: call configureSdk() first')
+  })
+
+  it('clears session caches when configuring and resetting', () => {
+    appCallCache.set(1n, Promise.resolve([]))
+    blockCache.set(2n, Promise.resolve({}))
+    setCachedCampaigns({ campaigns: [], nowSeconds: 1n })
+
+    configureTestSdk()
+
+    expect(appCallCache.size).toBe(0)
+    expect(blockCache.size).toBe(0)
+    expect(getCachedCampaigns()).toBeUndefined()
+
+    appCallCache.set(3n, Promise.resolve([]))
+    blockCache.set(4n, Promise.resolve({}))
+    setCachedCampaigns({ campaigns: [], nowSeconds: 2n })
+
+    resetSdkConfig()
+
+    expect(appCallCache.size).toBe(0)
+    expect(blockCache.size).toBe(0)
+    expect(getCachedCampaigns()).toBeUndefined()
   })
 })

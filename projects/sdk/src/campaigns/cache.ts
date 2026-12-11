@@ -1,3 +1,4 @@
+import { registerSessionCache } from '../runtime/session-cache.js'
 import type { CampaignViewModel } from './view.js'
 
 /** Last good base list (pledge-free view models), for instant paint across navigations. */
@@ -29,3 +30,6 @@ export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; now
 export function clearCachedCampaigns(): void {
   cachedList = undefined
 }
+
+// Runtime config cannot import feature caches; register the reset instead.
+registerSessionCache(clearCachedCampaigns)

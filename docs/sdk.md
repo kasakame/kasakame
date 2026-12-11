@@ -22,7 +22,7 @@ configureSdk({
 })
 ```
 
-An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
+An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring or resetting the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
 
@@ -70,7 +70,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
 
-`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures without matching prose.
+`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from structured HTTP statuses and stable message patterns.
 
 | `SdkErrorType` | Meaning | Log level |
 | --- | --- | --- |

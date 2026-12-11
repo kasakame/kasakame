@@ -5,6 +5,7 @@ import { SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
 import type { SdkLogger } from './log.js'
 import { logEvent, setSdkLogger } from './log.js'
+import { clearSessionCaches } from './session-cache.js'
 import { SPECS_VERSION } from './specs-version.js'
 
 /** Built-in Algorand network presets supported by `configureSdk`. */
@@ -79,6 +80,8 @@ function buildAlgorandClient(config: SdkConfig): AlgorandClient {
  * @param logger Optional structured logger; defaults to a no-op.
  */
 export function setSdkSession(next: SdkSession, logger?: SdkLogger): void {
+  // Drop session-scoped reads so a network or deployment change never serves the previous configuration's data.
+  clearSessionCaches()
   session = next
   setSdkLogger(logger)
   logEvent(EVENTS.sdkConfigured, {
@@ -115,8 +118,9 @@ export function getSdkConfig(): SdkSession {
   return session
 }
 
-/** Clear the configured session and logger; test helper for a fresh SDK instance. */
+/** Clear the configured session, logger, and session-scoped caches; test helper for a fresh SDK instance. */
 export function resetSdkConfig(): void {
+  clearSessionCaches()
   session = undefined
   setSdkLogger(undefined)
 }

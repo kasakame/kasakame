@@ -1,6 +1,7 @@
 import type algosdk from 'algosdk'
 import { EVENTS } from '../../events.js'
 import { logEvent } from '../../runtime/log.js'
+import { registerSessionCache } from '../../runtime/session-cache.js'
 
 // Session memo for campaign app calls, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
@@ -46,6 +47,9 @@ export function clearTreeCache(): void {
   blockCache.clear()
 }
 
+// Runtime config cannot import feature caches; register the reset instead.
+registerSessionCache(clearTreeCache)
+
 /**
  * Memoized fetch so duplicate and repeat reads reuse one download; only resolved values stick, so a transient failure retries naturally.
  *
@@ -83,6 +87,8 @@ export function loadOnce<T>(
     logEvent(EVENTS.treeCacheEvict, { kind, key: oldest.value.toString(), reason: 'evicted' })
   }
   void pending.catch(() => {
+    // A newer load may have replaced this entry; only the promise that still owns the key may evict it.
+    if (cache.get(key) !== pending) return
     cache.delete(key)
     logEvent(EVENTS.treeCacheEvict, { kind, key: key.toString(), reason: 'load-failed' })
   })
