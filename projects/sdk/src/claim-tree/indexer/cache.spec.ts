@@ -8,6 +8,11 @@ import { BACKER_A, CAMPAIGN, VAULT, blockMock, indexerMock, payment, pledgeCall,
 
 beforeEach(setupIndexer)
 
+function requiredReject(value: ((error: Error) => void) | undefined): (error: Error) => void {
+  if (value === undefined) throw new Error('load was not called')
+  return value
+}
+
 describe('tree cache', () => {
   const GROUP = hexToBytes('a1')
   const payA = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, GROUP)
@@ -101,5 +106,26 @@ describe('tree cache', () => {
     await loadOnce(memo, 1n, load, 'calls')
 
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a newer entry when an older load fails', async () => {
+    const memo = new Map<bigint, Promise<number>>()
+    let rejectOld: ((error: Error) => void) | undefined
+    const old = loadOnce(
+      memo,
+      1n,
+      () =>
+        new Promise((_, reject) => {
+          rejectOld = reject
+        }),
+      'calls',
+    )
+    const newer = Promise.resolve(2)
+    memo.set(1n, newer)
+
+    requiredReject(rejectOld)(new Error('offline'))
+
+    await expect(old).rejects.toThrow('offline')
+    await expect(memo.get(1n)).resolves.toBe(2)
   })
 })

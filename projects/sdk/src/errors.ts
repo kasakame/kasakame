@@ -206,18 +206,37 @@ export function isMissingBoxFailure(error: SdkError): boolean {
   return MISSING_BOX_PATTERN.test(error.message)
 }
 
-const WALLET_DISMISSAL_PATTERN = /dismissed|cancelled by user|closed by user|modal_closed/iu
-const WALLET_REJECTION_PATTERN = /\breject|\bdenied|\bcancelled\b/iu
+const WALLET_DISMISSAL_PATTERN = /dismissed|cancell?ed by user|aborted by user|closed by user|modal_closed/iu
+const WALLET_CANCELLATION_PATTERN = /\b(?:cancelled|canceled|aborted)\b/iu
+const WALLET_REQUEST_PATTERN = /\brequest\b/iu
+const BARE_WALLET_DISMISSAL_PATTERN = /^(?:cancelled|canceled)$/iu
+const WALLET_REJECTION_PATTERN = /\b(?:rejected|denied)\b/iu
+const BARE_WALLET_REJECTION_PATTERN = /^rejected$/iu
+const WALLET_CONTEXT_PATTERN = /\b(?:wallet|user|signature|sign)\b/iu
 const SESSION_NOT_INITIALIZED_PATTERN = /not initialized correctly/iu
 const SESSION_EXPIRED_PATTERN = /session expired/iu
 const SESSION_DISCONNECTED_PATTERN = /has disconnected|disconnected/iu
 const SESSION_NO_SIGNER_PATTERN = /no signer found/iu
 const NETWORK_TIMEOUT_PATTERN = /timeout|timed out/iu
-const NETWORK_RATE_LIMIT_PATTERN = /\b429\b|rate limit|too many requests/iu
-const NETWORK_SERVER_ERROR_PATTERN = /\b5\d\d\b|server error/iu
-const NETWORK_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error/iu
+const HTTP_STATUS_FORBIDDEN = 403
+const HTTP_STATUS_NOT_FOUND = 404
+const HTTP_STATUS_REQUEST_TIMEOUT = 408
+const HTTP_STATUS_TOO_MANY_REQUESTS = 429
+const HTTP_STATUS_SERVER_ERROR = 500
+const HTTP_STATUS_GATEWAY_TIMEOUT = 504
+const HTTP_STATUS_TEXT_PREFIX = String.raw`\b(?:http(?: status)?|status(?:code| code)?)\s*(?:[:=]\s*)?`
+const NETWORK_RATE_LIMIT_PATTERN = new RegExp(
+  `${HTTP_STATUS_TEXT_PREFIX}${String(HTTP_STATUS_TOO_MANY_REQUESTS)}\\b|rate limit|too many requests`,
+  'iu',
+)
+const NETWORK_SERVER_ERROR_PATTERN = new RegExp(`${HTTP_STATUS_TEXT_PREFIX}5\\d\\d\\b|server error`, 'iu')
+const NETWORK_BROWSER_PATTERN = /failed to fetch|load failed|networkerror when attempting to fetch resource/iu
+const NETWORK_ABORT_PATTERN = /aborterror|\baborted\b/iu
+const NETWORK_SOCKET_PATTERN = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network error/iu
+const ABORT_ERROR_NAME = 'AbortError'
+const TORN_BLOCK_PATTERN = /not found in its round block/iu
 const NOT_FOUND_PATTERN = /not found|does not exist/iu
-const HTTP_NOT_FOUND_PATTERN = /\b404\b|no application found/iu
+const HTTP_NOT_FOUND_PATTERN = new RegExp(`${HTTP_STATUS_TEXT_PREFIX}${String(HTTP_STATUS_NOT_FOUND)}\\b|no application found`, 'iu')
 
 // Bounds for the TEAL context printed at debug; the full program stays out of the log.
 export const MAX_TRACE_LINES = 20
@@ -255,6 +274,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value)
+}
+
+/**
+ * The HTTP status carried by an error or its response, when present.
+ *
+ * @param error The caught failure.
+ * @returns The numeric status, or undefined.
+ */
+function httpStatus(error: unknown): number | undefined {
+  if (!isRecord(error)) return undefined
+  const response = isRecord(error.response) ? error.response : undefined
+  const candidates = [error.status, error.statusCode, response?.status, response?.statusCode]
+  return candidates.find((value): value is number => typeof value === 'number' && Number.isInteger(value))
 }
 
 /**
@@ -318,25 +350,77 @@ function logicDetails(error: unknown): LogicDetails | undefined {
 }
 
 /**
- * Infer the failure category and code from its text.
+ * Infer the failure category and code from the failure text and optional structured status.
  *
  * @param text The failure text.
  * @param contractCode The resolved contract code, if any.
+ * @param status The HTTP status attached to the failure, if any.
+ * @param name The error name (`AbortError` is a network failure regardless of text).
  * @returns The category and optional code.
  */
-function classifyText(text: string, contractCode: ContractErrorCode | undefined): ClassifiedText {
+function classifyText(text: string, contractCode: ContractErrorCode | undefined, status: number | undefined, name: string): ClassifiedText {
   if (contractCode !== undefined) return { type: 'contract', code: contractCode }
-  if (WALLET_DISMISSAL_PATTERN.test(text)) return { type: 'wallet', code: WALLET_CODES.dismissed }
-  if (WALLET_REJECTION_PATTERN.test(text)) return { type: 'wallet', code: WALLET_CODES.rejected }
+  if (name === ABORT_ERROR_NAME) return { type: 'network', code: NETWORK_CODES.unreachable }
+  // Torn replays fail before a generic not-found lookup, so callers do not reroute a refund.
+  if (TORN_BLOCK_PATTERN.test(text)) return { type: 'state' }
+  return classifyStatus(status) ?? classifyWalletOrSession(text) ?? classifyReadOrNetwork(text)
+}
+
+/**
+ * Classify a structured HTTP status before any text pattern can read a number out of it.
+ *
+ * @param status The HTTP status attached to the failure.
+ * @returns The classified status, or undefined when it needs text classification.
+ */
+function classifyStatus(status: number | undefined): ClassifiedText | undefined {
+  if (status === HTTP_STATUS_NOT_FOUND) return { type: 'lookup' }
+  if (status === HTTP_STATUS_REQUEST_TIMEOUT || status === HTTP_STATUS_GATEWAY_TIMEOUT) {
+    return { type: 'network', code: NETWORK_CODES.timeout }
+  }
+  if (status === HTTP_STATUS_TOO_MANY_REQUESTS) return { type: 'network', code: NETWORK_CODES.rateLimited }
+  if (status === HTTP_STATUS_FORBIDDEN) return { type: 'unknown' }
+  if (status !== undefined && status >= HTTP_STATUS_SERVER_ERROR) return { type: 'network', code: NETWORK_CODES.serverError }
+  return undefined
+}
+
+/**
+ * Classify wallet and session failures from their text.
+ *
+ * @param text The failure text.
+ * @returns The classified failure, or undefined for another category.
+ */
+function classifyWalletOrSession(text: string): ClassifiedText | undefined {
+  if (
+    WALLET_DISMISSAL_PATTERN.test(text) ||
+    BARE_WALLET_DISMISSAL_PATTERN.test(text) ||
+    (WALLET_CANCELLATION_PATTERN.test(text) && (WALLET_CONTEXT_PATTERN.test(text) || WALLET_REQUEST_PATTERN.test(text)))
+  ) {
+    return { type: 'wallet', code: WALLET_CODES.dismissed }
+  }
+  if (BARE_WALLET_REJECTION_PATTERN.test(text) || (WALLET_REJECTION_PATTERN.test(text) && WALLET_CONTEXT_PATTERN.test(text))) {
+    return { type: 'wallet', code: WALLET_CODES.rejected }
+  }
   if (SESSION_NOT_INITIALIZED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.notInitialized }
   if (SESSION_EXPIRED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.expired }
   if (SESSION_DISCONNECTED_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.disconnected }
   if (SESSION_NO_SIGNER_PATTERN.test(text)) return { type: 'session', code: SESSION_CODES.noSigner }
+  return undefined
+}
+
+/**
+ * Classify read, block, and network failures from their text.
+ *
+ * @param text The failure text.
+ * @returns The classified failure; unknown when no pattern matches.
+ */
+function classifyReadOrNetwork(text: string): ClassifiedText {
   if (HTTP_NOT_FOUND_PATTERN.test(text) || NOT_FOUND_PATTERN.test(text)) return { type: 'lookup' }
   if (NETWORK_TIMEOUT_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.timeout }
   if (NETWORK_RATE_LIMIT_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.rateLimited }
   if (NETWORK_SERVER_ERROR_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.serverError }
-  if (NETWORK_PATTERN.test(text)) return { type: 'network', code: NETWORK_CODES.unreachable }
+  if (NETWORK_BROWSER_PATTERN.test(text) || NETWORK_ABORT_PATTERN.test(text) || NETWORK_SOCKET_PATTERN.test(text)) {
+    return { type: 'network', code: NETWORK_CODES.unreachable }
+  }
   return { type: 'unknown' }
 }
 
@@ -415,7 +499,8 @@ export function classifyError(error: unknown, context: SdkErrorContext = {}): Sd
   const message = error instanceof Error ? error.message : String(error)
   const led = logicDetails(error)
   const text = led?.message ?? message
-  const classified = classifyText(text, contractErrorCodeFor(text))
+  const name = error instanceof Error ? error.name : ''
+  const classified = classifyText(text, contractErrorCodeFor(text), httpStatus(error), name)
   const txId = context.txId ?? led?.txId
   const options = classifyOptions(context, txId, led, error)
   return classified.code === undefined

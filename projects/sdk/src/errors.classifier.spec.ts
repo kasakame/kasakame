@@ -167,6 +167,55 @@ describe('classifyError', () => {
     expect(classifyError(new Error('socket hang up')).type).toBe('network')
   })
 
+  it('classifies browser fetch failures and aborts as network', () => {
+    expect(classifyError(new Error('Failed to fetch')).code).toBe('unreachable')
+    expect(classifyError(new Error('Load failed')).code).toBe('unreachable')
+    expect(classifyError(new Error('NetworkError when attempting to fetch resource.')).code).toBe('unreachable')
+    expect(classifyError(new Error('The operation was aborted.')).code).toBe('unreachable')
+  })
+
+  it('inspects structured HTTP statuses before text patterns', () => {
+    expect(classifyError(Object.assign(new Error('pc=404'), { status: 404 })).type).toBe('lookup')
+    expect(classifyError(Object.assign(new Error('boom'), { statusCode: 429 })).code).toBe('rate-limited')
+    expect(classifyError(Object.assign(new Error('boom'), { response: { status: 503 } })).code).toBe('server-error')
+    expect(classifyError(Object.assign(new Error('boom'), { response: { statusCode: 408 } })).code).toBe('timeout')
+    expect(classifyError(Object.assign(new Error('boom'), { status: 504 })).code).toBe('timeout')
+    expect(classifyError(Object.assign(new Error('User denied'), { status: 403 })).type).toBe('unknown')
+    expect(classifyError(Object.assign(new Error('boom'), { status: 302 })).type).toBe('unknown')
+  })
+
+  it('ignores arbitrary numbers outside an HTTP status context', () => {
+    expect(classifyError(new Error('pc=404')).type).toBe('unknown')
+    expect(classifyError(new Error('app 500')).type).toBe('unknown')
+    expect(classifyError(new Error('error 429')).type).toBe('unknown')
+    expect(classifyError(new Error('HTTP 404')).type).toBe('lookup')
+    expect(classifyError(new Error('statusCode: 429')).code).toBe('rate-limited')
+    expect(classifyError(Object.assign(new Error('boom'), { status: '404' })).type).toBe('unknown')
+    expect(classifyError(Object.assign(new Error('boom'), { status: 404.5 })).type).toBe('unknown')
+  })
+
+  it('does not classify algod or HTTP 403 text as wallet rejections', () => {
+    expect(classifyError(new Error('transaction rejected')).type).toBe('unknown')
+    expect(classifyError(new Error('HTTP 403 Permission Denied')).type).toBe('unknown')
+    expect(classifyError(new Error('logic eval error: transaction rejected')).type).toBe('unknown')
+    expect(classifyError(new Error('Request rejected')).type).toBe('unknown')
+    expect(classifyError(new Error('algod: request rejected')).type).toBe('unknown')
+    expect(classifyError(new Error('denied')).type).toBe('unknown')
+    expect(classifyError(new Error('User canceled the request')).code).toBe('dismissed')
+    expect(classifyError(new Error('Request cancelled')).code).toBe('dismissed')
+  })
+
+  it('recognizes bare rejections, named aborts, and wallet aborts', () => {
+    expect(classifyError(new Error('rejected')).code).toBe('rejected')
+    expect(classifyError(new Error('canceled')).code).toBe('dismissed')
+    expect(classifyError(Object.assign(new Error(''), { name: 'AbortError' })).code).toBe('unreachable')
+    expect(classifyError(new Error('Signing aborted by user')).code).toBe('dismissed')
+  })
+
+  it('classifies a torn indexer block as state', () => {
+    expect(classifyError(new Error('pledge call X not found in its round block')).type).toBe('state')
+  })
+
   it('classifies wallet rejections, dismissals, and session variants', () => {
     expect(classifyError(new Error('Transaction rejected by user')).type).toBe('wallet')
     expect(classifyError(new Error('Sign denied')).type).toBe('wallet')

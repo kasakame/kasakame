@@ -1,3 +1,4 @@
+import { registerSessionReset } from '../runtime/session-cache.js'
 import type { CampaignViewModel } from './view.js'
 
 /** Last good base list (pledge-free view models), for instant paint across navigations. */
@@ -20,6 +21,8 @@ export function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSecon
  * @param result.nowSeconds Chain timestamp.
  */
 export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void {
+  // Register on use, not at module load, so `sideEffects: false` cannot drop the reset.
+  registerSessionReset(clearCachedCampaigns)
   cachedList = result
 }
 

@@ -22,7 +22,7 @@ configureSdk({
 })
 ```
 
-An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
+An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
 
@@ -55,7 +55,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
 | `registerCampaign` | `RegisterCampaignResult` | Retries registration for an existing app; returns `SkippedResult` (`no-registry` or `already-registered`) when no work is needed. |
 | `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. |
-| `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`). |
+| `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |
 | `claim` | `WriteConfirmation` | Pays creator `paidIn - paidOut`. |
 | `deleteCampaign` | `WriteConfirmation` | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if unconfigured; `unregister` no-ops if unregistered). |
 | `settleOpen` | `WriteConfirmation` | Permissionless settlement for a failed/cap-saturated live campaign whose creator is gone. |
@@ -70,7 +70,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
 
-`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures without matching prose.
+`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from structured HTTP statuses and stable message patterns.
 
 | `SdkErrorType` | Meaning | Log level |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/
 | `session` | Wallet session missing, expired, or disconnected (`SESSION_CODES`) | `warn` |
 | `network` | Node/indexer unreachable, timeout, rate-limited, or server error (`NETWORK_CODES`) | `error` |
 | `registry` | Registry expects another Campaign program hash (`REGISTRY_CODES`) | `error` |
-| `state` | Missing or malformed on-chain state (`STATE_CODES`) | `error` |
+| `state` | Missing or malformed on-chain state, including torn indexer block replays (`STATE_CODES` or codeless) | `error` |
 | `unknown` | Unclassified failure (codeless) | `error` |
 
 Internal wrapper boundaries: `read` and `submit` log final failures and throw; `send` and `retryOnStaleProof` return `{ value } | { error }` so callers can handle skips or reroutes.
