@@ -39,6 +39,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setCliLogLevel(undefined)
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -127,6 +128,7 @@ describe('runCampaigns', () => {
   })
 
   it('keeps actions when --address selects a mnemonic account', async () => {
+    vi.stubEnv('KASAKAME_MNEMONIC', 'test phrase')
     mnemonicAddressMock.mockResolvedValue(VALID_ADDRESS)
     sdkMocks.fetchCampaignHeader.mockResolvedValue(header({ creator: VALID_ADDRESS, raisedMicroAlgos: 0n }))
 

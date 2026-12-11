@@ -196,6 +196,22 @@ describe('configureNetwork', () => {
     }).toThrow('ALGOD_PORT must be a port between 1 and 65535')
   })
 
+  it('rejects an invalid indexer URL and port', () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://algod')
+    vi.stubEnv('INDEXER_SERVER', 'not a url')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('INDEXER_SERVER must be an http(s) URL')
+
+    vi.stubEnv('INDEXER_SERVER', 'http://indexer')
+    vi.stubEnv('INDEXER_PORT', 'abc')
+
+    expect(() => {
+      configureNetwork(options({ network: 'custom', signer: 'mnemonic', vaultAppId: 7n }))
+    }).toThrow('INDEXER_PORT must be a port between 1 and 65535')
+  })
+
   it('accepts https custom servers', () => {
     vi.stubEnv('ALGOD_SERVER', 'https://algod')
     vi.stubEnv('INDEXER_SERVER', 'https://indexer')

@@ -2,6 +2,7 @@ import type * as Sdk from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
+import { FINAL_DAY_GOAL_MESSAGE } from './shared/error-messages.js'
 import type { FakeContext } from './test-fixtures.js'
 import { HEADER, WALLET, commandContext, commandContextWithoutAppId, leaf } from './test-fixtures.js'
 import { runWithdraw } from './withdraw.js'
@@ -138,9 +139,7 @@ describe('runWithdraw', () => {
     sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
 
-    await expect(runWithdraw(ctx({ command: 'withdraw' }))).rejects.toThrow(
-      'Pledge #0 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
-    )
+    await expect(runWithdraw(ctx({ command: 'withdraw' }))).rejects.toThrow(FINAL_DAY_GOAL_MESSAGE)
     expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
   })
 
@@ -153,9 +152,7 @@ describe('runWithdraw', () => {
     sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1_000_000n)])
 
-    await expect(runWithdraw(ctx({ command: 'withdraw', all: true }))).rejects.toThrow(
-      'Pledge #1 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
-    )
+    await expect(runWithdraw(ctx({ command: 'withdraw', all: true }))).rejects.toThrow(FINAL_DAY_GOAL_MESSAGE)
     expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
   })
 
@@ -207,9 +204,7 @@ describe('runWithdraw', () => {
     sdkMocks.fetchChainTimestamp.mockResolvedValue(20_000n)
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 3_000_000n)])
 
-    await expect(runWithdraw(ctx({ command: 'withdraw', dryRun: true }))).rejects.toThrow(
-      'Pledge #0 cannot be withdrawn in the final day: campaign 1 would drop below its 10 ALGO goal',
-    )
+    await expect(runWithdraw(ctx({ command: 'withdraw', dryRun: true }))).rejects.toThrow(FINAL_DAY_GOAL_MESSAGE)
     expect(console.log).not.toHaveBeenCalledWith('Would withdraw pledge #0 (3 ALGO).')
     expect(sdkMocks.cancelPledge).not.toHaveBeenCalled()
   })

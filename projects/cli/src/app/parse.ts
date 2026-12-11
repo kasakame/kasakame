@@ -211,6 +211,20 @@ function parseSigner(value: string | undefined, command: CommandName, network: N
   return signer
 }
 
+/**
+ * Bound an application id to the AVM's uint64 range.
+ *
+ * @param appId Parsed application id.
+ * @param name Option name for the error message.
+ * @returns The validated application id.
+ */
+function assertUint64(appId: bigint, name: string): bigint {
+  if (appId > MAX_UINT64) {
+    throw new Error(`${name} must be at most ${MAX_UINT64.toString()}`)
+  }
+  return appId
+}
+
 function parsePositiveAppId(value: string, name: string): bigint {
   if (!/^\d+$/u.test(value)) {
     throw new Error(`${name} must be a positive integer`)
@@ -219,21 +233,14 @@ function parsePositiveAppId(value: string, name: string): bigint {
   if (appId <= 0n) {
     throw new Error(`${name} must be a positive integer`)
   }
-  if (appId > MAX_UINT64) {
-    throw new Error(`${name} must be at most ${MAX_UINT64.toString()}`)
-  }
-  return appId
+  return assertUint64(appId, name)
 }
 
 function parseRegistryAppId(value: string): bigint {
   if (!/^\d+$/u.test(value)) {
     throw new Error('--registry must be a non-negative integer')
   }
-  const appId = BigInt(value)
-  if (appId > MAX_UINT64) {
-    throw new Error(`--registry must be at most ${MAX_UINT64.toString()}`)
-  }
-  return appId
+  return assertUint64(BigInt(value), '--registry')
 }
 
 function parsePledge(value: string): number {

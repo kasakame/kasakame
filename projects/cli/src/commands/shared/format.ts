@@ -32,7 +32,7 @@ export function describeStatus(header: CampaignHeader, status: CampaignStatus): 
  * @param refund Whether the vault can still pay refunds.
  * @returns The action label.
  */
-export function pledgeAction(header: CampaignHeader, status: CampaignStatus, refund: RefundState = 'available'): string {
+export function pledgeAction(header: CampaignHeader, status: CampaignStatus, refund: RefundState): string {
   if (status === 'successful') return '-'
   if (header.deleted && status === 'open') return 'window closed'
   if (status === 'open') return 'withdraw'

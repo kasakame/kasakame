@@ -15,12 +15,12 @@ Or run one-off with `npx @kasakame/cli --help`.
 
 ## Commands
 
-Every command exits non-zero on failure. All write commands support `--dry-run` (prints the plan without submitting; opens the signer only to read its address) and reject invalid campaign states before prompting the wallet. After a confirmed write, the CLI prints the confirmed round, transaction ID, and Lora explorer link (TestNet and LocalNet).
+Every command exits non-zero on failure. All write commands support `--dry-run` (prints the plan without submitting; opens the signer only to read its address) and reject invalid campaign states before any signing prompt. After a confirmed write, the CLI prints the confirmed round, transaction ID, and Lora explorer link (TestNet and LocalNet).
 
 | Command | Role | Key rules |
 | --- | --- | --- |
-| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands for the active signer; `--address` is read-only with a wallet signer and selects the account with a mnemonic signer. Keeps readable campaigns when individual pledge reads fail and notes skipped counts (exits non-zero if all reads fail). |
-| `campaigns` | Read | Lists campaigns created by the signer (or `--address`; read-only with a wallet signer, account selection with a mnemonic signer). Keeps readable campaigns when individual reads fail and notes skipped counts (exits non-zero if all reads fail). |
+| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands for the active signer; `--address` is read-only unless a mnemonic signer is configured, where it selects the account. Keeps readable campaigns when individual pledge reads fail and notes skipped counts (exits non-zero if all reads fail). |
+| `campaigns` | Read | Lists campaigns created by the signer (or `--address`; read-only unless a mnemonic signer is configured, where it selects the account). Keeps readable campaigns when individual reads fail and notes skipped counts (exits non-zero if all reads fail). |
 | `refund <appId>` | Backer write | Refunds live pledges from a failed campaign (before or after delete). Rejects a missing vault box or closed refund window before opening the wallet. Requires `--pledge <k>` or `--all` if > 1 live pledge; reports partial failures and continues remaining pledges. |
 | `withdraw <appId>` | Backer write | Cancels live pledges while open before deadline (subject to final-day goal protection, checked before signing). Same `--pledge`/`--all` and partial-failure rules as `refund`. |
 | `claim <appId>` | Creator write | Claims `paidIn - paidOut` after deadline on a funded campaign (creator only, once). |
@@ -39,7 +39,7 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 | `--vault <appId>` | reads, writes | ClaimsVault app ID as a uint64 (required off TestNet) |
 | `--registry <appId>` | reads, writes | Registry app ID as a uint64 (optional off TestNet; omit to scan vault boxes only) |
 | `--mnemonic-file <path>` | mnemonic signer | Phrase file (otherwise `KASAKAME_MNEMONIC`) |
-| `--address <address>` | reads, mnemonic signer | Inspect an address read-only with a wallet signer, or select the account for a 24-word mnemonic |
+| `--address <address>` | reads, mnemonic signer | Inspect an address read-only, or select the account when a mnemonic signer is configured |
 | `--pledge <position>` | `refund`, `withdraw` | Target one 0-based live pledge (mutually exclusive with `--all`) |
 | `--all` | `refund`, `withdraw` | Target every live pledge |
 | `--dry-run` | all writes | Print plan without submitting |
@@ -55,7 +55,7 @@ TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `
 | --- | --- | --- |
 | `testnet` | AlgoKit TestNet defaults (AlgoNode) | Built in |
 | `localnet` | `http://localhost:4001`, indexer `8980` | `--vault` required, `--registry` optional |
-| `custom` | `ALGOD_SERVER`, `INDEXER_SERVER` (validated http(s) URLs; optional `*_PORT`, `*_TOKEN`) | `--vault` required, `--registry` optional |
+| `custom` | `ALGOD_SERVER`, `INDEXER_SERVER` (validated http(s) URLs; optional `*_PORT` 1–65535, `*_TOKEN`) | `--vault` required, `--registry` optional |
 
 ## Signers, errors, and diagnostics
 

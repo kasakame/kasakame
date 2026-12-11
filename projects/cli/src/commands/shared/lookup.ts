@@ -87,6 +87,10 @@ export async function resolveAddress(options: CliOptions, inspect = true): Promi
   return session === undefined ? undefined : { address: session.address, walletName: session.walletName }
 }
 
+function hasMnemonic(options: CliOptions): boolean {
+  return options.mnemonicFile !== undefined || Boolean(process.env.KASAKAME_MNEMONIC?.trim())
+}
+
 /**
  * Resolve the address a read should inspect and whether its signer can act.
  *
@@ -94,12 +98,32 @@ export async function resolveAddress(options: CliOptions, inspect = true): Promi
  * @returns The address to read and whether it came from an actionable signer.
  */
 export async function readAddress(options: CliOptions): Promise<ReadAddress> {
-  const actionable = options.address === undefined || options.signer === 'mnemonic'
+  const actionable = options.address === undefined || (options.signer === 'mnemonic' && hasMnemonic(options))
   const resolved = await resolveAddress(options, !actionable)
   if (resolved === undefined) {
     throw new Error('No active wallet session. Run `kasakame login` first, or pass --address')
   }
   return { address: resolved.address, actionable }
+}
+
+/** A campaign's header, derived status, and the chain timestamp used to derive it. */
+export interface CampaignRead {
+  header: CampaignHeader
+  status: CampaignStatus
+  nowSeconds: bigint
+}
+
+/**
+ * Read a campaign's header, derived status, and the chain timestamp used to derive it.
+ *
+ * @param appId Campaign application id.
+ * @param network The active network for the error message.
+ * @returns The campaign read.
+ */
+export async function readCampaign(appId: bigint, network: string): Promise<CampaignRead> {
+  const header = await campaignHeader(appId, network)
+  const nowSeconds = await fetchChainTimestamp()
+  return { header, status: campaignStatus(header, nowSeconds), nowSeconds }
 }
 
 /**
@@ -127,6 +151,7 @@ export async function listCampaignEntries(): Promise<CampaignList> {
     }
   }
   if (entries.length === 0 && firstFailure !== undefined) throw firstFailure
+  // Campaign ids come from a Set, so the comparator never sees equal ids.
   entries.sort((a, b) => (a.header.id < b.header.id ? -1 : 1))
   return { entries, failedCount, nowSeconds }
 }

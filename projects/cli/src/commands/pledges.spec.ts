@@ -9,7 +9,7 @@ const sdkMocks = vi.hoisted(() => ({
   fetchCampaignIds: vi.fn<(...args: unknown[]) => unknown>(),
   fetchCampaignHeader: vi.fn<(id: bigint) => Promise<Sdk.CampaignHeader>>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
-  campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
+  campaignStatus: vi.fn<(header: Sdk.CampaignHeader) => Sdk.CampaignStatus>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
   fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
   fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
@@ -40,6 +40,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setCliLogLevel(undefined)
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -161,11 +162,20 @@ describe('runPledges', () => {
     )
   })
 
-  it('wraps a vault box read failure', async () => {
-    sdkMocks.campaignStatus.mockReturnValue('failed')
+  it('keeps readable pledges when one vault read fails', async () => {
+    setCliLogLevel('warn')
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
+    sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
     sdkMocks.fetchVaultBox.mockRejectedValue(new Error('algod down'))
 
-    await expect(runPledges(commandContext({ command: 'pledges' }))).rejects.toThrow('Could not read pledges from the indexer: algod down')
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
+    expect(console.log).toHaveBeenCalledWith('Note: 1 campaign could not be read from the indexer; results may be incomplete.')
+    expect(console.error).toHaveBeenCalledWith(
+      '[cli:warn] campaign.read.failed {"appId":"2","error":{"name":"Error","message":"algod down"}}',
+    )
   })
 
   it('reports no live pledges', async () => {
@@ -191,12 +201,23 @@ describe('runPledges', () => {
   it('keeps actions when --address selects a mnemonic account', async () => {
     mnemonicAddressMock.mockResolvedValue(VALID_ADDRESS)
 
-    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic' }))).toBe(0)
+    expect(
+      await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic', mnemonicFile: '/tmp/mnemonic' })),
+    ).toBe(0)
 
-    expect(mnemonicAddressMock).toHaveBeenCalledWith(undefined, undefined, VALID_ADDRESS)
+    expect(mnemonicAddressMock).toHaveBeenCalledWith('/tmp/mnemonic', undefined, VALID_ADDRESS)
     expect(sdkMocks.fetchMyLeaves).toHaveBeenCalledWith(1n, VALID_ADDRESS)
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+withdraw$/u))
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Read-only view'))
+  })
+
+  it('keeps --address read-only when no mnemonic is supplied', async () => {
+    vi.stubEnv('KASAKAME_MNEMONIC', '')
+
+    expect(await runPledges(commandContext({ command: 'pledges', address: VALID_ADDRESS, signer: 'mnemonic' }))).toBe(0)
+
+    expect(mnemonicAddressMock).not.toHaveBeenCalled()
+    expect(console.log).toHaveBeenCalledWith("Read-only view; withdraw and refund need the pledge owner's wallet.")
   })
 
   it('hides pledge actions in a read-only view with several pledges', async () => {

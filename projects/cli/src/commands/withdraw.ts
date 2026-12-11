@@ -1,10 +1,10 @@
 import { FINAL_DAY_SECONDS } from '@kasakame/constants'
 import type { BackerLeaf, CampaignHeader } from '@kasakame/sdk'
-import { campaignStatus, cancelPledge, fetchChainTimestamp } from '@kasakame/sdk'
+import { cancelPledge } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
-import { formatAlgo } from './shared/format.js'
+import { FINAL_DAY_GOAL_MESSAGE } from './shared/error-messages.js'
 import { spendLeaves } from './shared/leaves.js'
-import { campaignHeader, requireAppId } from './shared/lookup.js'
+import { readCampaign, requireAppId } from './shared/lookup.js'
 
 /**
  * Withdraw every live pledge of an open campaign, one wallet approval per pledge; `--pledge` picks one and `--all` takes every one.
@@ -15,9 +15,7 @@ import { campaignHeader, requireAppId } from './shared/lookup.js'
 export async function runWithdraw(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'withdraw')
-  const header = await campaignHeader(appId, options.network)
-  const nowSeconds = await fetchChainTimestamp()
-  const status = campaignStatus(header, nowSeconds)
+  const { header, status, nowSeconds } = await readCampaign(appId, options.network)
   if (status === 'failed') {
     throw new Error(`Campaign ${appId.toString()} already failed; use \`kasakame refund\` instead`)
   }
@@ -36,6 +34,7 @@ export async function runWithdraw(context: CommandContext): Promise<number> {
   )
 }
 
+// Mirrors Campaign.cancelPledge's final-day guard; keep in sync with docs/campaign.md.
 function assertFinalDayGoalProtection(header: CampaignHeader, nowSeconds: bigint, leaves: BackerLeaf[]): void {
   if (header.raisedMicroAlgos < header.goalMicroAlgos) return
   if (nowSeconds + BigInt(FINAL_DAY_SECONDS) < header.deadlineSeconds) return
@@ -43,9 +42,7 @@ function assertFinalDayGoalProtection(header: CampaignHeader, nowSeconds: bigint
   let raised = header.raisedMicroAlgos
   for (const leaf of leaves) {
     if (leaf.amount > raised - header.goalMicroAlgos) {
-      throw new Error(
-        `Pledge #${String(leaf.position)} cannot be withdrawn in the final day: campaign ${header.id.toString()} would drop below its ${formatAlgo(header.goalMicroAlgos)} ALGO goal`,
-      )
+      throw new Error(FINAL_DAY_GOAL_MESSAGE)
     }
     raised -= leaf.amount
   }

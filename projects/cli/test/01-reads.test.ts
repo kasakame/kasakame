@@ -100,6 +100,18 @@ describe('CLI reads (localnet)', () => {
     expect(result.stdout).not.toContain('Use --all')
   })
 
+  test('CLI-011b pledges --address with a mnemonic stays actionable', { tags: ['happy', 'always'] }, async () => {
+    const result = await runCli(['pledges', '--address', backer.address], {
+      mnemonic: backer.mnemonic,
+      vaultAppId: stack.vaultAppId,
+      registryAppId: stack.registryAppId,
+    })
+    expectCliOk(result)
+    expect(result.stdout).toContain(`Live pledges by ${backer.address} on localnet:`)
+    expect(result.stdout).toContain('withdraw --pledge 0')
+    expect(result.stdout).not.toContain('Read-only view')
+  })
+
   test('CLI-012 pledges with no leaves prints the empty message', { tags: ['happy', 'always'] }, async () => {
     const result = await runCli(['pledges'], {
       mnemonic: stranger.mnemonic,
@@ -141,6 +153,20 @@ describe('CLI reads (localnet)', () => {
     expect(result.stdout).toContain("Read-only view; claim and delete need the creator's wallet.")
     expect(result.stdout).toContain(successfulId.toString())
     expect(result.stdout).not.toMatch(/successful\s+claim/u)
+  })
+
+  test('CLI-014b campaigns --address with a mnemonic stays actionable', { tags: ['happy', 'always'] }, async () => {
+    const result = await runCli(['campaigns', '--address', creator.address], {
+      mnemonic: creator.mnemonic,
+      vaultAppId: stack.vaultAppId,
+      registryAppId: stack.registryAppId,
+    })
+    expectCliOk(result)
+    expect(result.stdout).toContain(`Campaigns created by ${creator.address} on localnet:`)
+    expect(result.stdout).toMatch(
+      new RegExp(`^${successfulId.toString()}\\s+CLI successful campaign\\s+successful\\s+1 / 1 ALGO\\s+.*\\s+claim$`, 'mu'),
+    )
+    expect(result.stdout).not.toContain('Read-only view')
   })
 
   test('CLI-015 campaigns with no matches prints the empty message', { tags: ['happy', 'always'] }, async () => {

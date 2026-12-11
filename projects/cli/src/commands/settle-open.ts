@@ -1,6 +1,6 @@
-import { campaignStatus, fetchChainTimestamp, settleOpen } from '@kasakame/sdk'
+import { settleOpen } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
-import { campaignHeader, requireAppId } from './shared/lookup.js'
+import { readCampaign, requireAppId } from './shared/lookup.js'
 import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
 
 /**
@@ -12,11 +12,10 @@ import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT
 export async function runSettleOpen(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'settle-open')
-  const header = await campaignHeader(appId, options.network)
+  const { header, status } = await readCampaign(appId, options.network)
   if (header.deleted) {
     throw new Error(`Campaign ${appId.toString()} was already deleted; deleting a failed campaign settles its vault box`)
   }
-  const status = campaignStatus(header, await fetchChainTimestamp())
   if (status === 'open') {
     throw new Error(`Campaign ${appId.toString()} is still open; there is nothing to settle`)
   }

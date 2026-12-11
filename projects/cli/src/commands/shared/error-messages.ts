@@ -2,6 +2,8 @@ import type { SdkErrorCode } from '@kasakame/sdk'
 import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, SdkError, WALLET_CODES } from '@kasakame/sdk'
 import type { CliOptions, CommandName } from '../../options.js'
 
+export const FINAL_DAY_GOAL_MESSAGE = 'That withdrawal would drop the campaign below its goal in the final day.'
+
 const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.campaignIsNotOpen]: 'The campaign is no longer open.',
   [CONTRACT_CODES.campaignIsNotRefundable]: 'The campaign is not refundable.',
@@ -13,7 +15,7 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.refundWindowClosed]: 'The refund window has closed.',
   [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
   [CONTRACT_CODES.campaignReachedMaximumSize]: 'The campaign is full and cannot accept more pledges.',
-  [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: 'That withdrawal would drop the campaign below its goal in the final day.',
+  [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: FINAL_DAY_GOAL_MESSAGE,
   [CONTRACT_CODES.campaignAlreadyRegistered]: 'The campaign is already registered.',
   [CONTRACT_CODES.campaignNotRegistered]: 'The campaign is not registered with the official registry.',
   [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'The campaign is not registered with the official registry.',

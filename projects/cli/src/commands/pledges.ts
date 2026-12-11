@@ -23,14 +23,13 @@ export async function runPledges(context: CommandContext): Promise<number> {
 
   let result: { rows: string[][]; multiple: boolean; failed: number }
   let failedCount: number
-  let allLeafReadsFailed: boolean
+  let allCampaignReadsFailed: boolean
   try {
     const listed = await listCampaignEntries()
-    const refundWindow =
-      !readOnly && listed.entries.some(({ status }) => status === 'failed') ? (await fetchVaultConfig()).window : undefined
+    const refundWindow = !readOnly && listed.entries.some(({ status }) => status === 'failed') ? (await fetchVaultConfig()).window : 0n
     result = await pledgeRows(listed.entries, address, readOnly, listed.nowSeconds, refundWindow)
     failedCount = listed.failedCount + result.failed
-    allLeafReadsFailed = listed.entries.length > 0 && result.failed === listed.entries.length
+    allCampaignReadsFailed = listed.entries.length > 0 && result.failed === listed.entries.length
   } catch (error) {
     throw Object.assign(new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`), { cause: error })
   }
@@ -40,7 +39,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
 
   printTable(
     `Live pledges by ${address} on ${options.network}`,
-    allLeafReadsFailed
+    allCampaignReadsFailed
       ? `Could not read live pledges by ${address} on ${options.network}.`
       : `No live pledges by ${address} on ${options.network}.`,
     headers,
@@ -51,7 +50,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
     console.log('Use --all to act on every pledge.')
   }
   printSkippedCampaignsNote(failedCount)
-  return allLeafReadsFailed ? 1 : 0
+  return allCampaignReadsFailed ? 1 : 0
 }
 
 async function pledgeRows(
@@ -59,41 +58,66 @@ async function pledgeRows(
   address: string,
   readOnly: boolean,
   nowSeconds: bigint,
-  refundWindow: bigint | undefined,
+  refundWindow: bigint,
 ): Promise<{ rows: string[][]; multiple: boolean; failed: number }> {
   const rows: string[][] = []
   let multiple = false
   let failed = 0
-  for (const { header, status } of entries) {
-    let leaves: BackerLeaf[]
-    try {
-      leaves = await fetchMyLeaves(header.id, address)
-    } catch (error) {
+  for (const entry of entries) {
+    const context = await readPledgeContext(entry, address, readOnly, nowSeconds, refundWindow)
+    if (context === undefined) {
       failed += 1
-      logCli('warn', 'campaign.read.failed', { appId: header.id.toString(), error })
       continue
     }
-    if (leaves.length === 0) continue
-    if (!readOnly && leaves.length > 1) multiple = true
-
-    const refund: RefundState =
-      !readOnly && status === 'failed' && refundWindow !== undefined
-        ? await readRefundState(header.id, nowSeconds, refundWindow)
-        : 'available'
-    for (const leaf of leaves) {
+    if (context.leaves.length === 0) continue
+    if (!readOnly && context.leaves.length > 1) multiple = true
+    for (const leaf of context.leaves) {
       rows.push(
         pledgeRow({
-          header,
-          status,
+          header: entry.header,
+          status: entry.status,
           leaf,
           actionable: !readOnly,
-          multiple: leaves.length > 1,
-          refund,
+          multiple: context.leaves.length > 1,
+          refund: context.refund,
         }),
       )
     }
   }
   return { rows, multiple, failed }
+}
+
+interface PledgeContext {
+  leaves: BackerLeaf[]
+  refund: RefundState
+}
+
+async function readPledgeContext(
+  entry: CampaignEntry,
+  address: string,
+  readOnly: boolean,
+  nowSeconds: bigint,
+  refundWindow: bigint,
+): Promise<PledgeContext | undefined> {
+  let leaves: BackerLeaf[]
+  try {
+    leaves = await fetchMyLeaves(entry.header.id, address)
+  } catch (error) {
+    logCampaignReadFailure(entry.header.id, error)
+    return undefined
+  }
+  if (leaves.length === 0) return { leaves, refund: 'available' }
+  if (readOnly || entry.status !== 'failed') return { leaves, refund: 'available' }
+  try {
+    return { leaves, refund: await readRefundState(entry.header.id, nowSeconds, refundWindow) }
+  } catch (error) {
+    logCampaignReadFailure(entry.header.id, error)
+    return undefined
+  }
+}
+
+function logCampaignReadFailure(appId: bigint, error: unknown): void {
+  logCli('warn', 'campaign.read.failed', { appId: appId.toString(), error })
 }
 
 interface PledgeRow {

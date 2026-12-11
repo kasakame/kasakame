@@ -167,9 +167,7 @@ describe('runRefund', () => {
     sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
     sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 500n, registryAppId: 1n, sweepTarget: 'SWEEP' })
 
-    await expect(runRefund(ctx())).rejects.toThrow(
-      'Refund window for campaign 1 closed on 1970-01-01 00:25 UTC; there is nothing to refund',
-    )
+    await expect(runRefund(ctx())).rejects.toThrow('The refund window has closed. Campaign 1 was refundable until 1970-01-01 00:25 UTC.')
     expect(lastContext.session).not.toHaveBeenCalled()
     expect(sdkMocks.refund).not.toHaveBeenCalled()
   })

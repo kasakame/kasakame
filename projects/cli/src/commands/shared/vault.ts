@@ -25,6 +25,20 @@ export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxV
 }
 
 /**
+ * The refund window end when it has already passed, or undefined while refunds remain open.
+ *
+ * @param box The campaign's vault box.
+ * @param nowSeconds Current chain timestamp.
+ * @param window The vault's configured refund window in seconds.
+ * @returns The window end when expired, otherwise undefined.
+ */
+export function expiredRefundEndsAt(box: VaultBoxView, nowSeconds: bigint, window: bigint): bigint | undefined {
+  if (box.status !== VAULT_BOX_STATUS_FAILED) return undefined
+  const endsAt = refundWindowEndsAt(box.settledAt, window)
+  return nowSeconds > endsAt ? endsAt : undefined
+}
+
+/**
  * Read a failed campaign's refund availability from its vault box and the configured window.
  *
  * @param appId Campaign application id.
@@ -35,8 +49,7 @@ export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxV
 export async function readRefundState(appId: bigint, nowSeconds: bigint, window: bigint): Promise<RefundState> {
   const box = await fetchVaultBoxOrUndefined(appId)
   if (box === undefined) return 'missing'
-  if (box.status !== VAULT_BOX_STATUS_FAILED) return 'available'
-  return nowSeconds > refundWindowEndsAt(box.settledAt, window) ? 'expired' : 'available'
+  return expiredRefundEndsAt(box, nowSeconds, window) === undefined ? 'available' : 'expired'
 }
 
 export interface VaultWrite {
