@@ -10,14 +10,38 @@ export type FailedAction = 'pledge' | 'create' | 'transaction'
 // Connect-flow dismissals (verified against the vendor bundles): closing the wallet popup rejects `connect()` with one of these.
 const DISMISSAL_PATTERN = /closed by user|cancelled by user|modal_closed/iu
 
-/** Wallet rejection copy shared by sign-in and upload flows. */
-export const WALLET_REJECTION_COPY = 'Signature rejected in your wallet.'
+/** Wallet cancellation copy shared by sign-in and upload flows. */
+export const WALLET_DISMISSAL_COPY = 'Transaction cancelled.'
 
-/** Session recovery copy shared by detail and create actions. */
+/** Wallet rejection copy; sign-in signatures and action transactions read differently. */
+export const WALLET_REJECTION_COPY = {
+  action: 'Transaction rejected in your wallet.',
+  signIn: 'Signature rejected in your wallet.',
+} as const
+
+/** Session recovery copy shared by detail, create, and upload flows. */
 export const SESSION_COPY = {
+  expired: 'Session expired. Try again.',
   reconnect: 'Wallet session expired. Connect your wallet again to continue.',
   reconnectManually: 'Wallet session expired. Disconnect and reconnect your wallet, then try again.',
 } as const
+
+/** Session recovery instructions for an action button. */
+export interface SessionRecovery {
+  message: string
+  /** True when the wallet bridge is dead and should be disconnected. */
+  disconnect: boolean
+}
+
+/**
+ * Session recovery instructions for a button that needs a live wallet.
+ *
+ * @param hasWallet Whether a wallet is active.
+ * @returns The message and whether to disconnect the wallet.
+ */
+export function sessionRecovery(hasWallet: boolean): SessionRecovery {
+  return { message: hasWallet ? SESSION_COPY.reconnect : SESSION_COPY.reconnectManually, disconnect: hasWallet }
+}
 
 /** Pre-submit copy shared with the contract-code map so forms and chain rejections read the same. */
 export const VALIDATION_COPY = {
@@ -52,6 +76,8 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.alreadyClaimed]: 'This campaign has already been claimed.',
   [CONTRACT_CODES.campaignAlreadyClaimed]: 'This campaign has already been claimed.',
   [CONTRACT_CODES.checkGlobalstateExists]: 'This campaign no longer exists.',
+  [CONTRACT_CODES.unknownPosition]: 'This pledge is no longer part of the campaign. Refresh and try again.',
+  [CONTRACT_CODES.insufficientCampaignBalance]: 'The campaign does not have enough funds for this action right now.',
   [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Please try again.',
   [CONTRACT_CODES.creatorCannotPledgeToTheirOwnCampaign]: 'Creators cannot pledge to their own campaign.',
@@ -66,8 +92,8 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.deadlineTooFar]: VALIDATION_COPY.deadlineTooFar,
   [CONTRACT_CODES.cannotDeleteACampaignWithLivePledges]: 'This campaign still has live pledges, so it cannot be deleted.',
   [CONTRACT_CODES.campaignBalanceOutstanding]: 'This campaign still has funds outstanding.',
-  [WALLET_CODES.rejected]: 'Transaction rejected in your wallet.',
-  [WALLET_CODES.dismissed]: 'Transaction cancelled.',
+  [WALLET_CODES.rejected]: WALLET_REJECTION_COPY.action,
+  [WALLET_CODES.dismissed]: WALLET_DISMISSAL_COPY,
 }
 
 /**
@@ -108,7 +134,7 @@ export function errorMessage(error: unknown, action: FailedAction): string {
 function typeMessage(type: SdkErrorType, action: FailedAction): string {
   switch (type) {
     case 'wallet':
-      return 'Transaction rejected in your wallet.'
+      return WALLET_REJECTION_COPY.action
     case 'session':
       return actionMessage(action)
     case 'lookup':

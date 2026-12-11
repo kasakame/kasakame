@@ -95,7 +95,7 @@ function rethrowWalletRejection(error: unknown): never {
   const classified = classifyError(error)
   if (classified.code !== WALLET_CODES.rejected) throw error
   logError('wallet-sign', error)
-  throw new Error(WALLET_REJECTION_COPY)
+  throw new Error(WALLET_REJECTION_COPY.signIn)
 }
 
 /**

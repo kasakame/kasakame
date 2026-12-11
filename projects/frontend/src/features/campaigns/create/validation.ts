@@ -7,11 +7,12 @@ import {
   MIN_GOAL_MICRO_ALGOS,
   SECONDS_PER_DAY,
 } from '@kasakame/constants'
-import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
+import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { Result } from '../../../lib/errors'
 import { VALIDATION_COPY } from '../../../lib/errors'
-import { formatAlgo, parseAlgoToMicroAlgos } from '../../../lib/format'
+import { formatAlgo } from '../../../lib/format'
 import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
+import { validateAmount } from '../shared/amount'
 
 // Contract durations in days, used for the picker bounds and the deadline check.
 export const MIN_DURATION_DAYS = MIN_CAMPAIGN_DURATION_SECONDS / SECONDS_PER_DAY
@@ -59,7 +60,7 @@ export async function validateCreate(input: {
   deadline: string
   address: string
 }): Promise<Result<ValidatedCreate>> {
-  // Creating without both deployments produces an unregistered campaign that rejects pledges.
+  // Creating without both deployments produces a campaign whose setup can never finish, which rejects pledges.
   if (appIdFromEnv('VITE_REGISTRY_APP_ID') === 0n || appIdFromEnv('VITE_VAULT_APP_ID') === 0n) {
     return { message: 'Campaign creation is unavailable on this deployment. Try again later.' }
   }
@@ -69,27 +70,19 @@ export async function validateCreate(input: {
   if (input.description.trim().length > MAX_DESCRIPTION_CHARS) {
     return { message: `Description must be ${String(MAX_DESCRIPTION_CHARS)} characters or fewer.` }
   }
-  let goalMicroAlgos: bigint
-  try {
-    goalMicroAlgos = parseAlgoToMicroAlgos(input.goal)
-  } catch {
-    return { message: 'Enter a valid goal in ALGO with up to 6 decimals.' }
-  }
-  if (goalMicroAlgos < MIN_GOAL_MICRO_ALGOS) return { message: VALIDATION_COPY.goalBelowMinimum }
-  if (goalMicroAlgos > MAX_GOAL_MICRO_ALGOS) return { message: VALIDATION_COPY.goalTooLarge }
-  let balance: bigint
-  try {
-    balance = await fetchSpendableBalance(input.address)
-  } catch {
-    return { message: 'Could not read your wallet balance. Check your connection and try again.' }
-  }
-  if (balance < CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS) {
-    return {
-      message: `Your wallet needs at least ${formatAlgo(CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS)} ALGO to create a campaign (app storage and fees).`,
-    }
-  }
+  const goalMicroAlgos = await validateAmount(input.goal, input.address, {
+    min: MIN_GOAL_MICRO_ALGOS,
+    minMessage: VALIDATION_COPY.goalBelowMinimum,
+    max: MAX_GOAL_MICRO_ALGOS,
+    maxMessage: VALIDATION_COPY.goalTooLarge,
+    invalidMessage: 'Enter a valid goal in ALGO with up to 6 decimals.',
+    requiredBalance: () => CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS,
+    shortfall: (required) => `Your wallet needs at least ${formatAlgo(required)} ALGO to create a campaign (app storage and fees).`,
+  })
+  if (typeof goalMicroAlgos !== 'bigint') return { message: goalMicroAlgos.message }
+  const chosenDeadline = parseDeadline(input.deadline)
+  if (chosenDeadline === undefined) return { message: 'Choose an end date and time.' }
   const now = await fetchChainTimestamp()
-  const chosenDeadline = parseDeadline(input.deadline) ?? now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)
   const earliestDeadline = now + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS)
   const latestDeadline = now + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY)
   if (chosenDeadline < earliestDeadline) return { message: VALIDATION_COPY.deadlineTooSoon }

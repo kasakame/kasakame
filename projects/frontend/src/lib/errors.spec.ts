@@ -65,7 +65,6 @@ const FALLBACK_CODES: readonly string[] = [
   'disconnected',
   'expired',
   'hash-mismatch',
-  'insufficient-campaign-balance',
   'invalid-array-length-header',
   'invalid-box',
   'invalid-campaign-status',
@@ -120,7 +119,6 @@ const FALLBACK_CODES: readonly string[] = [
   'transaction-type-is-appl',
   'transaction-type-is-pay',
   'unknown-campaign',
-  'unknown-position',
   'unreachable',
   'unregister-app-mismatch',
   'unregister-args-mismatch',
@@ -204,6 +202,12 @@ describe('errorMessage', () => {
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'check-globalstate-exists' }), 'transaction')).toBe(
       'This campaign no longer exists.',
+    )
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'unknown-position' }), 'transaction')).toBe(
+      'This pledge is no longer part of the campaign. Refresh and try again.',
+    )
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'insufficient-campaign-balance' }), 'transaction')).toBe(
+      'The campaign does not have enough funds for this action right now.',
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'campaign-already-claimed' }), 'transaction')).toBe(
       'This campaign has already been claimed.',

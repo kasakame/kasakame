@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
-import { errorMessage, SESSION_COPY } from '../../../lib/errors'
+import { errorMessage, sessionRecovery } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
@@ -220,6 +220,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     // Drop every in-flight read and every piece of state that belonged to the previous campaign.
     lastAppId.current = appId
     latestCoreRequest.current += 1
+    latestWindowRequest.current += 1
     setCampaign(null)
     setNowSeconds(null)
     setWindowInfo(null)
@@ -271,9 +272,10 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       if (lastAppId.current !== appId) return false
       const kind = classifyError(actionError).type
       if (kind === 'session') {
-        // Every action button here requires a connected wallet, so activeWallet is set - and disconnectQuietly tolerates null anyway.
-        void disconnectQuietly(activeWallet)
-        setMessage(SESSION_COPY.reconnect)
+        const recovery = sessionRecovery(Boolean(activeWallet))
+        /* v8 ignore next - action buttons render only with a connected wallet, so this is always true in the UI */
+        if (recovery.disconnect) void disconnectQuietly(activeWallet)
+        setMessage(recovery.message)
       } else {
         setMessage(errorMessage(actionError, 'transaction'))
       }

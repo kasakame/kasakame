@@ -1,5 +1,5 @@
 import { classifyError, WALLET_CODES } from '@kasakame/sdk'
-import { WALLET_REJECTION_COPY } from '../errors'
+import { SESSION_COPY, WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
 import type { SignTxn } from './auth'
 import { clearSession, ensureSession } from './auth'
 import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
@@ -82,7 +82,7 @@ function textField(value: unknown): string | null {
 function requireSession(response: Response): void {
   if (response.status !== HTTP_UNAUTHORIZED) return
   clearSession()
-  throw new Error('Session expired. Try again.')
+  throw new Error(SESSION_COPY.expired)
 }
 
 /**
@@ -93,9 +93,9 @@ function requireSession(response: Response): void {
  * @returns The error to throw.
  */
 function sessionFailure(error: unknown, fallback: string): Error {
-  const { type, code } = classifyError(error)
-  if (type !== 'wallet') return new Error(fallback)
-  return new Error(code === WALLET_CODES.dismissed ? 'Transaction cancelled.' : WALLET_REJECTION_COPY)
+  if (error instanceof Error && error.message === WALLET_REJECTION_COPY.signIn) return error
+  if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY)
+  return new Error(fallback)
 }
 
 /**

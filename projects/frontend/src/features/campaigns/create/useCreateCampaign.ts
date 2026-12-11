@@ -9,7 +9,7 @@ import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/t
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
 import { createFailure, REGISTRATION_FAILURE_COPY, RETRY_FAILURE_COPY } from './failure'
-import type { PendingRegistrationScope } from './pendingRegistration'
+import type { PendingRegistration, PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 import { uploadAttachments } from './upload'
 import {
@@ -47,11 +47,6 @@ function scopeFor(network: string | undefined, address: string): PendingRegistra
   return { network: network ?? '', registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'), address }
 }
 
-/** A created campaign whose setup step did not finish. */
-export interface PendingSetup {
-  appId: bigint
-}
-
 type CreateBusyAction = 'create' | 'retry' | 'delete'
 
 export interface CreateCampaignState {
@@ -70,14 +65,14 @@ export interface CreateCampaignState {
   busy: boolean
   busyAction: CreateBusyAction | null
   message: string | null
-  pendingSetup: PendingSetup | null
+  pendingSetup: PendingRegistration | null
   canSubmit: boolean
   deadlinePreview: string | undefined
   minDeadline: string | undefined
   maxDeadline: string | undefined
   handleSubmit: () => Promise<void>
   handleRetryRegistration: () => Promise<void>
-  handleDeleteUnregistered: () => Promise<void>
+  handleDeletePendingCampaign: () => Promise<void>
   handleDismissRegistration: () => void
 }
 
@@ -99,7 +94,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [chainNow, setChainNow] = useState<bigint | null>(null)
   const [busyAction, setBusyAction] = useState<CreateBusyAction | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [pendingSetup, setPendingSetup] = useState<PendingSetup | null>(null)
+  const [pendingSetup, setPendingSetup] = useState<PendingRegistration | null>(null)
   const deadlineEdited = useRef(false)
 
   const selectImageFile = (file: File | null) => {
@@ -118,6 +113,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     imageFile !== null &&
     description.trim() !== '' &&
     goal.trim() !== '' &&
+    deadline !== '' &&
     busyAction === null &&
     pendingSetup === null &&
     Boolean(activeAddress && transactionSigner)
@@ -149,17 +145,13 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS))
   const maxDeadline = chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY))
 
-  const runCreateAction = async (
-    key: CreateBusyAction,
-    action: () => Promise<void>,
-    fallback?: (error: unknown) => string,
-  ): Promise<void> => {
+  const runCreateAction = async (key: CreateBusyAction, action: () => Promise<void>, fallback?: string): Promise<void> => {
     setBusyAction(key)
     setMessage(null)
     try {
       await action()
     } catch (error) {
-      const failure = createFailure(error, Boolean(activeWallet), fallback?.(error))
+      const failure = createFailure(error, Boolean(activeWallet), fallback)
       if (failure.disconnect && activeWallet) void disconnectQuietly(activeWallet)
       setMessage(failure.message)
     } finally {
@@ -181,8 +173,6 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setMessage(validated.message)
         return
       }
-      // Keep the deadline visible when the chain-time load failed and the user submitted the fallback.
-      if (deadline === '') setDeadline(toDateTimeLocal(validated.chosenDeadline))
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
       const uploaded = await uploadAttachments({
         address: activeAddress,
@@ -230,12 +220,12 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setPendingSetup(null)
         onCreated(appId)
       },
-      () => RETRY_FAILURE_COPY,
+      RETRY_FAILURE_COPY,
     )
   }
 
   // Delete recovery: a campaign whose registration cannot succeed still holds the creator's ALGO.
-  const handleDeleteUnregistered = async () => {
+  const handleDeletePendingCampaign = async () => {
     /* v8 ignore next -- the delete button only renders with a pending app id and a live signer */
     if (!pendingSetup || !activeAddress) return
     await runCreateAction(
@@ -247,7 +237,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setPendingSetup(null)
         setMessage('Campaign deleted. The locked ALGO returns to your wallet.')
       },
-      () => 'Could not delete the campaign. Please try again.',
+      'Could not delete the campaign. Please try again.',
     )
   }
 
@@ -281,7 +271,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     maxDeadline,
     handleSubmit,
     handleRetryRegistration,
-    handleDeleteUnregistered,
+    handleDeletePendingCampaign,
     handleDismissRegistration,
   }
 }

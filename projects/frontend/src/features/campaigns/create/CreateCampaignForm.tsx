@@ -159,7 +159,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
                   type="button"
                   className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={form.busy}
-                  onClick={() => void form.handleDeleteUnregistered()}
+                  onClick={() => void form.handleDeletePendingCampaign()}
                 >
                   Confirm delete
                 </button>

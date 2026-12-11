@@ -190,6 +190,37 @@ describe('CampaignDetail', () => {
     expect(screen.queryByText('Campaign #42')).not.toBeInTheDocument()
   })
 
+  it('ignores a refund window read for a campaign the user already left', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
+    let resolveFirstBox: ((value: Awaited<ReturnType<typeof fetchVaultBox>>) => void) | undefined
+    fetchVaultBoxMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirstBox = resolve
+      }),
+    )
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    // The second campaign settles with no refund window; only a leaked first-campaign read could show a banner.
+    getCampaignMock.mockResolvedValue({ ...viewModel('failed'), id: 43n, title: 'Second campaign' })
+    fetchVaultBoxMock.mockResolvedValueOnce({ status: 1, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(
+        resolveFirstBox,
+        'first vault box was not requested',
+      )({
+        status: VAULT_BOX_STATUS_FAILED,
+        settledAt: 100n,
+        paidIn: 0n,
+        paidOut: 0n,
+      })
+      await Promise.resolve()
+    })
+    expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
   it('ignores a slow read for a campaign the user already left', async () => {
     let resolveFirst: ((value: CampaignViewModel) => void) | undefined
     getCampaignMock.mockReturnValueOnce(

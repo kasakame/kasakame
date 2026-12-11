@@ -340,7 +340,7 @@ describe('CreateCampaignForm', () => {
     expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
   })
 
-  it('deletes an unregistered campaign to recover the locked ALGO', async () => {
+  it('deletes a campaign whose setup did not finish to recover the locked ALGO', async () => {
     stubPinning()
     createCampaignMock.mockResolvedValue(createResult({ ok: false, error: new SdkError('unknown', 'offline') }))
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'], confirmedRound: 99n })
@@ -695,7 +695,7 @@ describe('CreateCampaignForm', () => {
     expect(fetchChainTimestampMock).toHaveBeenCalledOnce()
   })
 
-  it('uses the default deadline when the chain time failed on load', async () => {
+  it('requires a visible deadline when the chain time failed on load', async () => {
     stubPinning()
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
     createCampaignMock.mockResolvedValue(createResult())
@@ -704,6 +704,9 @@ describe('CreateCampaignForm', () => {
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
     await fillRequired(user)
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/End date and time/u), { target: { value: toDateTimeLocal(VALID_DEADLINE) } })
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(createCampaignMock).toHaveBeenCalledWith(
@@ -713,7 +716,6 @@ describe('CreateCampaignForm', () => {
       10_000_000n,
       VALID_DEADLINE,
     )
-    expect(screen.getByLabelText(/End date and time/u)).toHaveValue(toDateTimeLocal(VALID_DEADLINE))
   })
 
   it('shows an error when creation fails', async () => {
@@ -848,6 +850,19 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
+  })
+
+  it('reports a wallet dismissal during upload as cancelled', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) }))
+    signDataMock.mockRejectedValueOnce(new Error('modal_closed'))
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Transaction cancelled/u)).toBeInTheDocument()
   })
 
   it('shows the wallet rejection copy when signing fails', async () => {

@@ -1,5 +1,5 @@
 import { classifyError } from '@kasakame/sdk'
-import { errorMessage, SESSION_COPY } from '../../../lib/errors'
+import { errorMessage, sessionRecovery } from '../../../lib/errors'
 import { logError } from '../../../lib/log'
 
 /** Copy for a created campaign whose setup step failed. */
@@ -27,8 +27,5 @@ export function createFailure(error: unknown, hasWallet: boolean, fallback?: str
   if (classifyError(error).type !== 'session') {
     return { message: fallback ?? errorMessage(error, 'create'), disconnect: false }
   }
-  return {
-    message: hasWallet ? SESSION_COPY.reconnect : SESSION_COPY.reconnectManually,
-    disconnect: hasWallet,
-  }
+  return sessionRecovery(hasWallet)
 }

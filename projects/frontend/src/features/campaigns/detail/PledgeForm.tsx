@@ -2,50 +2,15 @@ import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS, PLEDGE_FEE_HEADROOM_MIC
 import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
-import { fetchSpendableBalance } from '../../../lib/algorand'
-import type { Result } from '../../../lib/errors'
-import { errorMessage, SESSION_COPY, VALIDATION_COPY } from '../../../lib/errors'
+import { errorMessage, sessionRecovery, VALIDATION_COPY } from '../../../lib/errors'
 import { explorerTxUrl } from '../../../lib/explorer'
-import { formatAlgo, parseAlgoToMicroAlgos } from '../../../lib/format'
+import { formatAlgo } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
-
-interface ValidatedPledge {
-  microAlgos: bigint
-}
-
-/**
- * Validate a pledge against the contract bounds and the wallet balance including the fee ceiling.
- *
- * @param amount User-entered ALGO amount.
- * @param address Wallet address.
- * @returns The amount in microAlgos, or the user-facing failure.
- */
-async function validatePledge(amount: string, address: string): Promise<Result<ValidatedPledge>> {
-  let microAlgos: bigint
-  try {
-    microAlgos = parseAlgoToMicroAlgos(amount)
-  } catch {
-    return { message: 'Enter a valid amount in ALGO with up to 6 decimals.' }
-  }
-  if (microAlgos < MIN_PLEDGE_MICRO_ALGOS) return { message: VALIDATION_COPY.pledgeBelowMinimum }
-  if (microAlgos > MAX_PLEDGE_MICRO_ALGOS) return { message: VALIDATION_COPY.pledgeTooLarge }
-  let balance: bigint
-  try {
-    balance = await fetchSpendableBalance(address)
-  } catch {
-    return { message: 'Could not read your wallet balance. Check your connection and try again.' }
-  }
-  if (balance < microAlgos + PLEDGE_FEE_HEADROOM_MICRO_ALGOS) {
-    return {
-      message: `Your wallet needs at least ${formatAlgo(microAlgos + PLEDGE_FEE_HEADROOM_MICRO_ALGOS)} ALGO to cover this pledge and its fees.`,
-    }
-  }
-  return { microAlgos }
-}
+import { validateAmount } from '../shared/amount'
 
 interface PledgeFormProps {
   appId: bigint
@@ -73,13 +38,21 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
     setMessage(null)
     setConfirmation(null)
     try {
-      const validated = await validatePledge(amount, activeAddress)
-      if ('message' in validated) {
-        setMessage(validated.message)
+      const microAlgos = await validateAmount(amount, activeAddress, {
+        min: MIN_PLEDGE_MICRO_ALGOS,
+        minMessage: VALIDATION_COPY.pledgeBelowMinimum,
+        max: MAX_PLEDGE_MICRO_ALGOS,
+        maxMessage: VALIDATION_COPY.pledgeTooLarge,
+        invalidMessage: 'Enter a valid amount in ALGO with up to 6 decimals.',
+        requiredBalance: (value) => value + PLEDGE_FEE_HEADROOM_MICRO_ALGOS,
+        shortfall: (required) => `Your wallet needs at least ${formatAlgo(required)} ALGO to cover this pledge and its fees.`,
+      })
+      if (typeof microAlgos !== 'bigint') {
+        setMessage(microAlgos.message)
         return
       }
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      const result = await pledge(appId, { address: activeAddress, signer: transactionSigner }, validated.microAlgos)
+      const result = await pledge(appId, { address: activeAddress, signer: transactionSigner }, microAlgos)
       setAmount('')
       setMessage('Pledge sent!')
       setConfirmation(result)
@@ -88,12 +61,9 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
       logError('pledge', error)
       const kind = classifyError(error).type
       if (kind === 'session') {
-        if (activeWallet) {
-          void disconnectQuietly(activeWallet)
-          setMessage(SESSION_COPY.reconnect)
-        } else {
-          setMessage(SESSION_COPY.reconnectManually)
-        }
+        const recovery = sessionRecovery(Boolean(activeWallet))
+        if (recovery.disconnect) void disconnectQuietly(activeWallet)
+        setMessage(recovery.message)
       } else {
         setMessage(errorMessage(error, 'pledge'))
       }
