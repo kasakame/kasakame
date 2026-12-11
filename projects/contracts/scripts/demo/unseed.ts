@@ -1,17 +1,18 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
 import { ABIMethod, OnApplicationComplete } from 'algosdk'
+import { runScript } from '../run-script'
 import type { SeedEntry } from './state'
-import { clearSeedState, isLocalNet, readSeedState, vaultBoxName, writeSeedState } from './state'
+import { clearSeedState, isLocalNet, readSeedState, requireRegistryId, vaultBoxName, writeSeedState } from './state'
 
 /**
  * Remove campaigns created by `seed.ts` with a creator-signed atomic `[unregister, delete]` group and clear them from the seed state.
  */
 
-void (async () => {
+void runScript('unseed', async () => {
   const state = readSeedState()
   const algorand = isLocalNet ? AlgorandClient.defaultLocalNet() : AlgorandClient.fromEnvironment()
 
-  const registryId = BigInt(state.registryId ?? '0')
+  const registryId = requireRegistryId(state)
   const vaultId = BigInt(state.vaultId)
   const remaining: SeedEntry[] = []
   for (const entry of state.campaigns) {
@@ -52,4 +53,4 @@ void (async () => {
   } else {
     writeSeedState({ ...state, campaigns: remaining })
   }
-})()
+})

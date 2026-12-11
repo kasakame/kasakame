@@ -6,6 +6,7 @@ import { accountInfo } from '@kasakame/utils/testing'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { isLocalNetServer } from '../deploy/network'
 import { DEFAULT_REFUND_WINDOW_SECONDS } from '../deploy/refund-window'
 import { asBytes, loadContractSpecs } from './utils'
 
@@ -23,9 +24,8 @@ const PINNED_ENV = {
 }
 
 function assertLocalNet(): void {
-  const server = process.env.ALGOD_SERVER
-  if (server !== undefined && server !== '' && !server.includes('localhost')) {
-    throw new Error('the deploy smoke runs on LocalNet only; unset ALGOD_SERVER or point it at localhost')
+  if (!isLocalNetServer(process.env.ALGOD_SERVER)) {
+    throw new Error('the deploy smoke runs on LocalNet only; unset ALGOD_SERVER or point it at localhost/127.0.0.1')
   }
 }
 

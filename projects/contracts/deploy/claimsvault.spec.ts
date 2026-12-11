@@ -1,5 +1,6 @@
 import type * as AlgokitUtils from '@algorandfoundation/algokit-utils'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
+import algosdk from 'algosdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deploy } from './claimsvault'
 import { DEFAULT_REFUND_WINDOW_SECONDS } from './refund-window'
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
   const create = vi.fn<(args: { method: string; args: unknown[]; sender: unknown; appReferences?: unknown[] }) => Promise<unknown>>()
   const bindVault = vi.fn<(...args: unknown[]) => Promise<unknown>>()
   const getAppClientById = vi.fn<(...args: unknown[]) => unknown>()
+  const getGlobalState = vi.fn<(appId: bigint) => Promise<Record<string, { value?: unknown; valueRaw?: Uint8Array }>>>()
   const fromEnvironment = vi.fn<() => unknown>()
   const resolveDeployerAccount = vi.fn<() => Promise<unknown>>()
   const appFactory = vi.fn<(args: unknown) => void>()
@@ -20,7 +22,18 @@ const mocks = vi.hoisted(() => {
       appFactory(args)
     }
   }
-  return { readFileSync, payment, create, bindVault, getAppClientById, fromEnvironment, resolveDeployerAccount, appFactory, AppFactory }
+  return {
+    readFileSync,
+    payment,
+    create,
+    bindVault,
+    getAppClientById,
+    getGlobalState,
+    fromEnvironment,
+    resolveDeployerAccount,
+    appFactory,
+    AppFactory,
+  }
 })
 
 vi.mock('node:fs', () => ({ default: { readFileSync: mocks.readFileSync } }))
@@ -31,7 +44,8 @@ vi.mock('@algorandfoundation/algokit-utils', async (importOriginal) => ({
 vi.mock('@algorandfoundation/algokit-utils/types/app-factory', () => ({ AppFactory: mocks.AppFactory }))
 vi.mock('./deployer', () => ({ resolveDeployerAccount: mocks.resolveDeployerAccount }))
 
-const DEPLOYER_ADDRESS = 'DEPLOYERADDRESS'
+const DEPLOYER_ADDRESS = algosdk.generateAccount().addr.toString()
+const OTHER_ADDRESS = algosdk.generateAccount().addr.toString()
 const REGISTRY_ID = 99n
 const VAULT_ID = 4321n
 const VAULT_ADDRESS = { toString: () => 'VAULTADDRESS' }
@@ -52,12 +66,34 @@ const VAULT_SPEC = compiledSpec('ClaimsVault')
 
 const ENV_KEYS = ['ALGOD_SERVER', 'REGISTRY_APP_ID', 'SWEEP_TARGET', 'REFUND_WINDOW_SECONDS'] as const
 
-const algorand = { send: { payment: mocks.payment } }
+const algorand = { send: { payment: mocks.payment }, app: { getGlobalState: mocks.getGlobalState } }
 const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 
 function createArgs(): unknown[] {
   const call = mocks.create.mock.calls[0]?.[0]
   return call?.args ?? []
+}
+
+function firstCallOrder(mock: { mock: { invocationCallOrder: readonly number[] } }): number {
+  const [order] = mock.mock.invocationCallOrder
+  if (order === undefined) throw new Error('expected the mock to be called')
+  return order
+}
+
+function registryState(
+  overrides: { vault?: bigint; sweepTarget?: Uint8Array; refundWindow?: bigint; includeSweep?: boolean } = {},
+): Record<string, { value?: unknown; valueRaw?: Uint8Array }> {
+  const {
+    vault = 0n,
+    sweepTarget = algosdk.decodeAddress(DEPLOYER_ADDRESS).publicKey,
+    refundWindow = DEFAULT_REFUND_WINDOW_SECONDS,
+    includeSweep = true,
+  } = overrides
+  return {
+    vault: { value: vault },
+    ...(includeSweep ? { expectedSweepTarget: { valueRaw: sweepTarget } } : {}),
+    expectedRefundWindow: { value: refundWindow },
+  }
 }
 
 beforeEach(() => {
@@ -71,6 +107,7 @@ beforeEach(() => {
   })
   mocks.fromEnvironment.mockReturnValue(algorand)
   mocks.resolveDeployerAccount.mockResolvedValue(DEPLOYER)
+  mocks.getGlobalState.mockResolvedValue(registryState())
   mocks.create.mockResolvedValue({ appClient: VAULT_CLIENT })
   mocks.getAppClientById.mockReturnValue({ send: { call: mocks.bindVault } })
 })
@@ -110,6 +147,7 @@ describe('deploy ClaimsVault', () => {
     expect(mocks.readFileSync).toHaveBeenCalledWith(expect.stringContaining('claimsvault/ClaimsVault.arc56.json'), 'utf8')
     expect(mocks.readFileSync).toHaveBeenCalledWith(expect.stringContaining('registry/Registry.arc56.json'), 'utf8')
     expect(mocks.getAppClientById).toHaveBeenCalledWith({ appId: REGISTRY_ID })
+    expect(mocks.getGlobalState).toHaveBeenCalledWith(REGISTRY_ID)
     expect(mocks.bindVault).toHaveBeenCalledWith({
       method: 'bindVault(uint64)void',
       args: [VAULT_ID],
@@ -117,7 +155,58 @@ describe('deploy ClaimsVault', () => {
       appReferences: [VAULT_ID],
       suppressLog: true,
     })
+    const bindOrder = firstCallOrder(mocks.bindVault)
+    const fundOrder = firstCallOrder(mocks.payment)
+    expect(bindOrder).toBeLessThan(fundOrder)
     expect(log).toHaveBeenCalledWith(expect.stringContaining(`Deployed ClaimsVault app ${VAULT_ID.toString()}`))
+  })
+
+  it('refuses an already-bound Registry before creating the vault', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ vault: 7n }))
+
+    await expect(deploy()).rejects.toThrow('already has a vault bound')
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.bindVault).not.toHaveBeenCalled()
+    expect(mocks.payment).not.toHaveBeenCalled()
+  })
+
+  it('refuses an app id that is not a Registry', async () => {
+    mocks.getGlobalState.mockResolvedValue({})
+
+    await expect(deploy()).rejects.toThrow('is not a Registry')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a different sweep target', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ sweepTarget: algosdk.decodeAddress(OTHER_ADDRESS).publicKey }))
+
+    await expect(deploy()).rejects.toThrow('different sweep target')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a missing sweep target', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ includeSweep: false }))
+
+    await expect(deploy()).rejects.toThrow('different sweep target')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a malformed sweep target', async () => {
+    mocks.getGlobalState.mockResolvedValue({
+      vault: { value: 0n },
+      expectedSweepTarget: { value: 0n },
+      expectedRefundWindow: { value: DEFAULT_REFUND_WINDOW_SECONDS },
+    })
+
+    await expect(deploy()).rejects.toThrow('different sweep target')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a different refund window', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ refundWindow: 1n }))
+
+    await expect(deploy()).rejects.toThrow('different refund window')
+    expect(mocks.create).not.toHaveBeenCalled()
   })
 
   it('funds the vault account with the platform storage reserve', async () => {
@@ -136,15 +225,26 @@ describe('deploy ClaimsVault', () => {
     expect(createArgs()).toContain(DEPLOYER_ADDRESS)
   })
 
+  it('treats a 127.0.0.1 ALGOD_SERVER as LocalNet', async () => {
+    vi.stubEnv('ALGOD_SERVER', 'http://127.0.0.1:4001')
+
+    await deploy()
+
+    expect(createArgs()).toContain(DEPLOYER_ADDRESS)
+  })
+
   it('uses an explicit sweep target and refund window on a shared network', async () => {
     vi.stubEnv('ALGOD_SERVER', 'https://testnet-api.algonode.cloud')
-    vi.stubEnv('SWEEP_TARGET', 'TREASURY')
+    vi.stubEnv('SWEEP_TARGET', OTHER_ADDRESS)
     vi.stubEnv('REFUND_WINDOW_SECONDS', '2592000')
+    mocks.getGlobalState.mockResolvedValue(
+      registryState({ sweepTarget: algosdk.decodeAddress(OTHER_ADDRESS).publicKey, refundWindow: 2_592_000n }),
+    )
 
     await deploy()
 
     expect(createArgs()).toContain(REGISTRY_ID)
-    expect(createArgs()).toContain('TREASURY')
+    expect(createArgs()).toContain(OTHER_ADDRESS)
     expect(createArgs()).toContain(2_592_000n)
   })
 })

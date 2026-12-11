@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isLocalNetServer } from '../../deploy/network'
 
 /** Whether the script is targeting LocalNet (the default when ALGOD_SERVER is unset). */
-export const isLocalNet = process.env.ALGOD_SERVER === undefined || process.env.ALGOD_SERVER.includes('localhost')
+export const isLocalNet = isLocalNetServer(process.env.ALGOD_SERVER)
 
 /** The network name used in the seed-state file. */
 export const NETWORK = isLocalNet ? 'localnet' : 'testnet'
@@ -21,6 +22,19 @@ export interface SeedState {
   registryId?: string
   vaultId: string
   campaigns: SeedEntry[]
+}
+
+/**
+ * Read the Registry id from seed state, failing when the state predates the field.
+ *
+ * @param state Seed state.
+ * @returns The Registry app id.
+ */
+export function requireRegistryId(state: SeedState): bigint {
+  if (state.registryId === undefined || state.registryId === '') {
+    throw new Error('seed state has no registryId - reseed with seed.ts before unseeding.')
+  }
+  return BigInt(state.registryId)
 }
 
 /**

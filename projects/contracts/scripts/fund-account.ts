@@ -1,10 +1,11 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
 import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
+import { runScript } from './run-script'
 
 /**
  * Fund any address on LocalNet from the dispenser (test accounts start at 0 ALGO); LocalNet only.
  */
-void (async () => {
+void runScript('fund-account', async () => {
   const address = process.env.ADDRESS
   if (address === undefined || address === '') {
     throw new Error('ADDRESS must be set (the account to fund).')
@@ -17,4 +18,4 @@ void (async () => {
 
   const info = await algorand.account.getInformation(address)
   console.log(`funded ${address} balance=${String(info.balance.microAlgo)}`)
-})()
+})

@@ -24,9 +24,12 @@ Deployment setup order:
 1. Deploy the Registry with the Campaign hash, ClaimsVault hash, expected sweep target, and expected refund window.
 2. Deploy the ClaimsVault with the Registry ID, the same sweep target, and the same refund window.
 3. Call `Registry.bindVault(vault)` permissionlessly to verify the vault's back-pointer, program hash, sweep target, and refund window and store its ID.
-4. Publish the manifest (Registry ID, vault ID, both hashes, network, version, sweep target, refund window).
+4. Fund the vault's platform storage reserve; binding first means a failed bind cannot strand the reserve in an unbound vault.
+5. Publish the manifest (Registry ID, vault ID, both hashes, network, version, sweep target, refund window).
 
 On TestNet/MainNet, set `SWEEP_TARGET` explicitly; LocalNet defaults the residual sweep to the deployer.
+
+The vault deployer pre-reads the Registry and refuses an already-bound or mismatched Registry before creating anything, so a retried deploy cannot burn another vault MBR.
 
 ### Registry binding and upgrades
 

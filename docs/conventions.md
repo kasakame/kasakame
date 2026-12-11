@@ -112,7 +112,7 @@ projects/cli/src/
 
 projects/contracts/
 ├── smart_contracts/   campaign/, claimsvault/, registry/ (contract.algo.ts + specs; artifacts/ gitignored)
-├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, index.ts
+├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, network.ts, index.ts
 ├── scripts/           advance-time.ts, fund-account.ts, demo/, packaging/
 └── test/              NN-*.test.ts, utils/, formulas.spec.ts, size-budget.spec.ts
 
