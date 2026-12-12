@@ -1,7 +1,8 @@
 // Mint a throwaway session token for manual API testing (no wallet needed): export $(node --env-file=.env scripts/mint-token.ts), then curl /me with the bearer token.
 import algosdk from 'algosdk'
-import { createHash } from 'node:crypto'
-import nacl from 'tweetnacl'
+import { createHash, createPrivateKey, sign } from 'node:crypto'
+
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 
 interface Challenge {
   nonce: string
@@ -29,6 +30,11 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 const account = algosdk.generateAccount()
+const signingKey = createPrivateKey({
+  key: Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(account.sk.subarray(0, 32))]),
+  format: 'der',
+  type: 'pkcs8',
+})
 const address = account.addr.toString()
 const challenge = await post<Challenge>('/auth/challenge', { address })
 // Plain JSON suffices: unlike a wallet, the backend hashes the exact bytes it receives rather than a canonified form.
@@ -51,7 +57,7 @@ const verified = await post<Session>('/auth/verify', {
   address,
   data,
   authenticatorData: bytesToBase64(authenticatorData),
-  signature: bytesToBase64(nacl.sign.detached(toSign, account.sk)),
+  signature: bytesToBase64(sign(null, toSign, signingKey)),
 })
 
 // KEY=value so callers can `export $(node scripts/mint-token.ts)`.

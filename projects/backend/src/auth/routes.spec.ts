@@ -81,6 +81,12 @@ describe('auth routes', () => {
     expect(badAddress.statusCode).toBe(400)
     const noFields = await app.inject({ method: 'POST', url: '/auth/verify', payload: {} })
     expect(noFields.statusCode).toBe(400)
+    const badVerifyAddress = await app.inject({
+      method: 'POST',
+      url: '/auth/verify',
+      payload: { address: 'not-an-address', data: '{}', authenticatorData: 'e30=', signature: 'e30=' },
+    })
+    expect(badVerifyAddress.statusCode).toBe(400)
     const garbage = await app.inject({
       method: 'POST',
       url: '/auth/verify',

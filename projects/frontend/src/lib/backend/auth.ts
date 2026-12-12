@@ -331,7 +331,8 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
     amount: 0,
     // Mirrors `loginNote` on the backend (`kasakame login <domain> <nonce>`).
     note: utf8Bytes(`kasakame login ${location.host} ${nonce}`),
-    suggestedParams: params,
+    // Zero fee keeps the signed login payment unbroadcastable; the backend rejects broadcastable parameters.
+    suggestedParams: { ...params, fee: BigInt(0), flatFee: true },
   })
   const signed = await signTxn(algosdk.encodeUnsignedTransaction(unsigned))
   const verified = await postJson(`${baseUrl}/auth/verify-txn`, {

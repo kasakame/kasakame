@@ -42,5 +42,18 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 ## Workflow and verification
 
 - **Issue first, then branch, then PR.** Create issues with `node projects/utils/work-tracking/create-issue.ts` (never raw `gh issue create`). Use Conventional Commits (`<= 72` chars), branch `type/N-slug`, one issue per PR, and squash merge. Never push to `main`, create a worktree, commit, push, or merge without explicit approval; propose a commit message first.
+
+### Before proposing a commit
+
+1. Map every issue acceptance bullet to a file and a test; name the doc for a docs bullet.
+2. Read `git diff main...HEAD` cold and fix what you see before the commit.
+3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
+4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
+5. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
+6. Grep docs, configs, and coverage includes for moved or renamed paths, symbols, commands, and limits.
+7. Name the test covering each new branch and rejected input.
+
+A commit is ready when every item holds.
+
 - **Required gate:** `Gate` in `build-and-test` must pass. Locally, run `format`, `lint`, `check-types`, and `test:coverage` in affected packages, plus repo checks (`npx --yes markdownlint-cli2@0.23.2`, `npm run lint:docs --prefix projects/utils`, `node projects/utils/scripts/check-comments.ts`).
 - **Contract changes:** treat size, MBR, fee, and program-hash changes as measured tradeoffs; run `npm run build`, `test:size`, `test:measure`, and `test:integration`, and record deltas in [`docs/limits.md`](docs/limits.md).

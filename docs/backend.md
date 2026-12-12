@@ -7,6 +7,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 1. Copy `.env.template` to `projects/backend/.env` and configure:
    - `SESSION_SECRET`: at least 32 bytes (`openssl rand -hex 32`); startup rejects missing, short, or placeholder values.
    - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
+   - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -25,7 +26,7 @@ Per-address limits live in `projects/backend/src/rate-limit.ts`; over-limit requ
 | `GET /health` | Public | — | Health check |
 | `POST /auth/challenge` | Public | 30 req/min | Issue single-use sign-in nonce |
 | `POST /auth/verify` | Public | 30 req/min | Verify ARC-60 `signData` proof; issue JWT |
-| `POST /auth/verify-txn` | Public | 30 req/min | Verify zero-amount self-payment fallback; issue JWT |
+| `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
 | `GET /me` | JWT | — | Return authenticated address |
 | `GET /profiles?address=` | Public | — | Public profile only (email excluded) |
 | `GET /profiles/me`, `PUT /profiles` | JWT | 30 req/min | Owner profile read/write (includes private email) |
@@ -37,7 +38,7 @@ Per-address limits live in `projects/backend/src/rate-limit.ts`; over-limit requ
 
 - **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table) and **10 req/min**. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
-- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
+- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
 
 ## Layout and verification
 

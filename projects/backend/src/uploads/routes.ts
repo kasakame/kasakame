@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
+import { isCid } from '../cid.ts'
 import { authenticatedAddress, HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../http.ts'
 import { uploadRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
@@ -29,23 +30,14 @@ function isOptionalStringWithin(value: unknown, max: number): value is string | 
 }
 
 /**
- * True for an `ipfs://` URI with a non-empty, traversal-free path; mirrors the frontend cover gate so both accept the same images.
+ * True for an `ipfs://` URI carrying a CID.
  *
  * @param value Image field value.
- * @returns True for a safe IPFS image URI.
+ * @returns True for an IPFS image URI.
  */
-function isSafeIpfsImage(value: string): boolean {
+function isIpfsImage(value: string): boolean {
   const trimmed = value.trim()
-  if (!trimmed.startsWith(IPFS_PREFIX)) return false
-  const rest = trimmed.slice(IPFS_PREFIX.length)
-  if (rest === '') return false
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(rest)
-  } catch {
-    return false
-  }
-  return !decoded.includes('..') && !decoded.includes('\\') && !decoded.includes('?') && !decoded.includes('#')
+  return trimmed.startsWith(IPFS_PREFIX) && isCid(trimmed.slice(IPFS_PREFIX.length))
 }
 
 /**
@@ -56,7 +48,7 @@ function isSafeIpfsImage(value: string): boolean {
  */
 function isOptionalIpfsImage(value: unknown): value is string | undefined {
   if (!isOptionalStringWithin(value, MAX_METADATA_IMAGE)) return false
-  return value === undefined || value === '' || isSafeIpfsImage(value)
+  return value === undefined || value === '' || isIpfsImage(value)
 }
 
 /**

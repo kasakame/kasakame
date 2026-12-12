@@ -28,6 +28,17 @@ describe('session token', () => {
     expect(me.statusCode).toBe(401)
   })
 
+  it('rejects tokens signed with another algorithm', async () => {
+    const app = buildApp()
+    const { SignJWT } = await import('jose')
+    const token = await new SignJWT({ address: 'ADDRESS' })
+      .setProtectedHeader({ alg: 'HS384' })
+      .setIssuer('kasakame')
+      .sign(new TextEncoder().encode(process.env.SESSION_SECRET ?? 'test-secret'))
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
+    expect(me.statusCode).toBe(401)
+  })
+
   it('rejects placeholder and short session secrets', () => {
     vi.stubEnv('SESSION_SECRET', 'change-me')
     expect(() => {
