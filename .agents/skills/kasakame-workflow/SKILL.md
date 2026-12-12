@@ -39,6 +39,7 @@ gh project item-edit 1 --owner kasakame \
 
 ## Branch and pull request
 
+- **Start from the contract:** read the issue acceptance criteria and `.github/pull_request_template.md`; they define the behavior and the evidence the PR must carry.
 - Create a linked branch from fresh `main`:
 
 ```bash
