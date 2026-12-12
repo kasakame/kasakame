@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         After creating, set the parent to a component from the **Sub-issue** menu, then set **Component**, **Priority**, and **Effort** in the sidebar. The `check-issue` job fills a missing Component and flags missing Priority or Effort with `needs-triage`.
+
+        The definition of done is the review contract: one observable outcome per line.
   - type: textarea
     id: description
     attributes:
@@ -21,7 +23,7 @@ body:
     id: done
     attributes:
       label: Definition of done
-      description: Observable outcomes that allow closing the epic. An epic may stay open indefinitely; close it only when the work is finished for good or a follow-up epic exists.
+      description: Observable outcomes that allow closing the epic, naming the proof where practical. An epic may stay open indefinitely; close it only when the work is finished for good or a follow-up epic exists.
       value: |
         - [ ]
     validations:

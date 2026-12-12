@@ -45,13 +45,14 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 
 ### Before proposing a commit
 
-1. Map every issue acceptance bullet to a file and a test; name the doc for a docs bullet.
-2. Read `git diff main...HEAD` cold and fix what you see before the commit.
-3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
-4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
-5. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
-6. Grep docs, configs, and coverage includes for moved or renamed paths, symbols, commands, and limits.
-7. Name the test covering each new branch and rejected input.
+1. Read the issue acceptance criteria and the PR template before editing.
+2. Map every acceptance bullet to a file and a test; name the doc for a docs bullet.
+3. Read `git diff main...HEAD` cold and fix what you see before the commit.
+4. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
+5. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
+6. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
+7. Grep docs, configs, and coverage includes for moved or renamed paths, symbols, commands, and limits.
+8. Name the test covering each new branch and rejected input.
 
 A commit is ready when every item holds.
 
