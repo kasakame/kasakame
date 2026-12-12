@@ -1,5 +1,5 @@
 import { pool } from '../db.ts'
-import { isRecord } from '../http.ts'
+import { isRecord } from '../record.ts'
 
 // Profile field caps and the SQL placeholder offset (address is $1).
 const MAX_DISPLAY_NAME = 64

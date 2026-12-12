@@ -2,7 +2,6 @@ import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useEffect, useState } from 'react'
 import { adaptSignData, adaptSignTransaction, fetchMyProfile, saveProfile } from '../../lib/backend'
-import { orEmpty } from '../../utils/orEmpty'
 
 export interface ProfileState {
   activeAddress: string | null
@@ -68,10 +67,10 @@ export function useProfile(): ProfileState {
         if (!cancelled) {
           setLoadError(null)
           const loaded = {
-            display_name: orEmpty(p?.display_name ?? null),
-            bio: orEmpty(p?.bio ?? null),
-            avatar_cid: orEmpty(p?.avatar_cid ?? null),
-            email: orEmpty(p?.email ?? null),
+            display_name: p?.display_name ?? '',
+            bio: p?.bio ?? '',
+            avatar_cid: p?.avatar_cid ?? '',
+            email: p?.email ?? '',
           }
           setBaseline(loaded)
           setDisplayName(loaded.display_name)
@@ -120,10 +119,10 @@ export function useProfile(): ProfileState {
         ...changes,
       })
       const saved = {
-        display_name: orEmpty(updated.display_name),
-        bio: orEmpty(updated.bio),
-        avatar_cid: orEmpty(updated.avatar_cid),
-        email: orEmpty(updated.email),
+        display_name: updated.display_name ?? '',
+        bio: updated.bio ?? '',
+        avatar_cid: updated.avatar_cid ?? '',
+        email: updated.email ?? '',
       }
       setBaseline(saved)
       setDisplayName(saved.display_name)

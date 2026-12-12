@@ -1,4 +1,4 @@
-export { clearAccountCaches, clearProfileCache, clearSettingsCache } from './accountCache'
+export { clearAccountCaches, clearSettingsCache } from './accountCache'
 export * from './auth'
 export { backendUrl } from './client'
 export * from './profiles'

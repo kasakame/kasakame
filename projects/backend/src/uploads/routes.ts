@@ -1,14 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
-import {
-  authenticatedAddress,
-  HTTP_BAD_GATEWAY,
-  HTTP_BAD_REQUEST,
-  HTTP_INTERNAL_SERVER_ERROR,
-  HTTP_TOO_MANY_REQUESTS,
-  isRecord,
-} from '../http.ts'
+import { authenticatedAddress, HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../http.ts'
 import { uploadRateLimit } from '../rate-limit.ts'
+import { isRecord } from '../record.ts'
 import { coverFilename, processCover } from './cover.ts'
 import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
 import { reserveUpload } from './quota.ts'

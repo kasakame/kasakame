@@ -8,18 +8,24 @@
       "path": "projects/contracts"
     },
     {
+      "path": "projects/constants"
+    },
+    {
+      "path": "projects/sdk"
+    },
+    {
       "path": "projects/frontend"
+    },
+    {
+      "path": "projects/cli"
+    },
+    {
+      "path": "projects/backend"
+    },
+    {
+      "path": "projects/utils"
     }
   ],
-  "settings": {
-    "files.exclude": {
-      "projects/": true
-    },
-    "jest.disabledWorkspaceFolders": [
-      "ROOT",
-      "projects"
-    ]
-  },
   "extensions": {
     "recommendations": [
       "joshx.workspace-terminals"

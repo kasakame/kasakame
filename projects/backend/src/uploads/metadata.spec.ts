@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { isRecord, keypair, token } from '../test-fixtures.ts'
+import { isRecord } from '../record.ts'
+import { keypair, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 describe('POST /uploads/metadata', () => {

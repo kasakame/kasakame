@@ -2,15 +2,10 @@ import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from '../shared/CampaignImage'
 import type { CampaignMetadata } from '../shared/metadata'
+import { campaignStatusBadge } from '../shared/statusBadge'
 import type { WindowInfo } from './refundWindow'
 
 const PERCENT = 100
-
-const badgeBg: Record<CampaignViewModel['status'], string> = {
-  open: 'bg-badge-open',
-  successful: 'bg-badge-successful',
-  failed: 'bg-badge-failed',
-}
 
 interface CampaignSummaryProps {
   campaign: CampaignViewModel
@@ -25,7 +20,9 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
   <>
     <div className="flex items-center justify-between">
       <h2 className="m-0 mb-1 text-2xl">{title}</h2>
-      <span className={`rounded-full px-2 py-0.5 text-badge font-bold tracking-wider text-white uppercase ${badgeBg[campaign.status]}`}>
+      <span
+        className={`rounded-full px-2 py-0.5 text-badge font-bold tracking-wider text-white uppercase ${campaignStatusBadge[campaign.status]}`}
+      >
         {campaign.status}
       </span>
     </div>

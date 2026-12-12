@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearProfileCache, clearSession } from '../../lib/backend'
+import { clearSession } from '../../lib/backend'
 import type { FetchResult } from '../../test/fetch'
 import { mockFetch } from '../../test/fetch'
 import { required } from '../../test/required'
@@ -37,7 +37,6 @@ describe('Profile', () => {
   })
 
   afterEach(() => {
-    clearProfileCache()
     clearSession()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()

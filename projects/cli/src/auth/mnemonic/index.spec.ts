@@ -1,5 +1,6 @@
 import type * as xhd from '@algorandfoundation/xhd-wallet-api'
 import { XHDWalletAPI } from '@algorandfoundation/xhd-wallet-api'
+import { PERA_ARC52_VECTOR } from '@kasakame/utils/testing'
 import type * as algosdk from 'algosdk'
 import {
   decodeAddress,
@@ -44,10 +45,8 @@ const WORDS = secretKeyToMnemonic(ACCOUNT.sk)
 const OTHER_ACCOUNT = generateAccount()
 const OTHER_WORDS = secretKeyToMnemonic(OTHER_ACCOUNT.sk)
 
-// ARC-52 reference vector: m'/44'/283'/0'/0/0, Peikert mode.
-const UNIVERSAL_WORDS =
-  'salon zoo engage submit smile frost later decide wing sight chaos renew lizard rely canal coral scene hobby scare step bus leaf tobacco slice'
-const UNIVERSAL_ADDRESS = 'PPNHVQJGE6ZMEWPR35UHLUYMCCZV6VNTHLJMZDVCONXKUPV47K4WGQJWGI'
+const UNIVERSAL_WORDS = PERA_ARC52_VECTOR.mnemonic
+const UNIVERSAL_ADDRESS = PERA_ARC52_VECTOR.address
 
 let directory: string
 

@@ -4,11 +4,12 @@ import { ScopeType } from '@txnlab/use-wallet'
 import type { useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
 import { canonify } from 'canonify'
+import { isRecord } from '../../utils/isRecord'
 import { getCaipChainIdFromViteEnvironment } from '../../utils/network/getAlgoClientConfigs'
 import { algorand } from '../algorand'
-import { TRANSACTION_FALLBACK_NOTICE, WALLET_REJECTION_COPY } from '../errors'
+import { SESSION_COPY, TRANSACTION_FALLBACK_NOTICE, WALLET_REJECTION_COPY } from '../errors'
 import { logError } from '../log'
-import { bytesToBase64, HTTP_OK, isRecord, postJson } from './client'
+import { bytesToBase64, HTTP_OK, HTTP_UNAUTHORIZED, postJson } from './client'
 
 /**
  * Optional wallet sign-in: challenge, ARC-60 signature, transaction-proof fallback, and the cached session token.
@@ -124,6 +125,18 @@ export function clearSession(address?: string): void {
   sessions.delete(address)
   addressGenerations.set(address, (addressGenerations.get(address) ?? 0) + 1)
   clearInFlight(address)
+}
+
+/**
+ * Clear the cached session for the request's address and fail when the backend rejects the token.
+ *
+ * @param response Backend response.
+ * @param address Address the request was made for.
+ */
+export function requireSession(response: Response, address: string): void {
+  if (response.status !== HTTP_UNAUTHORIZED) return
+  clearSession(address)
+  throw new Error(SESSION_COPY.expired)
 }
 
 const JWT_PAYLOAD_PART = 1

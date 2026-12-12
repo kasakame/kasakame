@@ -17,6 +17,7 @@ function zeroRootKey(rootKey: Uint8Array): void {
   rootKey.fill(0)
 }
 
+// Same ARC-52 derivation as contracts/deploy/deployer.ts; both specs pin the shared @kasakame/utils/testing vector.
 async function findPeraAccount(words: string, address: string): Promise<PeraAccount> {
   if (!isValidAddress(address)) {
     throw new Error(`Invalid address: ${address}`)

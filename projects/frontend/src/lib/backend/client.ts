@@ -1,3 +1,5 @@
+import { appEnv } from '../../utils/env'
+
 const HTTP_OK = 200
 const HTTP_UNAUTHORIZED = 401
 
@@ -11,23 +13,7 @@ const HTTP_UNAUTHORIZED = 401
  * @returns The `VITE_BACKEND_URL` value, or an empty string.
  */
 export function backendUrl(): string {
-  const env: Record<string, string | undefined> = {
-    // Browser-only builds have no process object; vitest always runs under node.
-    /* v8 ignore next */
-    ...(typeof process === 'undefined' ? {} : process.env),
-    ...import.meta.env,
-  }
-  return env.VITE_BACKEND_URL ?? ''
-}
-
-/**
- * Narrow an unknown value to a string-keyed record.
- *
- * @param value Value to check.
- * @returns True for non-null objects.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+  return appEnv().VITE_BACKEND_URL ?? ''
 }
 
 /**
@@ -71,4 +57,4 @@ async function postJson(url: string, body: unknown): Promise<{ status: number; j
   return { status: response.status, json: await readJson(response) }
 }
 
-export { HTTP_OK, HTTP_UNAUTHORIZED, bytesToBase64, isRecord, postJson, readJson }
+export { bytesToBase64, HTTP_OK, HTTP_UNAUTHORIZED, postJson, readJson }

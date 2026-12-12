@@ -32,4 +32,9 @@ describe('base32ToBytes', () => {
   it('returns empty bytes for empty input', () => {
     expect(base32ToBytes('')).toHaveLength(0)
   })
+
+  it('rejects characters outside the base32 alphabet', () => {
+    expect(() => base32ToBytes('MZXW1')).toThrow('Invalid base32 character: 1')
+    expect(() => base32ToBytes('mzxw6')).toThrow('Invalid base32 character: m')
+  })
 })

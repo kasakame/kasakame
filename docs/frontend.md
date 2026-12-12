@@ -18,7 +18,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency):
 
 ## SDK facade and writes
 
-`src/lib/algorand.ts` creates the `AlgorandClient` + `IndexerClient` singletons and calls `configureSdk`. `src/lib/campaign.ts`, `src/lib/claimtree.ts`, and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
+`src/lib/algorand.ts` creates the `AlgorandClient` and calls `configureSdk` with the indexer endpoint. `src/lib/campaign.ts`, `src/lib/claimtree.ts`, and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
 
 - **Create + register:** takes two wallet prompts (registration references the newly created app ID). Creation is refused before any upload or prompt when `VITE_REGISTRY_APP_ID` or `VITE_VAULT_APP_ID` is unset, or when the wallet cannot cover the ~0.59 ALGO locked capital plus fees. If registration fails, `createCampaign` returns `registration: { ok: false, error }`; the form preserves the created campaign and exposes **Resume setup** (`registerCampaign`) without recreating it.
 - **Pending setup:** the retry state lives in `localStorage`, scoped by network, registry, and address, so a reload resumes it. A stale program hash makes retries fail permanently; the setup notice offers **Resume setup** and a confirmed **Delete campaign** that recovers the locked ALGO via `[unregister, delete]` so the creator can recreate with the matching SDK.
@@ -32,7 +32,7 @@ On-chain `title` (≤ 123 bytes) and `metadataUri` (≤ 117 bytes) lock at `crea
 - Creating a campaign requires `VITE_BACKEND_URL`, title, cover image (PNG/JPEG/WebP/GIF, ≤ 5 MiB checked before prompting the wallet), description, goal, and end date (category optional). Upload quotas, image re-encoding, and route rate limits live in [`backend.md#upload-rules-and-quotas`](backend.md#upload-rules-and-quotas).
 - Backend sign-in (`lib/backend/auth.ts`) uses canonified SIWA, pre-warmed at connect and deduplicated per address and proof path while in flight; the token is cached per JWT lifetime per address and cleared on logout, external disconnect, or account switch. It tries ARC-60 `signData` first and discloses the zero self-payment proof in the UI before asking the wallet to sign it.
 - `ipfs://` URIs resolve through `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` (`https://` URLs pass through). `CampaignImage` falls back to a placeholder on error or empty metadata blobs.
-- **Profile & settings loads:** only HTTP `404` caches as empty; other load errors show a Retry button without overwriting form fields, and saves send only modified fields.
+- **Profile & settings loads:** a missing profile (`404`) loads as empty; settings and other load errors show a Retry button without overwriting form fields, and saves send only modified fields.
 
 ## Fees and creator capital disclosures
 
@@ -44,7 +44,7 @@ Every money-moving action displays estimated network fees beside the button, and
 
 - **Wallets (`App.tsx`, `lib/wallets.ts`):** `@txnlab/use-wallet-react` with Pera (`@perawallet/use-wallet-pera`), Defly, and Exodus on TestNet/MainNet, or KMD when `VITE_ALGOD_NETWORK` resolves to `localnet` (the default when unset; the shared helper lowercases it for wallets, Account, explorer, and SIWA). Pera and Defly sessions are pinned to the configured chain (MainNet 416001, TestNet 416002), so a wallet on another network fails at connect before any signing prompt; if the wallet switches network later, its rejection shows the same switch-and-reconnect copy. The menu offers only wallets available on the current network (Exodus is MainNet-only) and names the rest.
 - **Units:** microAlgos (`bigint`) on-chain; display in ALGO via `algo()`/`microAlgos()`. Deadlines are UNIX seconds rendered as local date + countdown. Pledge positions are 0-based immutable leaf indices (`Pledge #k`).
-- **Tailwind CSS v4 (`src/styles/App.css`):** palette and sizing live in `@theme` tokens (`rem` for scalable sizes, `px` for hairlines). Status badges map via static `badgeBg` records so the Tailwind scanner sees full class names.
+- **Tailwind CSS v4 (`src/styles/App.css`):** palette and sizing live in `@theme` tokens (`rem` for scalable sizes, `px` for hairlines). Status badges map via the static `campaignStatusBadge` record in `features/campaigns/shared/statusBadge.ts` so the Tailwind scanner sees full class names.
 
 ## Logging
 

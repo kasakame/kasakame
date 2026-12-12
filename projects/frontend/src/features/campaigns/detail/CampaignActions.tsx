@@ -1,3 +1,4 @@
+import { useWallet } from '@txnlab/use-wallet-react'
 import ConfirmationLine from './ConfirmationLine'
 import DeleteSection from './DeleteSection'
 import LeavesError from './LeavesError'
@@ -12,61 +13,67 @@ interface CampaignActionsProps {
   detail: CampaignDetailState
 }
 
-const CampaignActions = ({ appId, detail }: CampaignActionsProps) => (
-  <>
-    {detail.canPledge && <PledgeForm appId={appId} onPledged={() => void detail.refreshSpend()} />}
+const CampaignActions = ({ appId, detail }: CampaignActionsProps) => {
+  const { activeAddress } = useWallet()
 
-    {detail.canClaim && (
-      <div className="mt-5 border-t border-line pt-5">
-        <button
-          type="button"
-          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={detail.busy}
-          onClick={() => {
-            detail.handleClaim()
-          }}
-        >
-          {detail.busy && detail.busyAction === 'claim' ? 'Claiming…' : 'Claim funds'}
-        </button>
-        <p className="text-sm text-muted">Network fee {CLAIM_FEE_ALGO}. No backer action needed after success.</p>
-      </div>
-    )}
+  return (
+    <>
+      {detail.canPledge && activeAddress !== null && (
+        <PledgeForm appId={appId} address={activeAddress} onPledged={() => void detail.refreshSpend()} />
+      )}
 
-    {detail.leavesError && <LeavesError onRetry={() => void detail.refreshSpend()} />}
+      {detail.canClaim && (
+        <div className="mt-5 border-t border-line pt-5">
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={detail.busy}
+            onClick={() => {
+              detail.handleClaim()
+            }}
+          >
+            {detail.busy && detail.busyAction === 'claim' ? 'Claiming…' : 'Claim funds'}
+          </button>
+          <p className="text-sm text-muted">Network fee {CLAIM_FEE_ALGO}. No backer action needed after success.</p>
+        </div>
+      )}
 
-    {detail.canCancelPledge && (
-      <PledgeSpendList
-        leaves={detail.leaves}
-        kind="cancel"
-        busy={detail.busy}
-        busyAction={detail.busyAction}
-        onSpend={detail.handleSpend}
-      />
-    )}
+      {detail.leavesError && <LeavesError onRetry={() => void detail.refreshSpend()} />}
 
-    {detail.canRefund && (
-      <PledgeSpendList
-        leaves={detail.leaves}
-        kind="refund"
-        busy={detail.busy}
-        busyAction={detail.busyAction}
-        onSpend={detail.handleSpend}
-      />
-    )}
+      {detail.canCancelPledge && (
+        <PledgeSpendList
+          leaves={detail.leaves}
+          kind="cancel"
+          busy={detail.busy}
+          busyAction={detail.busyAction}
+          onSpend={detail.handleSpend}
+        />
+      )}
 
-    {detail.canDelete && detail.campaign && (
-      <DeleteSection
-        status={detail.campaign.status}
-        windowInfo={detail.windowInfo}
-        busy={detail.busy}
-        busyAction={detail.busyAction}
-        onDelete={detail.handleDelete}
-      />
-    )}
+      {detail.canRefund && (
+        <PledgeSpendList
+          leaves={detail.leaves}
+          kind="refund"
+          busy={detail.busy}
+          busyAction={detail.busyAction}
+          onSpend={detail.handleSpend}
+        />
+      )}
 
-    {detail.message && <p className="mt-3 mb-0 text-sm text-muted">{detail.message}</p>}
-    <ConfirmationLine confirmation={detail.confirmation} />
-  </>
-)
+      {detail.canDelete && detail.campaign && (
+        <DeleteSection
+          status={detail.campaign.status}
+          windowInfo={detail.windowInfo}
+          busy={detail.busy}
+          busyAction={detail.busyAction}
+          onDelete={detail.handleDelete}
+        />
+      )}
+
+      {detail.message && <p className="mt-3 mb-0 text-sm text-muted">{detail.message}</p>}
+      <ConfirmationLine confirmation={detail.confirmation} />
+    </>
+  )
+}
 
 export default CampaignActions

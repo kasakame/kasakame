@@ -49,11 +49,11 @@ projects/frontend/src/
 │       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
 │       │              refundWindow.ts, useCampaignDetail.ts
 │       ├── pledges/   MyPledges.tsx
-│       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, useCampaignMetadata.ts
+│       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, claimtree.ts, errors.ts,
 │                      explorer.ts, format.ts, log.ts, session.ts, transaction.ts, wallets.ts
 ├── components/        ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
-├── utils/             ellipseAddress.ts, network/, orEmpty.ts
+├── utils/             ellipseAddress.ts, env.ts, isRecord.ts, network/
 ├── interfaces/        network.ts
 ├── styles/            App.css
 └── test/              campaign.ts, fetch.ts, required.ts, setup.ts, wallet.ts
@@ -68,6 +68,7 @@ projects/backend/src/
 ├── db.ts              Postgres access
 ├── http.ts            Shared HTTP helpers
 ├── rate-limit.ts      Per-address request rate limiting
+├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
 ├── auth/              challenge.ts, config.ts, routes.ts, token.ts, verify.ts
 ├── profiles/          routes.ts, store.ts

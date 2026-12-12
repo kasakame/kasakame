@@ -9,9 +9,6 @@ export interface CommandContext {
   session: () => Promise<SignerSession>
 }
 
-/** A command entry point. */
-export type Command = (context: CommandContext) => Promise<number>
-
 /** A command context whose memoized signer the dispatcher closes after the command. */
 export interface OpenCommandContext extends CommandContext {
   close: () => Promise<void>
