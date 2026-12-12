@@ -1,18 +1,13 @@
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from './CampaignImage'
+import { campaignStatusBadge } from './statusBadge'
 
 interface CampaignCardProps {
   campaign: CampaignViewModel
   /** Chain timestamp (seconds) for the countdown - never wall-clock (see `fetchChainTimestamp`). */
   nowSeconds: bigint
   onSelect: (id: bigint) => void
-}
-
-const badgeBg: Record<CampaignViewModel['status'], string> = {
-  open: 'bg-badge-open',
-  successful: 'bg-badge-successful',
-  failed: 'bg-badge-failed',
 }
 
 const PERCENT = 100
@@ -40,7 +35,9 @@ const CampaignCard = ({ campaign, nowSeconds, onSelect }: CampaignCardProps) => 
               deleted
             </span>
           )}
-          <span className={`rounded-full px-2 py-0.5 text-badge font-bold tracking-wider text-white uppercase ${badgeBg[campaign.status]}`}>
+          <span
+            className={`rounded-full px-2 py-0.5 text-badge font-bold tracking-wider text-white uppercase ${campaignStatusBadge[campaign.status]}`}
+          >
             {campaign.status}
           </span>
         </span>

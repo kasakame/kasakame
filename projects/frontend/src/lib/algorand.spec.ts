@@ -2,7 +2,7 @@ import { AlgoAmount } from '@algorandfoundation/algokit-utils/types/amount'
 import * as sdk from '@kasakame/sdk'
 import algosdk from 'algosdk'
 import { describe, expect, it, vi } from 'vitest'
-import { algorand, fetchChainTimestamp, fetchSpendableBalance, indexer, waitForIndexerCatchUp, waitForIndexerRound } from './algorand'
+import { algorand, fetchChainTimestamp, fetchSpendableBalance, waitForIndexerCatchUp, waitForIndexerRound } from './algorand'
 
 type AccountInformation = Awaited<ReturnType<typeof algorand.account.getInformation>>
 
@@ -35,10 +35,6 @@ function accountInformation(balanceMicroAlgo: bigint, minBalanceMicroAlgo = 0n):
 }
 
 describe('algorand service', () => {
-  it('builds an indexer client from the environment', () => {
-    expect(indexer).toBeInstanceOf(algosdk.Indexer)
-  })
-
   it('builds an AlgorandClient from the environment', () => {
     expect(algorand).toBeDefined()
   })

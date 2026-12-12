@@ -50,7 +50,9 @@ export function base32ToBytes(input: string): Uint8Array {
   let value = 0
   const out: number[] = []
   for (const char of input) {
-    value = (value << BASE32_BITS_PER_CHAR) | alphabet.indexOf(char)
+    const index = alphabet.indexOf(char)
+    if (index === -1) throw new Error(`Invalid base32 character: ${char}`)
+    value = (value << BASE32_BITS_PER_CHAR) | index
     bits += BASE32_BITS_PER_CHAR
     if (bits >= BITS_PER_BYTE) {
       out.push((value >>> (bits - BITS_PER_BYTE)) & BYTE_MASK)

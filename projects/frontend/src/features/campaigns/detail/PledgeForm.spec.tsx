@@ -51,7 +51,7 @@ describe('PledgeForm', () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
     const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={onPledged} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -64,7 +64,7 @@ describe('PledgeForm', () => {
 
   it('rejects a pledge below the 0.1 ALGO minimum', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -77,7 +77,7 @@ describe('PledgeForm', () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'] })
     const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={onPledged} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.1')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -89,7 +89,7 @@ describe('PledgeForm', () => {
 
   it('rejects a pledge above the 10 billion ALGO cap', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -101,7 +101,7 @@ describe('PledgeForm', () => {
   it('rejects a pledge the wallet cannot cover with fees', async () => {
     fetchSpendableBalanceMock.mockResolvedValue(5_000_000n)
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -113,7 +113,7 @@ describe('PledgeForm', () => {
   it('blocks a pledge when the wallet balance cannot be read', async () => {
     fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -125,7 +125,7 @@ describe('PledgeForm', () => {
   it('shows an error message when pledge fails', async () => {
     pledgeMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -136,7 +136,7 @@ describe('PledgeForm', () => {
   it('suggests reconnecting when the wallet session is dead', async () => {
     pledgeMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -149,7 +149,7 @@ describe('PledgeForm', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: null, transactionSigner: {} })
     pledgeMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -157,18 +157,10 @@ describe('PledgeForm', () => {
     expect(await screen.findByText(/Disconnect and reconnect your wallet/u)).toBeInTheDocument()
   })
 
-  it('hints at connecting when disconnected', () => {
-    useWalletMock.mockReturnValue({ activeAddress: null, activeWallet: null, transactionSigner: {} })
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
-
-    expect(screen.getByText(/Connect your wallet to pledge/u)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
-  })
-
   it('reports a rejection plainly and logs the failure', async () => {
     pledgeMock.mockRejectedValue(new Error('Transaction rejected by user'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -179,7 +171,7 @@ describe('PledgeForm', () => {
 
   it('shows an error for invalid amounts', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '1.1234567')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -188,10 +180,10 @@ describe('PledgeForm', () => {
     expect(pledgeMock).not.toHaveBeenCalled()
   })
 
-  it('does nothing when the wallet is not connected', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: null, transactionSigner: null })
+  it('disables the button without a transaction signer', async () => {
+    useWalletMock.mockReturnValue({ transactionSigner: null })
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} onPledged={() => {}} />)
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
 
     const button = screen.getByRole('button', { name: 'Pledge' })
     expect(button).toBeDisabled()

@@ -3,7 +3,6 @@ import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
 import { errorMessage, sessionRecovery, VALIDATION_COPY } from '../../../lib/errors'
-import { explorerTxUrl } from '../../../lib/explorer'
 import { formatAlgo } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -11,34 +10,31 @@ import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
 import { validateAmount } from '../shared/amount'
+import ConfirmationLine from './ConfirmationLine'
 
 interface PledgeFormProps {
   appId: bigint
+  /** Connected wallet address; the parent renders the form only when connected. */
+  address: string
   /** Called after a successful pledge so the parent can refresh its state. */
   onPledged: () => void
 }
 
-const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
-  const { activeAddress, activeWallet, transactionSigner } = useWallet()
+const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
+  const { activeWallet, transactionSigner } = useWallet()
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
 
-  const canSubmit = amount.trim() !== '' && !busy && Boolean(activeAddress && transactionSigner)
-  const txId = confirmation?.txIds[0]
-  const round = confirmation?.confirmedRound
+  const canSubmit = amount.trim() !== '' && !busy && Boolean(transactionSigner)
 
   const handleSubmit = async () => {
-    // Defensive: the submit button is disabled while disconnected, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (!activeAddress) return
-
     setBusy(true)
     setMessage(null)
     setConfirmation(null)
     try {
-      const microAlgos = await validateAmount(amount, activeAddress, {
+      const microAlgos = await validateAmount(amount, address, {
         min: MIN_PLEDGE_MICRO_ALGOS,
         minMessage: VALIDATION_COPY.pledgeBelowMinimum,
         max: MAX_PLEDGE_MICRO_ALGOS,
@@ -52,7 +48,7 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
         return
       }
       await ensureLiveSessionFor(getWalletManager(), activeWallet)
-      const result = await pledge(appId, { address: activeAddress, signer: transactionSigner }, microAlgos)
+      const result = await pledge(appId, { address, signer: transactionSigner }, microAlgos)
       setAmount('')
       setMessage('Pledge sent!')
       setConfirmation(result)
@@ -93,19 +89,11 @@ const PledgeForm = ({ appId, onPledged }: PledgeFormProps) => {
       >
         {busy ? 'Sending…' : 'Pledge'}
       </button>
-      {!activeAddress && <p className="mb-3 text-sm text-muted">Connect your wallet to pledge.</p>}
       <p className="text-sm text-muted">
         Network fee ≈0.004–0.010 ALGO, depending on campaign size. Refunds stay open after failure - no opt-ins needed.
       </p>
       {message && <p className="mt-3 mb-0 text-sm text-muted">{message}</p>}
-      {txId !== undefined && (
-        <p className="mt-3 mb-0 text-sm text-muted">
-          Confirmed{round === undefined ? '' : ` in round ${round.toString()}`} ·{' '}
-          <a className="text-teal underline" href={explorerTxUrl(txId)} target="_blank" rel="noreferrer">
-            View transaction
-          </a>
-        </p>
-      )}
+      <ConfirmationLine confirmation={confirmation} />
     </div>
   )
 }

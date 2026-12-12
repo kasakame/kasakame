@@ -18,7 +18,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency):
 
 ## SDK facade and writes
 
-`src/lib/algorand.ts` creates the `AlgorandClient` + `IndexerClient` singletons and calls `configureSdk`. `src/lib/campaign.ts`, `src/lib/claimtree.ts`, and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
+`src/lib/algorand.ts` creates the `AlgorandClient` and calls `configureSdk` with the indexer endpoint. `src/lib/campaign.ts`, `src/lib/claimtree.ts`, and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
 
 - **Create + register:** takes two wallet prompts (registration references the newly created app ID). Creation is refused before any upload or prompt when `VITE_REGISTRY_APP_ID` or `VITE_VAULT_APP_ID` is unset, or when the wallet cannot cover the ~0.59 ALGO locked capital plus fees. If registration fails, `createCampaign` returns `registration: { ok: false, error }`; the form preserves the created campaign and exposes **Resume setup** (`registerCampaign`) without recreating it.
 - **Pending setup:** the retry state lives in `localStorage`, scoped by network, registry, and address, so a reload resumes it. A stale program hash makes retries fail permanently; the setup notice offers **Resume setup** and a confirmed **Delete campaign** that recovers the locked ALGO via `[unregister, delete]` so the creator can recreate with the matching SDK.
