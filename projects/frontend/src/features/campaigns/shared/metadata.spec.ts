@@ -163,21 +163,30 @@ describe('resolveImageSrc', () => {
     ).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
   })
 
-  it('falls back to the URI itself for direct image links', () => {
-    expect(resolveImageSrc('https://example.com/cover.jpg', null)).toBe('https://example.com/cover.jpg')
-    expect(resolveImageSrc('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', null)).toBeNull()
-  })
-
-  it('handles a long image URI with a query', () => {
-    const image = `https://example.com/${'a'.repeat(10_000)}.png?cache=${'b'.repeat(10_000)}`
-    expect(resolveImageSrc(image, null)).toBe(image)
-    expect(resolveImageSrc(`https://example.com/${'a'.repeat(10_000)}.txt`, null)).toBeNull()
-  })
-
-  it('rejects unsupported image schemes and paths', () => {
+  it('falls back to the URI itself only for ipfs direct image links', () => {
     const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
-    expect(resolveImageSrc(`ipfs://${cid}`, { image: 'http://example.com/x.png' })).toBeNull()
+    expect(resolveImageSrc(`ipfs://${cid}/cover.jpg`, null)).toBe(`https://green-cooperative-koi-991.mypinata.cloud/ipfs/${cid}/cover.jpg`)
+    expect(resolveImageSrc('https://example.com/cover.jpg', null)).toBeNull()
+    expect(resolveImageSrc(`ipfs://${cid}`, null)).toBeNull()
+  })
+
+  it('handles a long ipfs image URI', () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    const image = `ipfs://${cid}/${'a'.repeat(10_000)}.png`
+    expect(resolveImageSrc(image, null)).toBe(`https://green-cooperative-koi-991.mypinata.cloud/ipfs/${cid}/${'a'.repeat(10_000)}.png`)
+    expect(resolveImageSrc(`ipfs://${cid}/${'a'.repeat(10_000)}.txt`, null)).toBeNull()
+  })
+
+  it('rejects non-ipfs cover fields and unsafe paths', () => {
+    const cid = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+    for (const image of ['https://example.com/x.png', 'http://example.com/x.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)']) {
+      expect(resolveImageSrc(`ipfs://${cid}`, { image })).toBeNull()
+    }
     expect(resolveImageSrc('http://example.com/cover.jpg', null)).toBeNull()
     expect(resolveImageSrc('data:image/png;base64,AAAA', null)).toBeNull()
+    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+    expect(resolveImageSrc('javascript:alert(1).png', null)).toBeNull()
+    expect(resolveImageSrc(`ipfs://${cid}/../cover.png`, null)).toBeNull()
   })
 })
