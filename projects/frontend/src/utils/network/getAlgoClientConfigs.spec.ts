@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   appIdFromEnv,
   getAlgodConfigFromViteEnvironment,
+  getAlgoNetworkFromViteEnvironment,
+  getCaipChainIdFromViteEnvironment,
   getIndexerConfigFromViteEnvironment,
   getKmdConfigFromViteEnvironment,
 } from './getAlgoClientConfigs'
@@ -26,6 +28,29 @@ describe('appIdFromEnv', () => {
   })
 })
 
+describe('network resolution', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('reads and lowercases the configured network', () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', 'TestNet')
+    expect(getAlgoNetworkFromViteEnvironment()).toBe('testnet')
+  })
+
+  it('defaults to localnet when unset or empty', () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
+    expect(getAlgoNetworkFromViteEnvironment()).toBe('localnet')
+    vi.stubEnv('VITE_ALGOD_NETWORK', '')
+    expect(getAlgoNetworkFromViteEnvironment()).toBe('localnet')
+  })
+
+  it('builds the CAIP-2 chain id', () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
+    expect(getCaipChainIdFromViteEnvironment()).toBe('algorand:testnet')
+  })
+})
+
 describe('client configs', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -39,18 +64,18 @@ describe('client configs', () => {
     expect(getAlgodConfigFromViteEnvironment()).toStrictEqual({ server: 'http://algod', port: '4001', token: 'token', network: 'localnet' })
   })
 
-  it('defaults missing algod optionals to empty strings', () => {
+  it('defaults missing algod optionals to empty strings and localnet', () => {
     vi.stubEnv('VITE_ALGOD_PORT', undefined)
     vi.stubEnv('VITE_ALGOD_TOKEN', undefined)
     vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
-    expect(getAlgodConfigFromViteEnvironment()).toStrictEqual({ server: 'http://localhost', port: '', token: '', network: '' })
+    expect(getAlgodConfigFromViteEnvironment()).toStrictEqual({ server: 'http://localhost', port: '', token: '', network: 'localnet' })
   })
 
-  it('defaults missing indexer optionals to empty strings', () => {
+  it('defaults missing indexer optionals to empty strings and localnet', () => {
     vi.stubEnv('VITE_INDEXER_PORT', undefined)
     vi.stubEnv('VITE_INDEXER_TOKEN', undefined)
     vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
-    expect(getIndexerConfigFromViteEnvironment()).toStrictEqual({ server: 'http://localhost', port: '', token: '', network: '' })
+    expect(getIndexerConfigFromViteEnvironment()).toStrictEqual({ server: 'http://localhost', port: '', token: '', network: 'localnet' })
   })
 
   it('defaults missing kmd optionals to empty strings', () => {

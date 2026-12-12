@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { required } from '../test/required'
 import { mockWallet } from '../test/wallet'
-import type { getAlgodConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
+import type { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 import Account from './Account'
 
 const useWalletMock = mockWallet()
-const getAlgodConfigMock = vi.fn<typeof getAlgodConfigFromViteEnvironment>()
+const getAlgoNetworkMock = vi.fn<typeof getAlgoNetworkFromViteEnvironment>()
 const getInformationMock = vi.fn<(address: string) => Promise<{ balance: { microAlgo: bigint } }>>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
@@ -14,7 +14,7 @@ vi.mock('@txnlab/use-wallet-react', () => ({
 }))
 
 vi.mock('../utils/network/getAlgoClientConfigs', () => ({
-  getAlgodConfigFromViteEnvironment: () => getAlgodConfigMock(),
+  getAlgoNetworkFromViteEnvironment: () => getAlgoNetworkMock(),
 }))
 
 vi.mock('../lib/algorand', () => ({
@@ -25,12 +25,7 @@ describe('Account', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useWalletMock.mockReturnValue({ activeAddress: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' })
-    getAlgodConfigMock.mockReturnValue({
-      server: 'http://localhost',
-      port: 4001,
-      token: 'a'.repeat(64),
-      network: 'localnet',
-    })
+    getAlgoNetworkMock.mockReturnValue('localnet')
     getInformationMock.mockResolvedValue({ balance: { microAlgo: 5_000_000n } })
   })
 
@@ -40,15 +35,10 @@ describe('Account', () => {
     expect(screen.getByText('Network: localnet')).toBeInTheDocument()
   })
 
-  it('falls back to localnet when the network is empty', () => {
-    getAlgodConfigMock.mockReturnValue({
-      server: 'http://localhost',
-      port: 4001,
-      token: 'a'.repeat(64),
-      network: '',
-    })
+  it('renders the configured network', () => {
+    getAlgoNetworkMock.mockReturnValue('testnet')
     render(<Account />)
-    expect(screen.getByText('Network: localnet')).toBeInTheDocument()
+    expect(screen.getByText('Network: testnet')).toBeInTheDocument()
   })
 
   it('renders the wallet balance', async () => {

@@ -30,7 +30,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency):
 On-chain `title` (≤ 123 bytes) and `metadataUri` (≤ 117 bytes) lock at `create` (checked via `TextEncoder`). Off-chain JSON (`{ name, description, image, category }`, `features/campaigns/shared/metadata.ts`) is pinned through the optional backend ([`backend.md`](backend.md)):
 
 - Creating a campaign requires `VITE_BACKEND_URL`, title, cover image (PNG/JPEG/WebP/GIF, ≤ 5 MiB checked before prompting the wallet), description, goal, and end date (category optional). Upload quotas, image re-encoding, and route rate limits live in [`backend.md#upload-rules-and-quotas`](backend.md#upload-rules-and-quotas).
-- Backend sign-in (`lib/backend/auth.ts`) uses canonified SIWA, pre-warmed at connect and cached per week per address: tries ARC-60 `signData` first and falls back silently to a zero self-payment proof on `Method not supported`.
+- Backend sign-in (`lib/backend/auth.ts`) uses canonified SIWA, pre-warmed at connect and deduplicated per address and proof path while in flight; the token is cached per JWT lifetime per address and cleared on logout, external disconnect, or account switch. It tries ARC-60 `signData` first and discloses the zero self-payment proof in the UI before asking the wallet to sign it.
 - `ipfs://` URIs resolve through `https://green-cooperative-koi-991.mypinata.cloud/ipfs/` (`https://` URLs pass through). `CampaignImage` falls back to a placeholder on error or empty metadata blobs.
 - **Profile & settings loads:** only HTTP `404` caches as empty; other load errors show a Retry button without overwriting form fields, and saves send only modified fields.
 
@@ -42,7 +42,7 @@ Every money-moving action displays estimated network fees beside the button, and
 
 ## Wallet, units, and styling
 
-- **Wallets (`App.tsx`, `lib/wallets.ts`):** `@txnlab/use-wallet-react` with Pera (`@perawallet/use-wallet-pera`), Defly, and Exodus on TestNet/MainNet, or KMD when `VITE_ALGOD_NETWORK === 'localnet'`.
+- **Wallets (`App.tsx`, `lib/wallets.ts`):** `@txnlab/use-wallet-react` with Pera (`@perawallet/use-wallet-pera`), Defly, and Exodus on TestNet/MainNet, or KMD when `VITE_ALGOD_NETWORK` resolves to `localnet` (the default when unset; the shared helper lowercases it for wallets, Account, explorer, and SIWA).
 - **Units:** microAlgos (`bigint`) on-chain; display in ALGO via `algo()`/`microAlgos()`. Deadlines are UNIX seconds rendered as local date + countdown. Pledge positions are 0-based immutable leaf indices (`Pledge #k`).
 - **Tailwind CSS v4 (`src/styles/App.css`):** palette and sizing live in `@theme` tokens (`rem` for scalable sizes, `px` for hairlines). Status badges map via static `badgeBg` records so the Tailwind scanner sees full class names.
 

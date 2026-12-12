@@ -4,8 +4,9 @@ import { ScopeType } from '@txnlab/use-wallet'
 import type { useWallet } from '@txnlab/use-wallet-react'
 import algosdk from 'algosdk'
 import { canonify } from 'canonify'
+import { getCaipChainIdFromViteEnvironment } from '../../utils/network/getAlgoClientConfigs'
 import { algorand } from '../algorand'
-import { WALLET_REJECTION_COPY } from '../errors'
+import { TRANSACTION_FALLBACK_NOTICE, WALLET_REJECTION_COPY } from '../errors'
 import { logError } from '../log'
 import { bytesToBase64, HTTP_OK, isRecord, postJson } from './client'
 
@@ -56,6 +57,8 @@ export interface SignIn {
   signTxn?: SignTxn | undefined
   statement: string
   action: string
+  /** Called before the transaction-based proof so the UI can explain the next wallet prompt. */
+  onFallback?: ((message: string) => void) | undefined
   /** Suggested-params source for the transaction fallback (live algod values by default; injectable for tests). */
   getParams?: (() => Promise<algosdk.SuggestedParams>) | undefined
 }
@@ -79,11 +82,72 @@ export function adaptSignTransaction(signTransactions: WalletSignTransactions): 
   }
 }
 
-let cachedSession: { address: string; token: string } | null = null
+const sessions = new Map<string, string>()
+let latestAddress: string | null = null
+let globalGeneration = 0
+const addressGenerations = new Map<string, number>()
+const inFlight = new Map<string, Promise<string>>()
 
-/** Clear the cached session token (wallet disconnect; tests). */
-export function clearSession(): void {
-  cachedSession = null
+const PROOF_KINDS = ['arc60', 'txn'] as const
+type ProofKind = (typeof PROOF_KINDS)[number]
+
+function proofKind(input: SignIn): ProofKind {
+  return input.signTxn === undefined ? 'arc60' : 'txn'
+}
+
+function inFlightKey(address: string, input: SignIn): string {
+  return `${address}:${proofKind(input)}`
+}
+
+function clearInFlight(address?: string): void {
+  if (address === undefined) {
+    inFlight.clear()
+    return
+  }
+  for (const kind of PROOF_KINDS) inFlight.delete(`${address}:${kind}`)
+}
+
+/**
+ * Clear the cached session, the last requested address, and any in-flight sign-ins (wallet disconnect; tests).
+ *
+ * @param address When set, clear only that address's session and in-flight sign-ins.
+ */
+export function clearSession(address?: string): void {
+  if (address === undefined) {
+    sessions.clear()
+    latestAddress = null
+    globalGeneration += 1
+    addressGenerations.clear()
+    clearInFlight()
+    return
+  }
+  sessions.delete(address)
+  addressGenerations.set(address, (addressGenerations.get(address) ?? 0) + 1)
+  clearInFlight(address)
+}
+
+const JWT_PAYLOAD_PART = 1
+const BASE64_QUANTUM = 4
+const MILLIS_PER_SECOND = 1000
+
+/**
+ * Whether a cached JWT is past its expiry; opaque tokens are left for the backend to reject.
+ *
+ * @param token Session token.
+ * @returns True when the token carries an `exp` in the past.
+ */
+function sessionExpired(token: string): boolean {
+  const payload = token.split('.')[JWT_PAYLOAD_PART]
+  if (payload === undefined) return false
+  try {
+    // eslint-disable-next-line unicorn/prefer-string-replace-all -- the frontend TS lib predates replaceAll.
+    const base64 = payload.replace(/-/gu, '+').replace(/_/gu, '/')
+    const padded = base64.padEnd(Math.ceil(base64.length / BASE64_QUANTUM) * BASE64_QUANTUM, '=')
+    const claims: unknown = JSON.parse(atob(padded))
+    return isRecord(claims) && typeof claims.exp === 'number' && claims.exp * MILLIS_PER_SECOND <= Date.now()
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -118,7 +182,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
   // The wallet requires canonical SIWA JSON; canonify of this plain object cannot fail.
   const data = canonify({
     domain: location.host,
-    chain_id: chainId ?? 'algorand:localnet',
+    chain_id: chainId ?? getCaipChainIdFromViteEnvironment(),
     account_address: address,
     type: 'ed25519',
     uri: location.origin,
@@ -129,7 +193,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
   })
   /* v8 ignore next - canonify of the plain sign-in object always returns a string. */
   if (data === undefined) throw new Error('Could not build the sign-in request.')
-  const { signature, authenticatorData } = await sign(btoa(data))
+  const { signature, authenticatorData } = await sign(bytesToBase64(utf8Bytes(data)))
   const verified = await postJson(`${baseUrl}/auth/verify`, {
     address,
     data,
@@ -147,24 +211,54 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
  * @returns The session JWT.
  */
 export async function ensureSession(input: SignIn): Promise<string> {
-  if (cachedSession !== null && cachedSession.address === input.address) return cachedSession.token
-  try {
-    const token = await signInWithFallback(input)
-    // eslint-disable-next-line require-atomic-updates -- concurrent sign-ins for different addresses each store their own token; the last write wins by design.
-    cachedSession = { address: input.address, token }
-    return token
-  } catch (error) {
-    rethrowWalletRejection(error)
-  }
+  latestAddress = input.address
+  const cached = sessions.get(input.address)
+  if (cached !== undefined && !sessionExpired(cached)) return cached
+  sessions.delete(input.address)
+
+  const key = inFlightKey(input.address, input)
+  const pending = inFlight.get(key)
+  if (pending !== undefined) return pending
+
+  const global = globalGeneration
+  const addressGeneration = addressGenerations.get(input.address) ?? 0
+  const request = signInWithFallback(input)
+    .then((token) => {
+      // Only the active address with its current generation may cache; late or cleared sign-ins must not overwrite it.
+      if (
+        global === globalGeneration &&
+        addressGeneration === (addressGenerations.get(input.address) ?? 0) &&
+        latestAddress === input.address
+      ) {
+        sessions.set(input.address, token)
+      }
+      return token
+    })
+    .catch((error: unknown) => {
+      rethrowWalletRejection(error)
+    })
+    .finally(() => {
+      if (inFlight.get(key) === request) inFlight.delete(key)
+    })
+  inFlight.set(key, request)
+  return request
 }
 
-const CAPABILITY_PATTERN = /method not supported/iu
+// Wallet capability wording varies; match a capability term on either side of a failure phrase.
+const CAPABILITY_TERMS = '(?:\\bsign(?:ing)? ?data\\b|\\barc-?60\\b|\\bmessage signing\\b)'
+const CAPABILITY_FAILURES =
+  "(?:\\bnot supported\\b|\\bunsupported\\b|\\bnot implemented\\b|\\bdoes(?:n't| not) support\\b|\\bonly supported\\b|\\b(?:not available|unavailable)\\b)"
+const CAPABILITY_PATTERN = new RegExp(
+  `${CAPABILITY_TERMS}[\\s\\S]*?${CAPABILITY_FAILURES}|${CAPABILITY_FAILURES}[\\s\\S]*?${CAPABILITY_TERMS}`,
+  'iu',
+)
 
 async function signInWithFallback(input: SignIn): Promise<string> {
   try {
     return await signIn(input)
   } catch (error) {
     if (input.signTxn === undefined || !isCapabilityError(error)) throw error
+    input.onFallback?.(TRANSACTION_FALLBACK_NOTICE)
     return await signInWithTransaction({
       baseUrl: input.baseUrl,
       address: input.address,

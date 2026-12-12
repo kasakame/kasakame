@@ -4,7 +4,11 @@ import { WalletManager } from '@txnlab/use-wallet'
 import { defly } from '@txnlab/use-wallet-defly'
 import { exodus } from '@txnlab/use-wallet-exodus'
 import { kmd } from '@txnlab/use-wallet-kmd'
-import { getAlgodConfigFromViteEnvironment, getKmdConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
+import {
+  getAlgodConfigFromViteEnvironment,
+  getAlgoNetworkFromViteEnvironment,
+  getKmdConfigFromViteEnvironment,
+} from '../utils/network/getAlgoClientConfigs'
 
 let cachedManager: WalletManager | undefined
 
@@ -16,7 +20,7 @@ let cachedManager: WalletManager | undefined
 export function getWalletManager(): WalletManager {
   if (cachedManager === undefined) {
     let supportedWallets: WalletAdapterConfig[]
-    if (import.meta.env.VITE_ALGOD_NETWORK === 'localnet') {
+    if (getAlgoNetworkFromViteEnvironment() === 'localnet') {
       const kmdConfig = getKmdConfigFromViteEnvironment()
       supportedWallets = [
         kmd({

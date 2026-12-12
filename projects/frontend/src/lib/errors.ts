@@ -19,6 +19,9 @@ export const WALLET_REJECTION_COPY = {
   signIn: 'Signature rejected in your wallet.',
 } as const
 
+/** Notice shown before a wallet without message signing is asked for the transaction proof. */
+export const TRANSACTION_FALLBACK_NOTICE = 'This wallet cannot sign messages. Approve the sign-in transaction to continue.'
+
 /** Session recovery copy shared by detail, create, and upload flows. */
 export const SESSION_COPY = {
   expired: 'Session expired. Try again.',

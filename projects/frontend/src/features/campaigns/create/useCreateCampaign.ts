@@ -183,6 +183,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         description,
         category,
         file: imageFile,
+        onFallback: setMessage,
       })
       if ('message' in uploaded) {
         setMessage(uploaded.message)

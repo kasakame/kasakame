@@ -66,9 +66,11 @@ export function useSettings(): SettingsState {
       chainId: activeNetworkConfig.caipChainId,
       sign: adaptSignData(signData),
       signTxn: adaptSignTransaction(signTransactions),
+      onFallback: setLoadError,
     })
       .then((s) => {
         if (cancelled) return
+        setLoadError(null)
         const loaded = s ?? DEFAULT_SETTINGS
         setNotifyFunded(loaded.notify_funded)
         setNotifyFailed(loaded.notify_failed)
@@ -110,6 +112,7 @@ export function useSettings(): SettingsState {
         chainId: activeNetworkConfig.caipChainId,
         sign: adaptSignData(signData),
         signTxn: adaptSignTransaction(signTransactions),
+        onFallback: setError,
         ...changes,
       })
       setNotifyFunded(updated.notify_funded)
@@ -117,6 +120,7 @@ export function useSettings(): SettingsState {
       /* v8 ignore next - the load path already covers the invalid-theme fallback. */
       setTheme(isTheme(updated.theme) ? updated.theme : 'system')
       setBaseline({ notify_funded: updated.notify_funded, notify_failed: updated.notify_failed, theme: updated.theme })
+      setError(null)
       setSuccess('Settings saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.')

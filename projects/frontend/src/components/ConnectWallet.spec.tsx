@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { clearSession } from '../lib/backend'
+import type { clearAccountCaches } from '../lib/backend'
 import { mockFetch } from '../test/fetch'
 import { required } from '../test/required'
 import type { WalletConnect, WalletLike, WalletSignData } from '../test/wallet'
@@ -36,14 +36,14 @@ vi.mock('./Account', () => ({
   default: () => <div>ACCOUNT_VIEW</div>,
 }))
 
-const clearSessionMock = vi.fn<typeof clearSession>()
+const clearAccountCachesMock = vi.fn<typeof clearAccountCaches>()
 
 vi.mock('../lib/backend', async () => {
   const actual = await vi.importActual('../lib/backend')
   return {
     ...actual,
-    clearSession: () => {
-      clearSessionMock()
+    clearAccountCaches: (address?: string) => {
+      clearAccountCachesMock(address)
     },
   }
 })
@@ -146,7 +146,7 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Logout'))
     expect(disconnect).toHaveBeenCalled()
-    expect(clearSessionMock).toHaveBeenCalled()
+    expect(clearAccountCachesMock).toHaveBeenCalled()
   })
 
   it('cleans up and reloads when no wallet is active on logout', async () => {
@@ -165,7 +165,22 @@ describe('ConnectWallet', () => {
     await user.click(screen.getByText('Logout'))
     expect(removeItemSpy).toHaveBeenCalledWith('@txnlab/use-wallet:v5')
     expect(reloadSpy).toHaveBeenCalled()
-    expect(clearSessionMock).toHaveBeenCalled()
+    expect(clearAccountCachesMock).toHaveBeenCalled()
+  })
+
+  it('clears account caches when the active address changes or disconnects', () => {
+    clearAccountCachesMock.mockClear()
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-A' })
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    expect(clearAccountCachesMock).not.toHaveBeenCalled()
+
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-B' })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    expect(clearAccountCachesMock).toHaveBeenCalledWith('ADDRESS-A')
+
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    expect(clearAccountCachesMock).toHaveBeenLastCalledWith('ADDRESS-B')
   })
 
   it('renders the KMD wallet as "LocalNet Wallet" without an icon', () => {

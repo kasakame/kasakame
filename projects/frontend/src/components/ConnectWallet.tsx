@@ -2,8 +2,8 @@ import { WALLET_ID as EXODUS_WALLET_ID } from '@txnlab/use-wallet-exodus'
 import { WALLET_ID as KMD_WALLET_ID } from '@txnlab/use-wallet-kmd'
 import type { Wallet } from '@txnlab/use-wallet-react'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
-import { useState } from 'react'
-import { adaptSignData, backendUrl, clearSession, ensureSession } from '../lib/backend'
+import { useEffect, useRef, useState } from 'react'
+import { adaptSignData, backendUrl, clearAccountCaches, ensureSession } from '../lib/backend'
 import { isDismissalError } from '../lib/errors'
 import Account from './Account'
 
@@ -19,6 +19,15 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
   const { wallets, activeAddress, signData } = useWallet()
   const { activeNetworkConfig } = useNetwork()
   const [connectError, setConnectError] = useState<string | null>(null)
+  const previousAddress = useRef(activeAddress)
+
+  // Drop the previous wallet's session and cached account records on disconnect or switch; leave the new address's pre-warm alone.
+  useEffect(() => {
+    const previous = previousAddress.current
+    previousAddress.current = activeAddress
+    if (previous === null || previous === activeAddress) return
+    clearAccountCaches(previous)
+  }, [activeAddress])
 
   const isKmd = (wallet: Wallet) => wallet.id === KMD_WALLET_ID
   // Only Exodus is extension-gated (window.algorand); Pera/Defly also support mobile, so their failures surface through the connect error below.
@@ -109,8 +118,8 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                     localStorage.removeItem('@txnlab/use-wallet:v5')
                     globalThis.location.reload()
                   }
-                  // Drop the backend session too - it belongs to the disconnected address.
-                  clearSession()
+                  // Drop the backend session and account caches too - they belong to the disconnected address.
+                  clearAccountCaches()
                 })()
               }}
             >

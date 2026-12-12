@@ -1,5 +1,6 @@
 import { classifyError, WALLET_CODES } from '@kasakame/sdk'
 import { SESSION_COPY, WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
+import { profileCache, settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
 import { clearSession, ensureSession } from './auth'
 import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
@@ -34,6 +35,8 @@ export interface ProfileInput {
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   displayName?: string
   bio?: string
   avatarCid?: string
@@ -46,22 +49,11 @@ export interface SettingsInput {
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   notifyFunded?: boolean
   notifyFailed?: boolean
   theme?: string
-}
-
-const cache = new Map<string, UserProfile | null>()
-const settingsCache = new Map<string, UserSettings | null>()
-
-/** Clear the cached profiles (tests). */
-export function clearProfileCache(): void {
-  cache.clear()
-}
-
-/** Clear the cached settings (tests). */
-export function clearSettingsCache(): void {
-  settingsCache.clear()
 }
 
 function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
@@ -75,13 +67,14 @@ function textField(value: unknown): string | null {
 }
 
 /**
- * Clear the cached session and fail when the backend rejects the token.
+ * Clear the cached session for the request's address and fail when the backend rejects the token.
  *
  * @param response Backend response.
+ * @param address Address the request was made for.
  */
-function requireSession(response: Response): void {
+function requireSession(response: Response, address: string): void {
   if (response.status !== HTTP_UNAUTHORIZED) return
-  clearSession()
+  clearSession(address)
   throw new Error(SESSION_COPY.expired)
 }
 
@@ -107,7 +100,7 @@ function sessionFailure(error: unknown, fallback: string): Error {
 export async function fetchProfile(address: string): Promise<UserProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
-  const cached = cache.get(address)
+  const cached = profileCache.get(address)
   if (cached !== undefined) return cached
   let response: Response
   try {
@@ -116,7 +109,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
   if (response.status === HTTP_NOT_FOUND) {
-    cache.set(address, null)
+    profileCache.set(address, null)
     return null
   }
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
@@ -128,7 +121,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
     bio: textField(json.bio),
     avatar_cid: textField(json.avatar_cid),
   }
-  cache.set(address, profile)
+  profileCache.set(address, profile)
   return profile
 }
 
@@ -140,6 +133,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The owner profile, or null when unset or without a backend. Rejects when the load fails.
  */
 export async function fetchMyProfile({
@@ -147,11 +141,13 @@ export async function fetchMyProfile({
   chainId,
   sign,
   signTxn,
+  onFallback,
 }: {
   address: string
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  onFallback?: ((message: string) => void) | undefined
 }): Promise<MyProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
@@ -163,6 +159,7 @@ export async function fetchMyProfile({
       chainId,
       sign,
       signTxn,
+      onFallback,
       statement: 'Sign in to kasakame to manage your profile.',
       action: 'profile fetch',
     })
@@ -175,7 +172,7 @@ export async function fetchMyProfile({
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await readJson(response)
@@ -197,6 +194,7 @@ export async function fetchMyProfile({
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The settings, or null without a backend. Rejects when the load fails.
  */
 export async function fetchSettings({
@@ -204,11 +202,13 @@ export async function fetchSettings({
   chainId,
   sign,
   signTxn,
+  onFallback,
 }: {
   address: string
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  onFallback?: ((message: string) => void) | undefined
 }): Promise<UserSettings | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
@@ -222,6 +222,7 @@ export async function fetchSettings({
       chainId,
       sign,
       signTxn,
+      onFallback,
       statement: 'Sign in to kasakame to manage your settings.',
       action: 'settings fetch',
     })
@@ -234,7 +235,7 @@ export async function fetchSettings({
   } catch {
     throw new Error('Could not load settings. Check your connection and try again.')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
@@ -256,6 +257,7 @@ function setProfileField(body: Record<string, unknown>, key: string, value: stri
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @param input.displayName Display name, blank clears; omit to keep.
  * @param input.bio Bio text, blank clears; omit to keep.
  * @param input.avatarCid Avatar CID, blank clears; omit to keep.
@@ -267,6 +269,7 @@ export async function saveProfile({
   chainId,
   sign,
   signTxn,
+  onFallback,
   displayName,
   bio,
   avatarCid,
@@ -287,6 +290,7 @@ export async function saveProfile({
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to manage your profile.',
     action: 'profile update',
   })
@@ -301,7 +305,7 @@ export async function saveProfile({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
@@ -312,7 +316,7 @@ export async function saveProfile({
     avatar_cid: textField(json.avatar_cid),
     email: textField(json.email),
   }
-  cache.set(address, {
+  profileCache.set(address, {
     address,
     display_name: profile.display_name,
     bio: profile.bio,
@@ -329,6 +333,7 @@ export async function saveProfile({
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @param input.notifyFunded Whether to notify on funded campaigns.
  * @param input.notifyFailed Whether to notify on failed campaigns.
  * @param input.theme Theme setting.
@@ -339,6 +344,7 @@ export async function saveSettings({
   chainId,
   sign,
   signTxn,
+  onFallback,
   notifyFunded,
   notifyFailed,
   theme,
@@ -357,6 +363,7 @@ export async function saveSettings({
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to manage your settings.',
     action: 'settings update',
   })
@@ -371,7 +378,7 @@ export async function saveSettings({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
