@@ -30,7 +30,7 @@ function isOptionalStringWithin(value: unknown, max: number): value is string | 
 }
 
 /**
- * True for an `ipfs://` URI carrying a CID.
+ * True for an `ipfs://` URI carrying a CID; stricter than the frontend cover renderer, which also accepts safe paths on externally pinned metadata.
  *
  * @param value Image field value.
  * @returns True for an IPFS image URI.
