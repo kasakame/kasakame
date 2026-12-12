@@ -23,9 +23,17 @@ describe('getWalletManager', () => {
     expect(getWalletManager()).toBe(manager)
   })
 
+  it('defaults to the LocalNet wallet when the network is unset', async () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
+    const { getWalletManager } = await import('./wallets')
+
+    expect(getWalletManager().wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
+  })
+
   it('serializes object tokens for header auth', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
     vi.doMock('../utils/network/getAlgoClientConfigs', () => ({
+      getAlgoNetworkFromViteEnvironment: () => 'testnet',
       getAlgodConfigFromViteEnvironment: () => ({
         server: 'http://localhost',
         port: '4001',
@@ -48,6 +56,7 @@ describe('getWalletManager', () => {
 
   it('serializes an object KMD token on localnet', async () => {
     vi.doMock('../utils/network/getAlgoClientConfigs', () => ({
+      getAlgoNetworkFromViteEnvironment: () => 'localnet',
       getAlgodConfigFromViteEnvironment: () => ({
         server: 'http://localhost',
         port: '4001',

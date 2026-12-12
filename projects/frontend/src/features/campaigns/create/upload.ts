@@ -13,6 +13,8 @@ export interface UploadInput {
   description: string
   category: string
   file: File
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
 }
 
 /**
@@ -40,6 +42,7 @@ export async function uploadAttachments(input: UploadInput): Promise<Result<{ me
       chainId: input.chainId,
       sign,
       signTxn,
+      onFallback: input.onFallback,
       file: input.file,
     })
     const metadataUri = await uploadMetadata({
@@ -48,6 +51,7 @@ export async function uploadAttachments(input: UploadInput): Promise<Result<{ me
       chainId: input.chainId,
       sign,
       signTxn,
+      onFallback: input.onFallback,
       name: input.title.trim(),
       description: input.description.trim(),
       image: coverUri,

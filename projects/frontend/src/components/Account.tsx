@@ -1,18 +1,14 @@
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { algorand } from '../lib/algorand'
 import { formatAlgo } from '../lib/format'
 import { ellipseAddress } from '../utils/ellipseAddress'
-import { getAlgodConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
+import { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 
 const Account = () => {
   const { activeAddress } = useWallet()
-  const algoConfig = getAlgodConfigFromViteEnvironment()
   const [balanceMicroAlgos, setBalanceMicroAlgos] = useState<bigint | null>(null)
-
-  const networkName = useMemo(() => {
-    return algoConfig.network === '' ? 'localnet' : algoConfig.network.toLocaleLowerCase()
-  }, [algoConfig.network])
+  const networkName = getAlgoNetworkFromViteEnvironment()
 
   useEffect(() => {
     if (!activeAddress) {

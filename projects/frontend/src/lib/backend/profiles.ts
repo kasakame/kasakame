@@ -34,6 +34,8 @@ export interface ProfileInput {
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   displayName?: string
   bio?: string
   avatarCid?: string
@@ -46,28 +48,37 @@ export interface SettingsInput {
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   notifyFunded?: boolean
   notifyFailed?: boolean
   theme?: string
 }
 
-const cache = new Map<string, UserProfile | null>()
-const settingsCache = new Map<string, UserSettings | null>()
+const cache = new Map<string, UserProfile | null>(),
+  settingsCache = new Map<string, UserSettings | null>()
 
-/** Clear the cached profiles (tests). */
-export function clearProfileCache(): void {
-  cache.clear()
+/**
+ * Clear every cached profile, or one address's entry.
+ *
+ * @param address When set, drop only that address's cached profile.
+ */
+export function clearProfileCache(address?: string): void {
+  if (address === undefined) cache.clear()
+  else cache.delete(address)
 }
-
-/** Clear the cached settings (tests). */
-export function clearSettingsCache(): void {
-  settingsCache.clear()
+/**
+ * Clear every cached settings entry, or one address's entry.
+ *
+ * @param address When set, drop only that address's cached settings.
+ */
+export function clearSettingsCache(address?: string): void {
+  if (address === undefined) settingsCache.clear()
+  else settingsCache.delete(address)
 }
-
 function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
-  const { notify_funded, notify_failed, theme } = json
-  if (typeof notify_funded !== 'boolean' || typeof notify_failed !== 'boolean' || typeof theme !== 'string') return undefined
-  return { address, notify_funded, notify_failed, theme }
+  if (typeof json.notify_funded !== 'boolean' || typeof json.notify_failed !== 'boolean' || typeof json.theme !== 'string') return undefined
+  return { address, notify_funded: json.notify_funded, notify_failed: json.notify_failed, theme: json.theme }
 }
 
 function textField(value: unknown): string | null {
@@ -140,6 +151,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The owner profile, or null when unset or without a backend. Rejects when the load fails.
  */
 export async function fetchMyProfile({
@@ -147,11 +159,13 @@ export async function fetchMyProfile({
   chainId,
   sign,
   signTxn,
+  onFallback,
 }: {
   address: string
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  onFallback?: ((message: string) => void) | undefined
 }): Promise<MyProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
@@ -163,6 +177,7 @@ export async function fetchMyProfile({
       chainId,
       sign,
       signTxn,
+      onFallback,
       statement: 'Sign in to kasakame to manage your profile.',
       action: 'profile fetch',
     })
@@ -197,6 +212,7 @@ export async function fetchMyProfile({
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The settings, or null without a backend. Rejects when the load fails.
  */
 export async function fetchSettings({
@@ -204,11 +220,13 @@ export async function fetchSettings({
   chainId,
   sign,
   signTxn,
+  onFallback,
 }: {
   address: string
   chainId: string | undefined
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   signTxn?: SignTxn | undefined
+  onFallback?: ((message: string) => void) | undefined
 }): Promise<UserSettings | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
@@ -222,6 +240,7 @@ export async function fetchSettings({
       chainId,
       sign,
       signTxn,
+      onFallback,
       statement: 'Sign in to kasakame to manage your settings.',
       action: 'settings fetch',
     })
@@ -256,6 +275,7 @@ function setProfileField(body: Record<string, unknown>, key: string, value: stri
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @param input.displayName Display name, blank clears; omit to keep.
  * @param input.bio Bio text, blank clears; omit to keep.
  * @param input.avatarCid Avatar CID, blank clears; omit to keep.
@@ -267,6 +287,7 @@ export async function saveProfile({
   chainId,
   sign,
   signTxn,
+  onFallback,
   displayName,
   bio,
   avatarCid,
@@ -287,6 +308,7 @@ export async function saveProfile({
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to manage your profile.',
     action: 'profile update',
   })
@@ -329,6 +351,7 @@ export async function saveProfile({
  * @param input.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @param input.notifyFunded Whether to notify on funded campaigns.
  * @param input.notifyFailed Whether to notify on failed campaigns.
  * @param input.theme Theme setting.
@@ -339,6 +362,7 @@ export async function saveSettings({
   chainId,
   sign,
   signTxn,
+  onFallback,
   notifyFunded,
   notifyFailed,
   theme,
@@ -357,6 +381,7 @@ export async function saveSettings({
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to manage your settings.',
     action: 'settings update',
   })

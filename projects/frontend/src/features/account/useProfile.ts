@@ -62,9 +62,11 @@ export function useProfile(): ProfileState {
       chainId: activeNetworkConfig.caipChainId,
       sign: adaptSignData(signData),
       signTxn: adaptSignTransaction(signTransactions),
+      onFallback: setLoadError,
     })
       .then((p) => {
         if (!cancelled) {
+          setLoadError(null)
           const loaded = {
             display_name: orEmpty(p?.display_name ?? null),
             bio: orEmpty(p?.bio ?? null),
@@ -114,6 +116,7 @@ export function useProfile(): ProfileState {
         chainId: activeNetworkConfig.caipChainId,
         sign: adaptSignData(signData),
         signTxn: adaptSignTransaction(signTransactions),
+        onFallback: setError,
         ...changes,
       })
       const saved = {
@@ -127,6 +130,7 @@ export function useProfile(): ProfileState {
       setBio(saved.bio)
       setAvatarCid(saved.avatar_cid)
       setEmail(saved.email)
+      setError(null)
       setSuccess('Profile saved.')
     } catch (saveError) {
       /* v8 ignore next - saveProfile always throws Error; the String fallback is defensive. */

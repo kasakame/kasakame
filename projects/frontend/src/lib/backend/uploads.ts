@@ -22,6 +22,8 @@ export interface CoverUpload {
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   /** Transaction signer for wallets without message signing (universal sign-in fallback). */
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   file: File
 }
 
@@ -34,10 +36,11 @@ export interface CoverUpload {
  * @param upload.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param upload.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param upload.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param upload.onFallback Called before the transaction-based sign-in fallback.
  * @param upload.file Image file to pin.
  * @returns The `ipfs://` URI to store as the campaign metadata URI.
  */
-export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, file }: CoverUpload): Promise<string> {
+export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, onFallback, file }: CoverUpload): Promise<string> {
   if (baseUrl === '') throw new Error('Image upload needs the backend configured (VITE_BACKEND_URL).')
 
   const token = await ensureSession({
@@ -46,6 +49,7 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, fi
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to upload a cover image.',
     action: 'upload',
   })
@@ -76,6 +80,8 @@ export interface MetadataUpload {
   sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
   /** Transaction signer for wallets without message signing (universal sign-in fallback). */
   signTxn?: SignTxn | undefined
+  /** Called before the transaction-based sign-in fallback. */
+  onFallback?: ((message: string) => void) | undefined
   name: string
   description: string
   image: string
@@ -91,6 +97,7 @@ export interface MetadataUpload {
  * @param upload.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
  * @param upload.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param upload.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param upload.onFallback Called before the transaction-based sign-in fallback.
  * @param upload.name Campaign title.
  * @param upload.description Campaign description, omitted when blank.
  * @param upload.image Cover image URI.
@@ -103,6 +110,7 @@ export async function uploadMetadata({
   chainId,
   sign,
   signTxn,
+  onFallback,
   name,
   description,
   image,
@@ -116,6 +124,7 @@ export async function uploadMetadata({
     chainId,
     sign,
     signTxn,
+    onFallback,
     statement: 'Sign in to kasakame to upload campaign metadata.',
     action: 'metadata upload',
   })

@@ -28,6 +28,24 @@ export function appIdFromEnv(key: string): bigint {
 }
 
 /**
+ * The configured Algorand network, lowercased and defaulting to localnet when unset.
+ *
+ * @returns The network name used by wallet adapters and explorer URLs.
+ */
+export function getAlgoNetworkFromViteEnvironment(): string {
+  return (appEnv().VITE_ALGOD_NETWORK ?? '').toLowerCase() || 'localnet'
+}
+
+/**
+ * CAIP-2 chain id for the configured network, used when the wallet does not provide one.
+ *
+ * @returns The chain id (e.g. `algorand:testnet`).
+ */
+export function getCaipChainIdFromViteEnvironment(): string {
+  return `algorand:${getAlgoNetworkFromViteEnvironment()}`
+}
+
+/**
  * Read the algod client config from the Vite environment.
  *
  * @returns Algod client config.
@@ -43,7 +61,7 @@ export function getAlgodConfigFromViteEnvironment(): AlgoViteClientConfig {
     server,
     port: env.VITE_ALGOD_PORT ?? '',
     token: env.VITE_ALGOD_TOKEN ?? '',
-    network: env.VITE_ALGOD_NETWORK ?? '',
+    network: getAlgoNetworkFromViteEnvironment(),
   }
 }
 
@@ -63,7 +81,7 @@ export function getIndexerConfigFromViteEnvironment(): AlgoViteClientConfig {
     server,
     port: env.VITE_INDEXER_PORT ?? '',
     token: env.VITE_INDEXER_TOKEN ?? '',
-    network: env.VITE_ALGOD_NETWORK ?? '',
+    network: getAlgoNetworkFromViteEnvironment(),
   }
 }
 
