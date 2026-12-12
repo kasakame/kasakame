@@ -3,15 +3,9 @@ import algosdk from 'algosdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
 import { required } from '../../test/required'
+import { TRANSACTION_FALLBACK_NOTICE } from '../errors'
 import type { SignIn, SignTxn } from './auth'
-import {
-  adaptSignData,
-  adaptSignTransaction,
-  clearSession,
-  ensureSession,
-  signInWithTransaction,
-  TRANSACTION_FALLBACK_NOTICE,
-} from './auth'
+import { adaptSignData, adaptSignTransaction, clearSession, ensureSession, signInWithTransaction } from './auth'
 
 const { algodParamsMock } = vi.hoisted(() => ({ algodParamsMock: vi.fn<() => Promise<algosdk.SuggestedParams>>() }))
 
@@ -109,6 +103,62 @@ describe('ensureSession', () => {
       ensureSession(sessionInput({ address: txnAddress, sign, signTxn, getParams: () => Promise.resolve(fakeParams()) })),
     ).resolves.toBe('session')
     expect(sign).toHaveBeenCalledOnce()
+    expect(signTxn).toHaveBeenCalledOnce()
+  })
+
+  it('falls back for unsupported signing-data wording', async () => {
+    const sign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error("This wallet doesn't support signing data"))
+    const signTxn = vi.fn<SignTxn>().mockResolvedValue(new Uint8Array([7]))
+    const onFallback = vi.fn<(message: string) => void>()
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce(okJson({ nonce: 'n' }))
+        .mockResolvedValueOnce(okJson({ nonce: 'n' }))
+        .mockResolvedValueOnce(okJson({ token: 'session' })),
+    )
+
+    await expect(
+      ensureSession(sessionInput({ address: txnAddress, sign, signTxn, onFallback, getParams: () => Promise.resolve(fakeParams()) })),
+    ).resolves.toBe('session')
+    expect(onFallback).toHaveBeenCalledWith(TRANSACTION_FALLBACK_NOTICE)
+  })
+
+  it('does not fall back for unrelated errors', async () => {
+    const sign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Network unavailable'))
+    const signTxn = vi.fn<SignTxn>()
+    const onFallback = vi.fn<(message: string) => void>()
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'n' })))
+
+    await expect(
+      ensureSession(sessionInput({ address: txnAddress, sign, signTxn, onFallback, getParams: () => Promise.resolve(fakeParams()) })),
+    ).rejects.toThrow('Network unavailable')
+    expect(signTxn).not.toHaveBeenCalled()
+    expect(onFallback).not.toHaveBeenCalled()
+  })
+
+  it('does not share an ARC-60 pre-warm with a transaction-capable call', async () => {
+    const prewarmSign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Method not supported: signData'))
+    const fullSign = vi.fn<SignIn['sign']>().mockRejectedValue(new Error('Method not supported: signData'))
+    const signTxn = vi.fn<SignTxn>().mockResolvedValue(new Uint8Array([7]))
+    const onFallback = vi.fn<(message: string) => void>()
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce(okJson({ nonce: 'prewarm' }))
+        .mockResolvedValueOnce(okJson({ nonce: 'full' }))
+        .mockResolvedValueOnce(okJson({ nonce: 'fallback' }))
+        .mockResolvedValueOnce(okJson({ token: 'session' })),
+    )
+
+    const prewarm = ensureSession(sessionInput({ address: txnAddress, sign: prewarmSign }))
+    const full = ensureSession(
+      sessionInput({ address: txnAddress, sign: fullSign, signTxn, onFallback, getParams: () => Promise.resolve(fakeParams()) }),
+    )
+
+    await expect(prewarm).rejects.toThrow('Method not supported')
+    await expect(full).resolves.toBe('session')
+    expect(onFallback).toHaveBeenCalledWith(TRANSACTION_FALLBACK_NOTICE)
     expect(signTxn).toHaveBeenCalledOnce()
   })
 

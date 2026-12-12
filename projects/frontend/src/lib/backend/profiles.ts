@@ -1,5 +1,6 @@
 import { classifyError, WALLET_CODES } from '@kasakame/sdk'
 import { SESSION_COPY, WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
+import { profileCache, settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
 import { clearSession, ensureSession } from './auth'
 import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
@@ -55,30 +56,10 @@ export interface SettingsInput {
   theme?: string
 }
 
-const cache = new Map<string, UserProfile | null>(),
-  settingsCache = new Map<string, UserSettings | null>()
-
-/**
- * Clear every cached profile, or one address's entry.
- *
- * @param address When set, drop only that address's cached profile.
- */
-export function clearProfileCache(address?: string): void {
-  if (address === undefined) cache.clear()
-  else cache.delete(address)
-}
-/**
- * Clear every cached settings entry, or one address's entry.
- *
- * @param address When set, drop only that address's cached settings.
- */
-export function clearSettingsCache(address?: string): void {
-  if (address === undefined) settingsCache.clear()
-  else settingsCache.delete(address)
-}
 function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
-  if (typeof json.notify_funded !== 'boolean' || typeof json.notify_failed !== 'boolean' || typeof json.theme !== 'string') return undefined
-  return { address, notify_funded: json.notify_funded, notify_failed: json.notify_failed, theme: json.theme }
+  const { notify_funded, notify_failed, theme } = json
+  if (typeof notify_funded !== 'boolean' || typeof notify_failed !== 'boolean' || typeof theme !== 'string') return undefined
+  return { address, notify_funded, notify_failed, theme }
 }
 
 function textField(value: unknown): string | null {
@@ -118,7 +99,7 @@ function sessionFailure(error: unknown, fallback: string): Error {
 export async function fetchProfile(address: string): Promise<UserProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
-  const cached = cache.get(address)
+  const cached = profileCache.get(address)
   if (cached !== undefined) return cached
   let response: Response
   try {
@@ -127,7 +108,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
   if (response.status === HTTP_NOT_FOUND) {
-    cache.set(address, null)
+    profileCache.set(address, null)
     return null
   }
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
@@ -139,7 +120,7 @@ export async function fetchProfile(address: string): Promise<UserProfile | null>
     bio: textField(json.bio),
     avatar_cid: textField(json.avatar_cid),
   }
-  cache.set(address, profile)
+  profileCache.set(address, profile)
   return profile
 }
 
@@ -334,7 +315,7 @@ export async function saveProfile({
     avatar_cid: textField(json.avatar_cid),
     email: textField(json.email),
   }
-  cache.set(address, {
+  profileCache.set(address, {
     address,
     display_name: profile.display_name,
     bio: profile.bio,

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
+import { clearProfileCache, clearSettingsCache } from './accountCache'
 import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
-import { clearProfileCache, clearSettingsCache, fetchMyProfile, fetchProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
+import { fetchMyProfile, fetchProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
 
 function profileInput(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return {
