@@ -1,24 +1,8 @@
 import { puyaTsTransformer } from '@algorandfoundation/algorand-typescript-testing/vitest-transformer'
+import { PathOrderSequencer } from '@kasakame/utils/testing/path-order-sequencer'
 import typescript from '@rollup/plugin-typescript'
 import type { Plugin } from 'vitest/config'
 import { defineConfig } from 'vitest/config'
-import type { TestSpecification } from 'vitest/node'
-import { BaseSequencer } from 'vitest/node'
-
-/**
- * Run test files in deterministic path order (numbered LocalNet suites, no time-travel overlap).
- */
-class PathOrderSequencer extends BaseSequencer {
-  /**
-   * Sort by module id.
-   *
-   * @param files The test files to order.
-   * @returns The files sorted by module path.
-   */
-  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    return Promise.resolve([...files].sort((left, right) => left.moduleId.localeCompare(right.moduleId)))
-  }
-}
 
 export default defineConfig({
   test: {
@@ -51,6 +35,7 @@ export default defineConfig({
         'scripts/fund-account.ts', // LocalNet dispenser helper; needs algod.
         'scripts/demo/seed.ts', // Demo seeder; needs LocalNet or TestNet.
         'scripts/demo/unseed.ts', // Demo cleanup; needs LocalNet or TestNet.
+        'scripts/demo/reclaim.ts', // Demo reconnect/cleanup tool; needs a funded TestNet or LocalNet deployment.
       ],
       reporter: ['text', 'json-summary'],
       // Statements stays un-thresholded: the `@abimethod` decorator wraps each signature in a statement V8 never marks.

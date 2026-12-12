@@ -4,7 +4,7 @@ import n from 'eslint-plugin-n'
 import { createBaseConfig, NO_MAGIC_NUMBERS, NODE_RULES } from '../../eslint.config.base.mjs'
 
 export default createBaseConfig(import.meta.dirname, {
-  allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs', 'vitest.config.ts'],
+  allowDefaultProject: ['eslint.config.mjs', 'eslint.markdown.config.mjs', 'testing/path-order-sequencer.mjs', 'vitest.config.ts'],
   testFiles: ['**/*.spec.ts'],
   testPlugins: { vitest },
   testRules: {
@@ -39,6 +39,16 @@ export default createBaseConfig(import.meta.dirname, {
             patterns: [{ group: ['@kasakame/*/src/*', '@kasakame/*/dist/*'], message: 'Import the package entry point.' }],
           },
         ],
+      },
+    },
+    {
+      files: ['testing/path-order-sequencer.mjs'],
+      rules: {
+        // Plain JS config helper: the .d.mts carries the types, so its untyped params stay `any`.
+        '@typescript-eslint/no-unsafe-assignment': 'off',
+        '@typescript-eslint/no-unsafe-return': 'off',
+        '@typescript-eslint/no-unsafe-call': 'off',
+        '@typescript-eslint/no-unsafe-member-access': 'off',
       },
     },
     {
