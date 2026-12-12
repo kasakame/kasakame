@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
+
+const COVER = `ipfs://${CID_V0}`
 
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
@@ -31,7 +33,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${auth}` },
-      payload: { name: 'Kyogre', description: 'A story', image: 'ipfs://QmCover', category: 'Games' },
+      payload: { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' },
     })
 
     expect(response.statusCode).toBe(200)
@@ -41,7 +43,7 @@ describe('POST /uploads/metadata', () => {
     const body: unknown = JSON.parse(String(seen[0]?.init.body))
     assert(isRecord(body))
     expect(body).toStrictEqual({
-      pinataContent: { name: 'Kyogre', description: 'A story', image: 'ipfs://QmCover', category: 'Games' },
+      pinataContent: { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' },
       pinataMetadata: { name: 'Kyogre' },
     })
   })
@@ -62,13 +64,13 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(200)
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
-    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: 'ipfs://QmCover' }, pinataMetadata: { name: 'Kyogre' } })
+    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
   })
 
   it('rejects unauthenticated uploads', async () => {
@@ -76,7 +78,7 @@ describe('POST /uploads/metadata', () => {
     vi.stubGlobal('fetch', fetchMock)
     const app = buildApp()
 
-    const response = await app.inject({ method: 'POST', url: '/uploads/metadata', payload: { name: 'Kyogre', image: 'ipfs://QmCover' } })
+    const response = await app.inject({ method: 'POST', url: '/uploads/metadata', payload: { name: 'Kyogre', image: COVER } })
 
     expect(response.statusCode).toBe(401)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -87,14 +89,14 @@ describe('POST /uploads/metadata', () => {
     const auth = await token(app)
     const headers = { authorization: `Bearer ${auth}` }
 
-    const noName = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { image: 'ipfs://QmCover' } })
+    const noName = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { image: COVER } })
     const noImage = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre' } })
     const blankImage = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre', image: '' } })
     const badCategory = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
       headers,
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover', category: 7 },
+      payload: { name: 'Kyogre', image: COVER, category: 7 },
     })
 
     expect(noName.statusCode).toBe(400)
@@ -112,13 +114,13 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers,
-      payload: { name: 'x'.repeat(124), image: 'ipfs://QmCover' },
+      payload: { name: 'x'.repeat(124), image: COVER },
     })
     const tooLongDescription = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
       headers,
-      payload: { name: 'Kyogre', description: 'x'.repeat(2_001), image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', description: 'x'.repeat(2_001), image: COVER },
     })
     const tooLongImage = await app.inject({
       method: 'POST',
@@ -130,7 +132,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers,
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover', category: 'x'.repeat(65) },
+      payload: { name: 'Kyogre', image: COVER, category: 'x'.repeat(65) },
     })
     const badImage = await app.inject({
       method: 'POST',
@@ -169,6 +171,8 @@ describe('POST /uploads/metadata', () => {
     const headers = { authorization: `Bearer ${await token(app)}` }
     const images = [
       'ipfs://',
+      'ipfs://QmCover',
+      `${COVER}/x.png`,
       'ipfs://%E0%A4%A',
       'ipfs://QmCover/../x.png',
       'ipfs://QmCover/a\\b',
@@ -198,13 +202,13 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: '  ipfs://QmCover  ' },
+      payload: { name: 'Kyogre', image: `  ${COVER}  ` },
     })
 
     expect(response.statusCode).toBe(200)
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
-    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: 'ipfs://QmCover' }, pinataMetadata: { name: 'Kyogre' } })
+    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
   })
 
   it('pins text-only metadata with no image or a blank one', async () => {
@@ -274,7 +278,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${auth}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(429)
@@ -291,7 +295,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(502)
@@ -306,7 +310,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(502)
@@ -321,7 +325,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(502)
@@ -339,7 +343,7 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: 'ipfs://QmCover' },
+      payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(500)

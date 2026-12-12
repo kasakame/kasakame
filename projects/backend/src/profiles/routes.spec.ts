@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, token } from '../test-fixtures.ts'
+
+const AVATAR = CID_V0
 
 describe('profiles', () => {
   afterEach(async () => {
@@ -41,14 +43,14 @@ describe('profiles', () => {
       method: 'PUT',
       url: '/profiles',
       headers: { authorization: `Bearer ${auth}` },
-      payload: { display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' },
+      payload: { display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR, email: 'kyogre@example.com' },
     })
     expect(put.statusCode).toBe(200)
     expect(put.json()).toMatchObject({ address, display_name: 'Kyogre Fan', bio: 'Collector', email: 'kyogre@example.com' })
 
     const get = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
     expect(get.statusCode).toBe(200)
-    expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar' })
+    expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR })
     expect(get.json()).not.toHaveProperty('email')
 
     const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { authorization: `Bearer ${auth}` } })
@@ -76,6 +78,15 @@ describe('profiles', () => {
     const empty = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })
     const badType = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 7 } })
     const tooLong = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'x'.repeat(65) } })
+    const badAvatar = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { avatar_cid: 'QmAvatar' } })
+    const badEmail = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'not-an-email' } })
+    const headerInjection = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { email: 'a@example.com\r\nBcc: x@example.com' },
+    })
+    const c1Control = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'a@b\u0085.com' } })
     const notObject = await app.inject({
       method: 'PUT',
       url: '/profiles',
@@ -86,6 +97,10 @@ describe('profiles', () => {
     expect(empty.statusCode).toBe(400)
     expect(badType.statusCode).toBe(400)
     expect(tooLong.statusCode).toBe(400)
+    expect(badAvatar.statusCode).toBe(400)
+    expect(badEmail.statusCode).toBe(400)
+    expect(headerInjection.statusCode).toBe(400)
+    expect(c1Control.statusCode).toBe(400)
     expect(notObject.statusCode).toBe(400)
   })
 

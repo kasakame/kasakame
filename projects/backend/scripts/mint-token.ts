@@ -1,7 +1,7 @@
 // Mint a throwaway session token for manual API testing (no wallet needed): export $(node --env-file=.env scripts/mint-token.ts), then curl /me with the bearer token.
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
-import nacl from 'tweetnacl'
+import { signEd25519 } from '../src/auth/ed25519.ts'
 
 interface Challenge {
   nonce: string
@@ -51,7 +51,7 @@ const verified = await post<Session>('/auth/verify', {
   address,
   data,
   authenticatorData: bytesToBase64(authenticatorData),
-  signature: bytesToBase64(nacl.sign.detached(toSign, account.sk)),
+  signature: bytesToBase64(signEd25519(toSign, account.sk)),
 })
 
 // KEY=value so callers can `export $(node scripts/mint-token.ts)`.

@@ -1,25 +1,11 @@
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
-import nacl from 'tweetnacl'
 import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { base64ToBytes, consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
+import { consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
 import { appDomain, appUri } from './config.ts'
+import { verifyEd25519 } from './ed25519.ts'
 import { issueSessionToken } from './token.ts'
-
-/**
- * Concat two byte arrays (tweetnacl works on plain Uint8Arrays in every realm).
- *
- * @param first First bytes.
- * @param second Second bytes.
- * @returns Concatenated bytes.
- */
-function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
-  const out = new Uint8Array(first.length + second.length)
-  out.set(first)
-  out.set(second, first.length)
-  return out
-}
 
 /**
  * SHA-256 digest (ARC-60 signing input hashing).
@@ -27,7 +13,7 @@ function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
  * @param bytes Input bytes.
  * @returns The 32-byte digest.
  */
-function sha256(bytes: Uint8Array): Uint8Array {
+function sha256(bytes: Uint8Array): Buffer {
   return createHash('sha256').update(bytes).digest()
 }
 
@@ -58,17 +44,14 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
     throw new Error('SIWA request is not bound to this deployment')
   }
   // ARC-60 binds the domain via the authenticator data's leading hash; trailing fields are allowed, so only the prefix is compared.
-  const authenticatorBytes = base64ToBytes(authenticatorData)
+  const authenticatorBytes = Buffer.from(authenticatorData, 'base64')
   const domainHash = sha256(new TextEncoder().encode(appDomain()))
-  if (
-    authenticatorBytes.length < domainHash.length ||
-    !Buffer.from(authenticatorBytes.subarray(0, domainHash.length)).equals(Buffer.from(domainHash))
-  ) {
+  if (authenticatorBytes.length < domainHash.length || !authenticatorBytes.subarray(0, domainHash.length).equals(domainHash)) {
     throw new Error('signature is not bound to this deployment')
   }
-  const valid = nacl.sign.detached.verify(
-    concatBytes(sha256(new TextEncoder().encode(data)), sha256(base64ToBytes(authenticatorData))),
-    base64ToBytes(signature),
+  const valid = verifyEd25519(
+    Buffer.concat([sha256(new TextEncoder().encode(data)), sha256(authenticatorBytes)]),
+    Buffer.from(signature, 'base64'),
     algosdk.decodeAddress(address).publicKey,
   )
   if (!valid) {
@@ -101,7 +84,7 @@ async function verifyTransactionChallenge(address: string, signedTxn: string): P
   if (nonce === undefined) {
     throw new Error('invalid or expired challenge')
   }
-  const valid = nacl.sign.detached.verify(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)
+  const valid = verifyEd25519(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)
   if (!valid) {
     throw new Error('invalid signature')
   }

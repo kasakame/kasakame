@@ -1,3 +1,4 @@
+import { isCid } from '../cid.ts'
 import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
 
@@ -7,6 +8,10 @@ const MAX_AVATAR_CID = 128
 const MAX_BIO = 1000
 const MAX_EMAIL = 320
 const SQL_PARAM_OFFSET = 2
+// eslint-disable-next-line regexp/no-super-linear-backtracking -- the field cap bounds the input to 320 chars, so backtracking is not exploitable.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
@@ -38,6 +43,28 @@ function textField(body: Record<string, unknown>, field: string, max: number): s
     throw new Error(`${field} must be a string up to ${String(max)} chars`)
   }
   return value
+}
+
+/**
+ * Whether a string is a plain email address without control characters or newlines.
+ *
+ * @param value Candidate email.
+ * @returns True for an address-shaped value.
+ */
+function isEmail(value: string): boolean {
+  return !CONTROL_CHARS.test(value) && EMAIL_PATTERN.test(value)
+}
+
+/**
+ * Reject malformed avatar CIDs and emails before the row reaches SQL.
+ *
+ * @param field Profile field name.
+ * @param value Field value.
+ */
+function assertFieldValue(field: string, value: string | null): void {
+  if (value === null || value === '') return
+  if (field === 'avatar_cid' && !isCid(value)) throw new Error('avatar_cid must be a CID')
+  if (field === 'email' && !isEmail(value)) throw new Error('email is invalid')
 }
 
 /**
@@ -87,7 +114,9 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     ['email', MAX_EMAIL],
   ] as const) {
     const value = textField(body, field, max)
-    if (value !== undefined) fields.push([field, value])
+    if (value === undefined) continue
+    assertFieldValue(field, value)
+    fields.push([field, value])
   }
   if (fields.length === 0) {
     throw new Error('nothing to update')
