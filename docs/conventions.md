@@ -113,14 +113,14 @@ projects/cli/src/
 
 projects/contracts/
 ├── smart_contracts/   campaign/, claimsvault/, registry/ (contract.algo.ts + specs; artifacts/ gitignored)
-├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, network.ts, index.ts
-├── scripts/           advance-time.ts, fund-account.ts, demo/, packaging/
+├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, index.ts
+├── scripts/           packaging/
 └── test/              NN-*.test.ts, utils/, formulas.spec.ts, size-budget.spec.ts
 
 projects/utils/
 ├── program-hash.ts    `.` entry
 ├── testing/           `./testing` entry (including claim-tree/ shared reference + property suite)
-├── scripts/           check-comments.ts
+├── scripts/           check-comments.ts, demo/, localnet/, run-script.ts
 ├── release/           packaging/, publish/, smoke/
 └── work-tracking/     config.json, config.ts, gh.ts, body-links.ts, CLI scripts
 

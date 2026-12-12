@@ -21,7 +21,7 @@ export default defineConfig({
       { name: 'always', description: 'Independent test; runs alone and after unrelated failures.' },
       { name: 'chain', description: 'Ordered test; shares state with earlier tests in its file.' },
     ],
-    // Coverage measures the contract source and the offline deploy/script helpers: V8 tracks the puya-transformed code back to `.algo.ts`.
+    // Coverage measures the contract source and the offline deploy helpers: V8 tracks the puya-transformed code back to `.algo.ts`.
     coverage: {
       provider: 'v8',
       include: ['smart_contracts/**/*.algo.ts', 'deploy/**/*.ts', 'scripts/**/*.ts'],
@@ -31,11 +31,6 @@ export default defineConfig({
         'test/**', // Contract LocalNet suites and fixtures; covered by the integration lane.
         'smart_contracts/artifacts/**', // Generated build output.
         'deploy/index.ts', // Deploy CLI entry; it runs the network deployers.
-        'scripts/advance-time.ts', // LocalNet clock helper; needs algod.
-        'scripts/fund-account.ts', // LocalNet dispenser helper; needs algod.
-        'scripts/demo/seed.ts', // Demo seeder; needs LocalNet or TestNet.
-        'scripts/demo/unseed.ts', // Demo cleanup; needs LocalNet or TestNet.
-        'scripts/demo/reclaim.ts', // Demo reconnect/cleanup tool; needs a funded TestNet or LocalNet deployment.
       ],
       reporter: ['text', 'json-summary'],
       // Statements stays un-thresholded: the `@abimethod` decorator wraps each signature in a statement V8 never marks.

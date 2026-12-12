@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isLocalNetServer } from '../../deploy/network'
+import { isLocalNetServer } from '../localnet/network'
 
 /** Whether the script is targeting LocalNet (the default when ALGOD_SERVER is unset). */
 export const isLocalNet = isLocalNetServer(process.env.ALGOD_SERVER)

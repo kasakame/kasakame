@@ -96,6 +96,7 @@ jobs:
             utils_core:
               - 'projects/utils/package.json'
               - 'projects/utils/program-hash.ts'
+              - 'projects/utils/scripts/localnet/network.ts'
               - 'projects/utils/testing/**'
             constants:
               - 'projects/constants/**'

@@ -14,9 +14,9 @@ import { STATE_PATH, appIdBytes, isLocalNet, writeSeedState } from './state'
  * Seed demo `Campaign` apps; `SEED_METADATA_URIS` overrides the default `ipfs://seed/<creator>` metadata in table order.
  */
 
-const SPEC_PATH = path.resolve(__dirname, '../../smart_contracts/artifacts/campaign/Campaign.arc56.json')
-const REGISTRY_SPEC_PATH = path.resolve(__dirname, '../../smart_contracts/artifacts/registry/Registry.arc56.json')
-const VAULT_SPEC_PATH = path.resolve(__dirname, '../../smart_contracts/artifacts/claimsvault/ClaimsVault.arc56.json')
+const SPEC_PATH = path.resolve(__dirname, '../../../contracts/smart_contracts/artifacts/campaign/Campaign.arc56.json')
+const REGISTRY_SPEC_PATH = path.resolve(__dirname, '../../../contracts/smart_contracts/artifacts/registry/Registry.arc56.json')
+const VAULT_SPEC_PATH = path.resolve(__dirname, '../../../contracts/smart_contracts/artifacts/claimsvault/ClaimsVault.arc56.json')
 
 function toMicroAlgos(algo: number): bigint {
   return BigInt(Math.round(algo * 1_000_000))

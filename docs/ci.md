@@ -45,7 +45,7 @@ flowchart TD
 
 Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/build-and-test.yml) (17 jobs; `Gate` is the single required branch-protection check). Filter definitions (`contracts`, `contracts_chain`, `contracts_deploy`, `sdk`, `sdk_chain`, `cli`, `cli_chain`, `frontend`, `backend`, `utils`, `utils_core`, `constants`, `dependencies`, `ci`, `markdown`, `shell`, `workspace`) live in the `changes` job:
 
-- `utils_core` covers `projects/utils/{package.json,program-hash.ts,testing/**}` (including the shared claim-tree reference), triggering contract and SDK lanes; `release/` and `work-tracking/` changes run only `check-utils`.
+- `utils_core` covers `projects/utils/{package.json,program-hash.ts,testing/**,scripts/localnet/network.ts}` (including the shared claim-tree reference and the deploy network check), triggering contract and SDK lanes; `release/`, `work-tracking/`, and the other demo/localnet scripts run only `check-utils`.
 - `workspace` fails open to verification jobs for unmatched root config (such as `.prettierrc.json`), never triggering `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
 
 | Job | Trigger (`run_*`) | Tooling | Artifacts / key checks |
