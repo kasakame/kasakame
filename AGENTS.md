@@ -52,8 +52,9 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
 4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
 5. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
-6. Grep docs, configs, and coverage includes for moved or renamed paths, symbols, commands, and limits.
-7. Name the test covering each new branch and rejected input.
+6. Grep configs, coverage includes, skills, and `AGENTS.md` for moved or renamed paths, symbols, commands, limits, and process rules.
+7. Read the owning docs directly (the Read and update table): grep finds names, not stale claims. Check related behavior, commands, limits, layout, and process statements; update them or state in the PR why not.
+8. Name the test covering each new branch and rejected input.
 
 A commit is ready when every item holds.
 
