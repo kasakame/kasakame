@@ -45,7 +45,7 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 
 ### Before proposing a commit
 
-1. Map every issue acceptance bullet to a file and a test; name the doc for a docs bullet.
+1. Map every issue acceptance bullet to a file and a test in the PR acceptance mapping; name the doc for a docs bullet.
 2. Read `git diff main...HEAD` cold and fix what you see before the commit.
 3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
 4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.

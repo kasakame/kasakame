@@ -12,7 +12,7 @@ Create an issue for any change that needs a pull request. Edit project views, fi
 
 ### Acceptance criteria
 
-Write one observable outcome per line, naming the file, test, or doc that proves it when known. The PR template maps every bullet to its proof before merge.
+The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its acceptance mapping pairs each bullet with the code, test, or doc that satisfies it. Decisions live on the issue; the PR links to them.
 
 ### Script
 

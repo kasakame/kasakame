@@ -7,7 +7,7 @@ body:
       value: |
         After creating, set the parent to an epic from the **Sub-issue** menu, then set **Component**, **Priority**, and **Effort** in the sidebar. The `check-issue` job fills a missing Component and flags missing Priority or Effort with `needs-triage`.
 
-        The definition of done is the review contract: one observable outcome per line, with the regression test named.
+        The definition of done is the review contract: one observable outcome per line.
   - type: textarea
     id: description
     attributes:
@@ -50,7 +50,7 @@ body:
     id: acceptance
     attributes:
       label: Definition of done
-      description: Maintainer-owned - the fix and the regression test that proves it; name the test. Reporters can leave this blank.
+      description: Maintainer-owned - the fixed behavior and the regression it must not repeat. Reporters can leave this blank.
       value: |
         - [ ]
     validations:

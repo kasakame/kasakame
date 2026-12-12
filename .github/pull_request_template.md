@@ -1,10 +1,14 @@
 ## Summary
 
-<!-- What does this PR change, and why? Use the change name, not the issue number. Read the issue's acceptance criteria before filling this in. -->
+<!-- What shipped, and why? One or two sentences; link the issue instead of repeating its context. -->
 
-## Acceptance criteria
+## Acceptance mapping
 
-<!-- Map each issue bullet to the code, test, or doc that proves it. -->
+<!-- One row per issue acceptance bullet: the file and test (or doc) that proves it. -->
+
+| Issue criterion | Proof |
+| --------------- | ----- |
+| ...             | ...   |
 
 ## Changes
 

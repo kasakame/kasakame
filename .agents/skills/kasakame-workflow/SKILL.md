@@ -46,7 +46,7 @@ gh issue develop <N> --repo kasakame/kasakame --base main --name <type>/<N>-<slu
 ```
 
 - **PR title:** `<type>(<scope>): <summary>` (or `<type>: <summary>` across areas), at most 72 characters.
-- **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Changes`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
+- **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Acceptance mapping`, `Changes`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
 - One issue per PR; wait for explicit approval before committing, pushing, or merging.
 
 ## Local gate

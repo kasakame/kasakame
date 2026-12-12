@@ -23,7 +23,7 @@ body:
     id: done
     attributes:
       label: Definition of done
-      description: Observable outcomes that allow closing the epic, naming the proof where practical. An epic may stay open indefinitely; close it only when the work is finished for good or a follow-up epic exists.
+      description: Observable outcomes that allow closing the epic. An epic may stay open indefinitely; close it only when the work is finished for good or a follow-up epic exists.
       value: |
         - [ ]
     validations:
