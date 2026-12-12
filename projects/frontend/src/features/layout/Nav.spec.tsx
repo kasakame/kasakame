@@ -10,7 +10,10 @@ const useNetworkMock = mockNetwork()
 const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
 
 vi.mock('@txnlab/use-wallet-react', () => ({
-  useWallet: () => useWalletMock(),
+  useWallet: () => {
+    const context = useWalletMock()
+    return { ...context, wallets: context.wallets ?? [], availableWallets: context.availableWallets ?? context.wallets ?? [] }
+  },
   useNetwork: () => useNetworkMock(),
 }))
 

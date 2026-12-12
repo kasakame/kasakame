@@ -29,6 +29,7 @@ export interface WalletManagerMock {
 /** Partial wallet context returned by the mocked `useWallet` hook. */
 export interface WalletMock {
   wallets?: WalletLike[]
+  availableWallets?: WalletLike[]
   activeAddress?: string | null
   activeWallet?: Partial<WalletLike> | null
   signData?: WalletReturn['signData']
