@@ -1,7 +1,7 @@
-import { SESSION_COPY } from '../errors'
+import { isRecord } from '../../utils/isRecord'
 import type { SignTxn } from './auth'
-import { clearSession, ensureSession } from './auth'
-import { HTTP_OK, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
+import { ensureSession, requireSession } from './auth'
+import { HTTP_OK, readJson } from './client'
 
 /**
  * Optional backend pinning: cover images and campaign metadata blobs, authenticated with the cached session.
@@ -64,10 +64,7 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, on
   } catch {
     throw new Error('Pinning failed. Is the backend reachable?')
   }
-  if (upload.status === HTTP_UNAUTHORIZED) {
-    clearSession(address)
-    throw new Error(SESSION_COPY.expired)
-  }
+  requireSession(upload, address)
   if (upload.status !== HTTP_OK) throw new Error('Pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`
 }
@@ -142,10 +139,7 @@ export async function uploadMetadata({
   } catch {
     throw new Error('Metadata pinning failed. Is the backend reachable?')
   }
-  if (upload.status === HTTP_UNAUTHORIZED) {
-    clearSession(address)
-    throw new Error(SESSION_COPY.expired)
-  }
+  requireSession(upload, address)
   if (upload.status !== HTTP_OK) throw new Error('Metadata pinning failed. Try again.')
   return `ipfs://${pinnedCid(await readJson(upload))}`
 }

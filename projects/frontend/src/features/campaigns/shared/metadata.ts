@@ -1,3 +1,5 @@
+import { isRecord } from '../../../utils/isRecord'
+
 /**
  * Off-chain campaign metadata (ARC-3-style JSON) pointed to by the 128-byte on-chain `metadataUri`; every field is optional and `image` may itself be an `ipfs://` URI.
  */
@@ -44,10 +46,6 @@ export function resolveIpfsUri(uri: string): string | null {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function asOptionalString(value: unknown): string | undefined {

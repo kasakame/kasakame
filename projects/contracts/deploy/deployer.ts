@@ -18,6 +18,11 @@ async function loadXhdWallet(): Promise<XhdWalletModule> {
   }
 }
 
+// Keep in step with the CLI's normalizeMnemonic; the deployer reads the phrase from an env var.
+function normalizeMnemonic(mnemonic: string): string {
+  return mnemonic.trim().toLowerCase().split(/\s+/u).join(' ')
+}
+
 /**
  * Derives a Pera Universal Wallet account (BIP-39 HD, ARC-52); the xHD key signs raw Ed25519, not Algo25.
  *
@@ -25,12 +30,13 @@ async function loadXhdWallet(): Promise<XhdWalletModule> {
  * @param expectedAddress - the address the passphrase must derive to
  * @returns the matching address, public key, and raw Ed25519 signer
  */
+// Same ARC-52 derivation as the CLI's pera.ts; both specs pin the shared @kasakame/utils/testing vector.
 export async function peraUniversalWalletAccount(
   mnemonic: string,
   expectedAddress: string,
 ): Promise<{ addr: string; publicKey: Uint8Array; rawSigner: (bytes: Uint8Array) => Promise<Uint8Array> }> {
   const { BIP32DerivationType, KeyContext, XHDWalletAPI, fromSeed } = await loadXhdWallet()
-  const rootKey = fromSeed(Buffer.from(mnemonicToSeedSync(mnemonic.trim().toLowerCase(), '')))
+  const rootKey = fromSeed(Buffer.from(mnemonicToSeedSync(normalizeMnemonic(mnemonic), '')))
   const xhd = new XHDWalletAPI()
   for (const mode of [BIP32DerivationType.Peikert, BIP32DerivationType.Khovratovich]) {
     for (let account = 0; account < 50; account++) {

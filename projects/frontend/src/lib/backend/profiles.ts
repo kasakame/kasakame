@@ -1,9 +1,10 @@
 import { classifyError, WALLET_CODES } from '@kasakame/sdk'
-import { SESSION_COPY, WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
-import { profileCache, settingsCache } from './accountCache'
+import { isRecord } from '../../utils/isRecord'
+import { WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
+import { settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
-import { clearSession, ensureSession } from './auth'
-import { backendUrl, HTTP_UNAUTHORIZED, isRecord, readJson } from './client'
+import { ensureSession, requireSession } from './auth'
+import { backendUrl, readJson } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -67,18 +68,6 @@ function textField(value: unknown): string | null {
 }
 
 /**
- * Clear the cached session for the request's address and fail when the backend rejects the token.
- *
- * @param response Backend response.
- * @param address Address the request was made for.
- */
-function requireSession(response: Response, address: string): void {
-  if (response.status !== HTTP_UNAUTHORIZED) return
-  clearSession(address)
-  throw new Error(SESSION_COPY.expired)
-}
-
-/**
  * Turn a sign-in failure into the right user copy: a wallet rejection is not a network problem.
  *
  * @param error Failure from `ensureSession`.
@@ -89,40 +78,6 @@ function sessionFailure(error: unknown, fallback: string): Error {
   if (error instanceof Error && error.message === WALLET_REJECTION_COPY.signIn) return error
   if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY)
   return new Error(fallback)
-}
-
-/**
- * Fetch a creator profile, cached per address (missing profiles cache as null). Null without a backend.
- *
- * @param address Wallet address.
- * @returns The profile, or null when unset or without a backend. Rejects when the load fails.
- */
-export async function fetchProfile(address: string): Promise<UserProfile | null> {
-  const base = backendUrl()
-  if (base === '' || address === '') return null
-  const cached = profileCache.get(address)
-  if (cached !== undefined) return cached
-  let response: Response
-  try {
-    response = await fetch(`${base}/profiles?address=${encodeURIComponent(address)}`)
-  } catch {
-    throw new Error('Could not load the profile. Check your connection and try again.')
-  }
-  if (response.status === HTTP_NOT_FOUND) {
-    profileCache.set(address, null)
-    return null
-  }
-  if (!response.ok) throw new Error('Could not load the profile. Please try again.')
-  const json: unknown = await readJson(response)
-  if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
-  const profile: UserProfile = {
-    address,
-    display_name: textField(json.display_name),
-    bio: textField(json.bio),
-    avatar_cid: textField(json.avatar_cid),
-  }
-  profileCache.set(address, profile)
-  return profile
 }
 
 /**
@@ -316,12 +271,6 @@ export async function saveProfile({
     avatar_cid: textField(json.avatar_cid),
     email: textField(json.email),
   }
-  profileCache.set(address, {
-    address,
-    display_name: profile.display_name,
-    bio: profile.bio,
-    avatar_cid: profile.avatar_cid,
-  })
   return profile
 }
 

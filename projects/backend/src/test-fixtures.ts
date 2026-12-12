@@ -11,16 +11,6 @@ interface Keypair {
 }
 
 /**
- * Narrow a decoded value to a plain object.
- *
- * @param value Decoded value.
- * @returns True when the value is a plain record.
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
  * Generate a test keypair.
  *
  * @returns The address and signing key.
@@ -152,5 +142,5 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
   return image.png().toBuffer()
 }
 
-export { arc60Sign, bytesToBase64, coverBytes, isRecord, keypair, loginPaymentBlob, siwaData, token }
+export { arc60Sign, bytesToBase64, coverBytes, keypair, loginPaymentBlob, siwaData, token }
 export type { Keypair }

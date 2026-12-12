@@ -1,14 +1,13 @@
 import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { XHDWalletAPI } from '@algorandfoundation/xhd-wallet-api'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
+import { PERA_ARC52_VECTOR } from '@kasakame/utils/testing'
 import type { Mock } from 'vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { peraUniversalWalletAccount, resolveDeployerAccount } from './deployer'
 
-// ARC-52 reference vector: m'/44'/283'/0'/0/0, Peikert mode.
-const VECTOR_MNEMONIC =
-  'salon zoo engage submit smile frost later decide wing sight chaos renew lizard rely canal coral scene hobby scare step bus leaf tobacco slice'
-const VECTOR_ADDRESS = 'PPNHVQJGE6ZMEWPR35UHLUYMCCZV6VNTHLJMZDVCONXKUPV47K4WGQJWGI'
+const VECTOR_MNEMONIC = PERA_ARC52_VECTOR.mnemonic
+const VECTOR_ADDRESS = PERA_ARC52_VECTOR.address
 
 const ENV_KEYS = ['DEPLOYER_MNEMONIC', 'DEPLOYER_ADDRESS'] as const
 
@@ -89,6 +88,11 @@ describe('peraUniversalWalletAccount', () => {
     const message = new TextEncoder().encode('kasakame universal wallet signer')
     const signature = await rawSigner(message)
     expect(await new XHDWalletAPI().verifyWithPublicKey(signature, message, publicKey)).toBe(true)
+  })
+
+  it('normalizes a multi-line mnemonic', async () => {
+    const spaced = VECTOR_MNEMONIC.split(' ').join('\n')
+    await expect(peraUniversalWalletAccount(spaced, VECTOR_ADDRESS)).resolves.toMatchObject({ addr: VECTOR_ADDRESS })
   })
 
   it('rejects an address that does not belong to the passphrase', async () => {

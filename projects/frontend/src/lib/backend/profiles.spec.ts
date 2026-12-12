@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
-import { clearProfileCache, clearSettingsCache } from './accountCache'
+import { clearSettingsCache } from './accountCache'
 import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
-import { fetchMyProfile, fetchProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
+import { fetchMyProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
 
 function profileInput(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return {
@@ -41,116 +41,6 @@ function testSign(): (payload: string) => Promise<{ signature: Uint8Array; authe
 function notOkJson(status: number): { ok: boolean; status: number; json: () => Promise<unknown> } {
   return { ok: false, status, json: () => Promise.resolve({}) }
 }
-
-describe('fetchProfile', () => {
-  afterEach(() => {
-    clearProfileCache()
-    clearSession()
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
-  })
-
-  it('returns the profile when backend is configured', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(
-      okJson({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }),
-    )
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(fetchProfile('ADDRESS')).resolves.toStrictEqual({
-      address: 'ADDRESS',
-      display_name: 'Kyogre Fan',
-      bio: 'Collector',
-      avatar_cid: 'QmAvatar',
-    })
-    expect(fetchMock).toHaveBeenCalledWith('http://backend/profiles?address=ADDRESS')
-  })
-
-  it('caches profiles per address', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(okJson({ display_name: 'Kyogre Fan' }))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await fetchProfile('ADDRESS')
-    await fetchProfile('ADDRESS')
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('rejects an unreadable body without leaking a JSON error', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new Error('not json')) }))
-
-    await expect(fetchProfile('UNREADABLE')).rejects.toThrow('Could not load the profile. Please try again.')
-  })
-
-  it('treats blank names as missing', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ display_name: '', bio: 7 })))
-
-    await expect(fetchProfile('ADDRESS')).resolves.toStrictEqual({
-      address: 'ADDRESS',
-      display_name: null,
-      bio: null,
-      avatar_cid: null,
-    })
-  })
-
-  it('rejects malformed profiles without caching', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValueOnce(okJson({})).mockResolvedValueOnce(okJson('oops'))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(fetchProfile('ADDRESS')).resolves.toStrictEqual({
-      address: 'ADDRESS',
-      display_name: null,
-      bio: null,
-      avatar_cid: null,
-    })
-    clearProfileCache()
-    await expect(fetchProfile('ADDRESS')).rejects.toThrow('Could not load the profile')
-  })
-
-  it('returns null without a backend or address', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', '')
-    const fetchMock = mockFetch()
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(fetchProfile('ADDRESS')).resolves.toBeNull()
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    await expect(fetchProfile('')).resolves.toBeNull()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('does not cache failed loads and retries on the next call', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch()
-      .mockResolvedValueOnce(notOkJson(500))
-      .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
-      .mockRejectedValueOnce(new Error('offline'))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(fetchProfile('ADDRESS')).rejects.toThrow('Could not load the profile')
-    await expect(fetchProfile('ADDRESS')).resolves.toStrictEqual({
-      address: 'ADDRESS',
-      display_name: 'Kyogre Fan',
-      bio: null,
-      avatar_cid: null,
-    })
-    clearProfileCache()
-    await expect(fetchProfile('ADDRESS')).rejects.toThrow('Could not load the profile')
-  })
-
-  it('caches a missing profile', async () => {
-    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(notOkJson(404))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(fetchProfile('ADDRESS')).resolves.toBeNull()
-    await expect(fetchProfile('ADDRESS')).resolves.toBeNull()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-  })
-})
 
 describe('fetchMyProfile', () => {
   afterEach(() => {
@@ -289,13 +179,12 @@ describe('fetchMyProfile', () => {
 
 describe('saveProfile', () => {
   afterEach(() => {
-    clearProfileCache()
     clearSession()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
 
-  it('signs in, saves, and caches the profile', async () => {
+  it('signs in and saves the profile', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
@@ -315,12 +204,6 @@ describe('saveProfile', () => {
     expect(saveInit?.body).toStrictEqual(
       JSON.stringify({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }),
     )
-    await expect(fetchProfile('ADDRESS')).resolves.toStrictEqual({
-      address: 'ADDRESS',
-      display_name: 'Kyogre Fan',
-      bio: 'Collector',
-      avatar_cid: 'QmAvatar',
-    })
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
