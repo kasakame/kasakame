@@ -1,22 +1,10 @@
 ## Summary
 
-<!-- What shipped, and why? One or two sentences; link the issue instead of repeating its context. -->
-
-## Acceptance mapping
-
-<!-- One row per issue acceptance bullet: the file and test (or doc) that proves it. -->
-
-| Issue criterion | Proof |
-| --------------- | ----- |
-| ...             | ...   |
+<!-- What does this PR change, and why? Use the change name, not the issue number. -->
 
 ## Changes
 
 <!-- Bullet list of the key changes. -->
-
-## Docs
-
-<!-- Owning docs updated, or "none - no behavior, command, limit, layout, or process change." -->
 
 ## Testing
 
@@ -24,11 +12,9 @@
 
 ## Checklist
 
-- [ ] Each acceptance criterion is mapped above to the code and test that proves it (docs for a docs bullet)
 - [ ] Tests added or updated, and passing
 - [ ] Docs updated if behavior, commands, or limits changed
 - [ ] Layout: new code is in its owning package, no duplicate helper, specs and fixtures moved, module map updated
-- [ ] Diff read cold; configs and coverage includes match the change
 - [ ] No secrets or generated artifacts committed
 
 ## Related issue

@@ -6,8 +6,6 @@ body:
     attributes:
       value: |
         After creating, set the parent to an epic from the **Sub-issue** menu, then set **Component**, **Priority**, and **Effort** in the sidebar. The `check-issue` job fills a missing Component and flags missing Priority or Effort with `needs-triage`.
-
-        Acceptance criteria are the review contract: one observable outcome per line.
   - type: textarea
     id: context
     attributes:
@@ -25,7 +23,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: One observable outcome per line. Describe behavior, not implementation.
+      description: One observable outcome per line.
       value: |
         - [ ]
     validations:

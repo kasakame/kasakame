@@ -4,7 +4,7 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 
 ## Read before editing
 
-| Area or task | Read and update |
+| Area or task | Read first |
 | --- | --- |
 | Contract source (`projects/contracts/smart_contracts/**`) or `projects/constants/**` | [`docs/campaign.md`](docs/campaign.md), [`docs/limits.md`](docs/limits.md) (caller model, group adjacency, cap saturation, final-day goal protection, box/asset/foreign-app rules, Registry hash bundling) |
 | Claim-tree math, proofs, or security invariants | [`docs/claim-tree-protocol.md`](docs/claim-tree-protocol.md) |
@@ -16,9 +16,7 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 | Tests, LocalNet, or coverage lanes | [`docs/testing.md`](docs/testing.md) and `kasakame-testing` |
 | CI workflows or package releases | [`docs/ci.md`](docs/ci.md) (and `kasakame-release` for releases/TestNet deploys) |
 | Layout, moves, lint, formatting, or packaging | [`docs/conventions.md`](docs/conventions.md) and `kasakame-structure` |
-| Issues, branches, PRs, or Project #1 | [`docs/work-tracking.md`](docs/work-tracking.md), `kasakame-workflow`, [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) |
-
-When a change falls in a row, update every file listed there in the same change, or record in the PR why not.
+| Issues, branches, PRs, or Project #1 | [`docs/work-tracking.md`](docs/work-tracking.md) and `kasakame-workflow` |
 
 On-demand skills (`disable-model-invocation: true`): `kasakame-release` for multi-package releases and TestNet deploy fan-outs; `kasakame-security-audit` for security reviews and audits.
 
@@ -44,18 +42,5 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 ## Workflow and verification
 
 - **Issue first, then branch, then PR.** Create issues with `node projects/utils/work-tracking/create-issue.ts` (never raw `gh issue create`). Use Conventional Commits (`<= 72` chars), branch `type/N-slug`, one issue per PR, and squash merge. Never push to `main`, create a worktree, commit, push, or merge without explicit approval; propose a commit message first.
-
-### Before proposing a commit
-
-1. Read the issue acceptance criteria and the PR template, then map every issue acceptance bullet to a file and a test in the PR acceptance mapping; name the doc for a docs bullet.
-2. Read `git diff main...HEAD` cold and fix what you see before the commit.
-3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
-4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
-5. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
-6. Grep docs, configs, and coverage includes for moved or renamed paths, symbols, commands, and limits.
-7. Name the test covering each new branch and rejected input.
-
-A commit is ready when every item holds.
-
 - **Required gate:** `Gate` in `build-and-test` must pass. Locally, run `format`, `lint`, `check-types`, and `test:coverage` in affected packages, plus repo checks (`npx --yes markdownlint-cli2@0.23.2`, `npm run lint:docs --prefix projects/utils`, `node projects/utils/scripts/check-comments.ts`).
 - **Contract changes:** treat size, MBR, fee, and program-hash changes as measured tradeoffs; run `npm run build`, `test:size`, `test:measure`, and `test:integration`, and record deltas in [`docs/limits.md`](docs/limits.md).
