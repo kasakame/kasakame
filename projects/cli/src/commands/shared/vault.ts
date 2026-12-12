@@ -49,7 +49,7 @@ export function expiredRefundEndsAt(box: VaultBoxView, nowSeconds: bigint, windo
 export async function readRefundState(appId: bigint, nowSeconds: bigint, window: bigint): Promise<RefundState> {
   const box = await fetchVaultBoxOrUndefined(appId)
   if (box === undefined) return 'missing'
-  return expiredRefundEndsAt(box, nowSeconds, window) === undefined ? 'available' : 'expired'
+  return expiredRefundEndsAt(box, nowSeconds, window) === undefined ? 'available' : 'window-closed'
 }
 
 export interface VaultWrite {
