@@ -422,6 +422,7 @@ describe('signInWithTransaction', () => {
     expect(unsigned.sender.toString()).toBe(txnAddress)
     expect(unsigned.payment?.receiver.toString()).toBe(txnAddress)
     expect(unsigned.payment?.amount).toBe(BigInt(0))
+    expect(unsigned.fee).toBe(BigInt(0))
     expect(Buffer.from(unsigned.note).toString('utf8')).toBe(`kasakame login ${location.host} abc123`)
 
     const { calls } = fetchMock.mock

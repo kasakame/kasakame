@@ -2,7 +2,10 @@ import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
-import nacl from 'tweetnacl'
+import { signEd25519 } from './auth/ed25519.ts'
+
+const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
 /** A generated test account. */
 interface Keypair {
@@ -27,7 +30,7 @@ function keypair(): Keypair {
  * @returns The base64 string.
  */
 function bytesToBase64(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
+  return Buffer.from(bytes).toString('base64')
 }
 
 /**
@@ -63,7 +66,7 @@ function siwaData(nonce: string, address: string, domain = 'localhost'): string 
 function arc60Sign(data: string, sk: Uint8Array, domain = 'localhost'): { authenticatorData: string; signature: string } {
   const authenticatorData = createHash('sha256').update(domain).digest()
   const toSign = new Uint8Array([...createHash('sha256').update(data).digest(), ...createHash('sha256').update(authenticatorData).digest()])
-  return { authenticatorData: bytesToBase64(authenticatorData), signature: bytesToBase64(nacl.sign.detached(toSign, sk)) }
+  return { authenticatorData: bytesToBase64(authenticatorData), signature: bytesToBase64(signEd25519(toSign, sk)) }
 }
 
 /**
@@ -100,13 +103,31 @@ async function token(app: FastifyInstance, address?: string, sk?: Uint8Array): P
  * @param overrides.closeTo Close-out target (absent by default).
  * @param overrides.rekeyTo Rekey target (absent by default).
  * @param overrides.note Note text (default the login note for the nonce).
+ * @param overrides.fee Transaction fee (default zero).
+ * @param overrides.firstValid First valid round (default 1).
+ * @param overrides.lastValid Last valid round (default 1001).
+ * @param overrides.group Assign the transaction to a one-transaction group.
+ * @param overrides.lease Give the transaction a lease.
+ * @param overrides.genesisHash Genesis hash (default 32 zero bytes).
  * @returns Base64 signed transaction bytes.
  */
 function loginPaymentBlob(
   nonce: string,
   address: string,
   sk: Uint8Array,
-  overrides: { amount?: bigint; receiver?: string; closeTo?: string; rekeyTo?: string; note?: string } = {},
+  overrides: {
+    amount?: bigint
+    receiver?: string
+    closeTo?: string
+    rekeyTo?: string
+    note?: string
+    fee?: bigint
+    firstValid?: bigint
+    lastValid?: bigint
+    group?: boolean
+    lease?: boolean
+    genesisHash?: Uint8Array
+  } = {},
 ): string {
   const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
     sender: address,
@@ -116,14 +137,17 @@ function loginPaymentBlob(
     ...(overrides.rekeyTo === undefined ? {} : { rekeyTo: overrides.rekeyTo }),
     note: new TextEncoder().encode(overrides.note ?? `kasakame login localhost ${nonce}`),
     suggestedParams: {
-      fee: BigInt(0),
+      fee: overrides.fee ?? BigInt(0),
       minFee: BigInt(1000),
-      firstValid: BigInt(1),
-      lastValid: BigInt(1001),
+      flatFee: true,
+      firstValid: overrides.firstValid ?? BigInt(1),
+      lastValid: overrides.lastValid ?? BigInt(1001),
       genesisID: 'testnet-v1.0',
-      genesisHash: new Uint8Array(32),
+      genesisHash: overrides.genesisHash ?? new Uint8Array(32),
     },
   })
+  if (overrides.group === true) algosdk.assignGroupID([txn])
+  if (overrides.lease === true) Object.assign(txn, { lease: new Uint8Array(32).fill(1) })
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- fixtures use explicit fees, so the deprecation's flat-fee rationale does not apply.
   return bytesToBase64(algosdk.signTransaction(txn, sk).blob)
 }
@@ -142,5 +166,5 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
   return image.png().toBuffer()
 }
 
-export { arc60Sign, bytesToBase64, coverBytes, keypair, loginPaymentBlob, siwaData, token }
+export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, siwaData, token }
 export type { Keypair }

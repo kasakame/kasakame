@@ -30,6 +30,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
       const { address, data, authenticatorData, signature } = body
       if (
         typeof address !== 'string' ||
+        !algosdk.isValidAddress(address) ||
         typeof data !== 'string' ||
         typeof authenticatorData !== 'string' ||
         typeof signature !== 'string'

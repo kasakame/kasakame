@@ -1,4 +1,5 @@
 const MIN_SECRET_BYTES = 32
+const GENESIS_HASH_BYTES = 32
 const PLACEHOLDER_SECRETS = new Set(['change-me', 'changeme', 'replace-me', 'secret', 'test-secret', 'your-secret-here'])
 
 /**
@@ -28,6 +29,29 @@ function appUri(): string {
 }
 
 /**
+ * Optional genesis hash that login payments must carry, so a proof signed for one network cannot be reused on another.
+ *
+ * @returns The configured 32-byte genesis hash, or undefined when unset.
+ */
+function loginGenesisHash(): Uint8Array | undefined {
+  const value = process.env.GENESIS_HASH
+  if (!value) return undefined
+  const trimmed = value.trim()
+  const bytes = Buffer.from(trimmed, 'base64')
+  if (bytes.length !== GENESIS_HASH_BYTES || bytes.toString('base64') !== trimmed) {
+    throw new Error('GENESIS_HASH must be a base64-encoded 32-byte hash')
+  }
+  return bytes
+}
+
+/**
+ * Fail fast on a malformed GENESIS_HASH.
+ */
+function assertGenesisHash(): void {
+  loginGenesisHash()
+}
+
+/**
  * Read and validate the session secret used to sign JWTs.
  *
  * @returns The secret bytes.
@@ -53,4 +77,4 @@ function assertSessionSecret(): void {
   sessionSecret()
 }
 
-export { appDomain, appUri, assertSessionSecret, sessionSecret }
+export { appDomain, appUri, assertGenesisHash, assertSessionSecret, loginGenesisHash, sessionSecret }
