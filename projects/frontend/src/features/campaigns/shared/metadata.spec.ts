@@ -185,6 +185,8 @@ describe('resolveImageSrc', () => {
     }
     expect(resolveImageSrc('http://example.com/cover.jpg', null)).toBeNull()
     expect(resolveImageSrc('data:image/png;base64,AAAA', null)).toBeNull()
+    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+    expect(resolveImageSrc('javascript:alert(1).png', null)).toBeNull()
     expect(resolveImageSrc(`ipfs://${cid}/../cover.png`, null)).toBeNull()
   })
 })

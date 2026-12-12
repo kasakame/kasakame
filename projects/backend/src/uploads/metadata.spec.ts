@@ -146,15 +146,65 @@ describe('POST /uploads/metadata', () => {
     expect(badImage.statusCode).toBe(400)
   })
 
-  it('rejects non-ipfs images', async () => {
+  it('rejects non-ipfs image values', async () => {
     const app = buildApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
+    const images = [
+      'https://example.com/x.png',
+      'http://example.com/x.png',
+      'data:image/png;base64,AAAA',
+      // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+      'javascript:alert(1)',
+      'IPFS://QmCover',
+    ]
 
-    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
-    for (const image of ['https://example.com/x.png', 'http://example.com/x.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)']) {
+    for (const image of images) {
       const response = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre', image } })
       expect(response.statusCode).toBe(400)
     }
+  })
+
+  it('rejects unsafe ipfs image paths', async () => {
+    const app = buildApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+    const images = [
+      'ipfs://',
+      'ipfs://%E0%A4%A',
+      'ipfs://QmCover/../x.png',
+      'ipfs://QmCover/a\\b',
+      'ipfs://QmCover/x.png?cache=1',
+      'ipfs://QmCover/x.png#frag',
+    ]
+
+    for (const image of images) {
+      const response = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre', image } })
+      expect(response.statusCode).toBe(400)
+    }
+  })
+
+  it('pins a trimmed safe ipfs image', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const seen: { body?: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: unknown, init: { body?: unknown }) => {
+        seen.push({ body: init.body })
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
+      }),
+    )
+    const app = buildApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { authorization: `Bearer ${await token(app)}` },
+      payload: { name: 'Kyogre', image: '  ipfs://QmCover  ' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    const body: unknown = JSON.parse(String(seen[0]?.body))
+    assert(isRecord(body))
+    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: 'ipfs://QmCover' }, pinataMetadata: { name: 'Kyogre' } })
   })
 
   it('pins text-only metadata with no image or a blank one', async () => {

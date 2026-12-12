@@ -17,6 +17,10 @@ export interface CampaignMetadata {
 const IPFS_PREFIX = 'ipfs://'
 const HTTPS_PROTOCOL = 'https:'
 
+function isIpfsUri(uri: string): boolean {
+  return uri.trim().startsWith(IPFS_PREFIX)
+}
+
 function isSafeIpfsPath(rest: string): boolean {
   if (rest === '') return false
   let decoded: string
@@ -36,7 +40,7 @@ function isSafeIpfsPath(rest: string): boolean {
  */
 export function resolveIpfsUri(uri: string): string | null {
   const trimmed = uri.trim()
-  if (trimmed.startsWith(IPFS_PREFIX)) {
+  if (isIpfsUri(trimmed)) {
     const rest = trimmed.slice(IPFS_PREFIX.length)
     if (!isSafeIpfsPath(rest)) return null
     return `${IPFS_GATEWAY}${rest}`
@@ -109,8 +113,8 @@ function hasImageExtension(uri: string): boolean {
  * @param uri The cover URI.
  * @returns Gateway URL, or null for a non-IPFS scheme.
  */
-function resolveCoverUri(uri: string): string | null {
-  return uri.trim().startsWith(IPFS_PREFIX) ? resolveIpfsUri(uri) : null
+function resolveIpfsCover(uri: string): string | null {
+  return isIpfsUri(uri) ? resolveIpfsUri(uri) : null
 }
 
 /**
@@ -121,8 +125,8 @@ function resolveCoverUri(uri: string): string | null {
  * @returns Resolved image URL, or null.
  */
 export function resolveImageSrc(metadataUri: string, metadata: CampaignMetadata | null): string | null {
-  if (metadata?.image) return resolveCoverUri(metadata.image)
-  if (hasImageExtension(metadataUri)) return resolveCoverUri(metadataUri)
+  if (metadata?.image) return resolveIpfsCover(metadata.image)
+  if (hasImageExtension(metadataUri)) return resolveIpfsCover(metadataUri)
   return null
 }
 

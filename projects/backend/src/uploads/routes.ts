@@ -14,6 +14,7 @@ const MAX_METADATA_NAME = 123 // Matches the contract's title cap.
 const MAX_METADATA_DESCRIPTION = 2_000
 const MAX_METADATA_IMAGE = 512
 const MAX_METADATA_CATEGORY = 64
+const IPFS_PREFIX = 'ipfs://'
 
 /**
  * True when an optional field is absent or a string within its cap.
@@ -28,14 +29,34 @@ function isOptionalStringWithin(value: unknown, max: number): value is string | 
 }
 
 /**
- * True when the optional image is absent, blank, or an `ipfs://` URI within its cap.
+ * True for an `ipfs://` URI with a non-empty, traversal-free path; mirrors the frontend cover gate so both accept the same images.
+ *
+ * @param value Image field value.
+ * @returns True for a safe IPFS image URI.
+ */
+function isSafeIpfsImage(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed.startsWith(IPFS_PREFIX)) return false
+  const rest = trimmed.slice(IPFS_PREFIX.length)
+  if (rest === '') return false
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return false
+  }
+  return !decoded.includes('..') && !decoded.includes('\\') && !decoded.includes('?') && !decoded.includes('#')
+}
+
+/**
+ * True when the optional image is absent, blank, or a safe `ipfs://` URI within its cap.
  *
  * @param value Image field value.
  * @returns True for an allowed image value.
  */
 function isOptionalIpfsImage(value: unknown): value is string | undefined {
   if (!isOptionalStringWithin(value, MAX_METADATA_IMAGE)) return false
-  return value === undefined || value === '' || value.startsWith('ipfs://')
+  return value === undefined || value === '' || isSafeIpfsImage(value)
 }
 
 /**
@@ -52,7 +73,7 @@ function parseMetadataBody(body: Record<string, unknown>): Record<string, string
   if (!isOptionalStringWithin(category, MAX_METADATA_CATEGORY)) return undefined
   const metadata: Record<string, string> = { name }
   if (description !== undefined && description !== '') metadata.description = description
-  if (image !== undefined && image !== '') metadata.image = image
+  if (image !== undefined && image !== '') metadata.image = image.trim()
   if (category !== undefined && category !== '') metadata.category = category
   return Object.keys(metadata).length === 1 ? undefined : metadata
 }
