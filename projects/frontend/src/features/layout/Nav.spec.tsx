@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalletConnect, WalletManagerMock } from '../../test/wallet'
-import { mockNetwork, mockWallet } from '../../test/wallet'
+import { mockNetwork, mockWallet, walletContext } from '../../test/wallet'
 import Nav from './Nav'
 
 const useWalletMock = mockWallet()
@@ -10,7 +10,7 @@ const useNetworkMock = mockNetwork()
 const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
 
 vi.mock('@txnlab/use-wallet-react', () => ({
-  useWallet: () => useWalletMock(),
+  useWallet: () => walletContext(useWalletMock()),
   useNetwork: () => useNetworkMock(),
 }))
 

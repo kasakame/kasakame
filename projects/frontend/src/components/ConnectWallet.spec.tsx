@@ -2,10 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { clearAccountCaches } from '../lib/backend'
+import { WALLET_NETWORK_COPY } from '../lib/errors'
 import { mockFetch } from '../test/fetch'
 import { required } from '../test/required'
 import type { WalletConnect, WalletLike, WalletSignData } from '../test/wallet'
-import { mockNetwork, mockWallet } from '../test/wallet'
+import { mockNetwork, mockWallet, walletContext } from '../test/wallet'
 import ConnectWallet from './ConnectWallet'
 
 const wallets: WalletLike[] = [
@@ -28,7 +29,7 @@ const useWalletMock = mockWallet()
 const useNetworkMock = mockNetwork()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
-  useWallet: () => useWalletMock(),
+  useWallet: () => walletContext(useWalletMock()),
   useNetwork: () => useNetworkMock(),
 }))
 
@@ -210,6 +211,32 @@ describe('ConnectWallet', () => {
     expect(await screen.findByText(/Couldn't connect to Defly Wallet/u)).toBeInTheDocument()
     expect(onHide).toHaveBeenCalled()
     expect(onShow).toHaveBeenCalled()
+  })
+
+  it('shows the switch-network message when the wallet is on another chain', async () => {
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    useWalletMock.mockReturnValue({ wallets: [pera], activeAddress: null })
+    pera.connect.mockRejectedValueOnce(
+      Object.assign(new Error('There was an error while connecting'), { data: { type: 'CONNECT_NETWORK_MISMATCH' } }),
+    )
+    const onShow = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<ConnectWallet openModal onHide={() => {}} onShow={onShow} />)
+
+    await user.click(screen.getByText('Pera Wallet'))
+    expect(await screen.findByText(WALLET_NETWORK_COPY)).toBeInTheDocument()
+    expect(onShow).toHaveBeenCalled()
+  })
+
+  it('offers only wallets available on this network and explains the rest', () => {
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const exodus = required(wallets[2], 'exodus wallet missing from mock')
+    useWalletMock.mockReturnValue({ wallets: [pera, exodus], availableWallets: [pera], activeAddress: null })
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    expect(screen.getByText('Pera Wallet')).toBeInTheDocument()
+    expect(screen.queryByText('Exodus')).not.toBeInTheDocument()
+    expect(screen.getByText('Not available on this network: Exodus.')).toBeInTheDocument()
   })
 
   it('stays silent when the wallet popup is dismissed', async () => {

@@ -29,6 +29,7 @@ export interface WalletManagerMock {
 /** Partial wallet context returned by the mocked `useWallet` hook. */
 export interface WalletMock {
   wallets?: WalletLike[]
+  availableWallets?: WalletLike[]
   activeAddress?: string | null
   activeWallet?: Partial<WalletLike> | null
   signData?: WalletReturn['signData']
@@ -48,6 +49,17 @@ export interface NetworkMock {
  */
 export function mockWallet() {
   return vi.fn<() => WalletMock>()
+}
+
+/**
+ * Fill the wallet-context arrays the connect menu reads, so tests provide only the fields they exercise.
+ *
+ * @param context Partial wallet context from the test.
+ * @returns The context with `wallets` and `availableWallets` defaulted.
+ */
+export function walletContext(context: WalletMock): WalletMock {
+  const wallets = context.wallets ?? []
+  return { ...context, wallets, availableWallets: context.availableWallets ?? wallets }
 }
 
 /**

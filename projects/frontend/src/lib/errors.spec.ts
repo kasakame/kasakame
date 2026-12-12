@@ -10,7 +10,7 @@ import {
   WALLET_CODES,
 } from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
-import { codeMessage, errorMessage, isDismissalError } from './errors'
+import { codeMessage, errorMessage, isDismissalError, isWrongNetworkError, WALLET_NETWORK_COPY } from './errors'
 
 const ALL_CODES = [
   ...Object.values(CONTRACT_CODES),
@@ -160,6 +160,30 @@ describe('error predicates', () => {
     expect(isDismissalError(undefined)).toBe(false)
     expect(isDismissalError(new SdkError('state', 'cancelled by user'))).toBe(false)
   })
+
+  it('isWrongNetworkError matches wallet chain mismatches only', () => {
+    expect(isWrongNetworkError(new Error('Wrong network. Switch to TestNet.'))).toBe(true)
+    expect(isWrongNetworkError(new Error('Network mismatch'))).toBe(true)
+    expect(
+      isWrongNetworkError(Object.assign(new Error('Failed to sign transaction'), { data: { type: 'SIGN_TXN_NETWORK_MISMATCH' } })),
+    ).toBe(true)
+    expect(isWrongNetworkError(Object.assign(new Error('Could not connect'), { data: { type: 'CONNECT_NETWORK_NOT_SUPPORTED' } }))).toBe(
+      true,
+    )
+    expect(isWrongNetworkError(new Error('Network unreachable'))).toBe(false)
+    expect(isWrongNetworkError(new Error('Could not reach the chain'))).toBe(false)
+    expect(isWrongNetworkError(Object.assign(new Error('Failed to sign data'), { data: { type: 'SIGN_DATA' } }))).toBe(false)
+    expect(
+      isWrongNetworkError(
+        new SdkError('unknown', 'Failed to sign transaction', {
+          cause: Object.assign(new Error('Failed to sign transaction'), { data: { type: 'SIGN_TXN_NETWORK_MISMATCH' } }),
+        }),
+      ),
+    ).toBe(true)
+    expect(isWrongNetworkError(new SdkError('unknown', 'Network mismatch'))).toBe(true)
+    expect(isWrongNetworkError(new SdkError('wallet', 'Transaction rejected in your wallet.'))).toBe(false)
+    expect(isWrongNetworkError(undefined)).toBe(false)
+  })
 })
 
 describe('errorMessage', () => {
@@ -182,6 +206,16 @@ describe('errorMessage', () => {
       'Could not reach the chain. Check your connection and try again.',
     )
     expect(errorMessage(new SdkError('wallet', 'rejected'), 'pledge')).toBe('Transaction rejected in your wallet.')
+  })
+
+  it('asks the user to switch networks when the wallet is on another chain', () => {
+    expect(errorMessage(new Error('Wrong network. Switch to TestNet.'), 'pledge')).toBe(WALLET_NETWORK_COPY)
+    expect(
+      errorMessage(Object.assign(new Error('Failed to sign transaction'), { data: { type: 'SIGN_TXN_NETWORK_MISMATCH' } }), 'create'),
+    ).toBe(WALLET_NETWORK_COPY)
+    // Write helpers rethrow classified failures, so the copy must survive the SdkError wrapper.
+    expect(errorMessage(new SdkError('unknown', 'Network mismatch'), 'transaction')).toBe(WALLET_NETWORK_COPY)
+    expect(errorMessage(new Error('Network unreachable'), 'create')).toBe('Failed to create campaign. Please try again.')
   })
 
   it('maps known codes to user copy', () => {

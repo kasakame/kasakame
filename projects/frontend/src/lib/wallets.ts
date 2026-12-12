@@ -12,6 +12,20 @@ import {
 
 let cachedManager: WalletManager | undefined
 
+const MAINNET_CHAIN_ID = 416001
+const TESTNET_CHAIN_ID = 416002
+
+/** WalletConnect chain ids for the networks KasaKame supports; LocalNet uses KMD and needs no pin. */
+const WALLET_CHAIN_IDS = { mainnet: MAINNET_CHAIN_ID, testnet: TESTNET_CHAIN_ID } as const
+
+type WalletChainId = (typeof WALLET_CHAIN_IDS)[keyof typeof WALLET_CHAIN_IDS]
+
+function walletChainId(network: string): WalletChainId | undefined {
+  if (network === 'mainnet') return WALLET_CHAIN_IDS.mainnet
+  if (network === 'testnet') return WALLET_CHAIN_IDS.testnet
+  return undefined
+}
+
 /**
  * The shared wallet manager, created once on first use; constructing it during render would reset wallet state, and reading config here keeps missing-env failures in the render tree.
  *
@@ -34,9 +48,12 @@ export function getWalletManager(): WalletManager {
         }),
       ]
     } else {
+      // shortcut: pin the session at connect; use-wallet exposes no wallet chain, so a mid-session switch surfaces via the rejection.
+      const chainId = walletChainId(getAlgoNetworkFromViteEnvironment())
+      const chainPin = chainId === undefined ? {} : { chainId }
       supportedWallets = [
-        defly(),
-        pera(),
+        defly(chainPin),
+        pera(chainPin),
         exodus(),
         // If you are interested in the WalletConnect v2 provider, see https://github.com/TxnLab/use-wallet for integration instructions
       ]

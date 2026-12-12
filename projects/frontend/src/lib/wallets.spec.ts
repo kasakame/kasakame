@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+function chainId(wallet: { id: string } | undefined): unknown {
+  if (wallet === undefined) return undefined
+  const options: unknown = Reflect.get(wallet, 'options')
+  return typeof options === 'object' && options !== null && 'chainId' in options ? options.chainId : undefined
+}
+
 describe('getWalletManager', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -20,7 +26,26 @@ describe('getWalletManager', () => {
     const manager = getWalletManager()
 
     expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416002)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416002)
     expect(getWalletManager()).toBe(manager)
+  })
+
+  it('pins wallet sessions to MainNet', async () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', 'mainnet')
+    const { getWalletManager } = await import('./wallets')
+    const manager = getWalletManager()
+
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416001)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416001)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'exodus'))).toBeUndefined()
+  })
+
+  it('leaves wallet sessions unpinned on an unknown network', async () => {
+    vi.stubEnv('VITE_ALGOD_NETWORK', 'fnet')
+    const { getWalletManager } = await import('./wallets')
+
+    expect(chainId(getWalletManager().wallets.find((wallet) => wallet.id === 'pera'))).toBeUndefined()
   })
 
   it('defaults to the LocalNet wallet when the network is unset', async () => {

@@ -4,7 +4,7 @@ import type { Wallet } from '@txnlab/use-wallet-react'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { adaptSignData, backendUrl, clearAccountCaches, ensureSession } from '../lib/backend'
-import { isDismissalError } from '../lib/errors'
+import { isDismissalError, isWrongNetworkError, WALLET_NETWORK_COPY } from '../lib/errors'
 import Account from './Account'
 
 interface ConnectWalletInterface {
@@ -15,11 +15,19 @@ interface ConnectWalletInterface {
   onShow: () => void
 }
 
+function connectErrorCopy(wallet: Wallet, error: unknown): string {
+  if (isWrongNetworkError(error)) return WALLET_NETWORK_COPY
+  return wallet.id === EXODUS_WALLET_ID
+    ? `Couldn't connect to ${wallet.metadata.name}. Install the Exodus browser extension, then try again.`
+    : `Couldn't connect to ${wallet.metadata.name}. Check your wallet and try again.`
+}
+
 const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) => {
-  const { wallets, activeAddress, signData } = useWallet()
+  const { wallets, availableWallets, activeAddress, signData } = useWallet()
   const { activeNetworkConfig } = useNetwork()
   const [connectError, setConnectError] = useState<string | null>(null)
   const previousAddress = useRef(activeAddress)
+  const unavailableWallets = wallets.filter((wallet) => !availableWallets.some((available) => available.id === wallet.id))
 
   // Drop the previous wallet's session and cached account records on disconnect or switch; leave the new address's pre-warm alone.
   useEffect(() => {
@@ -53,7 +61,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
           )}
 
           {!activeAddress &&
-            wallets.map((wallet) => (
+            availableWallets.map((wallet) => (
               <button
                 type="button"
                 data-test-id={`${wallet.id}-connect`}
@@ -81,11 +89,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                     } catch (error) {
                       // Closing the wallet popup is a dismissal, not a failure - reopen the menu quietly.
                       if (!isDismissalError(error)) {
-                        setConnectError(
-                          wallet.id === EXODUS_WALLET_ID
-                            ? `Couldn't connect to ${wallet.metadata.name}. Install the Exodus browser extension, then try again.`
-                            : `Couldn't connect to ${wallet.metadata.name}. Check your wallet and try again.`,
-                        )
+                        setConnectError(connectErrorCopy(wallet, error))
                       }
                       onShow()
                     }
@@ -99,6 +103,12 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
               </button>
             ))}
         </div>
+
+        {!activeAddress && unavailableWallets.length > 0 && (
+          <p className="m-2 text-xs text-muted">
+            Not available on this network: {unavailableWallets.map((wallet) => wallet.metadata.name).join(', ')}.
+          </p>
+        )}
 
         {connectError && <p className="mt-3 mb-0 text-sm text-badge-failed">{connectError}</p>}
 
