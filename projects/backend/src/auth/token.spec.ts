@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
-import { assertSessionSecret } from './config.ts'
+import { assertGenesisHash, assertSessionSecret } from './config.ts'
 
 describe('session token', () => {
   afterEach(() => {
@@ -37,6 +37,17 @@ describe('session token', () => {
       .sign(new TextEncoder().encode(process.env.SESSION_SECRET ?? 'test-secret'))
     const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
     expect(me.statusCode).toBe(401)
+  })
+
+  it('accepts an unset or valid genesis hash', () => {
+    vi.stubEnv('GENESIS_HASH', '')
+    expect(() => {
+      assertGenesisHash()
+    }).not.toThrow()
+    vi.stubEnv('GENESIS_HASH', Buffer.alloc(32, 7).toString('base64'))
+    expect(() => {
+      assertGenesisHash()
+    }).not.toThrow()
   })
 
   it('rejects placeholder and short session secrets', () => {

@@ -36,11 +36,19 @@ function appUri(): string {
 function loginGenesisHash(): Uint8Array | undefined {
   const value = process.env.GENESIS_HASH
   if (!value) return undefined
-  const bytes = Buffer.from(value.trim(), 'base64')
-  if (bytes.length !== GENESIS_HASH_BYTES) {
+  const trimmed = value.trim()
+  const bytes = Buffer.from(trimmed, 'base64')
+  if (bytes.length !== GENESIS_HASH_BYTES || bytes.toString('base64') !== trimmed) {
     throw new Error('GENESIS_HASH must be a base64-encoded 32-byte hash')
   }
   return bytes
+}
+
+/**
+ * Fail fast on a malformed GENESIS_HASH.
+ */
+function assertGenesisHash(): void {
+  loginGenesisHash()
 }
 
 /**
@@ -69,4 +77,4 @@ function assertSessionSecret(): void {
   sessionSecret()
 }
 
-export { appDomain, appUri, assertSessionSecret, loginGenesisHash, sessionSecret }
+export { appDomain, appUri, assertGenesisHash, assertSessionSecret, loginGenesisHash, sessionSecret }

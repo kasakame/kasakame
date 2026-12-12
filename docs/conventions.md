@@ -65,12 +65,13 @@ projects/frontend/src/
 projects/backend/src/
 ├── app.ts             Fastify composer and route registration
 ├── index.ts           Process entry
+├── cid.ts             CIDv0/CIDv1 guard
 ├── db.ts              Postgres access
 ├── http.ts            Shared HTTP helpers
 ├── rate-limit.ts      Per-address request rate limiting
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
-├── auth/              challenge.ts, config.ts, routes.ts, token.ts, verify.ts
+├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts
 ├── profiles/          routes.ts, store.ts
 └── uploads/           cover.ts, pinata.ts, quota.ts, routes.ts
 ```

@@ -1,9 +1,11 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
-import { createHash, createPrivateKey, sign } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import sharp from 'sharp'
+import { signEd25519 } from './auth/ed25519.ts'
 
-const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
+const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
 /** A generated test account. */
 interface Keypair {
@@ -29,22 +31,6 @@ function keypair(): Keypair {
  */
 function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64')
-}
-
-/**
- * Sign bytes with a raw Ed25519 key.
- *
- * @param message Signed bytes.
- * @param sk Algorand 64-byte secret key (seed followed by the public key).
- * @returns The 64-byte signature.
- */
-function ed25519Sign(message: Uint8Array, sk: Uint8Array): Uint8Array {
-  const key = createPrivateKey({
-    key: Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(sk.subarray(0, 32))]),
-    format: 'der',
-    type: 'pkcs8',
-  })
-  return sign(null, Buffer.from(message), key)
 }
 
 /**
@@ -80,7 +66,7 @@ function siwaData(nonce: string, address: string, domain = 'localhost'): string 
 function arc60Sign(data: string, sk: Uint8Array, domain = 'localhost'): { authenticatorData: string; signature: string } {
   const authenticatorData = createHash('sha256').update(domain).digest()
   const toSign = new Uint8Array([...createHash('sha256').update(data).digest(), ...createHash('sha256').update(authenticatorData).digest()])
-  return { authenticatorData: bytesToBase64(authenticatorData), signature: bytesToBase64(ed25519Sign(toSign, sk)) }
+  return { authenticatorData: bytesToBase64(authenticatorData), signature: bytesToBase64(signEd25519(toSign, sk)) }
 }
 
 /**
@@ -180,5 +166,5 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
   return image.png().toBuffer()
 }
 
-export { arc60Sign, bytesToBase64, coverBytes, keypair, loginPaymentBlob, siwaData, token }
+export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, siwaData, token }
 export type { Keypair }

@@ -11,7 +11,7 @@ const SQL_PARAM_OFFSET = 2
 // eslint-disable-next-line regexp/no-super-linear-backtracking -- the field cap bounds the input to 320 chars, so backtracking is not exploitable.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/u
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {

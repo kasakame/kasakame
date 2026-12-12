@@ -254,6 +254,13 @@ describe('transaction-signature auth', () => {
     vi.stubEnv('GENESIS_HASH', 'short')
     const signedTxn = loginPaymentBlob(nonce, address, sk)
     expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })).statusCode).toBe(400)
+
+    const { nonce: second } = await createChallenge(address)
+    vi.stubEnv('GENESIS_HASH', `${Buffer.alloc(32).toString('base64')}!`)
+    const nonCanonical = loginPaymentBlob(second, address, sk)
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: nonCanonical } })).statusCode).toBe(
+      400,
+    )
   })
 
   it('rejects a non-payment', async () => {

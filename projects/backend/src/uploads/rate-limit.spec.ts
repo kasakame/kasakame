@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { coverBytes, token } from '../test-fixtures.ts'
+import { CID_V0, coverBytes, token } from '../test-fixtures.ts'
 
 const PNG_BYTES = await coverBytes()
-const COVER = 'ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const COVER = `ipfs://${CID_V0}`
 
 function pinOk(): void {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmTestCid' }) }))

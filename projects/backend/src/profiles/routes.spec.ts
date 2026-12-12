@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, token } from '../test-fixtures.ts'
 
-const AVATAR = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const AVATAR = CID_V0
 
 describe('profiles', () => {
   afterEach(async () => {
@@ -86,6 +86,7 @@ describe('profiles', () => {
       headers,
       payload: { email: 'a@example.com\r\nBcc: x@example.com' },
     })
+    const c1Control = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'a@b\u0085.com' } })
     const notObject = await app.inject({
       method: 'PUT',
       url: '/profiles',
@@ -99,6 +100,7 @@ describe('profiles', () => {
     expect(badAvatar.statusCode).toBe(400)
     expect(badEmail.statusCode).toBe(400)
     expect(headerInjection.statusCode).toBe(400)
+    expect(c1Control.statusCode).toBe(400)
     expect(notObject.statusCode).toBe(400)
   })
 

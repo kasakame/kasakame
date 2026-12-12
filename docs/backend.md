@@ -34,6 +34,8 @@ Per-address limits live in `projects/backend/src/rate-limit.ts`; over-limit requ
 | `POST /uploads` | JWT | 10 req/min + 50 MiB/day | Validate, re-encode, and pin cover image to IPFS |
 | `POST /uploads/metadata` | JWT | 10 req/min + 50 MiB/day | Validate and pin ARC-3-style metadata JSON to IPFS |
 
+- **Login fallback:** the signed payment is a zero self-payment with no group or lease; the fee is `0` or at most `2,000 µA` with rounds `1..2`; `GENESIS_HASH` pins the network when set. Accepted proofs are never broadcast.
+
 ## Upload rules and quotas
 
 - **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table) and **10 req/min**. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.

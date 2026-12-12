@@ -3,11 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
-const CID = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
-const COVER = `ipfs://${CID}`
+const COVER = `ipfs://${CID_V0}`
 
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
