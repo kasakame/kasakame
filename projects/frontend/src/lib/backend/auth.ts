@@ -88,8 +88,15 @@ let globalGeneration = 0
 const addressGenerations = new Map<string, number>()
 const inFlight = new Map<string, Promise<string>>()
 
+const PROOF_KINDS = ['arc60', 'txn'] as const
+type ProofKind = (typeof PROOF_KINDS)[number]
+
+function proofKind(input: SignIn): ProofKind {
+  return input.signTxn === undefined ? 'arc60' : 'txn'
+}
+
 function inFlightKey(address: string, input: SignIn): string {
-  return `${address}:${input.signTxn === undefined ? 'arc60' : 'txn'}`
+  return `${address}:${proofKind(input)}`
 }
 
 function clearInFlight(address?: string): void {
@@ -97,8 +104,7 @@ function clearInFlight(address?: string): void {
     inFlight.clear()
     return
   }
-  inFlight.delete(`${address}:arc60`)
-  inFlight.delete(`${address}:txn`)
+  for (const kind of PROOF_KINDS) inFlight.delete(`${address}:${kind}`)
 }
 
 /**

@@ -65,7 +65,7 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, on
     throw new Error('Pinning failed. Is the backend reachable?')
   }
   if (upload.status === HTTP_UNAUTHORIZED) {
-    clearSession()
+    clearSession(address)
     throw new Error(SESSION_COPY.expired)
   }
   if (upload.status !== HTTP_OK) throw new Error('Pinning failed. Try again.')
@@ -143,7 +143,7 @@ export async function uploadMetadata({
     throw new Error('Metadata pinning failed. Is the backend reachable?')
   }
   if (upload.status === HTTP_UNAUTHORIZED) {
-    clearSession()
+    clearSession(address)
     throw new Error(SESSION_COPY.expired)
   }
   if (upload.status !== HTTP_OK) throw new Error('Metadata pinning failed. Try again.')

@@ -9,7 +9,7 @@ describe('clearAccountCaches', () => {
     vi.unstubAllEnvs()
   })
 
-  it('drops the cached profile and session', async () => {
+  it('drops the cached profile', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch().mockResolvedValue({
       ok: true,

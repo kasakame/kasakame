@@ -67,13 +67,14 @@ function textField(value: unknown): string | null {
 }
 
 /**
- * Clear the cached session and fail when the backend rejects the token.
+ * Clear the cached session for the request's address and fail when the backend rejects the token.
  *
  * @param response Backend response.
+ * @param address Address the request was made for.
  */
-function requireSession(response: Response): void {
+function requireSession(response: Response, address: string): void {
   if (response.status !== HTTP_UNAUTHORIZED) return
-  clearSession()
+  clearSession(address)
   throw new Error(SESSION_COPY.expired)
 }
 
@@ -171,7 +172,7 @@ export async function fetchMyProfile({
   } catch {
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status === HTTP_NOT_FOUND) return null
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await readJson(response)
@@ -234,7 +235,7 @@ export async function fetchSettings({
   } catch {
     throw new Error('Could not load settings. Check your connection and try again.')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (!response.ok) throw new Error('Could not load settings. Please try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
@@ -304,7 +305,7 @@ export async function saveProfile({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
@@ -377,7 +378,7 @@ export async function saveSettings({
   } catch {
     throw new Error('Saving failed. Is the backend reachable?')
   }
-  requireSession(response)
+  requireSession(response, address)
   if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
