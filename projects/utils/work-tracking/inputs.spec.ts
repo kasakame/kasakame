@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePositiveInteger } from './inputs'
+import { parsePositiveInteger } from './inputs.js'
 
 describe('parsePositiveInteger', () => {
   it('parses a positive integer', () => {

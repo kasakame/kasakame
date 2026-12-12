@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { EpicIssue } from './epic-tree'
-import { groupEpics } from './epic-tree'
+import type { EpicIssue } from './component-tree.js'
+import { groupEpics } from './component-tree.js'
 
 const summary = { total: 2, completed: 1 }
 

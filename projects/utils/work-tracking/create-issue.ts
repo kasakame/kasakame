@@ -4,7 +4,7 @@ import process from 'node:process'
 import { findBodyLinkProblems } from './body-links.ts'
 import type { IssueFieldConfig } from './config.ts'
 import { loadWorkTracking } from './config.ts'
-import { fail, graphql, runGh } from './gh.ts'
+import { errorMessage, fail, graphql, runGh } from './gh.ts'
 import { parsePositiveInteger } from './inputs.ts'
 
 const TYPES = ['Task', 'Bug', 'Feature', 'Epic', 'Component'] as const
@@ -79,6 +79,14 @@ const readBodyFile = (path: string): string => {
   }
 }
 
+const orFail = <T>(operation: () => T): T => {
+  try {
+    return operation()
+  } catch (error) {
+    fail(errorMessage(error))
+  }
+}
+
 const isIssueType = (value: string): value is IssueTypeName => TYPES.some((type) => type === value)
 
 const parseArgs = (argv: string[]): Record<string, string> => {
@@ -146,7 +154,7 @@ if (type === 'Component') {
   const parentId = parsePositiveInteger(parentNumber)
   if (parentId === null) fail(`--parent must be a positive integer, got ${parentNumber}`)
   expectedParent = parentId
-  const parent = (graphql(issueQuery(config.org, repoName, parentId)) as IssueQueryData).repository.issue
+  const parent = (orFail(() => graphql(issueQuery(config.org, repoName, parentId))) as IssueQueryData).repository.issue
   if (!parent) fail(`parent issue #${parentNumber} was not found`)
 
   if (type === 'Epic') {
@@ -187,7 +195,7 @@ else if (body) createArgs.push('--body', body)
 if (parentNumber) createArgs.push('--parent', parentNumber)
 if (options.milestone) createArgs.push('--milestone', options.milestone)
 
-const created = runGh(createArgs)
+const created = orFail(() => runGh(createArgs))
 const match = created.match(/https:\/\/github\.com\/\S+\/issues\/(\d+)/u)
 if (!match) fail(`could not read the new issue URL from: ${created}`)
 const [, issueNumber] = match
@@ -197,18 +205,20 @@ const [url] = match
 if (!url) fail(`could not read the new issue URL from: ${created}`)
 
 if (nativeFields) {
-  const { issue } = (graphql(issueQuery(config.org, repoName, number)) as IssueQueryData).repository
+  const { issue } = (orFail(() => graphql(issueQuery(config.org, repoName, number))) as IssueQueryData).repository
   if (!issue) fail(`issue #${String(number)} was created but could not be read back`)
   const fieldInputs = [nativeFields.component, nativeFields.priority, nativeFields.effort].map(
     (field) => `{ fieldId: "${field.field.id}", singleSelectOptionId: "${field.option.id}" }`,
   )
-  graphql(`
+  orFail(() =>
+    graphql(`
 mutation {
   setIssueFieldValue(input: {
     issueId: "${issue.id}"
     issueFields: [${fieldInputs.join(' ')}]
   }) { issue { number } }
-}`)
+}`),
+  )
 }
 
 const verifyQuery = `
@@ -229,7 +239,7 @@ query {
 }`
 let verified: VerifyIssue | null = null
 for (let attempt = 0; attempt < 5; attempt += 1) {
-  verified = (graphql(verifyQuery) as VerifyData).repository.issue
+  verified = (orFail(() => graphql(verifyQuery)) as VerifyData).repository.issue
   if (verified?.projectItems.nodes.some((item) => item.project.number === config.project.number)) break
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
 }

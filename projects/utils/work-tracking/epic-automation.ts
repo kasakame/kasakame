@@ -31,7 +31,7 @@ interface ProjectItem {
   fieldValues?: { nodes: ProjectFieldValue[] }
 }
 
-interface EpicIssue {
+interface EpicDetails {
   number: number
   state: string
   title: string
@@ -40,12 +40,14 @@ interface EpicIssue {
 }
 
 interface EpicData {
-  repository: { issue: EpicIssue | null }
+  repository: { issue: EpicDetails | null }
 }
 
 interface SubIssueData {
   repository: { issue: { subIssues: SubIssueConnection } | null }
 }
+
+const SUB_ISSUE_FIELDS = 'nodes { number state } pageInfo { hasNextPage endCursor }'
 
 type StatusName = 'In Progress' | 'Done'
 
@@ -101,7 +103,7 @@ if (child.parent?.issueType?.name !== 'Epic') {
   process.exit(0)
 }
 
-let epic: EpicIssue
+let epic: EpicDetails
 try {
   const data = graphql(
     `query {
@@ -110,10 +112,7 @@ try {
       number
       state
       title
-      subIssues(first: 100) {
-        nodes { number state }
-        pageInfo { hasNextPage endCursor }
-      }
+      subIssues(first: 100) { ${SUB_ISSUE_FIELDS} }
       projectItems(first: 10) {
         nodes {
           id
@@ -138,24 +137,26 @@ try {
 const projectItem = epic.projectItems.nodes.find((item) => item.project.id === config.project.id)
 if (!projectItem) fail(`epic #${String(epic.number)} is not in project ${config.project.title}`)
 
-const subIssues = await collectSubIssues(epic.subIssues, (after) => {
-  const data = graphql(
-    `query {
+let subIssues: SubIssueConnection['nodes']
+try {
+  subIssues = collectSubIssues(epic.subIssues, (after) => {
+    const data = graphql(
+      `query {
   repository(owner: "${owner}", name: "${name}") {
     issue(number: ${String(epic.number)}) {
-      subIssues(first: 100, after: "${after}") {
-        nodes { number state }
-        pageInfo { hasNextPage endCursor }
-      }
+      subIssues(first: 100, after: "${after}") { ${SUB_ISSUE_FIELDS} }
     }
   }
 }`,
-    projectToken,
-  ) as SubIssueData
-  const fetched = data.repository.issue
-  if (!fetched) fail(`epic #${String(epic.number)} was not found`)
-  return Promise.resolve(fetched.subIssues)
-})
+      projectToken,
+    ) as SubIssueData
+    const fetched = data.repository.issue
+    if (!fetched) fail(`epic #${String(epic.number)} was not found`)
+    return fetched.subIssues
+  })
+} catch (error) {
+  fail(errorMessage(error))
+}
 
 const openChildren = subIssues.filter((node) => node.state === 'OPEN').length
 const hasOpenWork = child.state === 'OPEN' || openChildren > 0

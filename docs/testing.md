@@ -27,7 +27,7 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 | Package | Measured | Exclusions |
 | --- | --- | --- |
 | `constants` | `src/index.ts` | Specs |
-| `utils` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `scripts/demo/**`, `scripts/localnet/**`, `scripts/run-script.ts`, `work-tracking/{body-links,config,gh}.ts` | `release/**` (tarball/publish workflows), network tools (`scripts/demo/{seed,unseed,reclaim}.ts`, `scripts/localnet/{advance-time,fund-account}.ts`), live-project CLIs (`create-issue`, `check-issue`, `show-work-tracking`, `epic-automation`) |
+| `utils` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `scripts/demo/**`, `scripts/localnet/**`, `scripts/run-script.ts`, `work-tracking/**/*.ts` | `release/**` (tarball/publish workflows), network tools (`scripts/demo/{seed,unseed,reclaim}.ts`, `scripts/localnet/{advance-time,fund-account}.ts`), live-project CLIs (`create-issue`, `check-issue`, `show-work-tracking`, `epic-automation`) |
 | `contracts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, `artifacts/`, `deploy/index.ts` |
 | `sdk` | `src/**/*.ts` | `src/generated/`, fixtures, `src/test/**`, specs, `test/**` |
 | `cli` | `src/**/*.ts` | Bin entry, command fixtures, specs |

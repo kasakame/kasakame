@@ -11,15 +11,12 @@ export interface SubIssueConnection {
  * @param fetchNext Fetch the page after a cursor.
  * @returns All sub-issues in order.
  */
-export async function collectSubIssues(
-  first: SubIssueConnection,
-  fetchNext: (after: string) => Promise<SubIssueConnection>,
-): Promise<SubIssueConnection['nodes']> {
+export function collectSubIssues(first: SubIssueConnection, fetchNext: (after: string) => SubIssueConnection): SubIssueConnection['nodes'] {
   const nodes = [...first.nodes]
   let page = first
   while (page.pageInfo.hasNextPage) {
     if (page.pageInfo.endCursor === null) throw new Error('GitHub returned a next page without a cursor')
-    page = await fetchNext(page.pageInfo.endCursor)
+    page = fetchNext(page.pageInfo.endCursor)
     nodes.push(...page.nodes)
   }
   return nodes

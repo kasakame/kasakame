@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import process from 'node:process'
+import type { EpicIssue } from './component-tree.ts'
+import { groupEpics } from './component-tree.ts'
 import { loadWorkTracking } from './config.ts'
-import type { EpicIssue } from './epic-tree.ts'
-import { groupEpics } from './epic-tree.ts'
 import { fail, graphql, runGh } from './gh.ts'
 
 interface FieldOption {
