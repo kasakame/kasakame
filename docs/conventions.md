@@ -68,6 +68,7 @@ projects/backend/src/
 ├── db.ts              Postgres access
 ├── http.ts            Shared HTTP helpers
 ├── rate-limit.ts      Per-address request rate limiting
+├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
 ├── auth/              challenge.ts, config.ts, routes.ts, token.ts, verify.ts
 ├── profiles/          routes.ts, store.ts
