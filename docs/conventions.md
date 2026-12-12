@@ -122,7 +122,7 @@ projects/utils/
 ├── testing/           `./testing` entry (including claim-tree/ shared reference + property suite)
 ├── scripts/           check-comments.ts, demo/, localnet/, run-script.ts
 ├── release/           packaging/, publish/, smoke/
-└── work-tracking/     config.json, config.ts, gh.ts, body-links.ts, CLI scripts
+└── work-tracking/     config.json, config.ts, gh.ts, body-links.ts, component-tree.ts, inputs.ts, sub-issues.ts, CLI scripts
 
 projects/constants/
 ├── src/index.ts       Single source file

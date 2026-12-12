@@ -25,8 +25,8 @@ export function fail(message: string): never {
 export function errorMessage(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'stderr' in error) {
     const { stderr } = error as { stderr?: unknown }
-    if (typeof stderr === 'string') return stderr.trim()
-    if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
+    if (typeof stderr === 'string' && stderr.trim() !== '') return stderr.trim()
+    if (Buffer.isBuffer(stderr) && stderr.toString().trim() !== '') return stderr.toString().trim()
   }
   return error instanceof Error ? error.message : String(error)
 }

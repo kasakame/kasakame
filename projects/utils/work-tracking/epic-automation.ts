@@ -2,6 +2,8 @@
 import process from 'node:process'
 import { loadWorkTracking } from './config.ts'
 import { errorMessage, fail, graphql, runGh } from './gh.ts'
+import type { SubIssueConnection } from './sub-issues.ts'
+import { collectSubIssues } from './sub-issues.ts'
 
 interface IssueType {
   name: string | null
@@ -29,17 +31,23 @@ interface ProjectItem {
   fieldValues?: { nodes: ProjectFieldValue[] }
 }
 
-interface EpicIssue {
+interface EpicDetails {
   number: number
   state: string
   title: string
-  subIssues: { nodes: { number: number; state: string }[] }
+  subIssues: SubIssueConnection
   projectItems: { nodes: ProjectItem[] }
 }
 
 interface EpicData {
-  repository: { issue: EpicIssue | null }
+  repository: { issue: EpicDetails | null }
 }
+
+interface SubIssueData {
+  repository: { issue: { subIssues: SubIssueConnection } | null }
+}
+
+const SUB_ISSUE_FIELDS = 'nodes { number state } pageInfo { hasNextPage endCursor }'
 
 type StatusName = 'In Progress' | 'Done'
 
@@ -95,7 +103,7 @@ if (child.parent?.issueType?.name !== 'Epic') {
   process.exit(0)
 }
 
-let epic: EpicIssue
+let epic: EpicDetails
 try {
   const data = graphql(
     `query {
@@ -104,7 +112,7 @@ try {
       number
       state
       title
-      subIssues(first: 100) { nodes { number state } }
+      subIssues(first: 100) { ${SUB_ISSUE_FIELDS} }
       projectItems(first: 10) {
         nodes {
           id
@@ -129,7 +137,28 @@ try {
 const projectItem = epic.projectItems.nodes.find((item) => item.project.id === config.project.id)
 if (!projectItem) fail(`epic #${String(epic.number)} is not in project ${config.project.title}`)
 
-const openChildren = epic.subIssues.nodes.filter((node) => node.state === 'OPEN').length
+let subIssues: SubIssueConnection['nodes']
+try {
+  subIssues = collectSubIssues(epic.subIssues, (after) => {
+    const data = graphql(
+      `query {
+  repository(owner: "${owner}", name: "${name}") {
+    issue(number: ${String(epic.number)}) {
+      subIssues(first: 100, after: "${after}") { ${SUB_ISSUE_FIELDS} }
+    }
+  }
+}`,
+      projectToken,
+    ) as SubIssueData
+    const fetched = data.repository.issue
+    if (!fetched) fail(`epic #${String(epic.number)} was not found`)
+    return fetched.subIssues
+  })
+} catch (error) {
+  fail(errorMessage(error))
+}
+
+const openChildren = subIssues.filter((node) => node.state === 'OPEN').length
 const hasOpenWork = child.state === 'OPEN' || openChildren > 0
 const targetStatus: StatusName = hasOpenWork ? 'In Progress' : 'Done'
 const statusValue = projectItem.fieldValues?.nodes.find((value) => value.field?.name === 'Status')?.name ?? null
