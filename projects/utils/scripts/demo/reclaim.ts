@@ -23,7 +23,7 @@ import { NETWORK, readSeedState, requireRegistryId } from './state'
  *
  * @example
  * npm run reclaim:testnet -- [appId...]
- * # Mnemonics come from .env.testnet: source it (or let the npm script load it), then run from projects/contracts.
+ * # Mnemonics come from .env.testnet: source it (or let the npm script load it), then run from projects/utils.
  */
 
 const ALGO_DECIMALS = 6
