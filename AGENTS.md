@@ -45,16 +45,20 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 
 - **Issue first, then branch, then PR.** Create issues with `node projects/utils/work-tracking/create-issue.ts` (never raw `gh issue create`). Use Conventional Commits (`<= 72` chars), branch `type/N-slug`, one issue per PR, and squash merge. Never push to `main`, create a worktree, commit, push, or merge without explicit approval; propose a commit message first.
 
+### Planning and implementing
+
+1. Start from the issue acceptance criteria and the PR template; plan each bullet as a Changes entry naming the files, tests, and docs you expect to touch.
+2. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
+3. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
+4. Keep validation parity across trust boundaries, and preserve error output and exit behavior when swapping shared helpers.
+5. Name the test covering each new branch and rejected input as you add it.
+
 ### Before proposing a commit
 
-1. Read the issue acceptance criteria and the PR template, then plan each bullet as a changes entry naming the files and tests that prove it; name the docs bullet.
+1. Re-read the issue acceptance criteria and confirm every bullet is in Changes with its file and test; re-read the owning docs from the Read and update table, because grep finds names, not stale claims.
 2. Read `git diff main...HEAD` cold and fix what you see before the commit.
-3. Reuse before writing: search for the existing owner and helper, and keep one copy of each rule.
-4. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
-5. Check validation parity across packages, and preserve error output and exit behavior when swapping shared helpers.
-6. Grep configs, coverage includes, skills, and `AGENTS.md` for moved or renamed paths, symbols, commands, limits, and process rules.
-7. Read the owning docs directly (the Read and update table): grep finds names, not stale claims. Check related behavior, commands, limits, layout, and process statements; update them or state in the PR why not.
-8. Name the test covering each new branch and rejected input.
+3. Grep configs, coverage includes, skills, and `AGENTS.md` for moved or renamed paths, symbols, commands, limits, and process rules.
+4. Confirm the docs and tests are current, or state in the PR why not.
 
 A commit is ready when every item holds.
 
