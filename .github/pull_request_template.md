@@ -14,6 +14,10 @@
 
 <!-- Bullet list of the key changes. -->
 
+## Docs
+
+<!-- Owning docs updated, or "none - no behavior, command, limit, layout, or process change." -->
+
 ## Testing
 
 <!-- How was this tested? e.g. contract simulator tests, `npm run build`, manual LocalNet steps. -->

@@ -4,7 +4,7 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 
 ## Read before editing
 
-| Area or task | Read first |
+| Area or task | Read and update |
 | --- | --- |
 | Contract source (`projects/contracts/smart_contracts/**`) or `projects/constants/**` | [`docs/campaign.md`](docs/campaign.md), [`docs/limits.md`](docs/limits.md) (caller model, group adjacency, cap saturation, final-day goal protection, box/asset/foreign-app rules, Registry hash bundling) |
 | Claim-tree math, proofs, or security invariants | [`docs/claim-tree-protocol.md`](docs/claim-tree-protocol.md) |
@@ -16,7 +16,9 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 | Tests, LocalNet, or coverage lanes | [`docs/testing.md`](docs/testing.md) and `kasakame-testing` |
 | CI workflows or package releases | [`docs/ci.md`](docs/ci.md) (and `kasakame-release` for releases/TestNet deploys) |
 | Layout, moves, lint, formatting, or packaging | [`docs/conventions.md`](docs/conventions.md) and `kasakame-structure` |
-| Issues, branches, PRs, or Project #1 | [`docs/work-tracking.md`](docs/work-tracking.md) and `kasakame-workflow` |
+| Issues, branches, PRs, or Project #1 | [`docs/work-tracking.md`](docs/work-tracking.md), `kasakame-workflow`, [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) |
+
+When a change falls in a row, update every file listed there in the same change, or record in the PR why not.
 
 On-demand skills (`disable-model-invocation: true`): `kasakame-release` for multi-package releases and TestNet deploy fan-outs; `kasakame-security-audit` for security reviews and audits.
 
