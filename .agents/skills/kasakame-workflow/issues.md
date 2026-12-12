@@ -43,7 +43,7 @@ Relevant decisions or links:
 - [docs/sdk.md](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)
 ```
 
-Acceptance criteria describe observable behavior, not implementation. The PR acceptance mapping names the file, test, or doc that proves each bullet; keep those names out of the issue.
+Acceptance criteria describe observable behavior, not implementation. The PR changes bullets name the file, test, or doc that proves each bullet and list the docs updated; keep those names out of the issue.
 
 ### Epic body
 

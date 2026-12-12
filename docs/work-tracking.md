@@ -12,7 +12,7 @@ Create an issue for any change that needs a pull request. Edit project views, fi
 
 ### Acceptance criteria
 
-The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its acceptance mapping pairs each bullet with the code, test, or doc that satisfies it. Decisions live on the issue; the PR links to them.
+The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its changes bullets name the files that satisfy each criterion and end with the docs updated. Decisions live on the issue; the PR links to them.
 
 ### Script
 

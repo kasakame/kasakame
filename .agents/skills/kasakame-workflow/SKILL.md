@@ -10,6 +10,14 @@ Use `git-workflow` for generic git/PR steps. This skill holds KasaKame project I
 - **Creating or reading issues** (templates, `create-issue.ts` flags, GraphQL query): read [`issues.md`](issues.md).
 - **Full work-tracking rules and automation:** [`docs/work-tracking.md`](../../../docs/work-tracking.md).
 
+## Working loop
+
+1. Read the issue acceptance criteria and `.github/pull_request_template.md`.
+2. List each criterion with the file, test, and doc it will touch.
+3. Branch, implement, and keep that list current as the diff changes.
+4. Read `git diff main...HEAD` cold before proposing the commit; every changes bullet must cover a criterion and name its files, and the docs bullet must be present.
+5. Run the local gate, then open the PR with the template filled from the list.
+
 ## Repository facts
 
 - **Remote / branch / gate:** `kasakame/kasakame`, default branch `main`, required check `Gate` (from `build-and-test`), squash merge only.
@@ -39,7 +47,6 @@ gh project item-edit 1 --owner kasakame \
 
 ## Branch and pull request
 
-- **Start from the contract:** read the issue acceptance criteria and `.github/pull_request_template.md`; they define the behavior and the evidence the PR must carry.
 - Create a linked branch from fresh `main`:
 
 ```bash
@@ -47,7 +54,7 @@ gh issue develop <N> --repo kasakame/kasakame --base main --name <type>/<N>-<slu
 ```
 
 - **PR title:** `<type>(<scope>): <summary>` (or `<type>: <summary>` across areas), at most 72 characters.
-- **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Acceptance mapping`, `Changes`, `Docs`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
+- **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Changes`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
 - One issue per PR; wait for explicit approval before committing, pushing, or merging.
 
 ## Local gate

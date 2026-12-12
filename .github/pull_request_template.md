@@ -2,21 +2,9 @@
 
 <!-- What shipped, and why? One or two sentences; link the issue instead of repeating its context. -->
 
-## Acceptance mapping
-
-<!-- One row per issue acceptance bullet: the file and test (or doc) that proves it. -->
-
-| Issue criterion | Proof |
-| --------------- | ----- |
-| ...             | ...   |
-
 ## Changes
 
-<!-- Bullet list of the key changes. -->
-
-## Docs
-
-<!-- Owning docs updated, or "none - no behavior, command, limit, layout, or process change." -->
+<!-- One bullet per acceptance criterion or per file, naming the files and showing how each criterion is covered. End with a bullet listing the docs updated, or state that none changed. -->
 
 ## Testing
 
@@ -24,7 +12,7 @@
 
 ## Checklist
 
-- [ ] Each acceptance criterion is mapped above to the code and test that proves it (docs for a docs bullet)
+- [ ] Every acceptance criterion is covered in Changes, with the files named
 - [ ] Tests added or updated, and passing
 - [ ] Docs updated if behavior, commands, or limits changed
 - [ ] Layout: new code is in its owning package, no duplicate helper, specs and fixtures moved, module map updated
