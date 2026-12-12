@@ -47,17 +47,34 @@ describe('CampaignImage', () => {
     expect(img.getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
   })
 
+  it('shows the placeholder for a non-ipfs cover', async () => {
+    const fetchMock = mockFetch().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: () => Promise.resolve({ image: 'https://example.com/cover.jpg' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<CampaignImage metadataUri="ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG" title="Novel" />)
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
+    expect(screen.getByAltText('Novel').getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
+  })
+
   it('shows the placeholder fallback when the image fails to load', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({ image: 'https://example.com/cover.jpg' }),
+        json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
       }),
     )
     render(<CampaignImage metadataUri="ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG" title="Novel" />)
     const img = await screen.findByAltText('Novel')
+    expect(img.getAttribute('src')).toBe(
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
+    )
     fireEvent.error(img)
     expect(screen.getByAltText('Novel').getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
   })
@@ -69,23 +86,29 @@ describe('CampaignImage', () => {
         .mockResolvedValueOnce({
           ok: true,
           headers: new Headers({ 'content-type': 'application/json' }),
-          json: () => Promise.resolve({ image: 'https://example.com/a.jpg' }),
+          json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
         })
         .mockResolvedValueOnce({
           ok: true,
           headers: new Headers({ 'content-type': 'application/json' }),
-          json: () => Promise.resolve({ image: 'https://example.com/b.jpg' }),
+          json: () => Promise.resolve({ image: 'ipfs://QmdXogkkm6cbwLar1CtQE5JR45vgT3PFwDxAdajpM519yn' }),
         }),
     )
     const { rerender } = render(<CampaignImage metadataUri="ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG" title="Novel" />)
     const img = await screen.findByAltText('Novel')
-    expect(img).toHaveAttribute('src', 'https://example.com/a.jpg')
+    expect(img).toHaveAttribute(
+      'src',
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
+    )
     fireEvent.error(img)
     expect(screen.getByAltText('Novel').getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true)
 
     rerender(<CampaignImage metadataUri="ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi" title="Novel" />)
     await waitFor(() => {
-      expect(screen.getByAltText('Novel')).toHaveAttribute('src', 'https://example.com/b.jpg')
+      expect(screen.getByAltText('Novel')).toHaveAttribute(
+        'src',
+        'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmdXogkkm6cbwLar1CtQE5JR45vgT3PFwDxAdajpM519yn',
+      )
     })
   })
 })

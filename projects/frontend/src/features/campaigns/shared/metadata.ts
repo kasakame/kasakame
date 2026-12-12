@@ -1,7 +1,7 @@
 import { isRecord } from '../../../utils/isRecord'
 
 /**
- * Off-chain campaign metadata (ARC-3-style JSON) pointed to by the 128-byte on-chain `metadataUri`; every field is optional and `image` may itself be an `ipfs://` URI.
+ * Off-chain campaign metadata (ARC-3-style JSON) pointed to by the 128-byte on-chain `metadataUri`; every field is optional and `image` must be an `ipfs://` URI.
  */
 
 // Public gateway for `ipfs://` URIs: the demo Pinata dedicated gateway, since public gateway.pinata.cloud misses our pins and ipfs.io shut down in September 2026.
@@ -104,15 +104,25 @@ function hasImageExtension(uri: string): boolean {
 }
 
 /**
- * Best-effort image URL for a `metadataUri`: the blob's `image` field, or the URI itself when it points straight at an image file.
+ * Resolve a cover only from `ipfs://`; another scheme stays unrendered so a pinned blob cannot swap or track its image.
+ *
+ * @param uri The cover URI.
+ * @returns Gateway URL, or null for a non-IPFS scheme.
+ */
+function resolveCoverUri(uri: string): string | null {
+  return uri.trim().startsWith(IPFS_PREFIX) ? resolveIpfsUri(uri) : null
+}
+
+/**
+ * Best-effort cover URL for a `metadataUri`: the blob's `image` field, or the URI itself when it points straight at an image file; both must be `ipfs://`.
  *
  * @param metadataUri The `metadataUri` pointer.
  * @param metadata The fetched blob, if any.
  * @returns Resolved image URL, or null.
  */
 export function resolveImageSrc(metadataUri: string, metadata: CampaignMetadata | null): string | null {
-  if (metadata?.image) return resolveIpfsUri(metadata.image)
-  if (hasImageExtension(metadataUri)) return resolveIpfsUri(metadataUri)
+  if (metadata?.image) return resolveCoverUri(metadata.image)
+  if (hasImageExtension(metadataUri)) return resolveCoverUri(metadataUri)
   return null
 }
 

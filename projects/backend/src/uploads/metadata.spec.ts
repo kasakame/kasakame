@@ -146,6 +146,17 @@ describe('POST /uploads/metadata', () => {
     expect(badImage.statusCode).toBe(400)
   })
 
+  it('rejects non-ipfs images', async () => {
+    const app = buildApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+
+    // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+    for (const image of ['https://example.com/x.png', 'http://example.com/x.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)']) {
+      const response = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre', image } })
+      expect(response.statusCode).toBe(400)
+    }
+  })
+
   it('pins text-only metadata with no image or a blank one', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { body?: unknown }[] = []

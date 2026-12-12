@@ -28,6 +28,17 @@ function isOptionalStringWithin(value: unknown, max: number): value is string | 
 }
 
 /**
+ * True when the optional image is absent, blank, or an `ipfs://` URI within its cap.
+ *
+ * @param value Image field value.
+ * @returns True for an allowed image value.
+ */
+function isOptionalIpfsImage(value: unknown): value is string | undefined {
+  if (!isOptionalStringWithin(value, MAX_METADATA_IMAGE)) return false
+  return value === undefined || value === '' || value.startsWith('ipfs://')
+}
+
+/**
  * Validate the metadata body and normalize it for pinning; blanks are omitted.
  *
  * @param body Decoded request body.
@@ -37,7 +48,7 @@ function parseMetadataBody(body: Record<string, unknown>): Record<string, string
   const { name, description, image, category } = body
   if (typeof name !== 'string' || name === '' || name.length > MAX_METADATA_NAME) return undefined
   if (!isOptionalStringWithin(description, MAX_METADATA_DESCRIPTION)) return undefined
-  if (!isOptionalStringWithin(image, MAX_METADATA_IMAGE)) return undefined
+  if (!isOptionalIpfsImage(image)) return undefined
   if (!isOptionalStringWithin(category, MAX_METADATA_CATEGORY)) return undefined
   const metadata: Record<string, string> = { name }
   if (description !== undefined && description !== '') metadata.description = description

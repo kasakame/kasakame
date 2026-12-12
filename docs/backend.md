@@ -37,7 +37,7 @@ Per-address limits live in `projects/backend/src/rate-limit.ts`; over-limit requ
 
 - **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table) and **10 req/min**. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
-- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512, `category` ≤ 64); accepts blobs without an image when description or category is present.
+- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
 
 ## Layout and verification
 
