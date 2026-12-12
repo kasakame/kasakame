@@ -50,7 +50,7 @@ projects/frontend/src/
 │       │              refundWindow.ts, useCampaignDetail.ts
 │       ├── pledges/   MyPledges.tsx
 │       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, statusBadge.ts, useCampaignMetadata.ts
-├── lib/               backend/, algorand.ts, campaign.ts, claimtree.ts, errors.ts,
+├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, log.ts, session.ts, transaction.ts, wallets.ts
 ├── components/        ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
 ├── utils/             ellipseAddress.ts, env.ts, isRecord.ts, network/

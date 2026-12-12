@@ -1,21 +1,5 @@
+import { PathOrderSequencer } from '@kasakame/utils/testing/path-order-sequencer'
 import { defineConfig } from 'vitest/config'
-import type { TestSpecification } from 'vitest/node'
-import { BaseSequencer } from 'vitest/node'
-
-/**
- * Run test files in deterministic path order: Vitest's default runs largest and failed-first, while the numbered SDK LocalNet suites stay readable and reproducible in path order.
- */
-class PathOrderSequencer extends BaseSequencer {
-  /**
-   * Sort by module id.
-   *
-   * @param files The test files to order.
-   * @returns The files sorted by module path.
-   */
-  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    return Promise.resolve([...files].sort((left, right) => left.moduleId.localeCompare(right.moduleId)))
-  }
-}
 
 // https://vitest.dev/config/
 export default defineConfig({

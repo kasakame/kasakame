@@ -18,7 +18,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency):
 
 ## SDK facade and writes
 
-`src/lib/algorand.ts` creates the `AlgorandClient` and calls `configureSdk` with the indexer endpoint. `src/lib/campaign.ts`, `src/lib/claimtree.ts`, and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
+`src/lib/algorand.ts` creates the `AlgorandClient` and calls `configureSdk` with the indexer endpoint. `src/lib/campaign.ts` and `src/lib/transaction.ts` are the permanent frontend re-export facades over `@kasakame/sdk` ([`sdk.md`](sdk.md)).
 
 - **Create + register:** takes two wallet prompts (registration references the newly created app ID). Creation is refused before any upload or prompt when `VITE_REGISTRY_APP_ID` or `VITE_VAULT_APP_ID` is unset, or when the wallet cannot cover the ~0.59 ALGO locked capital plus fees. If registration fails, `createCampaign` returns `registration: { ok: false, error }`; the form preserves the created campaign and exposes **Resume setup** (`registerCampaign`) without recreating it.
 - **Pending setup:** the retry state lives in `localStorage`, scoped by network, registry, and address, so a reload resumes it. A stale program hash makes retries fail permanently; the setup notice offers **Resume setup** and a confirmed **Delete campaign** that recovers the locked ALGO via `[unregister, delete]` so the creator can recreate with the matching SDK.
@@ -59,5 +59,5 @@ Every money-moving action displays estimated network fees beside the button, and
 - **Required env IDs (`VITE_REGISTRY_APP_ID`, `VITE_VAULT_APP_ID`):** both must be set before creating campaigns. With an empty Registry ID, browse falls back to an unfiltered app scan, pledges fail, and delete fails until the Registry ID is configured (`unregister` no-ops on unregistered campaigns).
 - **Chain time & balance checks:** use `fetchChainTimestamp` for deadlines (create clamps duration to 180 days; the chain time fills the default deadline when it loads, and an unreadable chain time requires the user to pick the date). Goal and pledge amounts are checked against the contract caps and the spendable wallet balance (balance minus the account minimum) including fees, with at most six decimals, before the wallet opens; an unreadable balance shows a retry message instead of a false shortfall.
 - **No `coverAppCallInnerTransactionFees`:** generated client sends use `extraFee` (`@kasakame/sdk` handles fee pooling, box/app references, and stale-proof retries).
-- **Demo reclaim script:** `projects/frontend/scripts/reclaim.ts` reads `projects/contracts/scripts/demo/.seed-state.testnet.json` (or `SEED_STATE_PATH`) to refund/cancel known leaves, delete, and unregister seeded campaigns.
+- **Demo reclaim script:** `projects/contracts/scripts/demo/reclaim.ts` (`npm run reclaim:testnet` from `projects/contracts`) reads the seed state to refund/cancel known leaves, delete, and unregister seeded campaigns.
 - **Testing:** Vitest + Testing Library + jsdom, 100% coverage across `src/**/*.{ts,tsx}` (exclusions in [`testing.md#coverage`](testing.md#coverage)).

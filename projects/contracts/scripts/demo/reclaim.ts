@@ -1,27 +1,32 @@
-import { SdkError } from '@kasakame/sdk'
+import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
+import type { BackerLeaf, CampaignViewModel, WalletSession } from '@kasakame/sdk'
+import {
+  cancelPledge,
+  claim,
+  configureSdk,
+  deleteCampaign,
+  fetchCampaign,
+  fetchChainTimestamp,
+  fetchPledges,
+  fetchSpends,
+  refund,
+  SdkError,
+} from '@kasakame/sdk'
 import type { TransactionSigner } from 'algosdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fetchChainTimestamp } from '../src/lib/algorand'
-import type { CampaignViewModel } from '../src/lib/campaign'
-import { fetchCampaign } from '../src/lib/campaign'
-import { fetchPledges, fetchSpends } from '../src/lib/claimtree'
-import { formatAlgo } from '../src/lib/format'
-import type { BackerLeaf, WalletSession } from '../src/lib/transaction'
-import { cancelPledge, claim, deleteCampaign, refund } from '../src/lib/transaction'
-import { appIdFromEnv } from '../src/utils/network/getAlgoClientConfigs'
+import { runScript } from '../run-script'
+import type { SeedState } from './state'
+import { NETWORK, readSeedState, requireRegistryId } from './state'
 
 /**
- * Reclaim demo/test campaign funds: route by on-chain state (claim when funded, refund/cancel when failed/open), then Registry `unregister()` + creator `delete()`, reusing the UI's transaction flows.
+ * Reclaim demo/test campaign funds: route by on-chain state (claim when funded, refund/cancel when failed/open), then Registry `unregister()` + creator `delete()`, reusing the SDK transaction flows.
  *
  * @example
- * npm run reclaim -- [appId...]
- * # Mnemonics come from ../../contracts/.env.testnet: set -a; source ../contracts/.env.testnet; set +a
- * # With no app ids, falls back to the TestNet seed state file (`npm run seed:testnet`); override with SEED_STATE_PATH.
+ * npm run reclaim:testnet -- [appId...]
+ * # Mnemonics come from .env.testnet: source it (or let the npm script load it), then run from projects/contracts.
  */
 
-const SEED_STATE_PATH = process.env.SEED_STATE_PATH ?? path.resolve(process.cwd(), '../contracts/scripts/demo/.seed-state.testnet.json')
+const ALGO_DECIMALS = 6
 
 interface LiveLeaf extends BackerLeaf {
   backer: string
@@ -34,6 +39,14 @@ interface ReclaimContext {
   now: bigint
   report: (message: string) => void
   leftover: (message: string) => void
+}
+
+function formatAlgo(microAlgos: bigint): string {
+  const whole = microAlgos / MICRO_ALGOS_PER_ALGO
+  const fraction = microAlgos % MICRO_ALGOS_PER_ALGO
+  const wholeText = whole.toLocaleString()
+  if (fraction === 0n) return wholeText
+  return `${wholeText}.${fraction.toString().padStart(ALGO_DECIMALS, '0').replace(/0+$/u, '')}`
 }
 
 function decodeMnemonic(value: string): ReturnType<typeof algosdk.mnemonicToSecretKey> | undefined {
@@ -58,14 +71,9 @@ function knownSessions(): Map<string, WalletSession> {
   return sessions
 }
 
-function targetAppIds(): bigint[] {
+function targetAppIds(state: SeedState): bigint[] {
   const fromArgs = process.argv.slice(2).map((arg) => BigInt(arg))
-  if (fromArgs.length > 0) return fromArgs
-  if (!fs.existsSync(SEED_STATE_PATH)) {
-    throw new Error('Pass app ids or seed:testnet first (no .seed-state.testnet.json found).')
-  }
-  const state = JSON.parse(fs.readFileSync(SEED_STATE_PATH, 'utf8')) as { campaigns: { appId: string }[] }
-  return state.campaigns.map((entry) => BigInt(entry.appId))
+  return fromArgs.length > 0 ? fromArgs : state.campaigns.map((entry) => BigInt(entry.appId))
 }
 
 async function reclaimApp(appId: bigint, ctx: ReclaimContext): Promise<void> {
@@ -150,12 +158,15 @@ async function settleCampaign(campaign: CampaignViewModel, appId: bigint, known:
   }
 }
 
-void (async () => {
+void runScript('reclaim', async () => {
+  const state = readSeedState()
+  configureSdk({ network: NETWORK, registryAppId: requireRegistryId(state), vaultAppId: BigInt(state.vaultId) })
+
   const sessions = knownSessions()
   if (sessions.size === 0) {
-    throw new Error('No *_MNEMONIC env vars found (source ../contracts/.env.testnet first).')
+    throw new Error('No *_MNEMONIC env vars found (source .env.testnet first).')
   }
-  const vaultId = appIdFromEnv('VITE_VAULT_APP_ID')
+  const vaultId = BigInt(state.vaultId)
   let leftovers = 0
   const ctx: ReclaimContext = {
     sessions,
@@ -171,13 +182,14 @@ void (async () => {
     },
   }
 
-  for (const appId of targetAppIds()) {
+  for (const appId of targetAppIds(state)) {
     await reclaimApp(appId, ctx)
   }
 
   if (leftovers > 0) {
     console.log(`${leftovers.toString()} leftover item(s) need manual action (see above).`)
-    process.exit(1)
+    process.exitCode = 1
+    return
   }
   console.log('reclaimed: nothing left')
-})()
+})

@@ -6,7 +6,8 @@
   "description": "Private shared repo and test helpers for kasakame",
   "exports": {
     ".": "./program-hash.ts",
-    "./testing": "./testing/index.ts"
+    "./testing": "./testing/index.ts",
+    "./testing/path-order-sequencer": "./testing/path-order-sequencer.mjs"
   },
   "files": [
     "program-hash.ts",

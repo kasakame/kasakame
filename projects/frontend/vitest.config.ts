@@ -53,7 +53,6 @@ export default defineConfig({
         'src/vite-env.d.ts', // Vite ambient type declarations.
         'src/interfaces/network.ts', // Type-only network config shapes.
         'src/test/**', // Shared test fixtures and setup.
-        'scripts/**', // Manual TestNet reclaim tool.
         // Test files assert behavior and are not shipped source.
         'src/**/*.spec.ts',
         'src/**/*.spec.tsx',
