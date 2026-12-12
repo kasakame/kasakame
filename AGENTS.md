@@ -20,7 +20,17 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 
 When a change falls in a row, update every file listed there in the same change, or record in the PR why not.
 
-On-demand skills (`disable-model-invocation: true`): `kasakame-release` for multi-package releases and TestNet deploy fan-outs; `kasakame-security-audit` for security reviews and audits.
+### Skills
+
+Load the matching project skill before starting:
+
+| Skill | Load when |
+| --- | --- |
+| `kasakame-workflow` | Issues, branches, PRs, local gate, or CI (with `git-workflow`) |
+| `kasakame-structure` | Adding, moving, splitting, renaming, or deduplicating files or packages |
+| `kasakame-testing` | Running, writing, or triaging tests and verification lanes |
+| `kasakame-release` | User-invoked for multi-package releases or TestNet deploy fan-outs |
+| `kasakame-security-audit` | User-invoked for security reviews or audits |
 
 ## Domain invariants
 
