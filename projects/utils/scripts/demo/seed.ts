@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { runScript } from '../run-script'
 import { CAMPAIGNS_LOCALNET, CAMPAIGNS_TESTNET } from './campaigns'
+import { chainTimestamp } from './chain'
 import type { SeedEntry } from './state'
 import { STATE_PATH, appIdBytes, isLocalNet, writeSeedState } from './state'
 
@@ -39,6 +40,7 @@ void runScript('seed', async () => {
 
   // LocalNet auto-creates and funds a KMD wallet; elsewhere this reads BACKER_A_MNEMONIC (pre-funded).
   const backer = await algorand.account.fromEnvironment('backer_a', (100).algo())
+  const now = await chainTimestamp(algorand)
 
   const seeded: SeedEntry[] = []
   const metadataUris =
@@ -52,7 +54,7 @@ void runScript('seed', async () => {
     const campaignFactory = new AppFactory({ appSpec: spec, algorand, defaultSender: creator.addr })
 
     const goal = toMicroAlgos(c.goalAlgo)
-    const deadline = BigInt(Math.floor(Date.now() / 1000) + c.days * SECONDS_PER_DAY)
+    const deadline = now + BigInt(c.days * SECONDS_PER_DAY)
 
     const { result } = await campaignFactory.send.create({
       method: 'create(uint64,byte[],byte[],uint64,uint64)void',
