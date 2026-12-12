@@ -26,6 +26,7 @@ export const TRANSACTION_FALLBACK_NOTICE = 'This wallet cannot sign messages. Ap
 export const WALLET_NETWORK_COPY = 'Your wallet is on a different network. Switch it to the network this site uses, then reconnect.'
 
 const WRONG_NETWORK_PATTERN = /wrong network|network mismatch|different network|unsupported network/iu
+// Pera adapter error types, verified against the vendor bundles; vendors can rename them without notice.
 const WRONG_NETWORK_TYPES = ['NETWORK_MISMATCH', 'NETWORK_NOT_SUPPORTED']
 
 /** Session recovery copy shared by detail, create, and upload flows. */
@@ -128,12 +129,18 @@ export function isDismissalError(error: unknown): boolean {
 /**
  * Whether a wallet failure means the wallet is connected to another chain; wallet adapters report it as a typed code or prose.
  *
- * @param error The caught failure.
+ * @param error The caught failure, possibly an `SdkError` from a write helper.
  * @returns True when the wallet is on the wrong network.
  */
 export function isWrongNetworkError(error: unknown): boolean {
-  if (!(error instanceof Error) || error instanceof SdkError) return false
+  if (!(error instanceof Error)) return false
   if (WRONG_NETWORK_PATTERN.test(error.message)) return true
+  if (error instanceof SdkError) return hasWrongNetworkType(error.cause)
+  return hasWrongNetworkType(error)
+}
+
+function hasWrongNetworkType(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
   const data: unknown = Reflect.get(error, 'data')
   const type = typeof data === 'object' && data !== null && 'type' in data ? data.type : undefined
   return typeof type === 'string' && WRONG_NETWORK_TYPES.some((marker) => type.includes(marker))

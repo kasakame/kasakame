@@ -172,7 +172,16 @@ describe('error predicates', () => {
     )
     expect(isWrongNetworkError(new Error('Network unreachable'))).toBe(false)
     expect(isWrongNetworkError(new Error('Could not reach the chain'))).toBe(false)
-    expect(isWrongNetworkError(new SdkError('wallet', 'wrong network'))).toBe(false)
+    expect(isWrongNetworkError(Object.assign(new Error('Failed to sign data'), { data: { type: 'SIGN_DATA' } }))).toBe(false)
+    expect(
+      isWrongNetworkError(
+        new SdkError('unknown', 'Failed to sign transaction', {
+          cause: Object.assign(new Error('Failed to sign transaction'), { data: { type: 'SIGN_TXN_NETWORK_MISMATCH' } }),
+        }),
+      ),
+    ).toBe(true)
+    expect(isWrongNetworkError(new SdkError('unknown', 'Network mismatch'))).toBe(true)
+    expect(isWrongNetworkError(new SdkError('wallet', 'Transaction rejected in your wallet.'))).toBe(false)
     expect(isWrongNetworkError(undefined)).toBe(false)
   })
 })
@@ -204,6 +213,8 @@ describe('errorMessage', () => {
     expect(
       errorMessage(Object.assign(new Error('Failed to sign transaction'), { data: { type: 'SIGN_TXN_NETWORK_MISMATCH' } }), 'create'),
     ).toBe(WALLET_NETWORK_COPY)
+    // Write helpers rethrow classified failures, so the copy must survive the SdkError wrapper.
+    expect(errorMessage(new SdkError('unknown', 'Network mismatch'), 'transaction')).toBe(WALLET_NETWORK_COPY)
     expect(errorMessage(new Error('Network unreachable'), 'create')).toBe('Failed to create campaign. Please try again.')
   })
 

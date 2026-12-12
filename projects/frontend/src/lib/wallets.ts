@@ -16,7 +16,7 @@ const MAINNET_CHAIN_ID = 416001
 const TESTNET_CHAIN_ID = 416002
 
 /** WalletConnect chain ids for the networks KasaKame supports; LocalNet uses KMD and needs no pin. */
-export const WALLET_CHAIN_IDS = { mainnet: MAINNET_CHAIN_ID, testnet: TESTNET_CHAIN_ID } as const
+const WALLET_CHAIN_IDS = { mainnet: MAINNET_CHAIN_ID, testnet: TESTNET_CHAIN_ID } as const
 
 type WalletChainId = (typeof WALLET_CHAIN_IDS)[keyof typeof WALLET_CHAIN_IDS]
 
@@ -48,7 +48,7 @@ export function getWalletManager(): WalletManager {
         }),
       ]
     } else {
-      // Pin WalletConnect sessions to the configured chain so a wallet on another network fails at connect, before any signing prompt.
+      // shortcut: pin the session at connect; use-wallet exposes no wallet chain, so a mid-session switch surfaces via the rejection.
       const chainId = walletChainId(getAlgoNetworkFromViteEnvironment())
       const chainPin = chainId === undefined ? {} : { chainId }
       supportedWallets = [

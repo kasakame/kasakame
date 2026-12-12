@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WALLET_CHAIN_IDS } from './wallets'
 
 function chainId(wallet: { id: string } | undefined): unknown {
   if (wallet === undefined) return undefined
@@ -27,8 +26,8 @@ describe('getWalletManager', () => {
     const manager = getWalletManager()
 
     expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
-    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(WALLET_CHAIN_IDS.testnet)
-    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(WALLET_CHAIN_IDS.testnet)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416002)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416002)
     expect(getWalletManager()).toBe(manager)
   })
 
@@ -37,8 +36,8 @@ describe('getWalletManager', () => {
     const { getWalletManager } = await import('./wallets')
     const manager = getWalletManager()
 
-    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(WALLET_CHAIN_IDS.mainnet)
-    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(WALLET_CHAIN_IDS.mainnet)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416001)
+    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416001)
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'exodus'))).toBeUndefined()
   })
 

@@ -52,6 +52,17 @@ export function mockWallet() {
 }
 
 /**
+ * Fill the wallet-context arrays the connect menu reads, so tests provide only the fields they exercise.
+ *
+ * @param context Partial wallet context from the test.
+ * @returns The context with `wallets` and `availableWallets` defaulted.
+ */
+export function walletContext(context: WalletMock): WalletMock {
+  const wallets = context.wallets ?? []
+  return { ...context, wallets, availableWallets: context.availableWallets ?? wallets }
+}
+
+/**
  * Typed `useNetwork` mock; pair it with `useNetwork: () => useNetworkMock()` in the module factory.
  *
  * @returns A typed `useNetwork` mock.

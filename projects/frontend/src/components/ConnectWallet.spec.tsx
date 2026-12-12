@@ -6,7 +6,7 @@ import { WALLET_NETWORK_COPY } from '../lib/errors'
 import { mockFetch } from '../test/fetch'
 import { required } from '../test/required'
 import type { WalletConnect, WalletLike, WalletSignData } from '../test/wallet'
-import { mockNetwork, mockWallet } from '../test/wallet'
+import { mockNetwork, mockWallet, walletContext } from '../test/wallet'
 import ConnectWallet from './ConnectWallet'
 
 const wallets: WalletLike[] = [
@@ -29,10 +29,7 @@ const useWalletMock = mockWallet()
 const useNetworkMock = mockNetwork()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
-  useWallet: () => {
-    const context = useWalletMock()
-    return { ...context, wallets: context.wallets ?? [], availableWallets: context.availableWallets ?? context.wallets ?? [] }
-  },
+  useWallet: () => walletContext(useWalletMock()),
   useNetwork: () => useNetworkMock(),
 }))
 
