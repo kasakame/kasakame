@@ -52,6 +52,9 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 3. When a rule would live in two packages, move it to the shared home (`@kasakame/utils` for repo/test tooling, `@kasakame/sdk` for runtime domain logic) or state in the PR why the duplication is intentional.
 4. Keep validation parity across trust boundaries, and preserve error output and exit behavior when swapping shared helpers.
 5. Name the test covering each new branch and rejected input as you add it.
+6. Pick the verification lane for each acceptance bullet (offline spec, LocalNet suite, build/size, or manual steps); load `kasakame-testing`, and ask before LocalNet, heavy tests, or seed/deploy scripts that spend ALGOs.
+7. Keep one concern per branch and PR: structural moves, process/docs changes, and behavior changes do not share a branch.
+8. Stop on red: a known failing check blocks completion; report the exact command and log.
 
 ### Before proposing a commit
 
@@ -61,6 +64,8 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 4. Confirm the docs and tests are current, or state in the PR why not.
 
 A commit is ready when every item holds.
+
+A repeated review finding updates the owning rule in `AGENTS.md`, a skill, or a template in the same change.
 
 - **Required gate:** `Gate` in `build-and-test` must pass. Locally, run `format`, `lint`, `check-types`, and `test:coverage` in affected packages, plus repo checks (`npx --yes markdownlint-cli2@0.23.2`, `npm run lint:docs --prefix projects/utils`, `node projects/utils/scripts/check-comments.ts`).
 - **Contract changes:** treat size, MBR, fee, and program-hash changes as measured tradeoffs; run `npm run build`, `test:size`, `test:measure`, and `test:integration`, and record deltas in [`docs/limits.md`](docs/limits.md).
