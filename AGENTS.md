@@ -38,7 +38,7 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 - **Testing unreleased SDK changes:** build `projects/sdk`, then run `npm install --no-save --install-links "file:../sdk"` in `projects/frontend` or `projects/cli`; `npm ci` restores the published package.
 - **Env files:** contracts and frontend use per-network `.env.localnet` and `.env.testnet` files from templates; `projects/backend` uses `projects/backend/.env`. Never commit secrets, mnemonics, or API keys.
 - **Comments:** one line, at most 200 characters, explaining why. Checked by `node projects/utils/scripts/check-comments.ts`.
-- **Docs sync:** update the owning doc, README, or skill in the same change when behavior, commands, limits, or layout change.
+- **Docs sync:** update the owning doc, README, skill, or `AGENTS.md` in the same change when behavior, commands, limits, layout, or process changes.
 - **Commands:** run commands as written without `--no-color` or `NO_COLOR`.
 
 ## Workflow and verification
