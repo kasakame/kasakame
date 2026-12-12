@@ -38,6 +38,8 @@ algokit localnet start         # start algod + indexer in Docker
 cd projects/contracts
 npm run build                  # compile contracts + generate typed clients
 npm run deploy:localnet        # deploy Registry + ClaimsVault; save both app IDs in .env.localnet
+
+cd ../utils
 npm run seed:localnet          # seed demo campaigns
 
 cd ../frontend

@@ -6,11 +6,13 @@
   "description": "Private shared repo and test helpers for kasakame",
   "exports": {
     ".": "./program-hash.ts",
+    "./localnet/network": "./scripts/localnet/network.ts",
     "./testing": "./testing/index.ts",
     "./testing/path-order-sequencer": "./testing/path-order-sequencer.mjs"
   },
   "files": [
     "program-hash.ts",
+    "scripts/localnet/network.ts",
     "testing"
   ],
   "scripts": {
@@ -26,7 +28,15 @@
     "create:issue": "node work-tracking/create-issue.ts",
     "check:issue": "node work-tracking/check-issue.ts",
     "show:tracking": "node work-tracking/show-work-tracking.ts",
-    "epic:automation": "node work-tracking/epic-automation.ts"
+    "epic:automation": "node work-tracking/epic-automation.ts",
+    "seed:localnet": "tsx --env-file-if-exists=../contracts/.env.localnet scripts/demo/seed.ts",
+    "seed:testnet": "tsx --env-file-if-exists=../contracts/.env.testnet scripts/demo/seed.ts",
+    "unseed:localnet": "tsx --env-file-if-exists=../contracts/.env.localnet scripts/demo/unseed.ts",
+    "unseed:testnet": "tsx --env-file-if-exists=../contracts/.env.testnet scripts/demo/unseed.ts",
+    "reclaim:localnet": "tsx --env-file-if-exists=../contracts/.env.localnet scripts/demo/reclaim.ts",
+    "reclaim:testnet": "tsx --env-file-if-exists=../contracts/.env.testnet scripts/demo/reclaim.ts",
+    "localnet:advance": "tsx --env-file-if-exists=../contracts/.env.localnet scripts/localnet/advance-time.ts",
+    "localnet:fund": "tsx --env-file-if-exists=../contracts/.env.localnet scripts/localnet/fund-account.ts"
   },
   "engines": {
     "node": ">=24.0.0",
@@ -37,6 +47,7 @@
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@eslint/markdown": "^9.0.0",
+    "@kasakame/sdk": "^0.4.0",
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "1.5.4",
@@ -54,6 +65,7 @@
     "prettier": "^3.10.1",
     "prettier-plugin-jsdoc": "^1.8.1",
     "prettier-plugin-organize-imports": "^4.3.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"

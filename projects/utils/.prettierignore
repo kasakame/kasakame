@@ -1,2 +1,4 @@
 package-lock.json
 coverage/
+scripts/demo/.seed-state*.json
+scripts/demo/metadata/

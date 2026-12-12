@@ -4,11 +4,11 @@ import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-
 import { AppFactory } from '@algorandfoundation/algokit-utils/types/app-factory'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
 import { specProgramHash } from '@kasakame/utils'
+import { isLocalNetServer } from '@kasakame/utils/localnet/network'
 import algosdk from 'algosdk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolveDeployerAccount } from './deployer'
-import { isLocalNetServer } from './network'
 import { parseRefundWindow, resolveSweepTarget } from './refund-window'
 
 /** The Registry id and vault config a ClaimsVault deploy targets. */

@@ -10,13 +10,13 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 
 | Package / area | Owns | Public surface |
 | --- | --- | --- |
-| `contracts` | `Campaign`, `ClaimsVault`, and `Registry` programs; deploy, demo, and LocalNet suites | `smart_contracts/*/contract.algo.ts`; ARC-56 artifacts generated on build |
+| `contracts` | `Campaign`, `ClaimsVault`, and `Registry` programs; deploy and LocalNet suites | `smart_contracts/*/contract.algo.ts`; ARC-56 artifacts generated on build |
 | `constants` | Protocol, fee, and AVM values (`src/index.ts`, single file of direct `export const`) | `@kasakame/constants` (`dist/`); `@kasakame/constants/source` for Puya |
 | `sdk` | Claim-tree math, campaign reads, transaction assembly, vocabulary (`events.ts`, `codes.ts`, `operations.ts`) | `src/index.ts`; generated clients via `chain/clients.ts` (`spec/` unshipped) |
 | `frontend` | React UI, wallet flow, and optional backend client | `src/Home.tsx`; feature barrels under `src/features/*/index.ts` |
 | `cli` | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID | `src/index.ts` |
 | `backend` | Optional Fastify + Postgres auth, profiles, settings, and IPFS uploads | `src/index.ts`; `app.ts` composes the service |
-| `utils` | Private repo-local, release, work-tracking, and test helpers (never published) | `.` (`program-hash.ts`) and `./testing` |
+| `utils` | Private repo-local, release, work-tracking, test, and demo/LocalNet helpers (never published) | `.` (`program-hash.ts`), `./testing`, and `./localnet/network` |
 | `docs` | Human-facing technical docs and this layout contract | Flat `docs/*.md` |
 | `.agents/skills` | Repository skills for AI agents | `.agents/skills/<name>/SKILL.md` |
 
@@ -113,14 +113,14 @@ projects/cli/src/
 
 projects/contracts/
 ├── smart_contracts/   campaign/, claimsvault/, registry/ (contract.algo.ts + specs; artifacts/ gitignored)
-├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, network.ts, index.ts
-├── scripts/           advance-time.ts, fund-account.ts, demo/, packaging/
+├── deploy/            deployer.ts, registry.ts, claimsvault.ts, refund-window.ts, index.ts
+├── scripts/           packaging/
 └── test/              NN-*.test.ts, utils/, formulas.spec.ts, size-budget.spec.ts
 
 projects/utils/
 ├── program-hash.ts    `.` entry
 ├── testing/           `./testing` entry (including claim-tree/ shared reference + property suite)
-├── scripts/           check-comments.ts
+├── scripts/           check-comments.ts, demo/, localnet/, run-script.ts
 ├── release/           packaging/, publish/, smoke/
 └── work-tracking/     config.json, config.ts, gh.ts, body-links.ts, CLI scripts
 
@@ -138,7 +138,7 @@ Enforced by `import/no-restricted-paths` (TypeScript resolver):
 - **CLI:** `app → commands → auth`, with `src/options.ts` below all three.
 - **Backend:** `auth`, `profiles`, and `uploads` never import `app.ts`.
 - **Contracts:** `smart_contracts/` never imports `deploy`, `scripts`, or `test`.
-- **Cross-package:** import only package entry points or documented subpaths (`@kasakame/constants/source` in `.algo.ts` and release smoke; `@kasakame/utils/testing` in tests); `@kasakame/*/src/*` and `@kasakame/*/dist/*` are blocked.
+- **Cross-package:** import only package entry points or documented subpaths (`@kasakame/constants/source` in `.algo.ts` and release smoke; `@kasakame/utils/testing` in tests; `@kasakame/utils/localnet/network` in deploy and deploy tests); `@kasakame/*/src/*` and `@kasakame/*/dist/*` are blocked.
 
 ### Naming
 

@@ -1,5 +1,5 @@
 import { AlgorandClient, microAlgos } from '@algorandfoundation/algokit-utils'
-import { runScript } from './run-script'
+import { runScript } from '../run-script'
 
 /**
  * Moves the LocalNet clock by `SECONDS` (replaces the current offset; 0 resets) and mines a block; LocalNet only.

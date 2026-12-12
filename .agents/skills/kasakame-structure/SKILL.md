@@ -29,7 +29,7 @@ Canonical folder maps and ESLint import zones live in [`docs/conventions.md#code
 - **No root code or manifests:** repo root holds workspace config, `docs/`, and `.github/`; every runnable package lives under `projects/`. Keep `docs/` flat.
 - **Published packages stay self-contained:** `projects/utils` is private and dev-only; packed runtime `files` of published packages must never import it.
 - **Single generated-client adapter:** SDK production code imports `src/generated/` only through `src/chain/clients.ts` (and contract error data in `src/codes.ts` / `src/errors.ts`).
-- **Package imports use entry points or documented subpaths:** `@kasakame/constants/source` and `@kasakame/utils/testing` are public subpaths; never import `@kasakame/*/src/*` or `@kasakame/*/dist/*`.
+- **Package imports use entry points or documented subpaths:** `@kasakame/constants/source`, `@kasakame/utils/testing`, and `@kasakame/utils/localnet/network` are public subpaths; never import `@kasakame/*/src/*` or `@kasakame/*/dist/*`.
 - **Constants single-file rule:** keep `projects/constants/src/index.ts` a single file of direct `export const` declarations so Puya can inline values; rebuild and commit `dist/`.
 - **Contract specs require `.algo.spec.ts`:** plain `.spec.ts` files are skipped by the Puya transformer.
 - **Frontend feature barrel:** cross-feature imports go through `features/<domain>/index.ts`; `lib`, `components`, and `utils` sit below `features`.

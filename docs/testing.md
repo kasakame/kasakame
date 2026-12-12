@@ -27,8 +27,8 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 | Package | Measured | Exclusions |
 | --- | --- | --- |
 | `constants` | `src/index.ts` | Specs |
-| `utils` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `work-tracking/{body-links,config,gh}.ts` | `release/**` (tarball/publish workflows), live-project CLIs (`create-issue`, `check-issue`, `show-work-tracking`, `epic-automation`) |
-| `contracts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, `artifacts/`, `deploy/index.ts`, LocalNet/TestNet scripts (`advance-time`, `fund-account`, `demo/seed`, `demo/unseed`) |
+| `utils` | `program-hash.ts`, `testing/**`, `scripts/check-comments.ts`, `scripts/demo/**`, `scripts/localnet/**`, `scripts/run-script.ts`, `work-tracking/{body-links,config,gh}.ts` | `release/**` (tarball/publish workflows), network tools (`scripts/demo/{seed,unseed,reclaim}.ts`, `scripts/localnet/{advance-time,fund-account}.ts`), live-project CLIs (`create-issue`, `check-issue`, `show-work-tracking`, `epic-automation`) |
+| `contracts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, `artifacts/`, `deploy/index.ts` |
 | `sdk` | `src/**/*.ts` | `src/generated/`, fixtures, `src/test/**`, specs, `test/**` |
 | `cli` | `src/**/*.ts` | Bin entry, command fixtures, specs |
 | `frontend` | `src/**/*.{ts,tsx}` | `App.tsx`, `main.tsx`, `vite-env.d.ts`, `interfaces/network.ts`, `src/test/**`, `scripts/**`, specs |
@@ -98,7 +98,7 @@ npx vitest run test --tags-filter="smoke"
 - **Scale overrides (`test/utils/scale.ts`):** `04`/`06` use normal/heavy presets and `08` runs heavy seeds via `sequence.ts`. Override with `KASAKAME_CREATORS`, `KASAKAME_CAMPAIGNS`, `KASAKAME_BACKERS`, `KASAKAME_PLEDGES_PER_BACKER`, `KASAKAME_MAX_N`, `KASAKAME_SEED`, and `KASAKAME_SEED_COUNT`.
 - **Boundary & offline-only cases:** second-exact deadline/window equality is tested offline (dev-mode `advanceTime` shifts whole blocks). Three unreachable-on-LocalNet guards stay offline-only: vault refund `insufficient` (patched box), `Registry.register` `closeRemainderTo` (creator holds an app so protocol rejects first; pledge close runs on LocalNet in `CON-122`), and `settleOpen` on a Claimed box with Claimed status.
 - **Size & cost checks:** `npm run test:size` pins bytecode sizes, pages, schema, MBR, and program hashes (`test/utils/contract-budgets.ts`). `npm run test:measure` profiles fees, OpUp takes, and `appBudgetConsumed` against `test/utils/contract-opcodes.json` (`test:measure:update` refreshes it); see [`limits.md#check-a-contract-change`](limits.md#check-a-contract-change).
-- **LocalNet helpers & hand scripts:** `vitest.config.mts` sets `hookTimeout: 120_000` for cold LocalNet deploys; specs load `.arc56.json` via `fs.readFileSync` to avoid importing gitignored clients. Manual helpers: `npm run localnet:fund` (`ADDRESS=... [ALGO=...]`) and `npm run localnet:advance` (`SECONDS=...`).
+- **LocalNet helpers & hand scripts:** `vitest.config.mts` sets `hookTimeout: 120_000` for cold LocalNet deploys; specs load `.arc56.json` via `fs.readFileSync` to avoid importing gitignored clients. Manual helpers live in `projects/utils`: `npm run localnet:fund` (`ADDRESS=... [ALGO=...]`) and `npm run localnet:advance` (`SECONDS=...`).
 
 ## SDK LocalNet integration
 

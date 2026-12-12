@@ -2,6 +2,3 @@ smart_contracts/artifacts/
 dist/
 package-lock.json
 coverage/
-scripts/.seed-state*.json
-scripts/demo/.seed-state*.json
-scripts/demo/metadata/
