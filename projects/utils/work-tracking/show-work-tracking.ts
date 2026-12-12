@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import process from 'node:process'
 import { loadWorkTracking } from './config.ts'
+import type { EpicIssue } from './epic-tree.ts'
+import { groupEpics } from './epic-tree.ts'
 import { fail, graphql, runGh } from './gh.ts'
 
 interface FieldOption {
@@ -25,13 +27,6 @@ interface ConfigData {
 interface ComponentIssue {
   number: number
   title: string
-}
-
-interface EpicIssue {
-  number: number
-  title: string
-  parent: { number: number; title: string }
-  subIssuesSummary: { total: number; completed: number }
 }
 
 const usage = `Usage:
@@ -120,20 +115,23 @@ if (new Set(Object.values(config.components)).size !== Object.keys(config.compon
 }
 
 const epics = JSON.parse(
-  runGh(['issue', 'list', '--repo', config.repo, '--state', 'open', '--type', 'Epic', '--json', 'number,title,parent,subIssuesSummary']),
+  runGh([
+    'issue',
+    'list',
+    '--repo',
+    config.repo,
+    '--state',
+    'open',
+    '--type',
+    'Epic',
+    '--limit',
+    '1000',
+    '--json',
+    'number,title,parent,subIssuesSummary',
+  ]),
 ) as EpicIssue[]
-for (const epic of epics) {
-  if (!componentNames.has(epic.parent.title)) {
-    errors.push(`epic #${String(epic.number)} has parent ${epic.parent.title}, which is not in the config`)
-  }
-}
-
-const byComponent = new Map<string, EpicIssue[]>()
-for (const epic of epics) {
-  const list = byComponent.get(epic.parent.title) ?? []
-  list.push(epic)
-  byComponent.set(epic.parent.title, list)
-}
+const { byComponent, errors: epicErrors } = groupEpics(epics, componentNames)
+errors.push(...epicErrors)
 
 for (const [name, number] of Object.entries(config.components)) {
   console.log(`${name} (#${String(number)})`)

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { findBodyLinkProblems } from './body-links.ts'
 import type { IssueFieldConfig } from './config.ts'
 import { loadWorkTracking } from './config.ts'
+import { fail, graphql, runGh } from './gh.ts'
+import { parsePositiveInteger } from './inputs.ts'
 
 const TYPES = ['Task', 'Bug', 'Feature', 'Epic', 'Component'] as const
 
@@ -56,11 +57,6 @@ interface VerifyData {
   repository: { issue: VerifyIssue | null }
 }
 
-interface GraphQlEnvelope {
-  data?: unknown
-  errors?: { message: string }[]
-}
-
 const usage = `Usage:
   node projects/utils/work-tracking/create-issue.ts --type Task --parent 52 --priority P2 --effort Medium --title "..." --body-file body.md
 
@@ -75,48 +71,12 @@ Required for Task, Bug, Feature, and Epic:
 Component issues take --type Component, --title, and a body only.
 Optional: --milestone <name>`
 
-function fail(message: string): never {
-  console.error(`error: ${message}`)
-  process.exit(1)
-}
-
 const readBodyFile = (path: string): string => {
   try {
     return readFileSync(path, 'utf8')
   } catch (error) {
     fail(`could not read --body-file ${path}: ${error instanceof Error ? error.message : String(error)}`)
   }
-}
-
-const errorStderr = (error: unknown): string => {
-  if (typeof error === 'object' && error !== null && 'stderr' in error) {
-    const { stderr } = error as { stderr?: unknown }
-    if (typeof stderr === 'string') return stderr.trim()
-    if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
-  }
-  return ''
-}
-
-const runGh = (args: string[]): string => {
-  try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      maxBuffer: 10 * 1024 * 1024,
-    }).trim()
-  } catch (error) {
-    const stderr = errorStderr(error)
-    const message = error instanceof Error ? error.message : String(error)
-    fail(stderr || message)
-  }
-}
-
-const graphql = (query: string): unknown => {
-  const output = runGh(['api', 'graphql', '-f', `query=${query}`])
-  const envelope = JSON.parse(output) as GraphQlEnvelope
-  if (envelope.errors?.length) fail(envelope.errors.map((error) => error.message).join('; '))
-  if (!envelope.data) fail('GitHub returned no data')
-  return envelope.data
 }
 
 const isIssueType = (value: string): value is IssueTypeName => TYPES.some((type) => type === value)
@@ -183,7 +143,8 @@ if (type === 'Component') {
   if (!parentNumber) fail('--parent is required for Task, Bug, Feature, and Epic')
   if (!priorityValue) fail('--priority is required')
   if (!effortValue) fail('--effort is required')
-  const parentId = Number(parentNumber)
+  const parentId = parsePositiveInteger(parentNumber)
+  if (parentId === null) fail(`--parent must be a positive integer, got ${parentNumber}`)
   expectedParent = parentId
   const parent = (graphql(issueQuery(config.org, repoName, parentId)) as IssueQueryData).repository.issue
   if (!parent) fail(`parent issue #${parentNumber} was not found`)

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 import { loadWorkTracking } from './config.ts'
+import { errorMessage, fail, graphql, runGh } from './gh.ts'
 
 interface IssueType {
   name: string | null
@@ -33,57 +33,12 @@ interface IssueData {
   repository: { issue: Issue | null }
 }
 
-interface GraphQlEnvelope {
-  data?: unknown
-  errors?: { message: string }[]
-}
-
 const usage = `Usage:
   ISSUE_NUMBER=<number> GH_TOKEN=<token> node projects/utils/work-tracking/check-issue.ts
 
 Reads ISSUE_NUMBER and projects/utils/work-tracking/config.json.
 Fills a missing or mismatched Component from the parent and keeps the
 needs-triage label aligned with Priority and Effort.`
-
-function fail(message: string): never {
-  console.error(`error: ${message}`)
-  process.exit(1)
-}
-
-function errorStderr(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'stderr' in error) {
-    const { stderr } = error as { stderr?: unknown }
-    if (typeof stderr === 'string') return stderr.trim()
-    if (Buffer.isBuffer(stderr)) return stderr.toString().trim()
-  }
-  return ''
-}
-
-function errorMessage(error: unknown): string {
-  const stderr = errorStderr(error)
-  if (stderr) return stderr
-  return error instanceof Error ? error.message : String(error)
-}
-
-function runGh(args: string[]): string {
-  try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      maxBuffer: 10 * 1024 * 1024,
-    }).trim()
-  } catch (error) {
-    throw new Error(errorMessage(error), { cause: error })
-  }
-}
-
-function graphql(query: string): unknown {
-  const output = runGh(['api', 'graphql', '-f', `query=${query}`])
-  const envelope = JSON.parse(output) as GraphQlEnvelope
-  if (envelope.errors?.length) throw new Error(envelope.errors.map((error) => error.message).join('; '))
-  if (!envelope.data) throw new Error('GitHub returned no data')
-  return envelope.data
-}
 
 const args = process.argv.slice(2)
 if (args.includes('--help') || args.includes('-h')) {

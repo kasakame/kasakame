@@ -24,6 +24,11 @@ describe('errorMessage', () => {
     expect(errorMessage(new Error('boom'))).toBe('boom')
     expect(errorMessage('oops')).toBe('oops')
   })
+
+  it('falls back when stderr is empty', () => {
+    expect(errorMessage(Object.assign(new Error('boom'), { stderr: '  ' }))).toBe('boom')
+    expect(errorMessage(Object.assign(new Error('boom'), { stderr: Buffer.from('') }))).toBe('boom')
+  })
 })
 
 describe('runGh', () => {

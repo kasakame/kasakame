@@ -53,7 +53,7 @@ gh workflow run work-tracking.yml -f issue_number=<number>
 
 ## Configuration and scripts
 
-`projects/utils/work-tracking/` holds `config.json` (project, field, option, and component IDs), `config.ts`, `gh.ts`, `body-links.ts`, and the four CLI scripts (`create-issue.ts`, `check-issue.ts`, `show-work-tracking.ts`, `epic-automation.ts`). After changing project fields, options, or components, validate against the live project and update `lastVerified`:
+`projects/utils/work-tracking/` holds `config.json` (project, field, option, and component IDs), `config.ts`, `gh.ts`, `body-links.ts`, `epic-tree.ts`, `inputs.ts`, `sub-issues.ts`, and the four CLI scripts (`create-issue.ts`, `check-issue.ts`, `show-work-tracking.ts`, `epic-automation.ts`). After changing project fields, options, or components, validate against the live project and update `lastVerified`:
 
 ```bash
 node projects/utils/work-tracking/show-work-tracking.ts

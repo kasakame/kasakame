@@ -12,9 +12,7 @@ export default defineConfig({
         'scripts/run-script.ts',
         'program-hash.ts',
         'testing/**/*.ts',
-        'work-tracking/body-links.ts',
-        'work-tracking/config.ts',
-        'work-tracking/gh.ts',
+        'work-tracking/**/*.ts',
       ],
       exclude: [
         '**/*.spec.ts',
