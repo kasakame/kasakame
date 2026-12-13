@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
-import { clearSettingsCache } from './accountCache'
+import { clearProfileCache, clearSettingsCache } from './accountCache'
 import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
 import { fetchMyProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
@@ -45,6 +45,7 @@ function notOkJson(status: number): { ok: boolean; status: number; json: () => P
 describe('fetchMyProfile', () => {
   afterEach(() => {
     clearSession()
+    clearProfileCache()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
@@ -103,6 +104,39 @@ describe('fetchMyProfile', () => {
     )
 
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toBeNull()
+  })
+
+  it('caches profiles per address and clears one address', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
+
+    const first = await fetchMyProfile(input)
+    await expect(fetchMyProfile(input)).resolves.toStrictEqual(first)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    clearProfileCache('ADDRESS')
+    fetchMock.mockResolvedValueOnce(okJson({ display_name: 'Changed' }))
+    await expect(fetchMyProfile(input)).resolves.toMatchObject({ display_name: 'Changed' })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('caches a missing profile', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(notOkJson(404))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
+
+    await expect(fetchMyProfile(input)).resolves.toBeNull()
+    await expect(fetchMyProfile(input)).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('rejects malformed and unreachable loads', async () => {

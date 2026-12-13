@@ -1,4 +1,7 @@
+import { lazy } from 'react'
+
+// Browse stays eager; the other views load on first navigation so Home's initial chunk stays small.
 export { default as CampaignList } from './browse/CampaignList'
-export { default as CreateCampaignForm } from './create/CreateCampaignForm'
-export { default as CampaignDetail } from './detail/CampaignDetail'
-export { default as MyPledges } from './pledges/MyPledges'
+export const CreateCampaignForm = lazy(() => import('./create/CreateCampaignForm'))
+export const CampaignDetail = lazy(() => import('./detail/CampaignDetail'))
+export const MyPledges = lazy(() => import('./pledges/MyPledges'))

@@ -2,7 +2,7 @@ import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import ConnectWallet from '../../components/ConnectWallet'
 import { ensureLiveSessionFor } from '../../lib/session'
-import { getWalletManager } from '../../lib/wallets'
+import { loadWalletManager } from '../../lib/wallets'
 import { ellipseAddress } from '../../utils/ellipseAddress'
 
 interface NavProps {
@@ -26,7 +26,9 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
     const revalidate = () => {
       if (document.visibilityState !== 'visible') return
       // A dead bridge clears the store via onDisconnect - the nav flips on the next render.
-      void ensureLiveSessionFor(getWalletManager(), activeWallet).catch(() => undefined)
+      void loadWalletManager()
+        .then((manager) => ensureLiveSessionFor(manager, activeWallet))
+        .catch(() => undefined)
     }
     document.addEventListener('visibilitychange', revalidate)
     return () => {

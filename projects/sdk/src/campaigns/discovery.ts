@@ -130,13 +130,16 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
 /**
  * Fetch every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.
  *
+ * @param options Enumeration control.
+ * @param options.includeRegistry When false, skip the Registry box scan and return only vault-box ids.
  * @returns The campaign app ids.
  */
-export async function fetchCampaignIds(): Promise<Set<bigint>> {
+export async function fetchCampaignIds(options: { includeRegistry?: boolean } = {}): Promise<Set<bigint>> {
+  const { includeRegistry = true } = options
   const readLog = startRead(FETCH_CAMPAIGN_IDS)
   const ids = await read({ operation: FETCH_CAMPAIGN_IDS }, async () => {
     const { registryAppId, vaultAppId } = getSdkConfig()
-    const registered = registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
+    const registered = includeRegistry && registryAppId > 0n ? await loadRegisteredCampaignIds(registryAppId) : new Set<bigint>()
     const vaulted = await fetchVaultCampaignIds(vaultAppId)
     for (const id of vaulted) registered.add(id)
     return registered

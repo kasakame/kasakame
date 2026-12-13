@@ -1,5 +1,5 @@
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import {
   campaignFromHeader,
@@ -16,27 +16,33 @@ interface CampaignListProps {
   onSelectCampaign: (id: bigint) => void
 }
 
-function withPledge(campaigns: CampaignViewModel[], id: bigint, total: bigint): CampaignViewModel[] {
-  return campaigns.map((existing) => (existing.id === id ? { ...existing, myPledgeMicroAlgos: total } : existing))
-}
-
 const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const { activeAddress } = useWallet()
-  const [campaigns, setCampaigns] = useState<CampaignViewModel[]>([])
+  const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
+  const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
   const [deletedCampaigns, setDeletedCampaigns] = useState<CampaignViewModel[]>([])
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const lastViewerKey = useRef<string | null>(null)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
 
-    // Deleted campaigns leave the Registry; the registry + vault-box enumeration finds them, keeping only those still holding refunds.
+    // Deleted campaigns leave the Registry, so only the vault-box scan can still find their refunds; the live list already covered the Registry.
     const loadDeleted = async (liveCampaigns: CampaignViewModel[], now: bigint) => {
       try {
-        const all = await fetchCampaignIds()
+        const all = await fetchCampaignIds({ includeRegistry: false })
         const live = new Set(liveCampaigns.map((campaign) => campaign.id))
         const headers = await Promise.all(
           [...all].filter((id) => !live.has(id)).map((id) => fetchCampaignHeader(id).catch(() => undefined)),
@@ -58,7 +64,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     const cached = getCachedCampaigns()
     if (cached) {
       setNowSeconds(cached.nowSeconds)
-      setCampaigns(cached.campaigns)
+      setBaseCampaigns(cached.campaigns)
       setLoading(false)
     } else {
       setLoading(true)
@@ -67,19 +73,8 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
       .then((result) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
-          setCampaigns(result.campaigns)
+          setBaseCampaigns(result.campaigns)
           void loadDeleted(result.campaigns, result.nowSeconds)
-          if (activeAddress) {
-            const viewer = activeAddress
-            void Promise.all(
-              result.campaigns.map(async (campaign) => {
-                const total = await fetchMyPledgeTotal(campaign.id, viewer).catch(() => 0n)
-                if (!cancelled && total > 0n) {
-                  setCampaigns((previous) => withPledge(previous, campaign.id, total))
-                }
-              }),
-            )
-          }
         }
       })
       .catch(() => {
@@ -95,7 +90,41 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     return () => {
       cancelled = true
     }
-  }, [activeAddress])
+  }, [])
+
+  // A wallet change only re-reads pledge totals; the catalog itself is address-independent.
+  const viewerKey = `${activeAddress ?? ''}:${baseCampaigns.map((campaign) => `${campaign.id.toString()}:${campaign.status}`).join(',')}`
+  useEffect(() => {
+    if (!activeAddress || baseCampaigns.length === 0) {
+      lastViewerKey.current = null
+      setPledgeTotals(new Map())
+      return
+    }
+    // The cached paint and the fresh list usually carry the same ids; keep the in-flight batch instead of replaying it.
+    if (lastViewerKey.current === viewerKey) return
+    lastViewerKey.current = viewerKey
+    const viewer = activeAddress
+    void Promise.all(
+      baseCampaigns.map(async (campaign) => {
+        const total = await fetchMyPledgeTotal(campaign.id, viewer, { vaultFallback: campaign.status === 'failed' }).catch(() => 0n)
+        return [campaign.id, total] as const
+      }),
+    ).then((entries) => {
+      // One state update after the whole batch, so the grid re-renders once instead of once per campaign.
+      if (mounted.current && lastViewerKey.current === viewerKey) {
+        setPledgeTotals(new Map(entries.filter(([, total]) => total > 0n)))
+      }
+    })
+  }, [activeAddress, baseCampaigns, viewerKey])
+
+  const campaigns = useMemo(
+    () =>
+      baseCampaigns.map((campaign) => {
+        const total = pledgeTotals.get(campaign.id)
+        return total === undefined ? campaign : { ...campaign, myPledgeMicroAlgos: total }
+      }),
+    [baseCampaigns, pledgeTotals],
+  )
 
   if (loading) {
     return (

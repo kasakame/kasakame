@@ -15,7 +15,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
 | CLI offline | `src/**/*.spec.ts` | `npm run test:coverage && npm run build && npm run test:pack` | Node only (mocked SDK & WalletConnect) |
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
-| Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:localnet` |
+| Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
 | Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
@@ -31,7 +31,7 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 | `contracts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, `artifacts/`, `deploy/index.ts` |
 | `sdk` | `src/**/*.ts` | `src/generated/`, fixtures, `src/test/**`, specs, `test/**` |
 | `cli` | `src/**/*.ts` | Bin entry, command fixtures, specs |
-| `frontend` | `src/**/*.{ts,tsx}` | `App.tsx`, `main.tsx`, `vite-env.d.ts`, `interfaces/network.ts`, `src/test/**`, `scripts/**`, specs |
+| `frontend` | `src/**/*.{ts,tsx}` | `App.tsx`, `main.tsx`, `vite-env.d.ts`, `interfaces/network.ts`, `features/account/index.ts`, `features/campaigns/index.ts`, `src/test/**`, `scripts/**`, specs |
 | `backend` | `src/**/*.ts` | `src/index.ts`, `scripts/**`, fixtures, specs |
 
 ## Compiled-contract analysis

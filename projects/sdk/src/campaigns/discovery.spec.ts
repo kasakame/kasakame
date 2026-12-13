@@ -144,6 +144,17 @@ describe('fetchCampaignIds', () => {
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
   })
 
+  it('scans only vault boxes when includeRegistry is false', async () => {
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
+
+    const ids = await fetchCampaignIds({ includeRegistry: false })
+
+    expect(ids).toStrictEqual(new Set([9n]))
+    expect(searchForApplicationBoxesMock).toHaveBeenCalledOnce()
+    expect(searchForApplicationBoxesMock).toHaveBeenLastCalledWith(2002n)
+  })
+
   it('dedupes campaigns present in both the registry and the vault', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
