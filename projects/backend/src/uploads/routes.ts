@@ -2,13 +2,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
 import { isCid } from '../cid.ts'
 import { authenticatedAddress, HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../http.ts'
-import { uploadRateLimit } from '../rate-limit.ts'
+import { createIpRateLimitHook, createWalletRateLimitHook, UPLOAD_RATE_MESSAGE, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
 import { coverFilename, processCover } from './cover.ts'
 import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
-import { reserveUpload } from './quota.ts'
+import { remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
+const DAILY_LIMIT_MESSAGE = 'Daily upload limit reached. Try again tomorrow.'
 
 // Keep one wallet from pinning oversized blobs to the platform's Pinata account.
 const MAX_METADATA_NAME = 123 // Matches the contract's title cap.
@@ -82,7 +83,7 @@ async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, byt
   const address = authenticatedAddress(request)
   const reservation = await reserveUpload(address, bytes)
   if (!reservation.allowed) {
-    await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: DAILY_LIMIT_MESSAGE })
     return false
   }
   if (reservation.alert) {
@@ -98,15 +99,8 @@ async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, byt
  */
 function registerUploadRoutes(app: FastifyInstance): void {
   // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
-  const limitUploads = app.rateLimit({
-    ...uploadRateLimit(),
-    keyGenerator: (request) => authenticatedAddress(request),
-    errorResponseBuilder: (_request, context) => ({
-      statusCode: context.statusCode,
-      error: 'Too Many Requests',
-      message: 'Too many uploads. Wait a minute and try again.',
-    }),
-  })
+  const limitUploads = createWalletRateLimitHook(uploadRateLimit(), UPLOAD_RATE_MESSAGE)
+  const limitUploadsByIp = createIpRateLimitHook(uploadIpRateLimit(), UPLOAD_RATE_MESSAGE)
   // Raw image bytes (no multipart parser needed); anything else 400s below.
   app.addContentTypeParser(/^image\//u, { parseAs: 'buffer' }, (_request, body, done) => {
     done(null, body)
@@ -115,10 +109,15 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated (Pinata quota); the image/* parser above only runs for that content type.
   app.post<{ Body: Uint8Array<ArrayBuffer>; Querystring: { filename?: unknown } }>(
     '/uploads',
-    { preHandler: [authenticate, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
+    { onRequest: [limitUploadsByIp, authenticate, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
+        return
+      }
+      // Skip the Sharp decode when the wallet cannot cover the incoming body; the final reservation uses the encoded size.
+      if ((await remainingUploadBytes(authenticatedAddress(request))) < request.body.byteLength) {
+        await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: DAILY_LIMIT_MESSAGE })
         return
       }
       const cover = await processCover(request.body)
@@ -145,7 +144,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated: pinning spends the platform's Pinata quota.
   app.post<{ Body: { name: unknown; description: unknown; image: unknown; category: unknown } }>(
     '/uploads/metadata',
-    { preHandler: [authenticate, limitUploads] },
+    { onRequest: [limitUploadsByIp, authenticate, limitUploads] },
     async (request, reply) => {
       const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
       const metadata = parseMetadataBody(body)

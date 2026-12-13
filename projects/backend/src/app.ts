@@ -6,13 +6,34 @@ import { HTTP_NO_CONTENT } from './http.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
+type TrustProxy = false | string[]
+
+/**
+ * Parse the trusted reverse proxies from `TRUST_PROXY`; off by default.
+ *
+ * @param value Comma-separated proxy addresses or CIDRs.
+ * @returns The proxy list, or false when unset.
+ */
+export function parseTrustProxy(value: string | undefined): TrustProxy {
+  if (value === undefined || value.trim() === '') return false
+  const trimmed = value.trim()
+  if (/^\d+$/u.test(trimmed)) {
+    throw new Error('TRUST_PROXY must list proxy addresses/CIDRs; a hop count cannot validate the proxy')
+  }
+  const entries = trimmed
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+  return entries.length === 0 ? false : entries
+}
+
 /**
  * Build the Fastify application with all routes. Exported for inject-based tests.
  *
  * @returns The configured Fastify instance (not yet listening).
  */
 export function buildApp(): FastifyInstance {
-  const app = Fastify({ logger: true })
+  const app = Fastify({ logger: true, trustProxy: parseTrustProxy(process.env.TRUST_PROXY) })
 
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {

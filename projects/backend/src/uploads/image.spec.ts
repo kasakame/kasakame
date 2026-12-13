@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { coverBytes, keypair, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, resetUploadState, token } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const PNG_BYTES = await coverBytes()
@@ -15,8 +15,7 @@ describe('POST /uploads', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
+    await resetUploadState()
   })
 
   it('pins an image and returns the CID', async () => {
@@ -179,6 +178,44 @@ describe('POST /uploads', () => {
 
     expect(response.statusCode).toBe(429)
     expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects an exhausted wallet before decoding the image', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: Buffer.from('not an image'),
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns 429 when the processed cover no longer fits', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES - 1)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(429)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

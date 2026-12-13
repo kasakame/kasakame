@@ -29,6 +29,12 @@ export type CoverResult = { ok: true; image: ProcessedCover } | { ok: false; mes
 
 type CoverFormat = 'png' | 'jpeg' | 'gif' | 'webp'
 
+interface CoverMetadata {
+  width?: number
+  height?: number
+  format?: string
+}
+
 /**
  * Replace the upload extension with `.webp`, keeping the sanitized base name.
  *
@@ -62,21 +68,37 @@ function detectFormat(input: Uint8Array): CoverFormat | null {
 }
 
 /**
+ * Check the decoded dimensions and format against the magic-byte detection.
+ *
+ * @param detected Format detected from the magic bytes.
+ * @param metadata Decoded image metadata.
+ * @returns A client-safe message, or null when valid.
+ */
+export function validateCoverMetadata(detected: CoverFormat, metadata: CoverMetadata): string | null {
+  if (metadata.format !== detected) return UNREADABLE
+  const { width, height } = metadata
+  if (width === undefined || height === undefined || width <= 0 || height <= 0) return UNREADABLE
+  if (width > MAX_INPUT_DIMENSION || height > MAX_INPUT_DIMENSION) return TOO_LARGE
+  return null
+}
+
+/**
  * Validate a cover and re-encode it to WebP; strips metadata, applies EXIF rotation, and caps the long edge.
  *
  * @param input Raw upload bytes.
  * @returns The WebP cover, or a message safe to return to the client.
  */
 export async function processCover(input: Uint8Array): Promise<CoverResult> {
-  if (detectFormat(input) === null) return { ok: false, message: UNSUPPORTED }
+  const detected = detectFormat(input)
+  if (detected === null) return { ok: false, message: UNSUPPORTED }
   let metadata
   try {
     metadata = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata()
   } catch {
     return { ok: false, message: UNREADABLE }
   }
-  const { width, height } = metadata
-  if (width > MAX_INPUT_DIMENSION || height > MAX_INPUT_DIMENSION) return { ok: false, message: TOO_LARGE }
+  const problem = validateCoverMetadata(detected, metadata)
+  if (problem !== null) return { ok: false, message: problem }
   try {
     const bytes = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()

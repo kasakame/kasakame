@@ -68,7 +68,7 @@ projects/backend/src/
 ├── cid.ts             CIDv0/CIDv1 guard
 ├── db.ts              Postgres access
 ├── http.ts            Shared HTTP helpers
-├── rate-limit.ts      Per-address request rate limiting
+├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
 ├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts

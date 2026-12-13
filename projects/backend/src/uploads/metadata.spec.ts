@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { CID_V0, keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, resetUploadState, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const COVER = `ipfs://${CID_V0}`
@@ -12,8 +11,7 @@ describe('POST /uploads/metadata', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
+    await resetUploadState()
   })
 
   it('pins metadata and returns the CID', async () => {
@@ -71,6 +69,17 @@ describe('POST /uploads/metadata', () => {
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
     expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
+  })
+
+  it('rejects unauthenticated bodies before JSON parsing', async () => {
+    const app = buildApp()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { 'content-type': 'application/json' },
+      payload: 'not json',
+    })
+    expect(response.statusCode).toBe(401)
   })
 
   it('rejects unauthenticated uploads', async () => {
