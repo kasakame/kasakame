@@ -1429,7 +1429,7 @@ exports:
         leaves: Uint8Array[]
         /** Live pledge total, in microAlgos. */
         raised: bigint
-        /** Ascending frontier peaks; older callers may omit it, and append rebuilds it then. */
+        /** Ascending frontier peaks; when present it must match `leaves`, otherwise the tree rebuilds it. */
         frontier?: Uint8Array[]
       }
     summary: 'Tree working state: live leaves (or `Z` once nulled) in position order, plus the live total and frontier peaks.'
