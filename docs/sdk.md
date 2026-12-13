@@ -22,6 +22,18 @@ configureSdk({
 })
 ```
 
+Custom endpoints can list indexer fallbacks; when a read fails with a `network` error, the SDK rotates to the next endpoint, retries the read once, and emits `indexer.rotated`. The indexer round waiter also polls the next endpoint after a network health-check failure; the algod status read in `waitForIndexerCatchUp` is not retried. Presets use their single built-in endpoint.
+
+```ts
+configureSdk({
+  algod: { server: 'https://testnet-api.algonode.cloud' },
+  indexer: { server: 'https://testnet-idx.algonode.cloud' },
+  indexerFallbacks: [{ server: 'https://testnet-idx.4160.nodely.dev' }],
+  registryAppId: 778736539n,
+  vaultAppId: 778736545n,
+})
+```
+
 An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, parsed pledges, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
@@ -129,7 +141,7 @@ Consumer error-copy maps use `Partial<Record<SdkErrorCode, string>>` and gate ev
 Pass an optional `SdkLogger` to `configureSdk` (defaults to a no-op; wrap with `createLevelLogger(minLevel, sink)` to filter). The SDK never calls `console.*`, never mutates AlgoKit's global logger, and guards logger calls so a throwing sink never alters read/write outcomes.
 
 - **Event catalog:** [`projects/sdk/src/events.ts`](../projects/sdk/src/events.ts) and [`projects/sdk/sdk-spec.yaml`](../projects/sdk/sdk-spec.yaml) define every frozen event name (`<domain>.<action>.<phase>`), level, and context shape.
-- **Levels:** `debug` for reads, attempts, skips, retries, and span boundaries (`indexer.wait.start` / `caught-up`); `info` for config and confirmed writes; `warn` for expected/recoverable failures; `error` for unexpected failures. Terminal failure events carry `durationMs?` and nested `error` (`type`, `code?`, `txId?`, `message`, `name`, `pc?`, `trace?` ≤ 20 lines).
+- **Levels:** `debug` for reads, attempts, skips, retries, and span boundaries (`indexer.wait.start` / `caught-up`); `info` for config and confirmed writes; `warn` for expected/recoverable failures and indexer rotation (`indexer.rotated`); `error` for unexpected failures. Terminal failure events carry `durationMs?` and nested `error` (`type`, `code?`, `txId?`, `message`, `name`, `pc?`, `trace?` ≤ 20 lines).
 - **Values & privacy:** IDs, amounts, and rounds are decimal strings; byte arrays are lowercase hex; absent keys are omitted. Never log mnemonics, secret keys, signing material, raw transaction bytes, session tokens, API tokens, or raw HTTP headers.
 - **Host switches:** [frontend logging](frontend.md#logging) (`VITE_LOG_LEVEL`), [CLI verbose diagnostics](cli.md#verbose-diagnostics) (`--log-level` / `--verbose`), and [test logging](testing.md#test-logging) (`KASAKAME_TEST_LOG`).
 

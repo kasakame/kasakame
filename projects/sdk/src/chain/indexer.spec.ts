@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getSdkConfig, setSdkSession } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { chainMocks, resetChainMocks } from '../test/chain.js'
+import { chainMocks, fakeAlgorand, resetChainMocks } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
@@ -62,6 +63,21 @@ describe('waitForIndexerRound', () => {
     const caughtUp = debug.mock.calls.find(([event]) => event === 'indexer.wait.caught-up')?.[1]
     expect(caughtUp).toMatchObject({ round: '5', indexedRound: '10' })
     expect(caughtUp?.waitedMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('rotates to a healthy endpoint when the active indexer health check fails', async () => {
+    const first = fakeAlgorand()
+    const second = fakeAlgorand({
+      indexer: { makeHealthCheck: () => ({ do: () => Promise.resolve({ round: 10n }) }) },
+    })
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+    chainMocks.indexerHealth.mockRejectedValueOnce(Object.assign(new Error('service unavailable'), { status: 503 }))
+
+    const waiting = waitForIndexerRound(5n, 10_000, 250)
+    await vi.advanceTimersByTimeAsync(250)
+    await expect(waiting).resolves.toBeUndefined()
+
+    expect(getSdkConfig().algorand).toBe(second)
   })
 
   it('polls until the indexer catches up to the round without per-poll debug', async () => {

@@ -5,6 +5,7 @@ import {
   getAlgoNetworkFromViteEnvironment,
   getCaipChainIdFromViteEnvironment,
   getIndexerConfigFromViteEnvironment,
+  getIndexerFallbackConfigsFromViteEnvironment,
   getKmdConfigFromViteEnvironment,
 } from './getAlgoClientConfigs'
 
@@ -76,6 +77,35 @@ describe('client configs', () => {
     vi.stubEnv('VITE_INDEXER_TOKEN', undefined)
     vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
     expect(getIndexerConfigFromViteEnvironment()).toStrictEqual({ server: 'http://localhost', port: '', token: '', network: 'localnet' })
+  })
+
+  it('parses trimmed indexer fallbacks with the primary port and token', () => {
+    vi.stubEnv('VITE_INDEXER_PORT', '8980')
+    vi.stubEnv('VITE_INDEXER_TOKEN', 'token')
+    vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
+    vi.stubEnv('VITE_INDEXER_FALLBACK_SERVERS', ' https://one.example , ,https://two.example ')
+
+    expect(getIndexerFallbackConfigsFromViteEnvironment()).toStrictEqual([
+      { server: 'https://one.example', port: '8980', token: 'token', network: 'testnet' },
+      { server: 'https://two.example', port: '8980', token: 'token', network: 'testnet' },
+    ])
+  })
+
+  it('returns no indexer fallbacks when unset', () => {
+    vi.stubEnv('VITE_INDEXER_FALLBACK_SERVERS', undefined)
+
+    expect(getIndexerFallbackConfigsFromViteEnvironment()).toStrictEqual([])
+  })
+
+  it('defaults fallback optionals to empty strings and localnet', () => {
+    vi.stubEnv('VITE_INDEXER_PORT', undefined)
+    vi.stubEnv('VITE_INDEXER_TOKEN', undefined)
+    vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
+    vi.stubEnv('VITE_INDEXER_FALLBACK_SERVERS', 'https://one.example')
+
+    expect(getIndexerFallbackConfigsFromViteEnvironment()).toStrictEqual([
+      { server: 'https://one.example', port: '', token: '', network: 'localnet' },
+    ])
   })
 
   it('defaults missing kmd optionals to empty strings', () => {

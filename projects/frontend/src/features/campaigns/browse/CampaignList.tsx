@@ -24,8 +24,13 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const lastViewerKey = useRef<string | null>(null)
   const mounted = useRef(true)
+
+  const retry = () => {
+    setReloadKey((key) => key + 1)
+  }
 
   useEffect(() => {
     mounted.current = true
@@ -74,13 +79,20 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
           setBaseCampaigns(result.campaigns)
+          if (result.failures.length > 0) {
+            setError('Some campaigns could not be loaded. Is the indexer reachable?')
+          }
           void loadDeleted(result.campaigns, result.nowSeconds)
         }
       })
       .catch(() => {
-        // A failed background refresh keeps a painted cached list; only an empty view shows the error.
-        if (!cancelled && (cached === undefined || cached.campaigns.length === 0)) {
-          setError('Failed to load campaigns. Is the indexer reachable?')
+        // A failed refresh keeps a painted cached list visible and explains why; only an empty view becomes an error page.
+        if (!cancelled) {
+          setError(
+            cached === undefined || cached.campaigns.length === 0
+              ? 'Failed to load campaigns. Is the indexer reachable?'
+              : 'Could not reach the indexer. Showing the last loaded campaigns.',
+          )
         }
       })
       .finally(() => {
@@ -90,7 +102,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   // A wallet change only re-reads pledge totals; the catalog itself is address-independent.
   const viewerKey = `${activeAddress ?? ''}:${baseCampaigns.map((campaign) => `${campaign.id.toString()}:${campaign.status}`).join(',')}`
@@ -134,10 +146,13 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     )
   }
 
-  if (error) {
+  if (error && campaigns.length === 0 && deletedCampaigns.length === 0) {
     return (
       <div>
         <p className="text-badge-failed">{error}</p>
+        <button type="button" className="cursor-pointer text-sm text-muted underline hover:text-ink" onClick={retry}>
+          Try again
+        </button>
       </div>
     )
   }
@@ -154,6 +169,14 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
 
   return (
     <div>
+      {error !== null && (
+        <div className="mb-4 flex items-center gap-3 text-sm text-badge-failed">
+          <p className="m-0">{error}</p>
+          <button type="button" className="cursor-pointer text-muted underline hover:text-ink" onClick={retry}>
+            Try again
+          </button>
+        </div>
+      )}
       {campaigns.length === 0 ? (
         <p className="text-muted">No campaigns yet. Create the first one!</p>
       ) : (

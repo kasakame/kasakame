@@ -1,6 +1,40 @@
+import { classifyError } from '../errors.js'
 import { EVENTS } from '../events.js'
-import { getSdkConfig } from '../runtime/config.js'
+import { getSdkConfig, rotateIndexer } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
+
+/**
+ * Poll the indexer once for its current round; reports network failures so the caller can rotate.
+ *
+ * @returns The indexed round, or the failure message and whether it was a network failure.
+ */
+async function indexerHealth(): Promise<{ round: bigint } | { error: string; network: boolean }> {
+  try {
+    return await getSdkConfig().algorand.client.indexer.makeHealthCheck().do()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message, network: classifyError(error).type === 'network' }
+  }
+}
+
+/**
+ * Log the first health failure of a wait and rotate once on a network failure.
+ *
+ * @param health The failed health poll.
+ * @param health.error Failure message.
+ * @param health.network Whether the failure was a network error.
+ * @param attempts Poll attempt number.
+ * @param first Whether this is the waiter's first failure.
+ * @returns The failure message.
+ */
+function recordHealthFailure(health: { error: string; network: boolean }, attempts: number, first: boolean): string {
+  if (first) {
+    logEvent(EVENTS.indexerHealthFailed, { attempt: attempts, message: health.error })
+    // One rotation per waiter: keep the next endpoint busy long enough to catch up before moving on.
+    if (health.network) rotateIndexer()
+  }
+  return health.error
+}
 
 /**
  * Poll the indexer until it has indexed at least the given round; reads right after a confirmed write can race it and return stale state.
@@ -11,7 +45,6 @@ import { logEvent } from '../runtime/log.js'
  * @returns A promise that resolves once the indexer has caught up, or after the timeout.
  */
 export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pollMs = 250): Promise<void> {
-  const { indexer } = getSdkConfig().algorand.client
   const started = Date.now()
   const deadline = started + timeoutMs
   let attempts = 0
@@ -21,8 +54,11 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
   logEvent(EVENTS.indexerWaitStart, { round: round.toString(), timeoutMs })
   while (Date.now() < deadline) {
     attempts += 1
-    try {
-      const health = await indexer.makeHealthCheck().do()
+    const health = await indexerHealth()
+    if ('error' in health) {
+      healthFailures += 1
+      lastError = recordHealthFailure(health, attempts, healthFailures === 1)
+    } else {
       lastIndexedRound = health.round
       if (health.round >= round) {
         logEvent(EVENTS.indexerWaitCaughtUp, {
@@ -32,10 +68,6 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
         })
         return
       }
-    } catch (error) {
-      healthFailures += 1
-      lastError = error instanceof Error ? error.message : String(error)
-      if (healthFailures === 1) logEvent(EVENTS.indexerHealthFailed, { attempt: attempts, message: lastError })
     }
     await new Promise((resolve) => {
       setTimeout(resolve, pollMs)

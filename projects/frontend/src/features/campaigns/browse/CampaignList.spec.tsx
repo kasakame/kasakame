@@ -109,6 +109,30 @@ describe('CampaignList', () => {
     expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
   })
 
+  it('retries the catalog from the error state without a reload', async () => {
+    listCampaignsMock
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(listCampaignsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('surfaces per-campaign read failures instead of an empty catalog', async () => {
+    listCampaignsMock.mockResolvedValue({
+      campaigns: [],
+      failures: [{ appId: 1n, type: 'network' }],
+      nowSeconds: 1_000_000_000n,
+    })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText(/Some campaigns could not be loaded/u)).toBeInTheDocument()
+  })
+
   it('keeps cached campaigns visible when the background refresh fails', async () => {
     setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
     listCampaignsMock.mockRejectedValue(new Error('boom'))
@@ -119,7 +143,21 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     expect(screen.getByText('#1')).toBeInTheDocument()
+    expect(screen.getByText(/Could not reach the indexer\. Showing the last loaded campaigns/u)).toBeInTheDocument()
     expect(screen.queryByText(/Failed to load campaigns/u)).not.toBeInTheDocument()
+  })
+
+  it('shows a non-blocking banner when some campaigns fail to read', async () => {
+    listCampaignsMock.mockResolvedValue({
+      campaigns,
+      failures: [{ appId: 9n, type: 'network' }],
+      nowSeconds: 1_000_000_000n,
+    })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(screen.getByText(/Some campaigns could not be loaded/u)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('shows the error when an empty cached list cannot refresh', async () => {

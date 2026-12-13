@@ -5,7 +5,7 @@ import { appCallCache, blockCache, loadOnce, pledgeCache } from '../claim-tree/i
 import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { configureSdk, getSdkConfig, resetSdkConfig } from './config.js'
+import { configureSdk, getSdkConfig, resetSdkConfig, rotateIndexer } from './config.js'
 import { getSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
 
@@ -66,6 +66,33 @@ describe('configureSdk', () => {
     expect(cacheTimeoutSpy).toHaveBeenCalledWith(0)
     expect(getSdkConfig().registryAppId).toBe(7n)
     expect(getSdkConfig().vaultAppId).toBe(8n)
+  })
+
+  it('builds one client per indexer fallback and rotates in order', () => {
+    const fromConfigSpy = vi.spyOn(AlgorandClient, 'fromConfig')
+    const algod = { server: 'http://localhost', port: 4001, token: 'a'.repeat(64) }
+    const indexer = { server: 'https://primary.example', token: '' }
+    const fallback = { server: 'https://fallback.example', token: '' }
+    configureSdk({ algod, indexer, indexerFallbacks: [fallback], registryAppId: 1n, vaultAppId: 2n }, loggerMock)
+
+    expect(fromConfigSpy).toHaveBeenCalledTimes(2)
+    expect(fromConfigSpy).toHaveBeenNthCalledWith(1, { algodConfig: algod, indexerConfig: indexer })
+    expect(fromConfigSpy).toHaveBeenNthCalledWith(2, { algodConfig: algod, indexerConfig: fallback })
+    const primary = getSdkConfig().algorand
+
+    expect(rotateIndexer()).toBe(true)
+    expect(getSdkConfig().algorand).not.toBe(primary)
+    expect(loggerMock.warn).toHaveBeenCalledWith('indexer.rotated', { from: 0, to: 1 })
+
+    // Two endpoints keep cycling, so the next read starts from the endpoint after the last failure.
+    expect(rotateIndexer()).toBe(true)
+    expect(getSdkConfig().algorand).toBe(primary)
+  })
+
+  it('does not rotate a single-endpoint session', () => {
+    configureTestSdk()
+
+    expect(rotateIndexer()).toBe(false)
   })
 
   it('stores the session and logs the configuration', () => {

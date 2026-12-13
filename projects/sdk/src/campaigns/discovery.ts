@@ -92,7 +92,7 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
   }
   const registryClient = new RegistryClient({ algorand, appId: registryAppId })
   // A deleted campaign has no registration box; algod reports that as a 404. Treat both shapes as the single skip log below.
-  const registrant = await read({ operation: IS_REGISTERED, appId }, async () => {
+  const registrant = await read({ operation: IS_REGISTERED, appId, source: 'algod' }, async () => {
     try {
       return await registryClient.state.box.registered.value(appId)
     } catch (error) {
