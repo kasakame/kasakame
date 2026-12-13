@@ -246,20 +246,20 @@ describe('transaction-signature auth', () => {
     )
   })
 
-  it('rejects a misconfigured genesis hash', async () => {
+  it('returns 500 on a misconfigured genesis hash', async () => {
     const app = buildApp()
     const { address, sk } = keypair()
     const { nonce } = await createChallenge(address)
 
     vi.stubEnv('GENESIS_HASH', 'short')
     const signedTxn = loginPaymentBlob(nonce, address, sk)
-    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })).statusCode).toBe(400)
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })).statusCode).toBe(500)
 
     const { nonce: second } = await createChallenge(address)
     vi.stubEnv('GENESIS_HASH', `${Buffer.alloc(32).toString('base64')}!`)
     const nonCanonical = loginPaymentBlob(second, address, sk)
     expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: nonCanonical } })).statusCode).toBe(
-      400,
+      500,
     )
   })
 

@@ -1,19 +1,64 @@
 import { Pool } from 'pg'
 
+const CONNECTION_TIMEOUT_MS = 5_000
+const STATEMENT_TIMEOUT_MS = 10_000
+const POSTGRES_PROTOCOLS = new Set(['postgres:', 'postgresql:'])
+
 let shared: Pool | undefined
+
+/**
+ * Read and validate `DATABASE_URL`.
+ *
+ * @returns The trimmed Postgres connection string.
+ */
+function databaseUrl(): string {
+  const value = process.env.DATABASE_URL?.trim()
+  if (value === undefined || value === '') {
+    throw new Error('DATABASE_URL is not set (copy .env.template to .env)')
+  }
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('DATABASE_URL must be a valid URL')
+  }
+  if (!POSTGRES_PROTOCOLS.has(url.protocol)) {
+    throw new Error('DATABASE_URL must be a postgres URL')
+  }
+  return value
+}
 
 /**
  * Process-wide Postgres pool, configured from `DATABASE_URL`.
  *
  * @returns The shared connection pool.
  */
-export function pool(): Pool {
+function pool(): Pool {
   if (shared === undefined) {
-    const connectionString = process.env.DATABASE_URL
-    if (!connectionString) {
-      throw new Error('DATABASE_URL is not set (copy .env.template to .env)')
-    }
-    shared = new Pool({ connectionString })
+    shared = new Pool({
+      connectionString: databaseUrl(),
+      connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+      statement_timeout: STATEMENT_TIMEOUT_MS,
+    })
+    // An idle client error must be observed or Node exits; stderr avoids importing the app logger.
+    shared.on('error', (error) => {
+      process.stderr.write(`postgres pool error: ${error.message}\n`)
+    })
   }
   return shared
 }
+
+/**
+ * Drain the shared pool so the process can exit after Fastify closes.
+ */
+async function closePool(): Promise<void> {
+  const closing = shared
+  try {
+    await closing?.end()
+  } finally {
+    // eslint-disable-next-line require-atomic-updates -- shutdown is single-flight; keeping the pool set until it ends avoids reopening it.
+    shared = undefined
+  }
+}
+
+export { closePool, pool }

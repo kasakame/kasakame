@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
 import { pool } from '../db.ts'
+import { ValidationError } from '../errors.ts'
 import { loginGenesisHash } from './config.ts'
 
 const CHALLENGE_TTL_MS = 300_000
@@ -50,7 +51,7 @@ async function consumeNonce(nonce: string, address: string): Promise<void> {
     [nonce, address],
   )
   if (claimed.rowCount !== 1) {
-    throw new Error('invalid or expired challenge')
+    throw new ValidationError('invalid or expired challenge')
   }
 }
 
@@ -72,21 +73,21 @@ function loginNote(domain: string, nonce: string): string {
  */
 function assertUnbroadcastable(txn: algosdk.Transaction): void {
   if (txn.group !== undefined) {
-    throw new Error('grouped transactions are not allowed')
+    throw new ValidationError('grouped transactions are not allowed')
   }
   if (txn.lease !== undefined && txn.lease.length > 0) {
-    throw new Error('leased transactions are not allowed')
+    throw new ValidationError('leased transactions are not allowed')
   }
   const genesisHash = loginGenesisHash()
   if (genesisHash !== undefined) {
     const actual = txn.genesisHash
     if (actual === undefined || !Buffer.from(actual).equals(genesisHash)) {
-      throw new Error('transaction is not bound to this deployment')
+      throw new ValidationError('transaction is not bound to this deployment')
     }
   }
   const expired = txn.firstValid === EXPIRED_FIRST_VALID && txn.lastValid === EXPIRED_LAST_VALID
   if (txn.fee !== BigInt(0) && !(txn.fee <= MAX_LOGIN_FEE && expired)) {
-    throw new Error('login payment must be unbroadcastable')
+    throw new ValidationError('login payment must be unbroadcastable')
   }
 }
 
@@ -101,27 +102,27 @@ function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig:
   try {
     decoded = algosdk.decodeSignedTransaction(Buffer.from(signedTxn, 'base64'))
   } catch {
-    throw new Error('malformed signed transaction')
+    throw new ValidationError('malformed signed transaction')
   }
   const { txn, sig, msig, lsig, sgnr } = decoded
   if (sig === undefined) {
-    throw new Error('expected a single key signature')
+    throw new ValidationError('expected a single key signature')
   }
   if ([msig, lsig, sgnr].some((part) => part !== undefined)) {
-    throw new Error('expected a single key signature')
+    throw new ValidationError('expected a single key signature')
   }
   const { payment } = txn
   if (payment === undefined) {
-    throw new Error('expected a self payment')
+    throw new ValidationError('expected a self payment')
   }
   if (payment.receiver.toString() !== txn.sender.toString()) {
-    throw new Error('expected a self payment')
+    throw new ValidationError('expected a self payment')
   }
   if (payment.amount !== BigInt(0)) {
-    throw new Error('expected a zero payment')
+    throw new ValidationError('expected a zero payment')
   }
   if (payment.closeRemainderTo !== undefined || txn.rekeyTo !== undefined) {
-    throw new Error('close-out and rekey are not allowed')
+    throw new ValidationError('close-out and rekey are not allowed')
   }
   assertUnbroadcastable(txn)
   return { txn, sig }

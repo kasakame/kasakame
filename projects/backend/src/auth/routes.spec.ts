@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
-import { keypair } from '../test-fixtures.ts'
+import { pool } from '../db.ts'
+import { arc60Sign, keypair, loginPaymentBlob, siwaData } from '../test-fixtures.ts'
 
 describe('auth routes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('rate-limits challenge creation', async () => {
     const app = buildApp()
     const { address } = keypair()
@@ -152,5 +157,41 @@ describe('auth routes', () => {
       },
     })
     expect(garbage.statusCode).toBe(400)
+  })
+
+  it('returns 500 when nonce consumption fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+    const { nonce } = challenge.json<{ nonce: string }>()
+    const data = siwaData(nonce, address)
+    const { authenticatorData, signature } = arc60Sign(data, sk)
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('database down'))
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/verify',
+      payload: { address, data, authenticatorData, signature },
+    })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
+  })
+
+  it('returns 500 when the login nonce lookup fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+    const { nonce } = challenge.json<{ nonce: string }>()
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('database down'))
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-txn',
+      payload: { address, signedTxn: loginPaymentBlob(nonce, address, sk) },
+    })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
   })
 })

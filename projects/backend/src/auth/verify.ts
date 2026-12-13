@@ -1,6 +1,7 @@
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
 import { pool } from '../db.ts'
+import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
 import { consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
 import { appDomain, appUri } from './config.ts'
@@ -31,23 +32,23 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
   try {
     siwa = JSON.parse(data) as unknown
   } catch {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   if (!isRecord(siwa)) {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   const { domain, uri, account_address, type, version, nonce } = siwa
   if (typeof nonce !== 'string' || nonce === '') {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   if (domain !== appDomain() || uri !== appUri() || account_address !== address || type !== 'ed25519' || version !== '1') {
-    throw new Error('SIWA request is not bound to this deployment')
+    throw new ValidationError('SIWA request is not bound to this deployment')
   }
   // ARC-60 binds the domain via the authenticator data's leading hash; trailing fields are allowed, so only the prefix is compared.
   const authenticatorBytes = Buffer.from(authenticatorData, 'base64')
   const domainHash = sha256(new TextEncoder().encode(appDomain()))
   if (authenticatorBytes.length < domainHash.length || !authenticatorBytes.subarray(0, domainHash.length).equals(domainHash)) {
-    throw new Error('signature is not bound to this deployment')
+    throw new ValidationError('signature is not bound to this deployment')
   }
   const valid = verifyEd25519(
     Buffer.concat([sha256(new TextEncoder().encode(data)), sha256(authenticatorBytes)]),
@@ -55,7 +56,7 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
     algosdk.decodeAddress(address).publicKey,
   )
   if (!valid) {
-    throw new Error('invalid signature')
+    throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address)
   return issueSessionToken(address)
@@ -71,7 +72,7 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
 async function verifyTransactionChallenge(address: string, signedTxn: string): Promise<string> {
   const { txn, sig } = decodeLoginPayment(signedTxn)
   if (txn.sender.toString() !== address) {
-    throw new Error('transaction is not from the claimed address')
+    throw new ValidationError('transaction is not from the claimed address')
   }
   const note = Buffer.from(txn.note).toString('utf8')
   const domain = appDomain()
@@ -82,11 +83,11 @@ async function verifyTransactionChallenge(address: string, signedTxn: string): P
   ).rows.map((row) => row.nonce)
   const nonce = live.find((candidate) => note === loginNote(domain, candidate))
   if (nonce === undefined) {
-    throw new Error('invalid or expired challenge')
+    throw new ValidationError('invalid or expired challenge')
   }
   const valid = verifyEd25519(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)
   if (!valid) {
-    throw new Error('invalid signature')
+    throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address)
   return issueSessionToken(address)

@@ -13,6 +13,7 @@ const HTTP_NOT_FOUND = 404
 const HTTP_TOO_MANY_REQUESTS = 429
 const HTTP_INTERNAL_SERVER_ERROR = 500
 const HTTP_BAD_GATEWAY = 502
+const HTTP_SERVICE_UNAVAILABLE = 503
 
 /**
  * Return the authenticated address, rejecting handlers that run without the auth pre-handler.
@@ -33,6 +34,7 @@ export {
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_NO_CONTENT,
   HTTP_NOT_FOUND,
+  HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
 }

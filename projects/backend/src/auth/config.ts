@@ -1,6 +1,7 @@
+import { requiredEnv } from '../env.ts'
+
 const MIN_SECRET_BYTES = 32
 const GENESIS_HASH_BYTES = 32
-const PLACEHOLDER_SECRETS = new Set(['change-me', 'changeme', 'replace-me', 'secret', 'test-secret', 'your-secret-here'])
 
 /**
  * Deployment domain wallets hash into the ARC-60 authenticator data.
@@ -8,11 +9,7 @@ const PLACEHOLDER_SECRETS = new Set(['change-me', 'changeme', 'replace-me', 'sec
  * @returns The configured `APP_DOMAIN`.
  */
 function appDomain(): string {
-  const domain = process.env.APP_DOMAIN
-  if (!domain) {
-    throw new Error('APP_DOMAIN is not set (see .env.template)')
-  }
-  return domain
+  return requiredEnv('APP_DOMAIN')
 }
 
 /**
@@ -21,11 +18,7 @@ function appDomain(): string {
  * @returns The configured `APP_URI`.
  */
 function appUri(): string {
-  const uri = process.env.APP_URI
-  if (!uri) {
-    throw new Error('APP_URI is not set (see .env.template)')
-  }
-  return uri
+  return requiredEnv('APP_URI')
 }
 
 /**
@@ -57,13 +50,7 @@ function assertGenesisHash(): void {
  * @returns The secret bytes.
  */
 function sessionSecret(): Uint8Array {
-  const secret = process.env.SESSION_SECRET
-  if (!secret) {
-    throw new Error('SESSION_SECRET is not set (see .env.template)')
-  }
-  if (PLACEHOLDER_SECRETS.has(secret.trim().toLowerCase())) {
-    throw new Error('SESSION_SECRET is a placeholder (generate one with: openssl rand -hex 32)')
-  }
+  const secret = requiredEnv('SESSION_SECRET')
   if (Buffer.byteLength(secret, 'utf8') < MIN_SECRET_BYTES) {
     throw new Error('SESSION_SECRET must be at least 32 bytes (generate one with: openssl rand -hex 32)')
   }

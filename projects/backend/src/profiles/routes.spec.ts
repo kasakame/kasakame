@@ -8,6 +8,7 @@ const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFK
 
 describe('profiles', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await pool().query('DELETE FROM profiles')
     await pool().query('DELETE FROM settings')
     await pool().query('DELETE FROM auth_nonces')
@@ -107,6 +108,19 @@ describe('profiles', () => {
     expect(notObject.statusCode).toBe(400)
   })
 
+  it('returns 500 when the profile write fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+
+    const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Kyogre' } })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
+  })
+
   it('rejects unauthenticated writes', async () => {
     const app = buildApp()
 
@@ -135,6 +149,7 @@ describe('profiles', () => {
 
 describe('settings', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await pool().query('DELETE FROM profiles')
     await pool().query('DELETE FROM settings')
     await pool().query('DELETE FROM auth_nonces')
@@ -253,5 +268,18 @@ describe('settings', () => {
     expect(badBool2.statusCode).toBe(400)
     expect(badTheme.statusCode).toBe(400)
     expect(notObject.statusCode).toBe(400)
+  })
+
+  it('returns 500 when the settings write fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+
+    const response = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { theme: 'dark' } })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
   })
 })

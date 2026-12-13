@@ -9,6 +9,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
    - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
+   - Startup validates `SESSION_SECRET`, `APP_DOMAIN`, `APP_URI`, `DATABASE_URL`, and `PINATA_JWT`; blank values and template placeholders such as `change-me` stop the process before it listens.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -20,11 +21,11 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. Counters are in-memory per process, so they reset on restart and are not shared across instances.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
-| `GET /health` | Public | — | Health check |
+| `GET /health` | Public | — | Readiness probe: runs `SELECT 1`, returns `503` when Postgres is unavailable |
 | `POST /auth/challenge` | Public | 30 req/min | Issue single-use sign-in nonce |
 | `POST /auth/verify` | Public | 30 req/min | Verify ARC-60 `signData` proof; issue JWT |
 | `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
@@ -44,6 +45,13 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
+
+## Runtime resilience
+
+- **Postgres:** the pool sets a 5 s connection timeout and a 10 s statement timeout; idle client errors are logged to stderr instead of crashing the process. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
+- **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
+- **Pinata:** both pin calls time out after 30 s; upstream and timeout failures return `502`.
+- **Logging and headers:** the request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Layout and verification
 
