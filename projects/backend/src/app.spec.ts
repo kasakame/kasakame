@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, parseTrustProxy } from './app.ts'
+import { pool } from './db.ts'
 
 describe('parseTrustProxy', () => {
   afterEach(() => {
@@ -56,5 +57,72 @@ describe('buildApp trustProxy', () => {
     })
 
     expect(response.json()).toStrictEqual({ ip: '127.0.0.1' })
+  })
+})
+
+describe('error handling and health', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('returns a generic 500 and logs unexpected failures', async () => {
+    const app = buildApp()
+    const logged = vi.spyOn(app.log, 'error')
+    app.get('/boom', () => {
+      throw new Error('database password leaked')
+    })
+
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
+    expect(logged).toHaveBeenCalled()
+  })
+
+  it('returns a generic 500 for errors that already carry a server status', async () => {
+    const app = buildApp()
+    app.get('/boom500', () => {
+      throw Object.assign(new Error('upstream exploded'), { statusCode: 500 })
+    })
+
+    const response = await app.inject({ method: 'GET', url: '/boom500' })
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
+  })
+
+  it('keeps Fastify client errors', async () => {
+    const app = buildApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/challenge',
+      headers: { 'content-type': 'application/json' },
+      payload: '{',
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json<{ error: unknown }>().error).toBeTypeOf('string')
+  })
+
+  it('checks database readiness on health', async () => {
+    const app = buildApp()
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('down'))
+
+    const unavailable = await app.inject({ method: 'GET', url: '/health' })
+    failure.mockRestore()
+
+    expect(unavailable.statusCode).toBe(503)
+    expect(unavailable.json()).toStrictEqual({ status: 'unavailable' })
+    expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200)
+  })
+
+  it('sets security headers on API responses', async () => {
+    const app = buildApp()
+
+    const response = await app.inject({ method: 'GET', url: '/health' })
+
+    expect(response.headers['x-content-type-options']).toBe('nosniff')
+    expect(response.headers['cache-control']).toBe('no-store')
   })
 })

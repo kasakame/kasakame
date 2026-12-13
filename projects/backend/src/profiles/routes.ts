@@ -1,6 +1,7 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../auth/token.ts'
+import { rethrowUnlessValidation } from '../errors.ts'
 import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
 import { createIpRateLimitHook, createWalletRateLimitHook, profileIpRateLimit, ROUTE_RATE_MESSAGE, routeRateLimit } from '../rate-limit.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
@@ -56,7 +57,8 @@ function registerProfileRoutes(app: FastifyInstance): void {
     async (request, reply) => {
       try {
         await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
-      } catch {
+      } catch (error) {
+        rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
       }
     },
@@ -80,7 +82,8 @@ function registerProfileRoutes(app: FastifyInstance): void {
     async (request, reply) => {
       try {
         await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
-      } catch {
+      } catch (error) {
+        rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
       }
     },

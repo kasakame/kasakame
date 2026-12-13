@@ -20,7 +20,7 @@ describe('POST /uploads', () => {
 
   it('pins an image and returns the CID', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
-    const seen: { url: unknown; init: { method?: unknown; headers?: unknown; body?: unknown } }[] = []
+    const seen: { url: unknown; init: { method?: unknown; headers?: unknown; body?: unknown; signal?: unknown } }[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn((url: unknown, init: { method?: unknown; headers?: unknown; body?: unknown }) => {
@@ -42,6 +42,7 @@ describe('POST /uploads', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://api.pinata.cloud/pinning/pinFileToIPFS')
     expect(seen[0]?.init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer test-jwt' } })
+    expect(seen[0]?.init.signal).toBeInstanceOf(AbortSignal)
     assert(seen[0]?.init.body instanceof FormData)
     const file = seen[0].init.body.get('file')
     assert(file instanceof File)
@@ -266,5 +267,21 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(500)
+  })
+
+  it('rejects the placeholder PINATA_JWT', async () => {
+    vi.stubEnv('PINATA_JWT', 'change-me')
+    pinOk('QmTestCid')
+    const app = buildApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'upload failed' })
   })
 })
