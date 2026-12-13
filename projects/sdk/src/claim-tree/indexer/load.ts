@@ -5,7 +5,7 @@ import { FETCH_MY_LEAVES, LOAD_TREE } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
 import { logEvent } from '../../runtime/log.js'
 import type { TreeState } from '../tree.js'
-import { appendLeaf, emptyTree, nullLeaf } from '../tree.js'
+import { leafFor, treeFrontier, zeroLeaf } from '../tree.js'
 import { emptyReplayStats } from './cache.js'
 import type { SpendOptions } from './events.js'
 import { loadPledges, loadSpends } from './events.js'
@@ -37,16 +37,17 @@ async function loadTreeState(campaignId: bigint, vaultId: bigint, vaultAddress: 
   const readLog = startRead(LOAD_TREE)
   const stats = emptyReplayStats()
   const pledges = await loadPledges(campaignId, vaultAddress, stats)
-  let state = emptyTree()
-  for (const pledge of pledges) {
-    state = appendLeaf(state, { backer: pledge.backer, amount: pledge.amount, txidHex: pledge.txidHex })
-  }
-  const amounts = new Map(pledges.map((p, index) => [index, p.amount] as const))
+  const leaves = pledges.map((pledge) => leafFor(pledge.backer, pledge.amount, pledge.txidHex))
+  const amounts = pledges.map((pledge) => pledge.amount)
+  let raised = pledges.reduce((sum, pledge) => sum + pledge.amount, 0n)
   const spends = await loadSpends(campaignId, vaultId, options, stats)
   for (const spend of spends) {
-    const amount = amounts.get(spend.position) ?? 0n
-    state = nullLeaf(state, spend.position, amount)
+    const amount = amounts[spend.position]
+    if (amount === undefined) throw new RangeError(`unknown position: ${spend.position.toString()}`)
+    leaves[spend.position] = zeroLeaf()
+    raised -= amount
   }
+  const state: TreeState = { leaves, raised, frontier: treeFrontier({ leaves, raised }) }
   logEvent(EVENTS.indexerReplay, { campaignId: campaignId.toString(), pages: stats.pages, blocks: stats.blocks })
   readLog.success({
     campaignId: campaignId.toString(),

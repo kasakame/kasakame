@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../../errors.js'
 import { setSdkLogger } from '../../runtime/log.js'
 import { loggerMock } from '../../test/logger.js'
-import { fetchMyLeaves, loadTree } from '../index.js'
+import { fetchMyLeaves, loadTree, treeFrontier } from '../index.js'
 import {
   BACKER_A,
   BACKER_B,
@@ -100,6 +100,7 @@ describe('loadTree', () => {
     const tree = await loadTree(CAMPAIGN, VAULT_ID, VAULT)
     expect(tree.leaves.length).toStrictEqual(2)
     expect(tree.raised).toStrictEqual(1_000_000n)
+    expect(tree.frontier).toStrictEqual(treeFrontier({ leaves: tree.leaves, raised: tree.raised }))
     expect(debug).toHaveBeenCalledWith('indexer.replay', { campaignId: '42', pages: 3, blocks: 2 })
     const load = debug.mock.calls.find(([event]) => event === 'tree.load')?.[1]
     expect(load).toMatchObject({
