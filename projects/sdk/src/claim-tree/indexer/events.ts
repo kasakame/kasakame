@@ -274,7 +274,8 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
     campaignId: campaignId.toString(),
     count: pledges.length,
   })
-  return pledges
+  // Return copies so a caller mutating the list cannot poison the memo.
+  return pledges.map((pledge) => ({ ...pledge }))
 }
 
 /**
@@ -286,10 +287,16 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
  * @returns Pledge events in append (position) order.
  */
 export function loadPledges(campaignId: bigint, vaultAddress: string, stats: ReplayStats = emptyReplayStats()): Promise<PledgeEvent[]> {
-  return loadOnce(pledgeCache, campaignId, () => loadPledgeEvents(campaignId, vaultAddress, stats), 'pledges', stats)
+  return loadOnce(
+    pledgeCache,
+    `${campaignId.toString()}:${vaultAddress}`,
+    () => loadPledgesUncached(campaignId, vaultAddress, stats),
+    'pledges',
+    stats,
+  )
 }
 
-async function loadPledgeEvents(campaignId: bigint, vaultAddress: string, stats: ReplayStats): Promise<PledgeEvent[]> {
+async function loadPledgesUncached(campaignId: bigint, vaultAddress: string, stats: ReplayStats): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId, stats)).filter(
     (t) => isNoOpCallTo(t, campaignId) && selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,

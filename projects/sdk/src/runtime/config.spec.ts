@@ -1,7 +1,7 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCachedCampaigns, setCachedCampaigns } from '../campaigns/cache.js'
-import { appCallCache, blockCache, loadOnce } from '../claim-tree/indexer/cache.js'
+import { appCallCache, blockCache, loadOnce, pledgeCache } from '../claim-tree/indexer/cache.js'
 import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -98,22 +98,26 @@ describe('configureSdk', () => {
 
   it('clears session caches when configuring and resetting', async () => {
     await loadOnce(appCallCache, 1n, () => Promise.resolve([]), 'calls')
+    await loadOnce(pledgeCache, '2:vault', () => Promise.resolve([]), 'pledges')
     await loadOnce(blockCache, 2n, () => Promise.resolve({}), 'block')
     setCachedCampaigns({ campaigns: [], nowSeconds: 1n })
 
     configureTestSdk()
 
     expect(appCallCache.size).toBe(0)
+    expect(pledgeCache.size).toBe(0)
     expect(blockCache.size).toBe(0)
     expect(getCachedCampaigns()).toBeUndefined()
 
     await loadOnce(appCallCache, 3n, () => Promise.resolve([]), 'calls')
+    await loadOnce(pledgeCache, '4:vault', () => Promise.resolve([]), 'pledges')
     await loadOnce(blockCache, 4n, () => Promise.resolve({}), 'block')
     setCachedCampaigns({ campaigns: [], nowSeconds: 2n })
 
     resetSdkConfig()
 
     expect(appCallCache.size).toBe(0)
+    expect(pledgeCache.size).toBe(0)
     expect(blockCache.size).toBe(0)
     expect(getCachedCampaigns()).toBeUndefined()
   })

@@ -26,17 +26,21 @@ describe('claim-tree guards', () => {
   })
 
   it('reuses a computed frontier for roots and frontier args', () => {
-    const peak = new Uint8Array(32).fill(7)
-    const state = { leaves: [new Uint8Array(32).fill(1)], raised: 1n, frontier: [peak] }
+    const leaf = new Uint8Array(32).fill(7)
+    const state = { leaves: [leaf], raised: 1n, frontier: [leaf] }
 
-    expect(hex(treeRoot(state))).toStrictEqual(hex(foldPeaks([peak])))
-    expect(hex(frontierForPledge(state))).toStrictEqual(hex(peak))
+    expect(hex(treeRoot(state))).toStrictEqual(hex(leaf))
+    expect(hex(frontierForPledge(state))).toStrictEqual(hex(leaf))
   })
 
-  it('rebuilds a missing frontier on demand', () => {
-    const state = { leaves: [], raised: 0n }
+  it('rebuilds a missing or mismatched frontier on demand', () => {
+    const missing = { leaves: [], raised: 0n }
+    expect(hex(treeRoot(missing))).toStrictEqual(hex(zeroLeaf()))
+    expect(frontierForPledge(missing)).toHaveLength(0)
 
-    expect(hex(treeRoot(state))).toStrictEqual(hex(zeroLeaf()))
-    expect(frontierForPledge(state)).toHaveLength(0)
+    const leaf = new Uint8Array(32).fill(9)
+    const stale = { leaves: [leaf], raised: 1n, frontier: [] }
+    expect(hex(treeRoot(stale))).toStrictEqual(hex(leaf))
+    expect(hex(frontierForPledge(stale))).toStrictEqual(hex(leaf))
   })
 })

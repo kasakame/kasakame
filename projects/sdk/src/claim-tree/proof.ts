@@ -1,5 +1,5 @@
 import type { TreeState } from './tree.js'
-import { buildNodes, foldPeaks, peaksWithLevels, treeFrontier } from './tree.js'
+import { buildNodes, currentFrontier, foldPeaks, peaksWithLevels } from './tree.js'
 
 const TREE_MAX_LEVELS = 64
 const TREE_BRANCHING_FACTOR = 2n
@@ -92,7 +92,7 @@ export function concatHashes(parts: Uint8Array[]): Uint8Array {
  * @returns The frontier bytes.
  */
 export function frontierForPledge(state: TreeState): Uint8Array {
-  return concatHashes(state.frontier ?? treeFrontier(state))
+  return concatHashes(currentFrontier(state))
 }
 
 /**

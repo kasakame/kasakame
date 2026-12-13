@@ -22,7 +22,7 @@ configureSdk({
 })
 ```
 
-An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
+An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, parsed pledges, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
 
@@ -47,7 +47,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
-- **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier. Parsed pledges are memoized separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
+- **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
 
 ### Writes
 

@@ -6,11 +6,11 @@ import type { PledgeEvent } from './events.js'
 
 // Session memo for campaign app calls, parsed pledges, and blocks, cleared wholesale by `clearTreeCache` around proof-carrying submissions; bounded vault fallbacks are not memoized.
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
-export const pledgeCache = new Map<bigint, Promise<PledgeEvent[]>>()
+export const pledgeCache = new Map<string, Promise<PledgeEvent[]>>()
 export const blockCache = new Map<bigint, Promise<{ transactions?: algosdk.indexerModels.Transaction[] }>>()
 // Keep concurrent block reads small enough that a large replay does not trip the indexer rate limit.
 export const BLOCK_LOOKUP_CHUNK = 16
-// Per-map count bound for memoized campaign histories and blocks.
+// Per-map count bound for memoized campaign histories, parsed pledges, and blocks.
 export const TREE_CACHE_MAX_ENTRIES = 32
 
 /** Which memo an entry belongs to. */
@@ -43,7 +43,7 @@ export function clearTreeCache(): void {
     logEvent(EVENTS.treeCacheEvict, { kind: 'calls', key: key.toString(), reason: 'cleared' })
   }
   for (const key of pledgeCache.keys()) {
-    logEvent(EVENTS.treeCacheEvict, { kind: 'pledges', key: key.toString(), reason: 'cleared' })
+    logEvent(EVENTS.treeCacheEvict, { kind: 'pledges', key, reason: 'cleared' })
   }
   for (const key of blockCache.keys()) {
     logEvent(EVENTS.treeCacheEvict, { kind: 'block', key: key.toString(), reason: 'cleared' })
@@ -63,9 +63,9 @@ export function clearTreeCache(): void {
  * @param stats Optional replay counters to update.
  * @returns The cached or freshly loaded value.
  */
-export function loadOnce<T>(
-  cache: Map<bigint, Promise<T>>,
-  key: bigint,
+export function loadOnce<K extends bigint | string, T>(
+  cache: Map<K, Promise<T>>,
+  key: K,
   load: () => Promise<T>,
   kind: CacheKind,
   stats?: ReplayStats,

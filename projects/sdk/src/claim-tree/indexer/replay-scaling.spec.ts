@@ -15,6 +15,7 @@ import {
   searchMock,
   setupIndexer,
   spendCall,
+  uniqueTxid,
 } from './test-fixtures.js'
 
 const hashCalls = vi.hoisted(() => ({ count: 0 }))
@@ -30,14 +31,9 @@ vi.mock('@noble/hashes/sha2.js', async () => {
   }
 })
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const GROUP = hexToBytes('a1')
 const PLEDGES = 64
 const SPENDS = 32
-
-function txid(prefix: string, index: number): string {
-  return `${prefix.repeat(50)}${ALPHABET.charAt(Math.floor(index / 32))}${ALPHABET.charAt(index % 32)}`
-}
 
 beforeEach(() => {
   hashCalls.count = 0
@@ -49,8 +45,8 @@ describe('loadTree scaling', () => {
     const block: unknown[] = []
     const calls: unknown[] = []
     for (let index = 0; index < PLEDGES; index += 1) {
-      const pay = payment(txid('N', index), BACKER_A, VAULT, 1_000_000n + BigInt(index), GROUP)
-      const call = pledgeCall(txid('M', index), BACKER_A, 100n, { group: GROUP })
+      const pay = payment(uniqueTxid('N', index), BACKER_A, VAULT, 1_000_000n + BigInt(index), GROUP)
+      const call = pledgeCall(uniqueTxid('M', index), BACKER_A, 100n, { group: GROUP })
       block.push(pay, call)
       calls.push(call)
     }
@@ -58,7 +54,7 @@ describe('loadTree scaling', () => {
     for (let index = 0; index < PLEDGES; index += 1) {
       expectedRaised += 1_000_000n + BigInt(index)
       if (index < SPENDS) {
-        calls.push(spendCall(txid('R', index), BACKER_A, 101n, SELECTOR.cancel, BigInt(index)))
+        calls.push(spendCall(uniqueTxid('R', index), BACKER_A, 101n, SELECTOR.cancel, BigInt(index)))
         expectedRaised -= 1_000_000n + BigInt(index)
       }
     }
@@ -79,7 +75,7 @@ describe('loadTree scaling', () => {
     expect(tree.leaves[0]).toStrictEqual(new Uint8Array(32))
     expect(tree.leaves[SPENDS - 1]).toStrictEqual(new Uint8Array(32))
     expect(tree.leaves[SPENDS]).not.toStrictEqual(new Uint8Array(32))
-    // 64 leaf hashes + 63 internal nodes + the root fold; O(S * N) replay would exceed this by an order of magnitude.
-    expect(hashCalls.count).toBeLessThan(PLEDGES * 3)
+    // 64 leaf hashes + 63 internal nodes; a second frontier pass or O(S * N) replay would exceed this bound.
+    expect(hashCalls.count).toBeLessThan(PLEDGES * 2 + 10)
   })
 })
