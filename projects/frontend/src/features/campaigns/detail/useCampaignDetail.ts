@@ -9,7 +9,7 @@ import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
-import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import type { WindowInfo } from './refundWindow'
 import { readWindowInfo } from './refundWindow'
 
@@ -38,6 +38,21 @@ interface CampaignFlags {
 function leavesFor(leafState: LeafState, activeAddress: string | null): { leaves: BackerLeaf[]; error: boolean } {
   const matches = leafState.address === activeAddress
   return { leaves: matches ? leafState.items : [], error: matches && leafState.error }
+}
+
+/**
+ * Attach the viewer's total from the same leaves the action buttons use, so a detail view replays them once.
+ *
+ * @param campaign The campaign read, or null.
+ * @param leaves The viewer's live leaves.
+ * @returns The campaign with the leaf-derived total, or without a total when the viewer has no live leaves.
+ */
+function withViewerPledge(campaign: CampaignViewModel | null, leaves: BackerLeaf[]): CampaignViewModel | null {
+  if (campaign === null) return null
+  const base = { ...campaign }
+  delete base.myPledgeMicroAlgos
+  const total = leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
+  return total > 0n ? { ...base, myPledgeMicroAlgos: total } : base
 }
 
 function isCampaignCreator(campaign: CampaignViewModel | null, activeAddress: string | null, connected: boolean): boolean {
@@ -140,19 +155,24 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
 
   const readCore = useCallback(async () => {
     const now = await fetchChainTimestamp()
-    const result = await fetchCampaign(appId, now, activeAddress ?? undefined)
+    // Viewer-free: the leaf read below supplies the pledge total, so this read never replays them.
+    const result = await fetchCampaign(appId, now)
     return { now, result }
-  }, [appId, activeAddress])
+  }, [appId])
 
-  const readLeaves = useCallback(async (): Promise<LeafState> => {
-    const address = activeAddress ?? null
-    if (!address) return { address, items: [], error: false }
-    try {
-      return { address, items: await fetchMyLeaves(appId, address), error: false }
-    } catch {
-      return { address, items: [], error: true }
-    }
-  }, [appId, activeAddress])
+  const readLeaves = useCallback(
+    async (status: CampaignViewModel['status']): Promise<LeafState> => {
+      const address = activeAddress ?? null
+      if (!address) return { address, items: [], error: false }
+      try {
+        // Only failed campaigns can hold vault refunds that campaign history does not show.
+        return { address, items: await fetchMyLeaves(appId, address, { vaultFallback: status === 'failed' }), error: false }
+      } catch {
+        return { address, items: [], error: true }
+      }
+    },
+    [appId, activeAddress],
+  )
 
   // Core request guards already drop superseded loads; keep stale items when only the latest refresh failed.
   const applyLeaves = useCallback((result: LeafState) => {
@@ -170,7 +190,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setLoading(true)
     setError(null)
     try {
-      const [{ now, result }, leafResult, window] = await Promise.all([readCore(), readLeaves(), readWindow()])
+      const [{ now, result }, window] = await Promise.all([readCore(), readWindow()])
+      const leafResult = await readLeaves(result.status)
       // A newer load (different campaign or wallet) owns the state now.
       if (request !== latestCoreRequest.current) return
       setNowSeconds(now)
@@ -193,7 +214,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const refreshSpend = useCallback(async () => {
     const request = ++latestCoreRequest.current
     try {
-      const [{ now, result }, leafResult] = await Promise.all([readCore(), readLeaves()])
+      const { now, result } = await readCore()
+      const leafResult = await readLeaves(result.status)
       if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
       setNowSeconds(now)
       setCampaign(result)
@@ -259,7 +281,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setConfirmation(null)
     try {
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
+      await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const result = await action()
       // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
       if (lastAppId.current !== appId) return false
@@ -313,7 +335,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   }
 
   return {
-    campaign,
+    campaign: withViewerPledge(campaign, flags.leaves),
     nowSeconds,
     loading,
     error,

@@ -42,6 +42,7 @@ export default defineConfig({
     tailwindcss(),
     contentSecurityPolicy(),
     nodePolyfills({
+      include: ['buffer'],
       globals: {
         Buffer: true,
       },

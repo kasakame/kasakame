@@ -15,7 +15,7 @@ vi.mock('@txnlab/use-wallet-react', () => ({
 }))
 
 vi.mock('../../lib/wallets', () => ({
-  getWalletManager: () => getWalletManagerMock(),
+  loadWalletManager: () => Promise.resolve(getWalletManagerMock()),
 }))
 
 const defaultProps = {

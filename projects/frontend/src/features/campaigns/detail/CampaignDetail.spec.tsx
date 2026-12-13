@@ -86,7 +86,7 @@ vi.mock('../../../lib/wallets', async () => {
   const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await vi.importActual('../../../lib/wallets')
   return {
     disconnectQuietly: actual.disconnectQuietly,
-    getWalletManager: () => getWalletManagerMock(),
+    loadWalletManager: () => Promise.resolve(getWalletManagerMock()),
   }
 })
 
@@ -165,6 +165,16 @@ describe('CampaignDetail', () => {
 
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaign/u)).not.toBeInTheDocument()
+  })
+
+  it('derives the viewer pledge total from the single leaf read', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('open'))
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('0.25 ALGO')).toBeInTheDocument()
+    expect(getCampaignMock).toHaveBeenCalledWith(APP_ID, 1_000_000_000n)
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(APP_ID, 'ADDRESS', { vaultFallback: false })
   })
 
   it('loads normally when the cache misses the campaign', async () => {

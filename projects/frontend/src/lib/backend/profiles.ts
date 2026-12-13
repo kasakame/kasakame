@@ -1,7 +1,7 @@
 import { classifyError, WALLET_CODES } from '@kasakame/sdk'
 import { isRecord } from '../../utils/isRecord'
 import { WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
-import { settingsCache } from './accountCache'
+import { profileCache, settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
 import { ensureSession, requireSession } from './auth'
 import { backendUrl, readJson } from './client'
@@ -106,6 +106,8 @@ export async function fetchMyProfile({
 }): Promise<MyProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
+  const cached = profileCache.get(address)
+  if (cached !== undefined) return cached
   let token: string
   try {
     token = await ensureSession({
@@ -128,17 +130,22 @@ export async function fetchMyProfile({
     throw new Error('Could not load the profile. Check your connection and try again.')
   }
   requireSession(response, address)
-  if (response.status === HTTP_NOT_FOUND) return null
+  if (response.status === HTTP_NOT_FOUND) {
+    profileCache.set(address, null)
+    return null
+  }
   if (!response.ok) throw new Error('Could not load the profile. Please try again.')
   const json: unknown = await readJson(response)
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
-  return {
+  const profile: MyProfile = {
     address,
     display_name: textField(json.display_name),
     bio: textField(json.bio),
     avatar_cid: textField(json.avatar_cid),
     email: textField(json.email),
   }
+  profileCache.set(address, profile)
+  return profile
 }
 
 /**
@@ -271,6 +278,7 @@ export async function saveProfile({
     avatar_cid: textField(json.avatar_cid),
     email: textField(json.email),
   }
+  profileCache.set(address, profile)
   return profile
 }
 

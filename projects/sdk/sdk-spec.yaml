@@ -801,9 +801,13 @@ exports:
     role: operation
   - name: fetchCampaignIds
     kind: function
-    signature: 'export async function fetchCampaignIds(): Promise<Set<bigint>>'
+    signature: 'export async function fetchCampaignIds(options: { includeRegistry?: boolean } = {}): Promise<Set<bigint>>'
     summary: 'Fetch every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.'
     tags:
+      - name: param
+        text: options Enumeration control.
+      - name: param
+        text: options.includeRegistry When false, skip the Registry box scan and return only vault-box ids.
       - name: returns
         text: The campaign app ids.
     role: operation

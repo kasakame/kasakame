@@ -1,9 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mockFetch } from '../../../test/fetch'
 import CampaignImage from './CampaignImage'
+import { clearCampaignMetadataCache } from './useCampaignMetadata'
 
 describe('CampaignImage', () => {
+  beforeEach(() => {
+    clearCampaignMetadataCache()
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })

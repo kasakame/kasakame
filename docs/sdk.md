@@ -39,7 +39,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `listCampaigns` | `CampaignListResult` | Skips missing registered IDs; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
 | `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with parsed-pledge and 32-entry LRU memos (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
-| `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable |
+| `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable; `fetchCampaignIds({ includeRegistry: false })` scans only vault boxes |
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
 | `fetchVaultBox` | `VaultBoxView` | Throws `lookup` (`vault-box-missing`); wrong byte length throws `state` (`invalid-box`) |
 | `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Reads all three vault globals in one `getAll`; throws `state` when any is missing |

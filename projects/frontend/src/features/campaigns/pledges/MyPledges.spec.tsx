@@ -132,8 +132,8 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS')
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(9n, 'ADDRESS')
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS', { vaultFallback: false })
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(9n, 'ADDRESS', { vaultFallback: false })
     expect(screen.getByText('PLEDGE_400000')).toBeInTheDocument()
     expect(screen.getByText('CARD_9')).toBeInTheDocument()
     expect(screen.getByText('PLEDGE_1000000')).toBeInTheDocument()
@@ -269,7 +269,7 @@ describe('MyPledges', () => {
     )
     const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
     await waitFor(() => {
-      expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS')
+      expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS', { vaultFallback: false })
     })
     unmount()
 

@@ -57,7 +57,9 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
       await Promise.all(
         [...ids].map(async (id) => {
           try {
-            const [header, leaves] = await Promise.all([fetchCampaignHeader(id), fetchMyLeaves(id, activeAddress)])
+            const header = await fetchCampaignHeader(id)
+            // Open and successful campaigns never need the vault scan; only failed ones can hold vault refunds.
+            const leaves = await fetchMyLeaves(id, activeAddress, { vaultFallback: header.status === 'failed' })
             if (leaves.length === 0) return
             const campaign = campaignFromHeader(header, now)
             campaign.myPledgeMicroAlgos = leaves.reduce((total, leaf) => total + leaf.amount, 0n)

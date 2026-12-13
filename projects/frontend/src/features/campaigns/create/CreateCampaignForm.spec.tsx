@@ -74,6 +74,14 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useNetwork: () => useNetworkMock(),
 }))
 
+vi.mock('../../../lib/wallets', async (importOriginal) => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await importOriginal()
+  return {
+    disconnectQuietly: actual.disconnectQuietly,
+    loadWalletManager: () => Promise.resolve({ getWallet: () => undefined }),
+  }
+})
+
 describe('CreateCampaignForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()

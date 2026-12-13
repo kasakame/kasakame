@@ -52,7 +52,7 @@ projects/frontend/src/
 │       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, log.ts, session.ts, transaction.ts, wallets.ts
-├── components/        ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
+├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
 ├── utils/             csp.ts, ellipseAddress.ts, env.ts, isRecord.ts, network/
 ├── interfaces/        network.ts
 ├── styles/            App.css

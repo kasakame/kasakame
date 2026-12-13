@@ -6,7 +6,7 @@ import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
-import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
 import { createFailure, REGISTRATION_FAILURE_COPY, RETRY_FAILURE_COPY } from './failure'
 import type { PendingRegistration, PendingRegistrationScope } from './pendingRegistration'
@@ -173,7 +173,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         setMessage(validated.message)
         return
       }
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
+      await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const uploaded = await uploadAttachments({
         address: activeAddress,
         chainId: activeNetworkConfig.caipChainId,
@@ -215,7 +215,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     await runCreateAction(
       'retry',
       async () => {
-        await ensureLiveSessionFor(getWalletManager(), activeWallet)
+        await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
         await registerCampaign(appId, { address: activeAddress, signer: transactionSigner })
         clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
         setPendingSetup(null)
@@ -232,7 +232,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     await runCreateAction(
       'delete',
       async () => {
-        await ensureLiveSessionFor(getWalletManager(), activeWallet)
+        await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
         await deleteCampaign(pendingSetup.appId, { address: activeAddress, signer: transactionSigner })
         clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
         setPendingSetup(null)
