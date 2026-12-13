@@ -42,6 +42,7 @@ const PUBLIC_EXPORTS = [
   'fetchRegisteredCampaignIds',
   'fetchSpends',
   'fetchVaultBox',
+  'fetchVaultBoxOrUndefined',
   'fetchVaultConfig',
   'finalize',
   'getCachedCampaigns',

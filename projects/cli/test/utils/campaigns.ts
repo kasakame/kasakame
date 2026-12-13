@@ -1,13 +1,12 @@
 import type { AlgorandFixture } from '@algorandfoundation/algokit-utils/types/testing'
 import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '@kasakame/sdk'
 import {
-  SdkError,
   clearTreeCache,
   createCampaign,
   fetchCampaignHeader,
   fetchChainTimestamp,
   fetchMyLeaves,
-  fetchVaultBox,
+  fetchVaultBoxOrUndefined,
   waitForIndexerCatchUp,
 } from '@kasakame/sdk'
 import { advanceTime } from '@kasakame/utils/testing'
@@ -104,12 +103,7 @@ export interface CliCampaignState {
 export async function campaignState(appId: bigint, address: string): Promise<CliCampaignState> {
   clearTreeCache()
   await waitForIndexerCatchUp()
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(appId)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(appId)
   return {
     header: await fetchCampaignHeader(appId),
     leaves: await fetchMyLeaves(appId, address),

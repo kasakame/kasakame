@@ -1,7 +1,7 @@
-import { releaseClaimed } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, releaseClaimed } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { requireAppId } from './shared/lookup.js'
-import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_CLAIMED } from './shared/vault.js'
+import { runVaultWrite, VAULT_BOX_STATUS_CLAIMED } from './shared/vault.js'
 
 /**
  * Release a claimed campaign's vault box permissionlessly, recovering its minimum balance to the vault; a missing box is a no-op.

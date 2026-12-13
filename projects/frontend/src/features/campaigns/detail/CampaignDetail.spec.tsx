@@ -8,7 +8,15 @@ import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
 import { logError } from '../../../lib/log'
 import type { WriteConfirmation } from '../../../lib/transaction'
-import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, fetchVaultBox, fetchVaultConfig, refund } from '../../../lib/transaction'
+import {
+  cancelPledge,
+  claim,
+  deleteCampaign,
+  fetchMyLeaves,
+  fetchVaultBoxOrUndefined,
+  fetchVaultConfig,
+  refund,
+} from '../../../lib/transaction'
 import { required } from '../../../test/required'
 import type { WalletManagerMock } from '../../../test/wallet'
 import { mockWallet } from '../../../test/wallet'
@@ -21,10 +29,6 @@ const APP_ID = 42n
 
 function campaignNotFound(): SdkError {
   return new SdkError('lookup', 'campaign not found', { code: 'campaign-not-found' })
-}
-
-function vaultBoxMissing(): SdkError {
-  return new SdkError('lookup', 'vault box missing', { code: 'vault-box-missing' })
 }
 
 vi.mock('../../../lib/campaign', async () => {
@@ -40,7 +44,7 @@ const refundMock = vi.mocked(refund)
 const cancelPledgeMock = vi.mocked(cancelPledge)
 const deleteCampaignMock = vi.mocked(deleteCampaign)
 const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
-const fetchVaultBoxMock = vi.mocked(fetchVaultBox)
+const fetchVaultBoxOrUndefinedMock = vi.mocked(fetchVaultBoxOrUndefined)
 const fetchVaultConfigMock = vi.mocked(fetchVaultConfig)
 
 vi.mock('../../../lib/transaction', async () => {
@@ -51,7 +55,7 @@ vi.mock('../../../lib/transaction', async () => {
     cancelPledge: vi.fn<typeof cancelPledge>(),
     deleteCampaign: vi.fn<typeof deleteCampaign>(),
     fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
-    fetchVaultBox: vi.fn<typeof fetchVaultBox>(),
+    fetchVaultBoxOrUndefined: vi.fn<typeof fetchVaultBoxOrUndefined>(),
     fetchVaultConfig: vi.fn<typeof fetchVaultConfig>(),
     refundWindowEndsAt: actual.refundWindowEndsAt,
   }
@@ -141,7 +145,7 @@ describe('CampaignDetail', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
     fetchChainTimestampMock.mockResolvedValue(1_000_000_000n)
     fetchMyLeavesMock.mockResolvedValue([])
-    fetchVaultBoxMock.mockRejectedValue(vaultBoxMissing())
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue(undefined)
     fetchVaultConfigMock.mockRejectedValue(new Error('no vault config'))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
@@ -192,8 +196,8 @@ describe('CampaignDetail', () => {
 
   it('ignores a refund window read for a campaign the user already left', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    let resolveFirstBox: ((value: Awaited<ReturnType<typeof fetchVaultBox>>) => void) | undefined
-    fetchVaultBoxMock.mockReturnValueOnce(
+    let resolveFirstBox: ((value: Awaited<ReturnType<typeof fetchVaultBoxOrUndefined>>) => void) | undefined
+    fetchVaultBoxOrUndefinedMock.mockReturnValueOnce(
       new Promise((resolve) => {
         resolveFirstBox = resolve
       }),
@@ -202,7 +206,7 @@ describe('CampaignDetail', () => {
 
     // The second campaign settles with no refund window; only a leaked first-campaign read could show a banner.
     getCampaignMock.mockResolvedValue({ ...viewModel('failed'), id: 43n, title: 'Second campaign' })
-    fetchVaultBoxMock.mockResolvedValueOnce({ status: 1, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValueOnce({ status: 1, settledAt: 0n, paidIn: 0n, paidOut: 0n })
     rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
     expect(await screen.findByText('Second campaign')).toBeInTheDocument()
 
@@ -439,7 +443,7 @@ describe('CampaignDetail', () => {
 
   it('shows the refund window banner for settled failed campaigns', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
@@ -485,7 +489,7 @@ describe('CampaignDetail', () => {
 
   it('hides the refund window banner when the box lookup fails', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockRejectedValue(new Error('offline'))
+    fetchVaultBoxOrUndefinedMock.mockRejectedValue(new Error('offline'))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
@@ -494,7 +498,7 @@ describe('CampaignDetail', () => {
 
   it('hides the refund window banner when the config lookup fails', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockRejectedValue(new Error('offline'))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
@@ -504,7 +508,7 @@ describe('CampaignDetail', () => {
 
   it('ignores a vault box that is not failed', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: 1, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: 1, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
@@ -513,7 +517,7 @@ describe('CampaignDetail', () => {
 
   it('ignores a failed box with no settle time', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 0n, paidIn: 0n, paidOut: 0n })
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
@@ -522,12 +526,12 @@ describe('CampaignDetail', () => {
 
   it('keeps the refund window banner when a later window read fails', async () => {
     setCachedCampaigns({ campaigns: [viewModel('failed')], nowSeconds: 1_000_000_000n })
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
-    fetchVaultBoxMock.mockRejectedValue(new Error('offline'))
+    fetchVaultBoxOrUndefinedMock.mockRejectedValue(new Error('offline'))
     useWalletMock.mockReturnValue({ activeAddress: 'OTHER', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
     rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
@@ -831,7 +835,7 @@ describe('CampaignDetail', () => {
 
   it('shows the locked return and refund window before deleting', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
-    fetchVaultBoxMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     const user = userEvent.setup()
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)

@@ -891,6 +891,16 @@ exports:
       - name: throws
         text: "{SdkError} With `type: 'lookup'` and code `vault-box-missing` when no box exists yet."
     role: operation
+  - name: fetchVaultBoxOrUndefined
+    kind: function
+    signature: 'export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxView | undefined>'
+    summary: Read a campaign's vault box, treating a missing box as undefined.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: returns
+        text: The unpacked box, or undefined when it does not exist yet.
+    role: helper
   - name: fetchVaultConfig
     kind: function
     signature: 'export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }>'
@@ -1353,7 +1363,7 @@ exports:
   - name: setCachedCampaigns
     kind: function
     signature: 'export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void'
-    summary: Store a fresh base list for instant paint on later mounts.
+    summary: Store a fresh viewer-free base list for instant paint on later mounts.
     tags:
       - name: param
         text: result Fresh campaigns and timestamp.

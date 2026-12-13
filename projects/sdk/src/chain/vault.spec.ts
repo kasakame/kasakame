@@ -13,7 +13,7 @@ import {
   vaultGetAllMock,
   vaultRegistryMock,
 } from '../transactions/test-fixtures.js'
-import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
+import { fetchVaultBox, fetchVaultBoxOrUndefined, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
 
 beforeEach(() => {
   resetMocks()
@@ -77,6 +77,14 @@ describe('vault helpers', () => {
   it('fetchVaultBox propagates a non-404 read error', async () => {
     campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
     await expect(fetchVaultBox(9n)).rejects.toThrow('socket hang up')
+  })
+
+  it('fetchVaultBoxOrUndefined returns undefined for a missing box and rethrows other failures', async () => {
+    campaignBoxValueMock.mockResolvedValue(undefined)
+    await expect(fetchVaultBoxOrUndefined(9n)).resolves.toBeUndefined()
+
+    campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
+    await expect(fetchVaultBoxOrUndefined(9n)).rejects.toThrow('socket hang up')
   })
 
   it('fetchVaultBox rejects a malformed box with a typed failure', async () => {

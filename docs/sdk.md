@@ -34,7 +34,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | --- | --- | --- |
 | `fetchChainTimestamp` | `bigint` | — |
 | `waitForIndexerRound`, `waitForIndexerCatchUp` | `void` | Polls indexer to target round or algod tip (`waitForIndexerCatchUpBestEffort` swallows timeout after confirmed writes) |
-| `fetchCampaign` | `CampaignViewModel` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`) |
+| `fetchCampaign` | `CampaignViewModel` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`); attaches the viewer's live `myPledgeMicroAlgos`, live or deleted |
 | `fetchCampaignHeader` | `CampaignHeader` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`); recovers deleted campaigns from create tx, vault box, and claim history |
 | `listCampaigns` | `CampaignListResult` | Skips missing registered IDs; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
@@ -47,6 +47,8 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
+- `fetchVaultBoxOrUndefined(appId)` is the helper form of `fetchVaultBox`: it returns `undefined` for a missing box and rethrows any other failure.
+- The cached base list is viewer-free: `setCachedCampaigns` strips `myPledgeMicroAlgos`, so another wallet's first paint never shows the previous viewer's pledge.
 - **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
 - **List bounds:** registered campaigns are read 16 at a time with jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
 

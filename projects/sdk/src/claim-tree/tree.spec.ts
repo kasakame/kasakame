@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { base32ToBytes, concatHashes, emptyTree, foldPeaks, frontierForPledge, nullLeaf, treePathFor, treeRoot, zeroLeaf } from './index.js'
+import {
+  base32ToBytes,
+  concatHashes,
+  emptyTree,
+  foldPeaks,
+  frontierForPledge,
+  leafFor,
+  nullLeaf,
+  treePathFor,
+  treeRoot,
+  zeroLeaf,
+} from './index.js'
 
 function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex')
@@ -18,6 +29,13 @@ describe('claim-tree guards', () => {
 
   it('decodes unpadded base32', () => {
     expect(hex(base32ToBytes('MZXW6'))).toStrictEqual('666f6f')
+  })
+
+  it('rejects a transaction id that is not 32 bytes of hex', () => {
+    const backer = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+    expect(() => leafFor(backer, 1n, 'aa')).toThrow('txid must be 64 hex characters')
+    expect(() => leafFor(backer, 1n, `${'00'.repeat(31)}zz`)).toThrow('txid must be 64 hex characters')
+    expect(leafFor(backer, 1n, '00'.repeat(32))).toHaveLength(32)
   })
 
   it('folds no peaks to zero and concatenates hashes', () => {

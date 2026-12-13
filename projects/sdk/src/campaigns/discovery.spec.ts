@@ -250,12 +250,17 @@ describe('isRegistered', () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
-    expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: false }))
+    expect(debug).toHaveBeenCalledWith('registry.is-registered.skipped', { appId: '42', reason: 'missing-box' })
+    expect(debug).not.toHaveBeenCalledWith('registry.is-registered', expect.anything())
   })
 
-  it('returns false when algod reports the registration box missing', async () => {
+  it('returns false and logs one skip when algod reports the registration box missing', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registeredValueMock.mockRejectedValue(new Error('Network request error. Received status 404 (Not Found): box not found'))
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
+    expect(debug).toHaveBeenCalledWith('registry.is-registered.skipped', { appId: '42', reason: 'missing-box' })
+    expect(debug).not.toHaveBeenCalledWith('registry.is-registered', expect.anything())
   })
 
   it('rethrows other registration read errors', async () => {

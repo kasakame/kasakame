@@ -67,6 +67,7 @@ export {
   createCampaign,
   deleteCampaign,
   fetchVaultBox,
+  fetchVaultBoxOrUndefined,
   fetchVaultConfig,
   finalize,
   pledge,

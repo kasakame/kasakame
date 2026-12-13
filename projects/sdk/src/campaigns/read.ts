@@ -4,8 +4,7 @@ import { mapInChunks } from '../chain/concurrency.js'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { retryTransient } from '../chain/retry.js'
-import type { VaultBoxView } from '../chain/vault.js'
-import { fetchVaultBox, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
+import { fetchVaultBoxOrUndefined, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import type { SdkErrorCode } from '../codes.js'
@@ -89,14 +88,7 @@ export async function fetchMyPledgeTotal(appId: bigint, address: string, options
  */
 async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
   if (viewerAddress === undefined) return campaign
-  let box: VaultBoxView | undefined
-  if (campaign.status === 'failed') {
-    try {
-      box = await fetchVaultBox(campaign.id)
-    } catch (error) {
-      if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
-    }
-  }
+  const box = campaign.status === 'failed' ? await fetchVaultBoxOrUndefined(campaign.id) : undefined
   const vaultFallback = box?.status === VAULT_BOX_STATUS_FAILED
   const myPledge = await fetchMyPledgeTotal(campaign.id, viewerAddress, { vaultFallback })
   if (myPledge === 0n) return campaign
@@ -157,7 +149,10 @@ async function listRegistered(
   // One bad id must not blank the list: the per-id read logs its own failure and the readable campaigns stay.
   const reads = await mapInChunks([...registered], async (id): Promise<CampaignRead> => {
     try {
-      return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
+      const campaign = await fetchCampaign(id, now)
+      // The list drops deleted campaigns, so only live ones pay for the viewer's pledge replay.
+      if (campaign.deleted === true || viewerAddress === undefined) return { id, campaign }
+      return { id, campaign: await attachMyPledge(campaign, viewerAddress) }
     } catch (error) {
       if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
       return { id, failure: readFailure(id, error) }
@@ -233,7 +228,8 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
     }
     if (app.deleted === true) {
       // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
-      const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      const recovered = campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      const campaign = await attachMyPledge(recovered, viewerAddress)
       readLog.success({ deleted: campaign.deleted === true, status: campaign.status })
       return { campaign }
     }

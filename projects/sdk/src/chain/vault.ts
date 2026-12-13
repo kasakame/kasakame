@@ -92,6 +92,21 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
 }
 
 /**
+ * Read a campaign's vault box, treating a missing box as undefined.
+ *
+ * @param appId Campaign application id.
+ * @returns The unpacked box, or undefined when it does not exist yet.
+ */
+export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxView | undefined> {
+  try {
+    return await fetchVaultBox(appId)
+  } catch (error) {
+    if (error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing) return undefined
+    throw error
+  }
+}
+
+/**
  * The vault's configured values: the Registry it belongs to, the refund window (seconds), and the sweep target address.
  *
  * @returns The Registry app id, window, and sweep target.

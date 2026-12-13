@@ -91,6 +91,17 @@ describe('cached base list', () => {
     expect(getCachedCampaigns()?.campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
   })
 
+  it('keeps the viewer pledge out of the shared cache', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID })]))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const result = await listCampaigns('ADDRESS')
+
+    expect(result.campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(getCachedCampaigns()?.campaigns[0]?.myPledgeMicroAlgos).toBeUndefined()
+  })
+
   it('clears the cached list', async () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
@@ -153,6 +164,38 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
 
     expect((await listCampaigns()).campaigns).toStrictEqual([])
+  })
+
+  it('attaches the viewer pledge to live registered campaigns', async () => {
+    indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const { campaigns } = await listCampaigns('ADDRESS')
+
+    expect(campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+  })
+
+  it('does not replay pledges for deleted campaigns in a viewer list', async () => {
+    const deleted = new algosdk.indexerModels.Application({
+      id: OTHER_CAMPAIGN_ID,
+      deleted: true,
+      params: new algosdk.indexerModels.ApplicationParams({
+        approvalProgram: new Uint8Array(),
+        clearStateProgram: new Uint8Array(),
+      }),
+    })
+    indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+      boxSearchBuilder(() => [{ name: registrationBoxName(OTHER_CAMPAIGN_ID) }]),
+    )
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const { campaigns } = await listCampaigns('ADDRESS')
+
+    expect(campaigns).toStrictEqual([])
+    expect(loadMyLeavesMock).not.toHaveBeenCalled()
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
@@ -459,8 +502,9 @@ describe('fetchCampaign', () => {
       }),
     )
     campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16), 1_500n))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
-    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toStrictEqual({
+    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n, 'ADDRESS')).toStrictEqual({
       id: OTHER_CAMPAIGN_ID,
       creator: ZERO_ADDRESS,
       title: 'Deleted campaign',
@@ -470,13 +514,36 @@ describe('fetchCampaign', () => {
       deadlineSeconds: 2_000n,
       status: 'successful',
       claimed: true,
+      myPledgeMicroAlgos: 250_000n,
       deleted: true,
     })
     expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
     expect(campaignBoxValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
     expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('uses the vault fallback for a deleted failed campaign', async () => {
+    const deleted = new algosdk.indexerModels.Application({
+      id: OTHER_CAMPAIGN_ID,
+      deleted: true,
+      params: new algosdk.indexerModels.ApplicationParams({
+        creator: ZERO_ADDRESS,
+        approvalProgram: new Uint8Array(),
+        clearStateProgram: new Uint8Array(),
+      }),
+    })
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
+    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, 2, 1_500n))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const vm = await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n, 'ADDRESS')
+
+    expect(vm.status).toBe('failed')
+    expect(vm.myPledgeMicroAlgos).toBe(250_000n)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
   it('throws not-a-campaign for an unrelated app and logs the skip', async () => {

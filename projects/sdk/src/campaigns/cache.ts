@@ -10,11 +10,13 @@ let cachedList: { campaigns: CampaignViewModel[]; nowSeconds: bigint } | undefin
  * @returns Cached campaigns and timestamp, or undefined on first load.
  */
 export function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSeconds: bigint } | undefined {
-  return cachedList
+  if (cachedList === undefined) return undefined
+  // Copies keep a consumer that attaches a pledge from mutating the shared cache.
+  return { campaigns: cachedList.campaigns.map((campaign) => ({ ...campaign })), nowSeconds: cachedList.nowSeconds }
 }
 
 /**
- * Store a fresh base list for instant paint on later mounts.
+ * Store a fresh viewer-free base list for instant paint on later mounts.
  *
  * @param result Fresh campaigns and timestamp.
  * @param result.campaigns Campaign view models.
@@ -23,7 +25,13 @@ export function getCachedCampaigns(): { campaigns: CampaignViewModel[]; nowSecon
 export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void {
   // Register on use, not at module load, so `sideEffects: false` cannot drop the reset.
   registerSessionReset(clearCachedCampaigns)
-  cachedList = result
+  // The cache is shared across viewers; a wallet-specific pledge would leak into another session's first paint.
+  const campaigns = result.campaigns.map((campaign) => {
+    const base = { ...campaign }
+    delete base.myPledgeMicroAlgos
+    return base
+  })
+  cachedList = { campaigns, nowSeconds: result.nowSeconds }
 }
 
 /**
