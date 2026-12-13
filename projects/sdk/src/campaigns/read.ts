@@ -42,8 +42,8 @@ export interface CampaignListResult {
   nowSeconds: bigint
   /** Registered campaigns whose read failed. */
   failures: CampaignReadFailure[]
-  /** True when the registry-less application scan hit its page cap. */
-  truncated: boolean
+  /** True when the registry-less application scan hit its page cap; absent means complete. */
+  truncated?: boolean
 }
 
 /**

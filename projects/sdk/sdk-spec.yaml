@@ -66,8 +66,8 @@ exports:
         nowSeconds: bigint
         /** Registered campaigns whose read failed. */
         failures: CampaignReadFailure[]
-        /** True when the registry-less application scan hit its page cap. */
-        truncated: boolean
+        /** True when the registry-less application scan hit its page cap; absent means complete. */
+        truncated?: boolean
       }
     summary: Campaign list with the chain timestamp and any per-campaign failures.
     tags: []
