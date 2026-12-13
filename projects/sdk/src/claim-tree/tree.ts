@@ -142,7 +142,7 @@ export function treeFrontier(state: TreeState): Uint8Array[] {
  * @returns The fold root (`Z` while empty).
  */
 export function treeRoot(state: TreeState): Uint8Array {
-  return foldPeaks(treeFrontier(state))
+  return foldPeaks(state.frontier ?? treeFrontier(state))
 }
 
 /**

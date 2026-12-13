@@ -92,7 +92,7 @@ export function concatHashes(parts: Uint8Array[]): Uint8Array {
  * @returns The frontier bytes.
  */
 export function frontierForPledge(state: TreeState): Uint8Array {
-  return concatHashes(treeFrontier(state))
+  return concatHashes(state.frontier ?? treeFrontier(state))
 }
 
 /**

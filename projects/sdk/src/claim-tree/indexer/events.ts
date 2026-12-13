@@ -10,7 +10,7 @@ import { logEvent } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
 import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
-import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, emptyReplayStats, loadOnce } from './cache.js'
+import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, emptyReplayStats, loadOnce, pledgeCache } from './cache.js'
 
 const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
@@ -285,11 +285,11 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
  * @param stats Replay counters.
  * @returns Pledge events in append (position) order.
  */
-export async function loadPledges(
-  campaignId: bigint,
-  vaultAddress: string,
-  stats: ReplayStats = emptyReplayStats(),
-): Promise<PledgeEvent[]> {
+export function loadPledges(campaignId: bigint, vaultAddress: string, stats: ReplayStats = emptyReplayStats()): Promise<PledgeEvent[]> {
+  return loadOnce(pledgeCache, campaignId, () => loadPledgeEvents(campaignId, vaultAddress, stats), 'pledges', stats)
+}
+
+async function loadPledgeEvents(campaignId: bigint, vaultAddress: string, stats: ReplayStats): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId, stats)).filter(
     (t) => isNoOpCallTo(t, campaignId) && selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,

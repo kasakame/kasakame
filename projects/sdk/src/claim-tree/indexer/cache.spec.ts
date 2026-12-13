@@ -32,8 +32,7 @@ describe('tree cache', () => {
     await fetchPledges(CAMPAIGN, VAULT)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(1)
     expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(1)
-    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'calls', key: '42' })
-    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'block', key: '100' })
+    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'pledges', key: '42' })
   })
 
   it('refetches after clearTreeCache and logs the cleared entries', async () => {
@@ -46,6 +45,7 @@ describe('tree cache', () => {
     await fetchPledges(CAMPAIGN, VAULT)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(2)
     expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(2)
+    expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'pledges', key: '42', reason: 'cleared' })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'calls', key: '42', reason: 'cleared' })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'block', key: '100', reason: 'cleared' })
   })
@@ -66,6 +66,7 @@ describe('tree cache', () => {
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
     expect(pledges).toHaveLength(1)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(2)
+    expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'pledges', key: '42', reason: 'load-failed' })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'calls', key: '42', reason: 'load-failed' })
   })
 
