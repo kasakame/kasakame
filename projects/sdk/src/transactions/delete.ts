@@ -2,16 +2,14 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { DELETE_EXTRA_INNERS, UNREGISTER_EXTRA_INNERS } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { campaignClientFor, registryClientFor } from '../chain/clients.js'
-import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultConfig, vaultBoxRef } from '../chain/vault.js'
 import { EVENTS } from '../events.js'
 import { DELETE_CAMPAIGN } from '../operations.js'
-import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
-import { submit } from './submit.js'
+import { prepareWrite, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
@@ -71,9 +69,9 @@ async function buildDelete(appId: bigint, session: WalletSession, vaultAppId: bi
  * @returns The confirmed transaction ids, round, and app id.
  */
 export async function deleteCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const started = Date.now()
-  const minFee = await fetchMinimumFee(algorand)
+  const { config, minFee } = await prepareWrite(DELETE_CAMPAIGN, appId)
+  const { algorand, registryAppId, vaultAppId } = config
   // The manual composer resolves signers by sender address - register the wallet signer for this address first.
   algorand.account.setSigner(session.address, session.signer)
   const composer = algorand.send.newGroup()

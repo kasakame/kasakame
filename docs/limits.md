@@ -111,7 +111,7 @@ At 1 page, locked capital drops to **489,900 µA (~0.49 ALGO)**. Create followed
 
 ## Current transaction fees
 
-Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `minFee`, +700 ops, ~25 ops loop overhead). The SDK reads `SuggestedParams.minFee` at build time and mirrors the contract's formulas (`240 × popcount(N) + 400` for pledge; `250 × ⌊path.length/32⌋ + 700` for spends — see [`claim-tree-protocol.md`](claim-tree-protocol.md) §14).
+Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `minFee`, +700 ops, ~25 ops loop overhead), and the SDK sizes pledge takes on the conservative net 670. The SDK reads `SuggestedParams.minFee` at build time and mirrors the contract's formulas (`240 × popcount(N) + 400` for pledge; `250 × ⌊path.length/32⌋ + 700` for spends — see [`claim-tree-protocol.md`](claim-tree-protocol.md) §14).
 
 | Action | Transactions | SDK total (at 1,000 µA `minFee`) | Notes |
 | --- | --- | ---: | --- |

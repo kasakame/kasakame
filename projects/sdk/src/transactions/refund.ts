@@ -17,7 +17,7 @@ import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
-import { retryOnStaleProof } from './submit.js'
+import { retryOnStaleProof, send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -82,7 +82,9 @@ async function buildRefundGroup(
  * @returns The unsigned group.
  */
 export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]> {
-  const { composer, route } = await buildRefundGroup(appId, session, leaf)
+  const outcome = await send(REFUND, () => buildRefundGroup(appId, session, leaf), appId)
+  if ('error' in outcome) throw outcome.error
+  const { composer, route } = outcome.value
   const { transactions } = await composer.build()
   logWritePrepared(EVENTS.refundPrepared, appId, transactions.length, { route })
   return withoutGroupId(transactions)

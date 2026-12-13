@@ -26,7 +26,7 @@ An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) 
 
 ## Operations
 
-Module layout and import boundaries live in [`conventions.md#sdk`](conventions.md#sdk). Every public function has one role in `spec/public-api.ts` (`operation`, `span`, `helper`, `config`, or `build`); only operations emit lifecycle events and carry an operation error contract.
+Module layout and import boundaries live in [`conventions.md#sdk`](conventions.md#sdk). Every public function has one role in `spec/public-api.ts` (`operation`, `span`, `helper`, `config`, or `build`); operations emit lifecycle events and carry an operation error contract, while `build` helpers log only their `prepared` event and throw classified errors without a failure event.
 
 ### Reads
 
@@ -66,7 +66,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `releaseClaimed` | `WriteConfirmation` | Permissionless release of a claimed vault box (missing box is a contract no-op). |
 | `finalize` | `WriteConfirmation` | Permissionless residual sweep and box delete after the refund window (or immediately when `paidIn == paidOut`). |
 
-- `pledgeGroup` and `refundGroup` expose the underlying group assembly without sending.
+- `pledgeGroup` and `refundGroup` are public `build` helpers that return the unsigned group for external composition; `pledge` and `refund` are their build-and-send wrappers.
 - Every write resolves with `WriteConfirmation` (`txIds`, `confirmedRound?`, and operation-specific `appId`, `position`, or `amount`). Post-write indexer waits are best-effort so confirmed writes never report as failed; pre-write waits fail loudly.
 - The SDK forwards caller input values unchanged; consumers validate bounds before calling, while contracts remain the source of truth.
 
