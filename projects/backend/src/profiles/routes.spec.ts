@@ -4,6 +4,7 @@ import { pool } from '../db.ts'
 import { CID_V0, keypair, token } from '../test-fixtures.ts'
 
 const AVATAR = CID_V0
+const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 describe('profiles', () => {
   afterEach(async () => {
@@ -15,11 +16,13 @@ describe('profiles', () => {
   it('returns null fields for a fresh address with 404', async () => {
     const app = buildApp()
 
-    const missing = await app.inject({ method: 'GET', url: '/profiles?address=SOMEADDRESS' })
+    const missing = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
     const noAddress = await app.inject({ method: 'GET', url: '/profiles' })
+    const invalidAddress = await app.inject({ method: 'GET', url: '/profiles?address=not-an-address' })
 
     expect(missing.statusCode).toBe(404)
     expect(noAddress.statusCode).toBe(400)
+    expect(invalidAddress.statusCode).toBe(400)
   })
 
   it('allows PUT in the profile and settings preflight', async () => {
@@ -170,7 +173,11 @@ describe('settings', () => {
         expect((await app.inject({ ...request, headers })).statusCode).toBe(429)
       }
 
-      const publicRead = await app.inject({ method: 'GET', url: '/profiles?address=SOMEADDRESS' })
+      const second = keypair()
+      const secondHeaders = { authorization: `Bearer ${await token(app, second.address, second.sk)}` }
+      expect((await app.inject({ method: 'GET', url: '/settings', headers: secondHeaders })).statusCode).toBe(200)
+
+      const publicRead = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
       expect(publicRead.statusCode).toBe(404)
 
       vi.setSystemTime(Date.now() + 61_000)
@@ -178,6 +185,16 @@ describe('settings', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('rate-limits and validates public profile reads', async () => {
+    const app = buildApp()
+
+    expect((await app.inject({ method: 'GET', url: '/profiles?address=not-an-address' })).statusCode).toBe(400)
+    for (let index = 0; index < 29; index++) {
+      expect((await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })).statusCode).toBe(404)
+    }
+    expect((await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })).statusCode).toBe(429)
   })
 
   it('saves and reads settings', async () => {

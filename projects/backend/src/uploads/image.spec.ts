@@ -17,6 +17,7 @@ describe('POST /uploads', () => {
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
     await pool().query('DELETE FROM upload_quotas')
+    await pool().query('DELETE FROM upload_global_quotas')
   })
 
   it('pins an image and returns the CID', async () => {
@@ -179,6 +180,44 @@ describe('POST /uploads', () => {
 
     expect(response.statusCode).toBe(429)
     expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects an exhausted wallet before decoding the image', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: Buffer.from('not an image'),
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns 429 when the processed cover no longer fits', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES - 1)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(429)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

@@ -14,6 +14,7 @@ describe('POST /uploads/metadata', () => {
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
     await pool().query('DELETE FROM upload_quotas')
+    await pool().query('DELETE FROM upload_global_quotas')
   })
 
   it('pins metadata and returns the CID', async () => {
@@ -71,6 +72,17 @@ describe('POST /uploads/metadata', () => {
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
     expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
+  })
+
+  it('rejects unauthenticated bodies before JSON parsing', async () => {
+    const app = buildApp()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { 'content-type': 'application/json' },
+      payload: 'not json',
+    })
+    expect(response.statusCode).toBe(401)
   })
 
   it('rejects unauthenticated uploads', async () => {
