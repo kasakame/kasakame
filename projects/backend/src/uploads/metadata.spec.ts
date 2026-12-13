@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { CID_V0, keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, resetUploadState, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const COVER = `ipfs://${CID_V0}`
@@ -12,9 +11,7 @@ describe('POST /uploads/metadata', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
-    await pool().query('DELETE FROM upload_global_quotas')
+    await resetUploadState()
   })
 
   it('pins metadata and returns the CID', async () => {

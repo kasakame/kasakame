@@ -6,20 +6,19 @@ import { HTTP_NO_CONTENT } from './http.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
-type TrustProxy = false | string[] | ((address: string, hop: number) => boolean)
+type TrustProxy = false | string[]
 
 /**
  * Parse the trusted reverse proxies from `TRUST_PROXY`; off by default.
  *
- * @param value Hop count or comma-separated proxy addresses/CIDRs.
- * @returns The proxy trust rule, or false when unset.
+ * @param value Comma-separated proxy addresses or CIDRs.
+ * @returns The proxy list, or false when unset.
  */
 export function parseTrustProxy(value: string | undefined): TrustProxy {
   if (value === undefined || value.trim() === '') return false
   const trimmed = value.trim()
   if (/^\d+$/u.test(trimmed)) {
-    const hops = Number(trimmed)
-    return hops === 0 ? false : (_address, hop) => hop < hops
+    throw new Error('TRUST_PROXY must list proxy addresses/CIDRs; a hop count cannot validate the proxy')
   }
   const entries = trimmed
     .split(',')

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { CID_V0, coverBytes, token } from '../test-fixtures.ts'
+import { CID_V0, coverBytes, resetUploadState, token } from '../test-fixtures.ts'
 
 const PNG_BYTES = await coverBytes()
 const COVER = `ipfs://${CID_V0}`
@@ -18,9 +17,7 @@ describe('upload rate limit', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
-    await pool().query('DELETE FROM upload_global_quotas')
+    await resetUploadState()
   })
 
   it('limits one address to ten uploads per minute', async () => {

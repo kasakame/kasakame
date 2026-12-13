@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
 import { isCid } from '../cid.ts'
 import { authenticatedAddress, HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../http.ts'
-import { createIpRateLimitHook, createWalletRateLimitHook, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
+import { createIpRateLimitHook, createWalletRateLimitHook, UPLOAD_RATE_MESSAGE, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
 import { coverFilename, processCover } from './cover.ts'
 import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
@@ -99,8 +99,8 @@ async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, byt
  */
 function registerUploadRoutes(app: FastifyInstance): void {
   // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
-  const limitUploads = createWalletRateLimitHook(uploadRateLimit())
-  const limitUploadsByIp = createIpRateLimitHook(uploadIpRateLimit())
+  const limitUploads = createWalletRateLimitHook(uploadRateLimit(), UPLOAD_RATE_MESSAGE)
+  const limitUploadsByIp = createIpRateLimitHook(uploadIpRateLimit(), UPLOAD_RATE_MESSAGE)
   // Raw image bytes (no multipart parser needed); anything else 400s below.
   app.addContentTypeParser(/^image\//u, { parseAs: 'buffer' }, (_request, body, done) => {
     done(null, body)
@@ -115,8 +115,8 @@ function registerUploadRoutes(app: FastifyInstance): void {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
         return
       }
-      // Skip the Sharp decode when the wallet has nothing left to spend.
-      if ((await remainingUploadBytes(authenticatedAddress(request))) === 0) {
+      // Skip the Sharp decode when the wallet cannot cover the incoming body; the final reservation uses the encoded size.
+      if ((await remainingUploadBytes(authenticatedAddress(request))) < request.body.byteLength) {
         await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: DAILY_LIMIT_MESSAGE })
         return
       }

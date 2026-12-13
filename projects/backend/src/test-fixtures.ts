@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { signEd25519 } from './auth/ed25519.ts'
+import { pool } from './db.ts'
 
 const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -166,5 +167,14 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
   return image.png().toBuffer()
 }
 
-export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, siwaData, token }
+/**
+ * Clear auth nonces and both upload quota tables between tests.
+ */
+async function resetUploadState(): Promise<void> {
+  await pool().query('DELETE FROM auth_nonces')
+  await pool().query('DELETE FROM upload_quotas')
+  await pool().query('DELETE FROM upload_global_quotas')
+}
+
+export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, resetUploadState, siwaData, token }
 export type { Keypair }

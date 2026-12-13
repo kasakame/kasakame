@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { pool } from '../db.ts'
+import { resetUploadState } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, GLOBAL_DAILY_UPLOAD_BYTES, remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const ADDRESS = 'QUOTA_TEST_ADDRESS'
 
 describe('reserveUpload', () => {
   afterEach(async () => {
-    await pool().query('DELETE FROM upload_quotas')
-    await pool().query('DELETE FROM upload_global_quotas')
+    await resetUploadState()
   })
 
   it('accumulates bytes and alerts once at the threshold', async () => {

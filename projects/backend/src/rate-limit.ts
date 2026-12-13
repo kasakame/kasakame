@@ -6,14 +6,12 @@ interface RouteRateLimit {
   timeWindow: number
 }
 
-interface WalletRateLimit extends RouteRateLimit {
-  keyGenerator: (request: FastifyRequest) => string
-}
-
-const MAX_TRACKED_IPS = 10_000
+const MAX_TRACKED_KEYS = 10_000
 const IPV6_HEXTETS = 8
 const IPV6_PREFIX_HEXTETS = 4
 const HEXTET_HEX_DIGITS = 4
+const UPLOAD_RATE_MESSAGE = 'Too many uploads. Wait a minute and try again.'
+const ROUTE_RATE_MESSAGE = 'Too many requests. Wait a minute and try again.'
 
 /**
  * Build the per-route limit applied to the auth and profile routes.
@@ -43,22 +41,12 @@ function uploadIpRateLimit(): RouteRateLimit {
 }
 
 /**
- * Build a route limit keyed by the authenticated wallet.
+ * Build the per-IP limit applied before profile auth.
  *
- * @returns The wallet-keyed route `config.rateLimit` value.
+ * @returns The profile IP rate-limit options.
  */
-function walletRateLimit(): WalletRateLimit {
-  return { ...routeRateLimit(), keyGenerator: (request) => authenticatedAddress(request) }
-}
-
-/**
- * The body returned when an upload rate limit is exceeded.
- *
- * @param statusCode HTTP status.
- * @returns The error body.
- */
-function tooManyUploadsBody(statusCode: number): Record<string, unknown> {
-  return { statusCode, error: 'Too Many Requests', message: 'Too many uploads. Wait a minute and try again.' }
+function profileIpRateLimit(): RouteRateLimit {
+  return { max: 60, timeWindow: 60_000 }
 }
 
 /**
@@ -81,18 +69,21 @@ function ipKey(ip: string): string {
     .join(':')
 }
 
+// @fastify/rate-limit enforces one limiter per request, so the IP + wallet pair needs a second in-memory window.
 /**
- * Build an in-memory rate limiter keyed per request, with bounded state.
+ * Build an in-memory fixed-window limiter keyed per request, with bounded state.
  *
  * @param options Limit values.
  * @param keyFor Rate-limit key for a request.
+ * @param message Error message returned when the limit is exceeded.
  * @param maxTracked Maximum number of windows kept in memory.
  * @returns An onRequest hook.
  */
 function createKeyRateLimitHook(
   options: RouteRateLimit,
   keyFor: (request: FastifyRequest) => string,
-  maxTracked = MAX_TRACKED_IPS,
+  message: string,
+  maxTracked = MAX_TRACKED_KEYS,
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
   const windows = new Map<string, { count: number; resetAt: number }>()
   return async (request, reply) => {
@@ -109,7 +100,7 @@ function createKeyRateLimitHook(
       return
     }
     if (window.count >= options.max) {
-      await reply.code(HTTP_TOO_MANY_REQUESTS).send(tooManyUploadsBody(HTTP_TOO_MANY_REQUESTS))
+      await reply.code(HTTP_TOO_MANY_REQUESTS).send({ statusCode: HTTP_TOO_MANY_REQUESTS, error: 'Too Many Requests', message })
       return
     }
     window.count += 1
@@ -117,27 +108,43 @@ function createKeyRateLimitHook(
 }
 
 /**
- * Build an in-memory per-IP upload limiter.
+ * Build an in-memory per-IP limiter.
  *
  * @param options Limit values.
+ * @param message Error message returned when the limit is exceeded.
  * @param maxTracked Maximum number of IP windows kept in memory.
  * @returns An onRequest hook.
  */
 function createIpRateLimitHook(
   options: RouteRateLimit,
+  message: string,
   maxTracked?: number,
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
-  return createKeyRateLimitHook(options, (request) => ipKey(request.ip), maxTracked)
+  return createKeyRateLimitHook(options, (request) => ipKey(request.ip), message, maxTracked)
 }
 
 /**
- * Build an in-memory per-wallet upload limiter.
+ * Build an in-memory per-wallet limiter.
  *
  * @param options Limit values.
+ * @param message Error message returned when the limit is exceeded.
  * @returns An onRequest hook.
  */
-function createWalletRateLimitHook(options: RouteRateLimit): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
-  return createKeyRateLimitHook(options, (request) => authenticatedAddress(request))
+function createWalletRateLimitHook(
+  options: RouteRateLimit,
+  message: string,
+): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
+  return createKeyRateLimitHook(options, (request) => authenticatedAddress(request), message)
 }
 
-export { createIpRateLimitHook, createWalletRateLimitHook, ipKey, routeRateLimit, uploadIpRateLimit, uploadRateLimit, walletRateLimit }
+export {
+  createIpRateLimitHook,
+  createWalletRateLimitHook,
+  ipKey,
+  profileIpRateLimit,
+  ROUTE_RATE_MESSAGE,
+  routeRateLimit,
+  UPLOAD_RATE_MESSAGE,
+  uploadIpRateLimit,
+  uploadRateLimit,
+}

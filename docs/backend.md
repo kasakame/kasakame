@@ -8,7 +8,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    - `SESSION_SECRET`: at least 32 bytes (`openssl rand -hex 32`); startup rejects missing, short, or placeholder values.
    - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
-   - `TRUST_PROXY`: optional hop count or comma-separated proxy addresses/CIDRs; leave unset when the backend is directly reachable. The proxy must overwrite `X-Forwarded-For`; appending lets clients pick their per-IP bucket.
+   - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. The proxy must overwrite `X-Forwarded-For`; appending lets clients pick their per-IP bucket.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -30,8 +30,8 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 | `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
 | `GET /me` | JWT | — | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
-| `GET /profiles/me`, `PUT /profiles` | JWT | 30 req/min per wallet | Owner profile read/write (includes private email) |
-| `GET /settings`, `PUT /settings` | JWT | 30 req/min per wallet | Owner notification settings read/write |
+| `GET /profiles/me`, `PUT /profiles` | JWT | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes private email) |
+| `GET /settings`, `PUT /settings` | JWT | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover image to IPFS |
 | `POST /uploads/metadata` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate and pin ARC-3-style metadata JSON to IPFS |
 
@@ -41,7 +41,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 ## Upload rules and quotas
 
 - **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP** (IPv6 grouped by /64). Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
-- **Quota before decode:** `POST /uploads` checks the remaining wallet budget before Sharp runs, so an exhausted wallet gets 429 without decoding.
+- **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
 

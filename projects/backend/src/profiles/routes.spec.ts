@@ -187,6 +187,16 @@ describe('settings', () => {
     }
   })
 
+  it('rate-limits unauthenticated profile writes by IP', async () => {
+    const app = buildApp()
+    const headers = { authorization: 'Bearer bogus' }
+
+    for (let index = 0; index < 60; index++) {
+      expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(401)
+    }
+    expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(429)
+  })
+
   it('rate-limits and validates public profile reads', async () => {
     const app = buildApp()
 

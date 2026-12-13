@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { coverBytes, keypair, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, resetUploadState, token } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const PNG_BYTES = await coverBytes()
@@ -15,9 +15,7 @@ describe('POST /uploads', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
-    await pool().query('DELETE FROM upload_global_quotas')
+    await resetUploadState()
   })
 
   it('pins an image and returns the CID', async () => {

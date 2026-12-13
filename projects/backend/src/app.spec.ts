@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, parseTrustProxy } from './app.ts'
 
-function trustRule(value: string): (address: string, hop: number) => boolean {
-  const rule = parseTrustProxy(value)
-  if (typeof rule !== 'function') throw new Error('expected a trust function')
-  return rule
-}
-
 describe('parseTrustProxy', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -16,13 +10,11 @@ describe('parseTrustProxy', () => {
     expect(parseTrustProxy(undefined)).toBe(false)
     expect(parseTrustProxy('  ')).toBe(false)
     expect(parseTrustProxy(' , ')).toBe(false)
-    expect(parseTrustProxy('0')).toBe(false)
   })
 
-  it('parses a hop count', () => {
-    const one = trustRule('1')
-    expect(one('127.0.0.1', 0)).toBe(true)
-    expect(one('203.0.113.7', 1)).toBe(false)
+  it('rejects a hop count', () => {
+    expect(() => parseTrustProxy('1')).toThrow(/proxy addresses/u)
+    expect(() => parseTrustProxy('0')).toThrow(/proxy addresses/u)
   })
 
   it('parses a proxy list', () => {
@@ -36,8 +28,8 @@ describe('buildApp trustProxy', () => {
     vi.unstubAllEnvs()
   })
 
-  it('uses the forwarded client IP from a trusted hop', async () => {
-    vi.stubEnv('TRUST_PROXY', '1')
+  it('uses the forwarded client IP from a trusted proxy', async () => {
+    vi.stubEnv('TRUST_PROXY', '127.0.0.1')
     const app = buildApp()
     app.get('/ip', (request) => ({ ip: request.ip }))
 
