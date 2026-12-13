@@ -110,6 +110,42 @@ describe('pledge and cancel', () => {
     })
   })
 
+  it('resolves an unconfigured Registry from the vault for credit and its box reference', async () => {
+    configureTestSdk({ registryAppId: 0n })
+    fixtures.vaultRegistryMock.mockResolvedValue(1_001n)
+
+    await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n)
+
+    const call: unknown = fixtures.paramsCreditMock.mock.calls[0]?.[0]
+    assert(call !== null && typeof call === 'object')
+    const { appReferences, boxReferences } = call as { appReferences?: unknown; boxReferences?: unknown }
+    expect(appReferences).toStrictEqual([1_001n])
+    assert(Array.isArray(boxReferences))
+    const appIds = boxReferences.map((reference: unknown) => {
+      assert(reference !== null && typeof reference === 'object' && 'appId' in reference && 'name' in reference)
+      assert(reference.name instanceof Uint8Array)
+      return reference.appId
+    })
+    expect(appIds).toStrictEqual([2_002n, 1_001n])
+  })
+
+  it('propagates a missing vault Registry while resolving pledge config', async () => {
+    configureTestSdk({ registryAppId: 0n })
+    fixtures.vaultRegistryMock.mockResolvedValue(undefined)
+
+    const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ type: 'state', code: 'missing-registry', operation: 'fetchVaultConfig' })
+  })
+
+  it('rejects a pledge when neither the session nor the vault configures a Registry', async () => {
+    configureTestSdk({ registryAppId: 0n })
+    fixtures.vaultRegistryMock.mockResolvedValue(0n)
+
+    const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SdkError)
+    expect(error).toMatchObject({ type: 'state', code: 'missing-registry', operation: 'pledge', appId: 9n })
+  })
+
   it('scales the pledge fee with the tree size', async () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: Array.from({ length: 15 }, () => new Uint8Array(32)), raised: 0n })
     await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n)

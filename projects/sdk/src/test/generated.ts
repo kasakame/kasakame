@@ -27,10 +27,19 @@ export const paramsCampaignRefundMock = callMock()
 export const paramsVaultRefundMock = callMock()
 export const paramsUnregisterMock = callMock()
 export const campaignBoxValueMock = mock()
-export const refundWindowMock = mock()
-export const sweepTargetMock = mock()
-export const vaultRegistryMock = mock()
+export const refundWindowMock = vi.fn<() => Promise<bigint | undefined>>()
+export const sweepTargetMock = vi.fn<() => Promise<string | undefined>>()
+export const vaultRegistryMock = vi.fn<() => Promise<bigint | undefined>>()
+export const vaultGetAllMock =
+  vi.fn<() => Promise<{ registry?: bigint | undefined; refundWindow?: bigint | undefined; sweepTarget?: string | undefined }>>()
 export const registryClientIdMock = mock()
+export const registryVaultMock = vi.fn<() => Promise<bigint | undefined>>()
+export const registryGetAllMock = vi.fn<
+  () => Promise<{
+    campaignProgramHash?: { asByteArray: () => Uint8Array | undefined } | undefined
+    vault?: bigint | undefined
+  }>
+>()
 export const registeredValueMock = mock()
 export const campaignProgramHashMock = vi.fn<() => Uint8Array | undefined>()
 
@@ -76,9 +85,10 @@ export const vaultClientModule = {
     state = {
       box: { campaignBox: { value: (...args: unknown[]) => campaignBoxValueMock(...args) } },
       global: {
-        registry: (...args: unknown[]) => vaultRegistryMock(...args),
-        refundWindow: (...args: unknown[]) => refundWindowMock(...args),
-        sweepTarget: (...args: unknown[]) => sweepTargetMock(...args),
+        getAll: () => vaultGetAllMock(),
+        registry: () => vaultRegistryMock(),
+        refundWindow: () => refundWindowMock(),
+        sweepTarget: () => sweepTargetMock(),
       },
     }
   },
@@ -100,6 +110,7 @@ export const registryClientModule = {
     state = {
       box: { registered: { value: (...args: unknown[]) => registeredValueMock(...args) } },
       global: {
+        getAll: () => registryGetAllMock(),
         campaignProgramHash: () =>
           Promise.resolve(campaignProgramHashMock()).then((value: Uint8Array | undefined) => ({
             asByteArray: () => value,
@@ -122,6 +133,8 @@ export function resetGeneratedMocks(): void {
     refundWindowMock,
     registeredValueMock,
     registryClientIdMock,
+    registryGetAllMock,
+    registryVaultMock,
     sendCancelPledgeMock,
     sendClaimMock,
     sendCreateMock,
@@ -132,6 +145,7 @@ export function resetGeneratedMocks(): void {
     sendSettleOpenMock,
     sendUnregisterMock,
     sweepTargetMock,
+    vaultGetAllMock,
     vaultRegistryMock,
   ]) {
     entry.mockReset()
@@ -142,6 +156,20 @@ export function resetGeneratedMocks(): void {
   refundWindowMock.mockResolvedValue(63_072_000n)
   sweepTargetMock.mockResolvedValue('SWEEP')
   vaultRegistryMock.mockResolvedValue(1001n)
+  vaultGetAllMock.mockImplementation(async () => ({
+    registry: await vaultRegistryMock(),
+    refundWindow: await refundWindowMock(),
+    sweepTarget: await sweepTargetMock(),
+  }))
+  registryVaultMock.mockResolvedValue(2002n)
+  registryGetAllMock.mockImplementation(async () => {
+    const hash = await Promise.resolve(campaignProgramHashMock())
+    const vault = await registryVaultMock()
+    return {
+      ...(hash === undefined ? {} : { campaignProgramHash: { asByteArray: () => hash } }),
+      ...(vault === undefined ? {} : { vault }),
+    }
+  })
   paramsPledgeMock.mockResolvedValue({ pledge: 'params' })
   paramsCreditMock.mockResolvedValue({ credit: 'params' })
   paramsCampaignRefundMock.mockResolvedValue({ refund: 'params' })

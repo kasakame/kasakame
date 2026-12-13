@@ -21,10 +21,11 @@ export type RegisterCampaignResult = (WriteConfirmation & { skipped?: false }) |
  * The Registry's registration box for a campaign (prefix 'r' + 8-byte big-endian app id), needed by the inner `isRegistered` check.
  *
  * @param appId The campaign application id.
+ * @param registryAppId The Registry application id to declare.
  * @returns Box references for the Registry app.
  */
-export function registrationBox(appId: bigint): { appId: bigint; name: Uint8Array }[] {
-  return [{ appId: getSdkConfig().registryAppId, name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
+export function registrationBox(appId: bigint, registryAppId: bigint): { appId: bigint; name: Uint8Array }[] {
+  return [{ appId: registryAppId, name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
 }
 
 /**
