@@ -1,5 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
+import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { LOOKUP_CODES } from '../codes.js'
 import { EVENTS } from '../events.js'
@@ -30,23 +31,26 @@ async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint
   let pages = 0
   let boxesRead = 0
   let decoded = 0
-  let nextToken: string | undefined
-  do {
-    let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
-    if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const { boxes, nextToken: token } = await query.do()
-    pages += 1
-    boxesRead += boxes.length
-    for (const box of boxes) {
-      // Box name: 'r' (1 byte) + the campaign app id (8 bytes, big-endian).
-      const id = decodeBoxAppId(box.name, REGISTRATION_BOX_PREFIX_BYTE)
-      if (id !== undefined) {
-        registered.add(id)
-        decoded += 1
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const { boxes, nextToken: token } = await query.do()
+      pages += 1
+      return { items: boxes, nextToken: token }
+    },
+    (boxes) => {
+      boxesRead += boxes.length
+      for (const box of boxes) {
+        // Box name: 'r' (1 byte) + the campaign app id (8 bytes, big-endian).
+        const id = decodeBoxAppId(box.name, REGISTRATION_BOX_PREFIX_BYTE)
+        if (id !== undefined) {
+          registered.add(id)
+          decoded += 1
+        }
       }
-    }
-    nextToken = token
-  } while (nextToken !== undefined)
+    },
+  )
   readLog.success({
     registryAppId: registryId.toString(),
     pages,
@@ -92,23 +96,26 @@ async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
   let pages = 0
   let boxesRead = 0
   let decoded = 0
-  let nextToken: string | undefined
-  do {
-    let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
-    if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const { boxes, nextToken: token } = await query.do()
-    pages += 1
-    boxesRead += boxes.length
-    for (const box of boxes) {
-      // Box name: 'c' (1 byte) + the campaign app id (8 bytes, big-endian).
-      const id = decodeBoxAppId(box.name, VAULT_BOX_PREFIX_BYTE)
-      if (id !== undefined) {
-        vaulted.add(id)
-        decoded += 1
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const { boxes, nextToken: token } = await query.do()
+      pages += 1
+      return { items: boxes, nextToken: token }
+    },
+    (boxes) => {
+      boxesRead += boxes.length
+      for (const box of boxes) {
+        // Box name: 'c' (1 byte) + the campaign app id (8 bytes, big-endian).
+        const id = decodeBoxAppId(box.name, VAULT_BOX_PREFIX_BYTE)
+        if (id !== undefined) {
+          vaulted.add(id)
+          decoded += 1
+        }
       }
-    }
-    nextToken = token
-  } while (nextToken !== undefined)
+    },
+  )
   logEvent(EVENTS.vaultScan, {
     vaultAppId: vaultId.toString(),
     pages,

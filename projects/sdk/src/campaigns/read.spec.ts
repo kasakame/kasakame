@@ -284,6 +284,82 @@ describe('listCampaigns', () => {
     expect(campaigns[0]?.status).toBe('failed')
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
+
+  it('caps the unfiltered scan after ten pages', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    let pages = 0
+    indexerMock.searchForApplications.mockImplementation(() => {
+      const builder = {
+        limit: () => builder,
+        nextToken: () => builder,
+        do: () => {
+          pages += 1
+          return Promise.resolve({ applications: [], nextToken: String(pages) })
+        },
+      }
+      return builder
+    })
+
+    await listCampaigns()
+
+    expect(pages).toBe(10)
+  })
+
+  it('bounds registered lookups to sixteen in flight', async () => {
+    const ids = Array.from({ length: 40 }, (_, index) => 100n + BigInt(index))
+    indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+      boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
+    )
+    let inFlight = 0
+    let peak = 0
+    indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
+      includeAll: () => ({
+        do: async () => {
+          inFlight += 1
+          peak = Math.max(peak, inFlight)
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0)
+          })
+          inFlight -= 1
+          return { application: campaignApp({ id }) }
+        },
+      }),
+    }))
+
+    const { campaigns } = await listCampaigns()
+
+    expect(campaigns).toHaveLength(ids.length)
+    expect(peak).toBeLessThanOrEqual(16)
+  })
+
+  it('retries a rate-limited registered read with backoff', async () => {
+    vi.useFakeTimers()
+    try {
+      indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
+      let attempts = 0
+      indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
+        includeAll: () => ({
+          do: () => {
+            attempts += 1
+            if (attempts === 1) {
+              // Mirrors an indexer HTTP failure carrying its status.
+              return Promise.reject(Object.assign(new Error('too many requests'), { status: 429 }))
+            }
+            return Promise.resolve({ application: campaignApp({ id }) })
+          },
+        }),
+      }))
+
+      const pending = listCampaigns()
+      await vi.runAllTimersAsync()
+      const { campaigns } = await pending
+
+      expect(campaigns).toHaveLength(1)
+      expect(attempts).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('fetchCampaign', () => {

@@ -1,6 +1,7 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
+import { eachPage } from '../../chain/pages.js'
 import { read, startRead } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
 import { EVENTS } from '../../events.js'
@@ -90,16 +91,19 @@ async function searchAppCalls(appId: bigint, stats: ReplayStats, minRound?: bigi
   const load = async (): Promise<algosdk.indexerModels.Transaction[]> => {
     const { indexer } = getSdkConfig().algorand.client
     const calls: algosdk.indexerModels.Transaction[] = []
-    let nextToken: string | undefined
-    do {
-      let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
-      if (minRound !== undefined) query = query.minRound(minRound)
-      if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const { transactions, nextToken: token } = await query.do()
-      stats.pages += 1
-      calls.push(...transactions)
-      nextToken = token
-    } while (nextToken !== undefined)
+    await eachPage(
+      async (nextToken) => {
+        let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
+        if (minRound !== undefined) query = query.minRound(minRound)
+        if (nextToken !== undefined) query = query.nextToken(nextToken)
+        const { transactions, nextToken: token } = await query.do()
+        stats.pages += 1
+        return { items: transactions, nextToken: token }
+      },
+      (transactions) => {
+        calls.push(...transactions)
+      },
+    )
     return calls
   }
   if (minRound !== undefined) return load()

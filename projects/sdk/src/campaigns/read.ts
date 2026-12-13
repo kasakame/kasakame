@@ -1,6 +1,8 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
+import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
+import { retryTransient } from '../chain/retry.js'
 import type { VaultBoxView } from '../chain/vault.js'
 import { fetchVaultBox, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
@@ -18,6 +20,10 @@ import type { CampaignViewModel } from './view.js'
 import { campaignFromApplication, campaignFromHeader } from './view.js'
 
 const APPLICATION_PAGE_LIMIT = 100
+// Unfiltered scans stop after a bounded number of pages so a public chain cannot hang the list.
+const WITHOUT_REGISTRY_MAX_PAGES = 10
+// Match block-replay chunking so registered reads cannot burst the indexer rate limit.
+const CAMPAIGN_LOOKUP_CHUNK = 16
 
 /** A registered campaign whose read failed while listing. */
 export interface CampaignReadFailure {
@@ -107,14 +113,18 @@ async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns:
   const { indexer } = getSdkConfig().algorand.client
   const now = await fetchChainTimestamp()
   const applications: algosdk.indexerModels.Application[] = []
-  let nextToken: string | undefined
-  do {
-    let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
-    if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const { applications: page, nextToken: token } = await query.do()
-    applications.push(...page)
-    nextToken = token
-  } while (nextToken !== undefined)
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const { applications: page, nextToken: token } = await query.do()
+      return { items: page, nextToken: token }
+    },
+    (page) => {
+      applications.push(...page)
+    },
+    { maxPages: WITHOUT_REGISTRY_MAX_PAGES },
+  )
 
   const campaigns: CampaignViewModel[] = []
   for (const app of applications) {
@@ -142,16 +152,23 @@ async function listRegistered(
   // Timestamp and registry are independent: fetch together so first paint waits on one round-trip, not two.
   const [now, registered] = await Promise.all([fetchChainTimestamp(), fetchRegisteredCampaignIds(registryId)])
   // One bad id must not blank the list: the per-id read logs its own failure and the readable campaigns stay.
-  const reads: CampaignRead[] = await Promise.all(
-    [...registered].map(async (id) => {
-      try {
-        return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
-      } catch (error) {
-        if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
-        return { id, failure: readFailure(id, error) }
-      }
-    }),
-  )
+  const ids = [...registered]
+  const reads: CampaignRead[] = []
+  for (let index = 0; index < ids.length; index += CAMPAIGN_LOOKUP_CHUNK) {
+    const chunk = ids.slice(index, index + CAMPAIGN_LOOKUP_CHUNK)
+    reads.push(
+      ...(await Promise.all(
+        chunk.map(async (id) => {
+          try {
+            return { id, campaign: await retryTransient(() => fetchCampaign(id, now, viewerAddress)) }
+          } catch (error) {
+            if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
+            return { id, failure: readFailure(id, error) }
+          }
+        }),
+      )),
+    )
+  }
   const campaigns: CampaignViewModel[] = []
   const failures: CampaignReadFailure[] = []
   for (const entry of reads) {

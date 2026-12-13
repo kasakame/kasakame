@@ -47,6 +47,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
+- **List bounds:** registered campaigns are read 16 at a time with 100/200 ms retries on `rate-limited`/`server-error`. Without a Registry the application scan stops after 10 pages, and every page walk stops on an absent, empty, or repeated `nextToken`.
 
 ### Writes
 
