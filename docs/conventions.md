@@ -76,7 +76,7 @@ projects/backend/src/
 ├── test-fixtures.ts   Shared auth test helpers
 ├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts
 ├── profiles/          routes.ts, store.ts
-└── uploads/           cover.ts, pinata.ts, quota.ts, routes.ts
+└── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
 ```
 
 `migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint.

@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
+    "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
     "upload-image": "node scripts/upload-image.ts",
     "check-types": "tsc --noEmit",

@@ -168,12 +168,14 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
 }
 
 /**
- * Clear auth nonces and both upload quota tables between tests.
+ * Clear auth, upload quota, and abuse state between tests.
  */
 async function resetUploadState(): Promise<void> {
   await pool().query('DELETE FROM auth_nonces')
   await pool().query('DELETE FROM upload_quotas')
   await pool().query('DELETE FROM upload_global_quotas')
+  await pool().query('DELETE FROM blocked_addresses')
+  await pool().query('DELETE FROM takedown_cids')
 }
 
 export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, resetUploadState, siwaData, token }
