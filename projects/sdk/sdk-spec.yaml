@@ -1198,8 +1198,10 @@ exports:
       export interface SdkEndpointsConfig {
         /** Algod endpoint settings. */
         algod: SdkEndpointConfig
-        /** Indexer endpoint settings. */
+        /** Primary indexer endpoint settings. */
         indexer: SdkEndpointConfig
+        /** Indexer endpoints tried in order after the primary fails. */
+        indexerFallbacks?: readonly SdkEndpointConfig[]
         /** Registry app id (the campaign registry). */
         registryAppId: bigint
         /** ClaimsVault app id (pledge pool + refunds). */
@@ -2235,6 +2237,10 @@ events:
     name: indexer.health-failed
     level: debug
     kind: span
+  - key: indexerRotated
+    name: indexer.rotated
+    level: warn
+    kind: detail
   - key: indexerReplay
     name: indexer.replay
     level: debug

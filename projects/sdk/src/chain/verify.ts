@@ -45,7 +45,7 @@ export function verifyDeployment(): Promise<void> {
     readLog.skip('no-registry')
     return Promise.resolve()
   }
-  return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId }, async () => {
+  return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId, source: 'algod' }, async () => {
     if (vaultAppId === 0n) {
       throw SdkError.fromCode(REGISTRY_CODES.vaultMismatch, 'this SDK is configured without a vault', {
         operation: VERIFY_DEPLOYMENT.name,

@@ -56,7 +56,7 @@ export function vaultAddress(): string {
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
   const readLog = startRead(FETCH_VAULT_BOX, { appId })
-  const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing }, async () => {
+  const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing, source: 'algod' }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
@@ -114,7 +114,7 @@ export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxV
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
   const { algorand, vaultAppId } = getSdkConfig()
   const readLog = startRead(FETCH_VAULT_CONFIG)
-  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId }, async () => {
+  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId, source: 'algod' }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     // One getAll read: registry, window, and sweep target travel together.
     const { registry: registryAppId, refundWindow: window, sweepTarget } = await vaultClient.state.global.getAll()
