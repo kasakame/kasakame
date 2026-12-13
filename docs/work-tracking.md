@@ -10,6 +10,10 @@ gh project view 1 --owner kasakame --format json --jq .readme
 
 Create an issue for any change that needs a pull request. Edit project views, fields, and descriptions directly in the project UI.
 
+### Acceptance criteria
+
+The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its changes bullets name the files that satisfy each criterion and end with the docs updated. Decisions live on the issue; the PR links to them.
+
 ### Script
 
 Run from the repository root (Node 24 type stripping; pass `--help` on any script under `projects/utils/work-tracking/`):

@@ -10,6 +10,14 @@ Use `git-workflow` for generic git/PR steps. This skill holds KasaKame project I
 - **Creating or reading issues** (templates, `create-issue.ts` flags, GraphQL query): read [`issues.md`](issues.md).
 - **Full work-tracking rules and automation:** [`docs/work-tracking.md`](../../../docs/work-tracking.md).
 
+## Working loop
+
+1. Read the issue acceptance criteria, `.github/pull_request_template.md`, and the owning docs from `AGENTS.md` (plus any touched package `README.md`).
+2. Before the first edit, write a short plan table: `Criterion | Files (reused helper?) | Tests & lane | Owning docs, README & configs`.
+3. Branch (`gh issue develop`), implement, and keep the plan current as the diff changes.
+4. Run `code-review` against `main` before proposing the commit, and fix what it finds.
+5. Run the local gate, then propose the commit and open the PR with the template filled from the plan.
+
 ## Repository facts
 
 - **Remote / branch / gate:** `kasakame/kasakame`, default branch `main`, required check `Gate` (from `build-and-test`), squash merge only.
@@ -48,6 +56,7 @@ gh issue develop <N> --repo kasakame/kasakame --base main --name <type>/<N>-<slu
 - **PR title:** `<type>(<scope>): <summary>` (or `<type>: <summary>` across areas), at most 72 characters.
 - **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Changes`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
 - One issue per PR; wait for explicit approval before committing, pushing, or merging.
+- **One concern per branch:** structural moves, process/docs changes, and behavior changes do not share a branch.
 
 ## Local gate
 
