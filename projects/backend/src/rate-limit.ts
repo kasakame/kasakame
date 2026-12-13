@@ -92,6 +92,7 @@ function createKeyRateLimitHook(
     const window = windows.get(key)
     if (window === undefined || now >= window.resetAt) {
       if (windows.size >= maxTracked) {
+        // shortcut: a host cycling more than 10k live IPv6 /64s resets the oldest bucket; the global daily cap bounds the damage.
         const oldest = windows.keys().next().value
         /* v8 ignore next - the map is non-empty when size reaches maxTracked. */
         if (oldest !== undefined) windows.delete(oldest)

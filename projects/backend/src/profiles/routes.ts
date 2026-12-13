@@ -11,6 +11,13 @@ import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSetting
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: FastifyInstance): void {
+  // Fresh windows per route: each limiter hook closes over its own state.
+  const ownerGuards = () => [
+    createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
+    authenticate,
+    createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
+  ]
+
   app.get<{ Querystring: { address: unknown } }>('/profiles', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const { address } = request.query
     if (typeof address !== 'string' || !algosdk.isValidAddress(address)) {
@@ -29,11 +36,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
   app.get(
     '/profiles/me',
     {
-      onRequest: [
-        createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
-        authenticate,
-        createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
-      ],
+      onRequest: ownerGuards(),
     },
     async (request, reply) => {
       const profile = await getProfile(authenticatedAddress(request))
@@ -48,11 +51,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
   app.put(
     '/profiles',
     {
-      onRequest: [
-        createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
-        authenticate,
-        createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
-      ],
+      onRequest: ownerGuards(),
     },
     async (request, reply) => {
       try {
@@ -66,11 +65,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
   app.get(
     '/settings',
     {
-      onRequest: [
-        createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
-        authenticate,
-        createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
-      ],
+      onRequest: ownerGuards(),
     },
     async (request) => {
       return getSettings(authenticatedAddress(request))
@@ -80,11 +75,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
   app.put(
     '/settings',
     {
-      onRequest: [
-        createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
-        authenticate,
-        createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
-      ],
+      onRequest: ownerGuards(),
     },
     async (request, reply) => {
       try {
