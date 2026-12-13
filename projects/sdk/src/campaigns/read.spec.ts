@@ -132,8 +132,9 @@ describe('listCampaigns', () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
 
-    const { campaigns } = await listCampaigns()
+    const { campaigns, truncated } = await listCampaigns()
     expect(campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
+    expect(truncated).toBe(false)
     expect(indexerMock.searchForApplications).not.toHaveBeenCalled()
   })
 
@@ -300,9 +301,10 @@ describe('listCampaigns', () => {
       return builder
     })
 
-    await listCampaigns()
+    const { truncated } = await listCampaigns()
 
     expect(pages).toBe(10)
+    expect(truncated).toBe(true)
   })
 
   it('bounds registered lookups to sixteen in flight', async () => {
@@ -333,6 +335,8 @@ describe('listCampaigns', () => {
   })
 
   it('retries a rate-limited registered read with backoff', async () => {
+    const { error } = loggerMock
+    setSdkLogger(loggerMock)
     vi.useFakeTimers()
     try {
       indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
@@ -356,6 +360,7 @@ describe('listCampaigns', () => {
 
       expect(campaigns).toHaveLength(1)
       expect(attempts).toBe(2)
+      expect(error).not.toHaveBeenCalledWith('campaign.read.failed', expect.objectContaining({ appId: '42' }))
     } finally {
       vi.useRealTimers()
     }

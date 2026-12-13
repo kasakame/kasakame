@@ -95,8 +95,8 @@ projects/sdk/
     ├── operations.ts  Operation constants, OPERATIONS, operation types
     ├── errors.ts      SdkError, lookup table, matcher, classifier
     ├── campaigns/     decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-    ├── chain/         clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts,
-    │                  failure-log.ts, fees.ts, vault.ts, verify.ts
+    ├── chain/         clients.ts, bytes.ts, concurrency.ts, selectors.ts, clock.ts, indexer.ts,
+    │                  pages.ts, reads.ts, retry.ts, failure-log.ts, fees.ts, vault.ts, verify.ts
     ├── claim-tree/    tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts, indexer/
     ├── transactions/  submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts,
     │                  delete.ts, cleanup.ts, confirmation.ts, write-log.ts, index.ts

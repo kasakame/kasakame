@@ -1,5 +1,6 @@
 import type algosdk from 'algosdk'
 import { fetchChainTimestamp } from '../chain/clock.js'
+import { mapInChunks } from '../chain/concurrency.js'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { retryTransient } from '../chain/retry.js'
@@ -22,8 +23,6 @@ import { campaignFromApplication, campaignFromHeader } from './view.js'
 const APPLICATION_PAGE_LIMIT = 100
 // Unfiltered scans stop after a bounded number of pages so a public chain cannot hang the list.
 const WITHOUT_REGISTRY_MAX_PAGES = 10
-// Match block-replay chunking so registered reads cannot burst the indexer rate limit.
-const CAMPAIGN_LOOKUP_CHUNK = 16
 
 /** A registered campaign whose read failed while listing. */
 export interface CampaignReadFailure {
@@ -43,6 +42,8 @@ export interface CampaignListResult {
   nowSeconds: bigint
   /** Registered campaigns whose read failed. */
   failures: CampaignReadFailure[]
+  /** True when the registry-less application scan hit its page cap. */
+  truncated: boolean
 }
 
 /**
@@ -108,12 +109,14 @@ async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: strin
  * @param viewerAddress Connected wallet address, if any.
  * @returns The campaigns and the chain timestamp used to derive them.
  */
-async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint }> {
+async function listWithoutRegistry(
+  viewerAddress?: string,
+): Promise<{ campaigns: CampaignViewModel[]; nowSeconds: bigint; truncated: boolean }> {
   // No registry: fall back to scanning indexed applications for our global-state keys (no app-name filter exists); only viable on small chains (docs/frontend.md).
   const { indexer } = getSdkConfig().algorand.client
   const now = await fetchChainTimestamp()
   const applications: algosdk.indexerModels.Application[] = []
-  await eachPage(
+  const { truncated } = await eachPage(
     async (nextToken) => {
       let query = indexer.searchForApplications().limit(APPLICATION_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
@@ -132,7 +135,7 @@ async function listWithoutRegistry(viewerAddress?: string): Promise<{ campaigns:
     if (campaign === undefined) continue
     campaigns.push(await attachMyPledge(campaign, viewerAddress))
   }
-  return { campaigns, nowSeconds: now }
+  return { campaigns, nowSeconds: now, truncated }
 }
 
 /** A registered campaign read paired with its id, or the failure that replaced it. */
@@ -152,23 +155,14 @@ async function listRegistered(
   // Timestamp and registry are independent: fetch together so first paint waits on one round-trip, not two.
   const [now, registered] = await Promise.all([fetchChainTimestamp(), fetchRegisteredCampaignIds(registryId)])
   // One bad id must not blank the list: the per-id read logs its own failure and the readable campaigns stay.
-  const ids = [...registered]
-  const reads: CampaignRead[] = []
-  for (let index = 0; index < ids.length; index += CAMPAIGN_LOOKUP_CHUNK) {
-    const chunk = ids.slice(index, index + CAMPAIGN_LOOKUP_CHUNK)
-    reads.push(
-      ...(await Promise.all(
-        chunk.map(async (id) => {
-          try {
-            return { id, campaign: await retryTransient(() => fetchCampaign(id, now, viewerAddress)) }
-          } catch (error) {
-            if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
-            return { id, failure: readFailure(id, error) }
-          }
-        }),
-      )),
-    )
-  }
+  const reads = await mapInChunks([...registered], async (id): Promise<CampaignRead> => {
+    try {
+      return { id, campaign: await fetchCampaign(id, now, viewerAddress) }
+    } catch (error) {
+      if (error instanceof SdkError && error.type === 'lookup') return { id, campaign: undefined }
+      return { id, failure: readFailure(id, error) }
+    }
+  })
   const campaigns: CampaignViewModel[] = []
   const failures: CampaignReadFailure[] = []
   for (const entry of reads) {
@@ -178,7 +172,7 @@ async function listRegistered(
       campaigns.push(entry.campaign)
     }
   }
-  return { result: { campaigns, nowSeconds: now, failures }, registeredCount: registered.size }
+  return { result: { campaigns, nowSeconds: now, failures, truncated: false }, registeredCount: registered.size }
 }
 
 /**
@@ -192,8 +186,8 @@ export function listCampaigns(viewerAddress?: string): Promise<CampaignListResul
   return read({ operation: LIST_CAMPAIGNS }, async () => {
     const registryId = getSdkConfig().registryAppId
     if (registryId <= 0n) {
-      const { campaigns, nowSeconds } = await listWithoutRegistry(viewerAddress)
-      const result = { campaigns, nowSeconds, failures: [] }
+      const { campaigns, nowSeconds, truncated } = await listWithoutRegistry(viewerAddress)
+      const result = { campaigns, nowSeconds, failures: [], truncated }
       readLog.success({
         registryAppId: registryId.toString(),
         registeredCount: 0,
@@ -229,33 +223,31 @@ type CampaignLookup = { campaign: CampaignViewModel } | { missing: 'not-indexed'
  */
 export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel> {
   const readLog = startRead(FETCH_CAMPAIGN, { appId })
-  const lookup = await read(
-    { operation: FETCH_CAMPAIGN, appId, skip: LOOKUP_CODES.campaignNotFound },
-    async (): Promise<CampaignLookup> => {
-      // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
-      const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-      const app = response.application
-      if (!app) {
-        readLog.skip(LOOKUP_CODES.campaignNotIndexed)
-        return { missing: 'not-indexed' }
-      }
-      if (app.deleted === true) {
-        // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
-        const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
-        readLog.success({ deleted: campaign.deleted === true, status: campaign.status })
-        return { campaign }
-      }
+  const loadCampaign = async (): Promise<CampaignLookup> => {
+    // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
+    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+    const app = response.application
+    if (!app) {
+      readLog.skip(LOOKUP_CODES.campaignNotIndexed)
+      return { missing: 'not-indexed' }
+    }
+    if (app.deleted === true) {
+      // Global state is gone: recover from history so this agrees with what the deleted section of the list renders.
+      const campaign = campaignFromHeader(await headerFromApplication(app), nowSeconds)
+      readLog.success({ deleted: campaign.deleted === true, status: campaign.status })
+      return { campaign }
+    }
 
-      const campaign = campaignFromApplication(app, nowSeconds)
-      if (campaign === undefined) {
-        readLog.skip(LOOKUP_CODES.notACampaign)
-        return { missing: LOOKUP_CODES.notACampaign }
-      }
-      const withPledge = await attachMyPledge(campaign, viewerAddress)
-      readLog.success({ deleted: withPledge.deleted === true, status: withPledge.status })
-      return { campaign: withPledge }
-    },
-  )
+    const campaign = campaignFromApplication(app, nowSeconds)
+    if (campaign === undefined) {
+      readLog.skip(LOOKUP_CODES.notACampaign)
+      return { missing: LOOKUP_CODES.notACampaign }
+    }
+    const withPledge = await attachMyPledge(campaign, viewerAddress)
+    readLog.success({ deleted: withPledge.deleted === true, status: withPledge.status })
+    return { campaign: withPledge }
+  }
+  const lookup = await read({ operation: FETCH_CAMPAIGN, appId, skip: LOOKUP_CODES.campaignNotFound }, () => retryTransient(loadCampaign))
   if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN, LOOKUP_CODES.campaignNotFound, appId)
   if ('missing' in lookup) {
     throw lookupError(FETCH_CAMPAIGN, lookup.missing === 'not-indexed' ? LOOKUP_CODES.campaignNotIndexed : LOOKUP_CODES.notACampaign, appId)

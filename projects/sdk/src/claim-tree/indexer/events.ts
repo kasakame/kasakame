@@ -1,6 +1,7 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
+import { mapInChunks } from '../../chain/concurrency.js'
 import { eachPage } from '../../chain/pages.js'
 import { read, startRead } from '../../chain/reads.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
@@ -11,7 +12,7 @@ import { logEvent } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
 import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
-import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, emptyReplayStats, loadOnce, pledgeCache } from './cache.js'
+import { appCallCache, blockCache, emptyReplayStats, loadOnce, pledgeCache } from './cache.js'
 
 const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
@@ -176,29 +177,20 @@ function callsByRound(calls: algosdk.indexerModels.Transaction[]): RoundCalls[] 
  * @returns Rounds with their blocks.
  */
 async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: ReplayStats): Promise<RoundBlock[]> {
-  const withBlocks: RoundBlock[] = []
-  for (let index = 0; index < rounds.length; index += BLOCK_LOOKUP_CHUNK) {
-    const chunk = rounds.slice(index, index + BLOCK_LOOKUP_CHUNK)
-    withBlocks.push(
-      ...(await Promise.all(
-        chunk.map(async ([round, roundCalls]) => ({
-          round,
-          roundCalls,
-          block: await loadOnce(
-            blockCache,
-            round,
-            () => {
-              stats.blocks += 1
-              return indexer.lookupBlock(round).do()
-            },
-            'block',
-            stats,
-          ),
-        })),
-      )),
-    )
-  }
-  return withBlocks
+  return mapInChunks(rounds, async ([round, roundCalls]) => ({
+    round,
+    roundCalls,
+    block: await loadOnce(
+      blockCache,
+      round,
+      () => {
+        stats.blocks += 1
+        return indexer.lookupBlock(round).do()
+      },
+      'block',
+      stats,
+    ),
+  }))
 }
 
 /**

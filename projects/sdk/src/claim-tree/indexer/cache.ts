@@ -8,8 +8,6 @@ import type { PledgeEvent } from './events.js'
 export const appCallCache = new Map<bigint, Promise<algosdk.indexerModels.Transaction[]>>()
 export const pledgeCache = new Map<string, Promise<PledgeEvent[]>>()
 export const blockCache = new Map<bigint, Promise<{ transactions?: algosdk.indexerModels.Transaction[] }>>()
-// Keep concurrent block reads small enough that a large replay does not trip the indexer rate limit.
-export const BLOCK_LOOKUP_CHUNK = 16
 // Per-map count bound for memoized campaign histories, parsed pledges, and blocks.
 export const TREE_CACHE_MAX_ENTRIES = 32
 

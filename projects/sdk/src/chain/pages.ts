@@ -18,12 +18,13 @@ export interface PageOptions {
  * @param fetchPage Fetch one page, optionally continuing from a token.
  * @param visit Called once per page in order.
  * @param options Optional page bound.
+ * @returns Whether the page cap stopped the walk.
  */
 export async function eachPage<T>(
   fetchPage: (nextToken: string | undefined) => Promise<Page<T>>,
   visit: (items: T[]) => void | Promise<void>,
   options: PageOptions = {},
-): Promise<void> {
+): Promise<{ truncated: boolean }> {
   let nextToken: string | undefined
   let pages = 0
   const seen = new Set<string>()
@@ -33,8 +34,8 @@ export async function eachPage<T>(
     pages += 1
     await visit(page.items)
     const token = page.nextToken
-    if (token === undefined || token === '' || seen.has(token)) return
-    if (options.maxPages !== undefined && pages >= options.maxPages) return
+    if (token === undefined || token === '' || seen.has(token)) return { truncated: false }
+    if (options.maxPages !== undefined && pages >= options.maxPages) return { truncated: true }
     seen.add(token)
     nextToken = token
   }
