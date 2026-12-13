@@ -67,10 +67,11 @@ export function verifyDeployment(): Promise<void> {
         ? SdkError.fromType(classified.type, message, context)
         : SdkError.fromCode(classified.code, message, context)
     }
-    if (registryVault !== vaultAppId) {
+    // The Registry vault is 0 until bindVault; creating before that bind stays a supported recovery path.
+    if (registryVault !== undefined && registryVault !== 0n && registryVault !== vaultAppId) {
       throw SdkError.fromCode(
         REGISTRY_CODES.vaultMismatch,
-        `the Registry binds vault ${registryVault === undefined ? 'missing' : registryVault.toString()}, but this SDK is configured for vault ${vaultAppId.toString()}`,
+        `the Registry binds vault ${registryVault.toString()}, but this SDK is configured for vault ${vaultAppId.toString()}`,
         { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
       )
     }

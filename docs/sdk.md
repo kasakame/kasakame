@@ -43,7 +43,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
 | `fetchVaultBox` | `VaultBoxView` | Throws `lookup` (`vault-box-missing`); wrong byte length throws `state` (`invalid-box`) |
 | `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Reads all three vault globals in one `getAll`; throws `state` when any is missing |
-| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch` or `vault-mismatch`) when the Registry expects another bundle or vault |
+| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch` or `vault-mismatch`) when the Registry expects another bundle or is bound to another vault |
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
@@ -82,7 +82,7 @@ Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/
 | `wallet` | Wallet rejected or dismissed signing (`WALLET_CODES`) | `warn` |
 | `session` | Wallet session missing, expired, or disconnected (`SESSION_CODES`) | `warn` |
 | `network` | Node/indexer unreachable, timeout, rate-limited, or server error (`NETWORK_CODES`) | `error` |
-| `registry` | Registry expects another Campaign program hash or binds another vault (`REGISTRY_CODES`) | `error` |
+| `registry` | Registry expects another Campaign program hash or is bound to another vault (`REGISTRY_CODES`) | `error` |
 | `state` | Missing or malformed on-chain state, including torn indexer block replays (`STATE_CODES` or codeless) | `error` |
 | `unknown` | Unclassified failure (codeless) | `error` |
 

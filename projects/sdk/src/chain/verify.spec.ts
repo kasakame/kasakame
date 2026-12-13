@@ -54,10 +54,16 @@ describe('verifyDeployment', () => {
     })
   })
 
-  it('verifyDeployment treats a missing Registry vault as a mismatch', async () => {
+  it('verifyDeployment allows a Registry that is not bound to a vault', async () => {
+    fixtures.registryVaultMock.mockResolvedValue(0n)
+
+    await expect(verifyDeployment()).resolves.toBeUndefined()
+  })
+
+  it('verifyDeployment allows a missing Registry vault', async () => {
     fixtures.registryVaultMock.mockResolvedValue(undefined)
 
-    await expect(verifyDeployment()).rejects.toThrow(/binds vault missing/u)
+    await expect(verifyDeployment()).resolves.toBeUndefined()
   })
 
   it('verifyDeployment treats a missing Registry hash as a mismatch', async () => {
