@@ -7,10 +7,11 @@ import { logEvent } from '../runtime/log.js'
 
 // Box name and ARC-4 prefix sizes.
 const BOX_NAME_BYTES = 9
-const APP_ID_BYTES = 8
 const BITS_PER_BYTE = 8
-const BITS_PER_BYTE_BIG = 8n
 const UINT16_BYTES = 2
+// Creator address keys and the claim-tree root are both 32 bytes.
+const FIXED_BYTES = 32
+const UINT64_BYTES = 8
 
 /**
  * Decode a box name carrying an 8-byte big-endian app id after a single-byte prefix.
@@ -24,12 +25,7 @@ export function decodeBoxAppId(name: Uint8Array, prefix: number): bigint | undef
     logEvent(EVENTS.campaignDecodeInvalidBox, { nameHex: bytesToHex(name), prefix })
     return undefined
   }
-  let id = 0n
-  for (let i = 1; i <= APP_ID_BYTES; i++) {
-    /* v8 ignore next */
-    id = (id << BITS_PER_BYTE_BIG) | BigInt(name[i] ?? 0)
-  }
-  return id
+  return u64beDecode(name.subarray(1))
 }
 
 /** The global-state key names this contract materialises. */
@@ -41,13 +37,36 @@ function decodeKey(keyBytes: Uint8Array): string {
   return utf8.decode(keyBytes)
 }
 
+// Indexer TealValue types: 1 = bytes, 2 = uint.
+const TEAL_BYTES = 1
+const TEAL_UINT = 2
+
 /**
- * Extract the contract's global state from an indexer `Application`; unknown keys are ignored so other apps are safely filtered out.
+ * A teal value's bytes only when it really holds bytes; uint entries can carry an empty bytes array.
  *
- * @param app Indexer application with the campaign's global state.
- * @returns Decoded global-state values.
+ * @param value Indexer teal value.
+ * @returns The bytes payload, or undefined for a uint or malformed entry.
  */
-export function decodeGlobalState(app: algosdk.indexerModels.Application): {
+function bytesValue(value: algosdk.indexerModels.TealValue): Uint8Array | undefined {
+  return value.type === TEAL_BYTES && value.bytes instanceof Uint8Array ? value.bytes : undefined
+}
+
+/**
+ * A teal value's uint only when it really holds a uint.
+ *
+ * @param value Indexer teal value.
+ * @returns The uint payload, or undefined for a bytes or malformed entry.
+ */
+function uintValue(value: algosdk.indexerModels.TealValue): bigint | undefined {
+  return value.type === TEAL_UINT && typeof value.uint === 'bigint' ? value.uint : undefined
+}
+
+function isKnownKey(key: string): key is (typeof KNOWN_KEYS)[number] {
+  return (KNOWN_KEYS as readonly string[]).includes(key)
+}
+
+/** Campaign global state recovered from indexer values; malformed keys stay absent. */
+export interface DecodedGlobalState {
   creator?: string
   title?: string
   metadataUri?: string
@@ -57,45 +76,49 @@ export function decodeGlobalState(app: algosdk.indexerModels.Application): {
   status?: bigint
   root?: Uint8Array
   n?: bigint
-} {
-  const result: {
-    creator?: string
-    title?: string
-    metadataUri?: string
-    goal?: bigint
-    deadline?: bigint
-    raised?: bigint
-    status?: bigint
-    root?: Uint8Array
-    n?: bigint
-  } = {}
+}
 
+/**
+ * Apply one known global-state key, skipping a value whose type or length does not match the contract.
+ *
+ * @param state Accumulated state.
+ * @param key Known global-state key.
+ * @param value Indexer teal value.
+ */
+function applyStateValue(state: DecodedGlobalState, key: (typeof KNOWN_KEYS)[number], value: algosdk.indexerModels.TealValue): void {
+  if (key === 'creator') {
+    const bytes = bytesValue(value)
+    // encodeAddress throws unless the key is a 32-byte address.
+    if (bytes?.length === FIXED_BYTES) state.creator = encodeAddress(bytes)
+    return
+  }
+  if (key === 'title' || key === 'metadataUri') {
+    const bytes = bytesValue(value)
+    if (bytes !== undefined) state[key] = utf8.decode(bytes)
+    return
+  }
+  if (key === 'root') {
+    const bytes = bytesValue(value)
+    if (bytes?.length === FIXED_BYTES) state.root = bytes
+    return
+  }
+  const uint = uintValue(value)
+  if (uint !== undefined) state[key] = uint
+}
+
+/**
+ * Extract the contract's global state from an indexer `Application`; unknown keys are ignored so other apps are safely filtered out.
+ *
+ * @param app Indexer application with the campaign's global state.
+ * @returns Decoded global-state values.
+ */
+export function decodeGlobalState(app: algosdk.indexerModels.Application): DecodedGlobalState {
+  const state: DecodedGlobalState = {}
   for (const kv of app.params.globalState ?? []) {
     const key = decodeKey(kv.key)
-    if (!(KNOWN_KEYS as readonly string[]).includes(key)) continue
-
-    if (key === 'creator') {
-      result.creator = encodeAddress(kv.value.bytes)
-    } else if (key === 'title') {
-      result.title = utf8.decode(kv.value.bytes)
-    } else if (key === 'metadataUri') {
-      result.metadataUri = utf8.decode(kv.value.bytes)
-    } else if (key === 'goal') {
-      result.goal = kv.value.uint
-    } else if (key === 'deadline') {
-      result.deadline = kv.value.uint
-    } else if (key === 'raised') {
-      result.raised = kv.value.uint
-    } else if (key === 'status') {
-      result.status = kv.value.uint
-    } else if (key === 'root') {
-      result.root = kv.value.bytes
-    } else {
-      result.n = kv.value.uint
-    }
+    if (isKnownKey(key)) applyStateValue(state, key, kv.value)
   }
-
-  return result
+  return state
 }
 
 /** A live campaign's decoded global state. */
@@ -176,10 +199,34 @@ function readU16BE(bytes: Uint8Array, offset: number): number {
 }
 
 /**
+ * Decode one ARC-4 byte[] argument (2-byte length prefix plus payload).
+ *
+ * @param arg Encoded argument.
+ * @returns The decoded string, or undefined when the length prefix or payload is malformed.
+ */
+function decodeAbiBytes(arg: Uint8Array | undefined): string | undefined {
+  if (arg === undefined || arg.length < UINT16_BYTES) return undefined
+  const length = readU16BE(arg, 0)
+  if (UINT16_BYTES + length !== arg.length) return undefined
+  return utf8.decode(arg.subarray(UINT16_BYTES, UINT16_BYTES + length))
+}
+
+/**
+ * Decode one ARC-4 uint64 argument.
+ *
+ * @param arg Encoded argument.
+ * @returns The decoded value, or undefined when it is not exactly 8 bytes.
+ */
+function decodeAbiUint64(arg: Uint8Array | undefined): bigint | undefined {
+  if (arg?.length !== UINT64_BYTES) return undefined
+  return u64beDecode(arg)
+}
+
+/**
  * Decode the ARC-56 tuple args of Campaign.create (selector stripped): vault, title, metadataUri, goal, deadline; uint64s are 8 big-endian bytes, byte[]s carry a 2-byte length prefix.
  *
  * @param args Application call args with the 4-byte method selector already removed.
- * @returns The decoded title, metadata URI, goal and deadline.
+ * @returns The decoded title, metadata URI, goal and deadline, or empty values when an argument is malformed.
  */
 export function decodeCreateArgs(args: Uint8Array[]): {
   title: string
@@ -189,16 +236,12 @@ export function decodeCreateArgs(args: Uint8Array[]): {
 } {
   // args[0] = vault (uint64); not needed in the header.
   const [, titleArg, metadataUriArg, goalArg, deadlineArg] = args
-  /* v8 ignore next - args.length >= 5 is guaranteed by the caller, so the fallback is unreachable */
-  if (titleArg === undefined || metadataUriArg === undefined || goalArg === undefined || deadlineArg === undefined) {
+  const title = decodeAbiBytes(titleArg)
+  const metadataUri = decodeAbiBytes(metadataUriArg)
+  const goal = decodeAbiUint64(goalArg)
+  const deadline = decodeAbiUint64(deadlineArg)
+  if (title === undefined || metadataUri === undefined || goal === undefined || deadline === undefined) {
     return { title: '', metadataUri: '', goal: 0n, deadline: 0n }
   }
-  const titleLen = readU16BE(titleArg, 0)
-  const uriLen = readU16BE(metadataUriArg, 0)
-  return {
-    title: utf8.decode(titleArg.slice(UINT16_BYTES, UINT16_BYTES + titleLen)),
-    metadataUri: utf8.decode(metadataUriArg.slice(UINT16_BYTES, UINT16_BYTES + uriLen)),
-    goal: u64beDecode(goalArg),
-    deadline: u64beDecode(deadlineArg),
-  }
+  return { title, metadataUri, goal, deadline }
 }

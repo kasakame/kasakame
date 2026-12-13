@@ -11,6 +11,7 @@ import {
   SELECTOR_VAULT_NOTIFY_DELETE,
   SELECTOR_VAULT_PAY_CLAIM,
   SELECTOR_VAULT_REFUND,
+  selectorOf,
 } from './selectors.js'
 
 vi.unmock('../generated/CampaignClient.js')
@@ -43,5 +44,12 @@ describe('tree selectors', () => {
     expect(selectorFor(vaultSpec, 'refund')).toBe(SELECTOR_VAULT_REFUND)
     expect(selectorFor(vaultSpec, 'payClaim')).toBe(SELECTOR_VAULT_PAY_CLAIM)
     expect(selectorFor(vaultSpec, 'notifyDelete')).toBe(SELECTOR_VAULT_NOTIFY_DELETE)
+  })
+
+  it('reads the selector prefix or returns undefined', () => {
+    expect(selectorOf(undefined)).toBeUndefined()
+    expect(selectorOf([])).toBeUndefined()
+    expect(selectorOf([new Uint8Array([1, 2, 3])])).toBeUndefined()
+    expect(selectorOf([new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd, 0x01])])).toBe('aabbccdd')
   })
 })

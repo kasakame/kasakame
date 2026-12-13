@@ -61,6 +61,8 @@ export function hashPair(left: Uint8Array, right: Uint8Array): Uint8Array {
  * @returns The leaf value.
  */
 export function leafFor(backer: string, amount: bigint, txidHex: string): Uint8Array {
+  // A transaction id is a 32-byte hash; a short one would zero-pad the preimage and forge a different leaf.
+  if (!/^[\da-f]{64}$/iu.test(txidHex)) throw new Error(`txid must be 64 hex characters, got ${txidHex.length.toString()}`)
   const preimage = new Uint8Array(LEAF_DOMAIN_BYTES + HASH_BYTES + UINT64_BYTES + HASH_BYTES)
   preimage[0] = Number.parseInt(LEAF_DOMAIN_HEX, 16)
   preimage.set(decodeAddress(backer).publicKey, 1)

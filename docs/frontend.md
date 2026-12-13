@@ -11,7 +11,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency):
 | View | Content | Reads | Writes |
 | --- | --- | --- | --- |
 | **Browse** | Grid of Registry-registered campaigns + **Deleted campaigns** section for vault boxes still holding refunds | `listCampaigns`, Registry + vault boxes | — |
-| **Detail** | Campaign summary, progress bar, refund-window banner, per-pledge actions, creator delete | `fetchCampaign`, `fetchMyLeaves`, `fetchVaultBox` | `pledge`, `claim`, `refund`, `cancelPledge`, `deleteCampaign` |
+| **Detail** | Campaign summary, progress bar, refund-window banner, per-pledge actions, creator delete | `fetchCampaign`, `fetchMyLeaves`, `fetchVaultBoxOrUndefined` | `pledge`, `claim`, `refund`, `cancelPledge`, `deleteCampaign` |
 | **Create** | Title, cover image, story, category, goal (ALGO), end date/time | — | Backend pin → `createCampaign` (`create` + `register`) |
 | **My pledges** | Connected wallet's live pledges across active and deleted campaigns | `fetchCampaignIds`, headers, `fetchMyLeaves` | — |
 | **Account** | Profile (`Profile.tsx`) and notification settings (`Settings.tsx`) | Optional backend | Optional backend |

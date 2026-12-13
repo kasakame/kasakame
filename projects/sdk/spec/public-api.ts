@@ -19,6 +19,7 @@ export const PUBLIC_API = {
   clearTreeCache: 'helper',
   configureSdk: 'config',
   createLevelLogger: 'config',
+  fetchVaultBoxOrUndefined: 'helper',
   getCachedCampaigns: 'helper',
   isCreatorOnlyErrorCode: 'helper',
   refundOpUpIterations: 'helper',

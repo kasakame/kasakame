@@ -1,7 +1,7 @@
-import { settleOpen } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, settleOpen } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { readCampaign, requireAppId } from './shared/lookup.js'
-import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
+import { runVaultWrite, VAULT_BOX_STATUS_FAILED, VAULT_BOX_STATUS_OPEN } from './shared/vault.js'
 
 /**
  * Settle a failed campaign permissionlessly when its creator is gone, so backers refund through the vault; the campaign app must still exist.

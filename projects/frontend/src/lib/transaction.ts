@@ -8,7 +8,7 @@ export {
   createCampaign,
   deleteCampaign,
   fetchMyLeaves,
-  fetchVaultBox,
+  fetchVaultBoxOrUndefined,
   fetchVaultConfig,
   pledge,
   refund,

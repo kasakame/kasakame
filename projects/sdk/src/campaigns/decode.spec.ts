@@ -1,9 +1,9 @@
 import algosdk from 'algosdk'
 import { describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { appParams, campaignApp, kv, tealUint } from '../test/campaigns.js'
+import { appParams, campaignApp, kv, tealBytes, tealUint } from '../test/campaigns.js'
 import { loggerMock } from '../test/logger.js'
-import { campaignState, campaignStatusFromRaw, decodeGlobalState } from './decode.js'
+import { campaignState, campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
 
 const ZERO_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
@@ -40,6 +40,69 @@ describe('decodeGlobalState', () => {
       }),
     })
     expect(decodeGlobalState(app)).toStrictEqual({})
+  })
+
+  it('skips values whose type or length does not match the contract', () => {
+    const app = new algosdk.indexerModels.Application({
+      id: 1n,
+      params: appParams([
+        kv('creator', tealBytes(new Uint8Array(31))),
+        kv('title', tealUint(7n)),
+        kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://ok'))),
+        kv('goal', tealBytes(new Uint8Array(8))),
+        kv('root', tealBytes(new Uint8Array(16))),
+        kv('deadline', tealUint(2_000n)),
+      ]),
+    })
+
+    expect(decodeGlobalState(app)).toStrictEqual({ metadataUri: 'ipfs://ok', deadline: 2_000n })
+  })
+})
+
+describe('decodeCreateArgs', () => {
+  function args(overrides: { title?: Uint8Array; metadataUri?: Uint8Array; goal?: Uint8Array; deadline?: Uint8Array } = {}): Uint8Array[] {
+    return [
+      new Uint8Array(8),
+      overrides.title ?? new Uint8Array([0, 2, 0x68, 0x69]),
+      overrides.metadataUri ?? new Uint8Array([0, 2, 0x69, 0x70]),
+      overrides.goal ?? new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1]),
+      overrides.deadline ?? new Uint8Array([0, 0, 0, 0, 0, 0, 0, 2]),
+    ]
+  }
+
+  it('decodes title, metadata uri, goal, and deadline', () => {
+    expect(decodeCreateArgs(args())).toStrictEqual({ title: 'hi', metadataUri: 'ip', goal: 1n, deadline: 2n })
+  })
+
+  it('falls back to empty values when a dynamic argument has no length prefix', () => {
+    expect(decodeCreateArgs(args({ title: new Uint8Array([0]) }))).toStrictEqual({
+      title: '',
+      metadataUri: '',
+      goal: 0n,
+      deadline: 0n,
+    })
+  })
+
+  it('falls back to empty values when a dynamic argument is truncated', () => {
+    expect(decodeCreateArgs(args({ title: new Uint8Array([0, 5, 0x68]) }))).toStrictEqual({
+      title: '',
+      metadataUri: '',
+      goal: 0n,
+      deadline: 0n,
+    })
+  })
+
+  it('falls back to empty values when a uint64 argument is not eight bytes', () => {
+    expect(decodeCreateArgs(args({ goal: new Uint8Array(7) }))).toStrictEqual({
+      title: '',
+      metadataUri: '',
+      goal: 0n,
+      deadline: 0n,
+    })
+  })
+
+  it('falls back to empty values when an argument is missing', () => {
+    expect(decodeCreateArgs([new Uint8Array(8)])).toStrictEqual({ title: '', metadataUri: '', goal: 0n, deadline: 0n })
   })
 })
 

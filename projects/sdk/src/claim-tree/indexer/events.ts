@@ -4,7 +4,7 @@ import { u64beDecode } from '../../chain/bytes.js'
 import { mapInChunks } from '../../chain/concurrency.js'
 import { eachPage } from '../../chain/pages.js'
 import { read, startRead } from '../../chain/reads.js'
-import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
+import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND, selectorOf } from '../../chain/selectors.js'
 import { EVENTS } from '../../events.js'
 import { FETCH_PLEDGES, FETCH_SPENDS } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
@@ -14,7 +14,6 @@ import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
 import { appCallCache, blockCache, emptyReplayStats, loadOnce, pledgeCache } from './cache.js'
 
-const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
 
 /** A confirmed pledge call with its paired payment, in chain order. */
@@ -33,18 +32,6 @@ export interface SpendEvent {
 export interface SpendOptions {
   /** Scan the vault from the campaign's first round for refunds that predate the campaign foreign-app reference; defaults to true. */
   vaultFallback?: boolean
-}
-
-/**
- * Method selector (first 4 bytes, hex) of an app call's args.
- *
- * @param args Application args, selector first.
- * @returns The selector hex, or undefined when absent.
- */
-function selectorOf(args: Uint8Array[] | undefined): string | undefined {
-  const first = args?.[0]
-  if (!first || first.length < SELECTOR_BYTES) return undefined
-  return bytesToHex(first.subarray(0, SELECTOR_BYTES))
 }
 
 /**

@@ -1,6 +1,6 @@
 import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type { VaultBoxView, WalletSession, WriteConfirmation } from '@kasakame/sdk'
-import { LOOKUP_CODES, SdkError, fetchVaultBox, refundWindowEndsAt } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, refundWindowEndsAt } from '@kasakame/sdk'
 import type { CommandContext } from '../context.js'
 import type { RefundState } from './format.js'
 import { announceSubmit, printConfirmation } from './format.js'
@@ -8,21 +8,6 @@ import { announceSubmit, printConfirmation } from './format.js'
 export const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
 export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 export const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
-
-/**
- * Read a campaign's vault box, treating a missing box as undefined.
- *
- * @param appId Campaign application id.
- * @returns The box, or undefined when the vault has none.
- */
-export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxView | undefined> {
-  try {
-    return await fetchVaultBox(appId)
-  } catch (error) {
-    if (error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing) return undefined
-    throw error
-  }
-}
 
 /**
  * The refund window end when it has already passed, or undefined while refunds remain open.
