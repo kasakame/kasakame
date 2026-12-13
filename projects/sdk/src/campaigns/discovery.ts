@@ -1,5 +1,6 @@
 import { REGISTRY_BOX_PREFIX, VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { RegistryClient } from '../chain/clients.js'
+import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { LOOKUP_CODES } from '../codes.js'
 import { EVENTS } from '../events.js'
@@ -23,37 +24,56 @@ export function fetchRegisteredCampaignIds(registryId: bigint): Promise<Set<bigi
   return read({ operation: FETCH_REGISTERED_CAMPAIGN_IDS, appId: registryId }, () => loadRegisteredCampaignIds(registryId))
 }
 
-async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
+/** One app-box scan: decoded ids plus the counters both callers log. */
+interface BoxScan {
+  ids: Set<bigint>
+  pages: number
+  boxes: number
+  decoded: number
+}
+
+/**
+ * Scan every application box of one app, decoding ids with a one-byte prefix.
+ *
+ * @param appId Application id to scan.
+ * @param prefixByte Box-name prefix byte.
+ * @returns Decoded ids and scan counters.
+ */
+async function scanBoxIds(appId: bigint, prefixByte: number): Promise<BoxScan> {
   const { indexer } = getSdkConfig().algorand.client
-  const readLog = startRead(FETCH_REGISTERED_CAMPAIGN_IDS)
-  const registered = new Set<bigint>()
-  let pages = 0
-  let boxesRead = 0
-  let decoded = 0
-  let nextToken: string | undefined
-  do {
-    let query = indexer.searchForApplicationBoxes(registryId).limit(INDEXER_PAGE_LIMIT)
-    if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const { boxes, nextToken: token } = await query.do()
-    pages += 1
-    boxesRead += boxes.length
-    for (const box of boxes) {
-      // Box name: 'r' (1 byte) + the campaign app id (8 bytes, big-endian).
-      const id = decodeBoxAppId(box.name, REGISTRATION_BOX_PREFIX_BYTE)
-      if (id !== undefined) {
-        registered.add(id)
-        decoded += 1
+  const scan: BoxScan = { ids: new Set<bigint>(), pages: 0, boxes: 0, decoded: 0 }
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer.searchForApplicationBoxes(appId).limit(INDEXER_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const { boxes, nextToken: token } = await query.do()
+      scan.pages += 1
+      return { items: boxes, nextToken: token }
+    },
+    (boxes) => {
+      scan.boxes += boxes.length
+      for (const box of boxes) {
+        const id = decodeBoxAppId(box.name, prefixByte)
+        if (id !== undefined) {
+          scan.ids.add(id)
+          scan.decoded += 1
+        }
       }
-    }
-    nextToken = token
-  } while (nextToken !== undefined)
+    },
+  )
+  return scan
+}
+
+async function loadRegisteredCampaignIds(registryId: bigint): Promise<Set<bigint>> {
+  const readLog = startRead(FETCH_REGISTERED_CAMPAIGN_IDS)
+  const scan = await scanBoxIds(registryId, REGISTRATION_BOX_PREFIX_BYTE)
   readLog.success({
     registryAppId: registryId.toString(),
-    pages,
-    boxes: boxesRead,
-    decoded,
+    pages: scan.pages,
+    boxes: scan.boxes,
+    decoded: scan.decoded,
   })
-  return registered
+  return scan.ids
 }
 
 /**
@@ -86,37 +106,16 @@ export async function isRegistered(appId: bigint): Promise<boolean> {
  * @returns Campaign app ids with a vault box.
  */
 async function fetchVaultCampaignIds(vaultId: bigint): Promise<Set<bigint>> {
-  const { indexer } = getSdkConfig().algorand.client
   const started = Date.now()
-  const vaulted = new Set<bigint>()
-  let pages = 0
-  let boxesRead = 0
-  let decoded = 0
-  let nextToken: string | undefined
-  do {
-    let query = indexer.searchForApplicationBoxes(vaultId).limit(INDEXER_PAGE_LIMIT)
-    if (nextToken !== undefined) query = query.nextToken(nextToken)
-    const { boxes, nextToken: token } = await query.do()
-    pages += 1
-    boxesRead += boxes.length
-    for (const box of boxes) {
-      // Box name: 'c' (1 byte) + the campaign app id (8 bytes, big-endian).
-      const id = decodeBoxAppId(box.name, VAULT_BOX_PREFIX_BYTE)
-      if (id !== undefined) {
-        vaulted.add(id)
-        decoded += 1
-      }
-    }
-    nextToken = token
-  } while (nextToken !== undefined)
+  const scan = await scanBoxIds(vaultId, VAULT_BOX_PREFIX_BYTE)
   logEvent(EVENTS.vaultScan, {
     vaultAppId: vaultId.toString(),
-    pages,
-    boxes: boxesRead,
-    decoded,
+    pages: scan.pages,
+    boxes: scan.boxes,
+    decoded: scan.decoded,
     durationMs: Date.now() - started,
   })
-  return vaulted
+  return scan.ids
 }
 
 /**
