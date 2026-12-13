@@ -18,6 +18,8 @@ interface ImportMetaEnv {
 
   readonly VITE_BACKEND_URL: string
 
+  readonly VITE_IPFS_GATEWAY?: string
+
   readonly VITE_LOG_LEVEL?: string
 }
 

@@ -34,6 +34,7 @@ const CampaignImage = ({ metadataUri, title, className }: CampaignImageProps) =>
       src={displaySrc}
       alt={title}
       loading="lazy"
+      referrerPolicy="no-referrer"
       className={className}
       onError={() => {
         setBrokenSrc(src)

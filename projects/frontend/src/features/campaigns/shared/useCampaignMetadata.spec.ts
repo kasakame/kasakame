@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FetchResult } from '../../../test/fetch'
-import { mockFetch } from '../../../test/fetch'
+import { jsonResponse, mockFetch } from '../../../test/fetch'
 import { required } from '../../../test/required'
 import { useCampaignMetadata } from './useCampaignMetadata'
 
@@ -16,7 +16,7 @@ describe('useCampaignMetadata', () => {
       mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({ description: 'A story' }),
+        ...jsonResponse({ description: 'A story' }),
       }),
     )
     const { result } = renderHook(() => useCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'))
@@ -60,7 +60,14 @@ describe('useCampaignMetadata', () => {
     const { result, unmount } = renderHook(() => useCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'))
     unmount()
 
-    required(resolveFetch, 'fetch was not called')({ ok: true, json: () => Promise.resolve({ description: 'A story' }) })
+    required(
+      resolveFetch,
+      'fetch was not called',
+    )({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      ...jsonResponse({ description: 'A story' }),
+    })
     await new Promise((r) => {
       setTimeout(r, 0)
     })

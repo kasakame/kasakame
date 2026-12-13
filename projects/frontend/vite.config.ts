@@ -1,10 +1,25 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { createRequire } from 'node:module'
+import type { Plugin } from 'vite'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { injectCsp } from './src/utils/csp'
 
 const require = createRequire(import.meta.url)
+
+/**
+ * Inject the CSP meta into built HTML only; the React refresh preamble is inline in dev.
+ *
+ * @returns Vite plugin.
+ */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'kasakame-content-security-policy',
+    apply: 'build',
+    transformIndexHtml: injectCsp,
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -25,6 +40,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    contentSecurityPolicy(),
     nodePolyfills({
       globals: {
         Buffer: true,

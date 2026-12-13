@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mockFetch } from '../../../test/fetch'
+import { jsonResponse, mockFetch, textBody } from '../../../test/fetch'
 import { fetchCampaignMetadata, looksResolvable, parseCampaignMetadata, resolveImageSrc, resolveIpfsUri } from './metadata'
 
 describe('resolveIpfsUri', () => {
@@ -89,7 +89,7 @@ describe('fetchCampaignMetadata', () => {
     const fetchMock = mockFetch().mockResolvedValue({
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
+      ...jsonResponse({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
     })
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toStrictEqual({
@@ -98,9 +98,10 @@ describe('fetchCampaignMetadata', () => {
       image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
       category: undefined,
     })
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG',
-    )
+    const [call] = fetchMock.mock.calls
+    expect(call?.[0]).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')
+    expect(call?.[1]?.referrerPolicy).toBe('no-referrer')
+    expect(call?.[1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('returns null without fetching on blank URIs', async () => {
@@ -147,10 +148,74 @@ describe('fetchCampaignMetadata', () => {
       mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers(),
+        body: textBody('not json'),
         json: () => Promise.reject(new Error('not json')),
       }),
     )
     expect(await fetchCampaignMetadata('https://example.com/file.bin')).toBeNull()
+  })
+
+  it('rejects a declared oversized body without reading it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json', 'content-length': '262145' }),
+        ...jsonResponse({ name: 'Oversized' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+  })
+
+  it('stops reading a chunked body past the cap', async () => {
+    const oversized = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(262_144))
+        controller.enqueue(new Uint8Array(1))
+        controller.close()
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: oversized,
+        json: () => Promise.resolve({ name: 'Oversized' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+  })
+
+  it('rejects a response without a body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: null,
+        json: () => Promise.resolve({ name: 'No body' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+  })
+})
+
+describe('IPFS gateway configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('uses VITE_IPFS_GATEWAY and normalizes the trailing slash', () => {
+    vi.stubEnv('VITE_IPFS_GATEWAY', '  https://gateway.example/ipfs///  ')
+
+    expect(resolveIpfsUri('ipfs://QmExample/image.png')).toBe('https://gateway.example/ipfs/QmExample/image.png')
+  })
+
+  it('falls back to the default for a blank gateway', () => {
+    vi.stubEnv('VITE_IPFS_GATEWAY', '   ')
+
+    expect(resolveIpfsUri('ipfs://QmExample/image.png')).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmExample/image.png')
   })
 })
 
