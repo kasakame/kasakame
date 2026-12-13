@@ -42,8 +42,8 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable |
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
 | `fetchVaultBox` | `VaultBoxView` | Throws `lookup` (`vault-box-missing`); wrong byte length throws `state` (`invalid-box`) |
-| `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Throws `state` when any vault global is missing |
-| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch`) if Registry hash differs from `SPECS_VERSION` |
+| `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Reads all three vault globals in one `getAll`; throws `state` when any is missing |
+| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch` or `vault-mismatch`) when the Registry expects another bundle or is bound to another vault |
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
@@ -56,7 +56,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | --- | --- | --- |
 | `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
 | `registerCampaign` | `RegisterCampaignResult` | Retries registration for an existing app; returns `SkippedResult` (`no-registry` or `already-registered`) when no work is needed. |
-| `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. |
+| `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. `pledge` resolves an unconfigured Registry from the vault and rejects with `state` (`missing-registry`) when neither configures one. |
 | `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |
 | `claim` | `WriteConfirmation` | Pays creator `paidIn - paidOut`. |
 | `deleteCampaign` | `WriteConfirmation` | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if unconfigured; `unregister` no-ops if unregistered). |
@@ -82,7 +82,7 @@ Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/
 | `wallet` | Wallet rejected or dismissed signing (`WALLET_CODES`) | `warn` |
 | `session` | Wallet session missing, expired, or disconnected (`SESSION_CODES`) | `warn` |
 | `network` | Node/indexer unreachable, timeout, rate-limited, or server error (`NETWORK_CODES`) | `error` |
-| `registry` | Registry expects another Campaign program hash (`REGISTRY_CODES`) | `error` |
+| `registry` | Registry expects another Campaign program hash or is bound to another vault (`REGISTRY_CODES`) | `error` |
 | `state` | Missing or malformed on-chain state, including torn indexer block replays (`STATE_CODES` or codeless) | `error` |
 | `unknown` | Unclassified failure (codeless) | `error` |
 
@@ -94,10 +94,10 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 
 | Operation | Kind | Operation-specific families | Contract methods |
 | --- | --- | --- | --- |
-| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch | `Campaign.create`, `Registry.register` |
+| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch, vault-mismatch | `Campaign.create`, `Registry.register` |
 | `registerCampaign` | write | contract | `Registry.register` |
-| `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch | - |
-| `pledge` | write | contract | `Campaign.pledge`, `ClaimsVault.credit` |
+| `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch, vault-mismatch | - |
+| `pledge` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Campaign.pledge`, `ClaimsVault.credit` |
 | `cancelPledge` | write | contract | `Campaign.cancelPledge` |
 | `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
 | `claim` | write | contract | `Campaign.claim` |

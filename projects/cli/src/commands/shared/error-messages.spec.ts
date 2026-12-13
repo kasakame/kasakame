@@ -141,6 +141,7 @@ const FALLBACK_CODES: readonly string[] = [
   'vault-already-bound',
   'vault-box-missing',
   'vault-is-not-bound-to-this-registry',
+  'vault-mismatch',
   'vault-program-hash-must-be-32-bytes',
   'vault-program-hash-not-configured',
   'vault-refund-window-mismatch',

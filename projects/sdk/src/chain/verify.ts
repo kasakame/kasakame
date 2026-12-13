@@ -33,30 +33,47 @@ function campaignProgramHash(): Uint8Array {
 }
 
 /**
- * Verify that the configured Registry expects this SDK's Campaign program hash; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
+ * Verify that the configured Registry expects this SDK's Campaign program hash and vault; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
  *
- * @returns A promise that resolves when the Registry expects this bundle.
- * @throws {SdkError} When the Registry expects another bundle, or its hash cannot be read.
+ * @returns A promise that resolves when the Registry expects this bundle and vault.
+ * @throws {SdkError} When the Registry expects another bundle or vault, or its globals cannot be read.
  */
 export function verifyDeployment(): Promise<void> {
-  const { algorand, registryAppId } = getSdkConfig()
+  const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const readLog = startRead(VERIFY_DEPLOYMENT)
   if (registryAppId === 0n) {
     readLog.skip('no-registry')
     return Promise.resolve()
   }
   return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId }, async () => {
+    if (vaultAppId === 0n) {
+      throw SdkError.fromCode(REGISTRY_CODES.vaultMismatch, 'this SDK is configured without a vault', {
+        operation: VERIFY_DEPLOYMENT.name,
+        appId: registryAppId,
+      })
+    }
     let registryHash: Uint8Array | undefined
+    let registryVault: bigint | undefined
     try {
       const registry = new RegistryClient({ algorand, appId: registryAppId })
-      registryHash = (await registry.state.global.campaignProgramHash()).asByteArray()
+      const state = await registry.state.global.getAll()
+      registryHash = state.campaignProgramHash?.asByteArray()
+      registryVault = state.vault
     } catch (error) {
       const classified = classifyError(error, { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId })
-      const message = `could not read the Registry campaign program hash: ${classified.message}`
+      const message = `could not read the Registry global state: ${classified.message}`
       const context = { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId, cause: error, details: error }
       throw classified.code === undefined
         ? SdkError.fromType(classified.type, message, context)
         : SdkError.fromCode(classified.code, message, context)
+    }
+    // The Registry vault is 0 until bindVault; creating before that bind stays a supported recovery path.
+    if (registryVault !== undefined && registryVault !== 0n && registryVault !== vaultAppId) {
+      throw SdkError.fromCode(
+        REGISTRY_CODES.vaultMismatch,
+        `the Registry binds vault ${registryVault.toString()}, but this SDK is configured for vault ${vaultAppId.toString()}`,
+        { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
+      )
     }
     const expectedHash = campaignProgramHash()
     if (registryHash === undefined || bytesToHex(registryHash) !== bytesToHex(expectedHash)) {

@@ -1103,6 +1103,7 @@ exports:
     signature: |-
       export const REGISTRY_CODES = {
         hashMismatch: 'hash-mismatch',
+        vaultMismatch: 'vault-mismatch',
       } as const
     summary: Stable registry error code.
     tags: []
@@ -1466,12 +1467,12 @@ exports:
   - name: verifyDeployment
     kind: function
     signature: 'export function verifyDeployment(): Promise<void>'
-    summary: Verify that the configured Registry expects this SDK's Campaign program hash; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
+    summary: Verify that the configured Registry expects this SDK's Campaign program hash and vault; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
     tags:
       - name: returns
-        text: A promise that resolves when the Registry expects this bundle.
+        text: A promise that resolves when the Registry expects this bundle and vault.
       - name: throws
-        text: '{SdkError} When the Registry expects another bundle, or its hash cannot be read.'
+        text: '{SdkError} When the Registry expects another bundle or vault, or its globals cannot be read.'
     role: operation
   - name: waitForIndexerCatchUp
     kind: function
@@ -1561,6 +1562,7 @@ operations:
         - missing-bytecode
       registry:
         - hash-mismatch
+        - vault-mismatch
     contract:
       - contract: Campaign
         method: create
@@ -1613,6 +1615,7 @@ operations:
         - missing-bytecode
       registry:
         - hash-mismatch
+        - vault-mismatch
     contract: []
   - name: pledge
     kind: write
@@ -1634,7 +1637,11 @@ operations:
         name: pledge.proof-retry
         level: debug
         kind: lifecycle
-    errors: {}
+    errors:
+      state:
+        - missing-registry
+        - missing-refund-window
+        - missing-sweep-target
     contract:
       - contract: Campaign
         method: pledge

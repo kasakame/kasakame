@@ -41,6 +41,31 @@ describe('verifyDeployment', () => {
     )
   })
 
+  it('verifyDeployment rejects a Registry bound to another vault', async () => {
+    fixtures.registryVaultMock.mockResolvedValue(9_999n)
+
+    const failure = await verifyDeployment().catch((caught: unknown) => caught)
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({
+      type: 'registry',
+      code: 'vault-mismatch',
+      appId: 1_001n,
+      message: 'the Registry binds vault 9999, but this SDK is configured for vault 2002',
+    })
+  })
+
+  it('verifyDeployment allows a Registry that is not bound to a vault', async () => {
+    fixtures.registryVaultMock.mockResolvedValue(0n)
+
+    await expect(verifyDeployment()).resolves.toBeUndefined()
+  })
+
+  it('verifyDeployment allows a missing Registry vault', async () => {
+    fixtures.registryVaultMock.mockResolvedValue(undefined)
+
+    await expect(verifyDeployment()).resolves.toBeUndefined()
+  })
+
   it('verifyDeployment treats a missing Registry hash as a mismatch', async () => {
     fixtures.campaignProgramHashMock.mockReturnValue(undefined)
 
@@ -50,7 +75,7 @@ describe('verifyDeployment', () => {
   it('verifyDeployment wraps Registry read failures', async () => {
     fixtures.campaignProgramHashMock.mockRejectedValueOnce(new Error('registry unreachable'))
 
-    await expect(verifyDeployment()).rejects.toThrow('could not read the Registry campaign program hash: registry unreachable')
+    await expect(verifyDeployment()).rejects.toThrow('could not read the Registry global state: registry unreachable')
   })
 
   it('verifyDeployment classifies a read failure that carries a contract assert', async () => {
@@ -59,13 +84,20 @@ describe('verifyDeployment', () => {
     const error = await verifyDeployment().catch((caught: unknown) => caught)
     expect(error).toMatchObject({ type: 'contract', code: 'campaign-is-not-open' })
     assert(error instanceof Error)
-    expect(error.message).toContain('could not read the Registry campaign program hash:')
+    expect(error.message).toContain('could not read the Registry global state:')
   })
 
   it('verifyDeployment stringifies a non-Error Registry failure', async () => {
     fixtures.campaignProgramHashMock.mockRejectedValueOnce('offline')
 
-    await expect(verifyDeployment()).rejects.toThrow('could not read the Registry campaign program hash: offline')
+    await expect(verifyDeployment()).rejects.toThrow('could not read the Registry global state: offline')
+  })
+
+  it('verifyDeployment rejects a registry-only config without a vault', async () => {
+    configureTestSdk({ vaultAppId: 0n })
+
+    const failure = await verifyDeployment().catch((caught: unknown) => caught)
+    expect(failure).toMatchObject({ type: 'registry', code: 'vault-mismatch', message: 'this SDK is configured without a vault' })
   })
 
   it('verifyDeployment rejects a spec without bytecode', async () => {

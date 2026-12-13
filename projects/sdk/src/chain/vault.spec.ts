@@ -10,6 +10,7 @@ import {
   refundWindowMock,
   resetMocks,
   sweepTargetMock,
+  vaultGetAllMock,
   vaultRegistryMock,
 } from '../transactions/test-fixtures.js'
 import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
@@ -100,6 +101,7 @@ describe('vault helpers', () => {
     vaultRegistryMock.mockResolvedValue(1_001n)
 
     await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
+    expect(vaultGetAllMock).toHaveBeenCalledOnce()
     expect(debug).toHaveBeenCalledWith(
       'vault.config',
       expect.objectContaining({

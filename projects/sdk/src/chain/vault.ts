@@ -101,22 +101,20 @@ export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: big
   const readLog = startRead(FETCH_VAULT_CONFIG)
   return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
-    // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
-    const registryAppId = await vaultClient.state.global.registry()
+    // One getAll read: registry, window, and sweep target travel together.
+    const { registry: registryAppId, refundWindow: window, sweepTarget } = await vaultClient.state.global.getAll()
     if (registryAppId === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
         operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
-    const window = await vaultClient.state.global.refundWindow()
     if (window === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingRefundWindow, `vault ${vaultAppId.toString()} is missing refundWindow`, {
         operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
-    const sweepTarget = await vaultClient.state.global.sweepTarget()
     if (sweepTarget === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingSweepTarget, `vault ${vaultAppId.toString()} is missing sweepTarget`, {
         operation: FETCH_VAULT_CONFIG.name,
