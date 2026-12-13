@@ -12,11 +12,11 @@ Use `git-workflow` for generic git/PR steps. This skill holds KasaKame project I
 
 ## Working loop
 
-1. Read the issue acceptance criteria and `.github/pull_request_template.md`.
-2. List each criterion with the file, test, verification lane, and doc it will touch.
-3. Branch, implement, and keep that list current as the diff changes.
-4. Read `git diff main...HEAD` cold before proposing the commit; every changes bullet must cover a criterion and name its files, and the docs bullet must be present.
-5. Run the local gate, then open the PR with the template filled from the list.
+1. Read the issue acceptance criteria, `.github/pull_request_template.md`, and the owning docs from `AGENTS.md` (plus any touched package `README.md`).
+2. Before the first edit, write a short plan table: `Criterion | Files (reused helper?) | Tests & lane | Owning docs, README & configs`.
+3. Branch (`gh issue develop`), implement, and keep the plan current as the diff changes.
+4. Run `code-review` against `main` before proposing the commit, and fix what it finds.
+5. Run the local gate, then propose the commit and open the PR with the template filled from the plan.
 
 ## Repository facts
 
