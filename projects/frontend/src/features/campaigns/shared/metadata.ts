@@ -1,11 +1,30 @@
+import { appEnv } from '../../../utils/env'
 import { isRecord } from '../../../utils/isRecord'
 
 /**
  * Off-chain campaign metadata (ARC-3-style JSON) pointed to by the 128-byte on-chain `metadataUri`; every field is optional and `image` must be an `ipfs://` URI.
  */
 
-// Public gateway for `ipfs://` URIs: the demo Pinata dedicated gateway, since public gateway.pinata.cloud misses our pins and ipfs.io shut down in September 2026.
-const IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
+// Pinata dedicated gateway by default: public gateway.pinata.cloud misses our pins and ipfs.io shut down in September 2026.
+const DEFAULT_IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
+const METADATA_TIMEOUT_MS = 10_000
+const MAX_METADATA_BYTES = 262_144
+
+/**
+ * Normalize a configured gateway to one trailing slash.
+ *
+ * @param value The configured gateway.
+ * @returns The gateway, or undefined when unset.
+ */
+function normalizeGateway(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  if (trimmed === undefined || trimmed === '') return undefined
+  return `${trimmed.replace(/\/+$/u, '')}/`
+}
+
+function ipfsGateway(): string {
+  return normalizeGateway(appEnv().VITE_IPFS_GATEWAY) ?? DEFAULT_IPFS_GATEWAY
+}
 
 export interface CampaignMetadata {
   name?: string | undefined
@@ -43,7 +62,7 @@ export function resolveIpfsUri(uri: string): string | null {
   if (isIpfsUri(trimmed)) {
     const rest = trimmed.slice(IPFS_PREFIX.length)
     if (!isSafeIpfsPath(rest)) return null
-    return `${IPFS_GATEWAY}${rest}`
+    return `${ipfsGateway()}${rest}`
   }
   try {
     return new URL(trimmed).protocol === HTTPS_PROTOCOL ? trimmed : null
@@ -74,6 +93,38 @@ export function parseCampaignMetadata(json: unknown): CampaignMetadata | null {
 }
 
 /**
+ * Read a JSON body within the byte cap.
+ *
+ * @param response Fetch response.
+ * @returns Parsed JSON, or null when the body is missing or over the cap.
+ */
+async function readCappedJson(response: Response): Promise<unknown> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > MAX_METADATA_BYTES) return null
+  if (response.body === null) return null
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_METADATA_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+}
+
+/**
  * Fetch and parse the metadata blob; null on blank/unresolvable URIs and any failure, while raw image bytes become a synthetic `{ image }`.
  *
  * @param uri The `metadataUri` pointer.
@@ -83,10 +134,13 @@ export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetada
   const resolved = resolveIpfsUri(uri)
   if (resolved === null || !looksResolvable(uri)) return null
   try {
-    const response = await fetch(resolved)
+    const response = await fetch(resolved, {
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
+    })
     if (!response.ok) return null
     if ((response.headers.get('content-type') ?? '').startsWith('image/')) return { image: uri }
-    return parseCampaignMetadata((await response.json()) as unknown)
+    return parseCampaignMetadata(await readCappedJson(response))
   } catch {
     return null
   }
