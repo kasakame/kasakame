@@ -1,9 +1,17 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticate } from '../auth/token.ts'
 import { isCid } from '../cid.ts'
-import { authenticatedAddress, HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../http.ts'
+import {
+  authenticatedAddress,
+  HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
+  HTTP_FORBIDDEN,
+  HTTP_INTERNAL_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+} from '../http.ts'
 import { createIpRateLimitHook, createWalletRateLimitHook, UPLOAD_RATE_MESSAGE, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
+import { isAddressBlocked } from './abuse.ts'
 import { coverFilename, processCover } from './cover.ts'
 import { pinImage, pinJson, PinningError, safeFilename } from './pinata.ts'
 import { remainingUploadBytes, reserveUpload } from './quota.ts'
@@ -72,6 +80,18 @@ function parseMetadataBody(body: Record<string, unknown>): Record<string, string
 }
 
 /**
+ * Reject uploads from blocked addresses after authentication.
+ *
+ * @param request Incoming request.
+ * @param reply Outgoing reply.
+ */
+async function rejectBlockedAddress(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (await isAddressBlocked(authenticatedAddress(request))) {
+    await reply.code(HTTP_FORBIDDEN).send({ error: 'uploads are disabled for this address' })
+  }
+}
+
+/**
  * Reserve the upload against the caller's daily budget, replying 429 when it does not fit.
  *
  * @param request Incoming request.
@@ -109,7 +129,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated (Pinata quota); the image/* parser above only runs for that content type.
   app.post<{ Body: Uint8Array<ArrayBuffer>; Querystring: { filename?: unknown } }>(
     '/uploads',
-    { onRequest: [limitUploadsByIp, authenticate, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
+    { onRequest: [limitUploadsByIp, authenticate, rejectBlockedAddress, limitUploads], bodyLimit: MAX_UPLOAD_BYTES },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'an image body is required' })
@@ -144,7 +164,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
   // Authenticated: pinning spends the platform's Pinata quota.
   app.post<{ Body: { name: unknown; description: unknown; image: unknown; category: unknown } }>(
     '/uploads/metadata',
-    { onRequest: [limitUploadsByIp, authenticate, limitUploads] },
+    { onRequest: [limitUploadsByIp, authenticate, rejectBlockedAddress, limitUploads] },
     async (request, reply) => {
       const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
       const metadata = parseMetadataBody(body)

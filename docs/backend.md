@@ -45,12 +45,33 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
+- **Blocked addresses:** both upload routes reject an address listed in `blocked_addresses` with `403` after authentication, before any quota is spent.
+
+## Abuse takedown
+
+Block an uploader and unpin their CIDs from Pinata with one operator command (needs `DATABASE_URL` and `PINATA_JWT`):
+
+```bash
+cd projects/backend
+npm run abuse:takedown -- --address <wallet> --reason "spam campaign" --cid <cid> [--cid <cid> ...]
+```
+
+- The address is inserted into `blocked_addresses` before unpinning, so uploads stop immediately; the first reason is kept if the address is blocked again.
+- Each `--cid` is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned.
+- Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
+- The script prints `blocked <address>` and the per-CID outcome, and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
+- Verify the state and audit trail with:
+
+  ```sql
+  SELECT * FROM blocked_addresses WHERE address = '<wallet>';
+  SELECT cid, status, attempted_at FROM takedown_cids WHERE address = '<wallet>' ORDER BY attempted_at DESC;
+  ```
 
 ## Runtime resilience
 
 - **Postgres:** the pool sets a 5 s connection timeout and a 10 s statement timeout; idle client errors are logged to stderr instead of crashing the process. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
 - **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
-- **Pinata:** both pin calls time out after 30 s; upstream and timeout failures return `502`.
+- **Pinata:** every pin and unpin call times out after 30 s; pin failures return `502`.
 - **Logging and headers:** the request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Layout and verification
