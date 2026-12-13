@@ -1035,6 +1035,20 @@ exports:
       }
     summary: A confirmed pledge call with its paired payment, in chain order.
     tags: []
+  - name: pledgeGroup
+    kind: function
+    signature: 'export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]>'
+    summary: Build the pledge group without sending it; transactions come back unsigned with the session signer attached, and `pledge` is the build-and-send wrapper.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: param
+        text: session Wallet session holding the signer and address.
+      - name: param
+        text: amountMicroAlgos Pledge amount in microAlgos.
+      - name: returns
+        text: The unsigned group.
+    role: build
   - name: PledgeRecord
     kind: interface
     signature: |-
@@ -1062,6 +1076,20 @@ exports:
       - name: returns
         text: The confirmed transaction ids, round, position, and amount.
     role: operation
+  - name: refundGroup
+    kind: function
+    signature: 'export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]>'
+    summary: Build the refund group without sending it - unsigned transactions with the session signer attached; `refund` is the build-and-send wrapper.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: param
+        text: session Wallet session holding the signer and address.
+      - name: param
+        text: leaf The leaf to spend (from `fetchMyLeaves`).
+      - name: returns
+        text: The unsigned group.
+    role: build
   - name: refundOpUpIterations
     kind: function
     signature: 'export function refundOpUpIterations(n: bigint, k: bigint): number'

@@ -4,7 +4,7 @@ import * as ClaimTree from '../claim-tree/index.js'
 import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
@@ -108,6 +108,14 @@ describe('pledge and cancel', () => {
       appId: '9',
       txCount: 1,
     })
+  })
+
+  it('pledgeGroup throws a typed failure when the session is not configured', async () => {
+    resetTestSdk()
+
+    const failure = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured', operation: 'pledge', appId: 9n })
   })
 
   it('resolves an unconfigured Registry from the vault for credit and its box reference', async () => {

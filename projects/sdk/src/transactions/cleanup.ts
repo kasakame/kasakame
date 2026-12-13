@@ -1,14 +1,12 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { WalletSession } from '../chain/clients.js'
 import { vaultClientFor } from '../chain/clients.js'
-import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultBoxOrUndefined, vaultBoxRef } from '../chain/vault.js'
 import { FINALIZE, RELEASE_CLAIMED, SETTLE_OPEN } from '../operations.js'
-import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
-import { submit } from './submit.js'
+import { prepareWrite, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
@@ -19,11 +17,11 @@ import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
  * @returns The confirmed transaction ids, round, and app id.
  */
 export async function settleOpen(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  const { algorand } = getSdkConfig()
   const started = Date.now()
+  const { config, minFee } = await prepareWrite(SETTLE_OPEN, appId)
+  const { algorand } = config
   // The AppClient compares the raw sender string, so the supplied signer is otherwise dropped.
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await fetchMinimumFee(algorand)
   logWriteAttempt(SETTLE_OPEN, { appId, sender: session.address, minFee, extraFee: 0n })
   const vaultClient = vaultClientFor(session)
   const result = await submit(
@@ -51,11 +49,11 @@ export async function settleOpen(appId: bigint, session: WalletSession): Promise
  * @returns The confirmed transaction ids, round, and app id.
  */
 export async function releaseClaimed(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  const { algorand } = getSdkConfig()
   const started = Date.now()
+  const { config, minFee } = await prepareWrite(RELEASE_CLAIMED, appId)
+  const { algorand } = config
   // Same signer registration as claim: the generated client drops its default signer for an explicit sender.
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await fetchMinimumFee(algorand)
   logWriteAttempt(RELEASE_CLAIMED, { appId, sender: session.address, minFee, extraFee: 0n })
   const vaultClient = vaultClientFor(session)
   const result = await submit(
@@ -83,9 +81,9 @@ export async function releaseClaimed(appId: bigint, session: WalletSession): Pro
  * @returns The confirmed transaction ids, round, app id, and swept residual.
  */
 export async function finalize(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  const { algorand } = getSdkConfig()
   const started = Date.now()
-  const minFee = await fetchMinimumFee(algorand)
+  const { config, minFee } = await prepareWrite(FINALIZE, appId)
+  const { algorand } = config
   const box = await fetchVaultBoxOrUndefined(appId)
   // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
   const extraInners = box !== undefined && box.paidIn > box.paidOut ? 1n : 0n

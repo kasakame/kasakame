@@ -1,19 +1,17 @@
 import type { WalletSession } from '../chain/clients.js'
 import { CampaignFactory } from '../chain/clients.js'
 import { logFailure } from '../chain/failure-log.js'
-import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { verifyDeployment } from '../chain/verify.js'
 import { CONTRACT_CODES } from '../codes.js'
 import type { SdkError } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { CREATE_CAMPAIGN, REGISTER_CAMPAIGN } from '../operations.js'
-import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
 import { sendRegistration } from './register.js'
-import { send, submit } from './submit.js'
+import { prepareWrite, send, submit } from './submit.js'
 import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Outcome of the registration step that follows a successful create. */
@@ -68,7 +66,6 @@ export async function createCampaign(
   deadlineSeconds: bigint,
 ): Promise<CreateCampaignResult> {
   const operationStarted = Date.now()
-  const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const createContext = {
     creator: session.address,
     title,
@@ -78,15 +75,16 @@ export async function createCampaign(
   }
   const titleBytes = new TextEncoder().encode(title)
   const metadataUriBytes = new TextEncoder().encode(metadataUri)
+  const started = Date.now()
+  const { config, minFee } = await prepareWrite(CREATE_CAMPAIGN, undefined, createContext)
   await verifyDeployment()
+  const { algorand, registryAppId, vaultAppId } = config
   const campaignFactory = new CampaignFactory({
     algorand,
     defaultSender: session.address,
     defaultSigner: session.signer,
   })
 
-  const started = Date.now()
-  const minFee = await fetchMinimumFee(algorand)
   logEvent(CREATE_CAMPAIGN.events.request, { ...createContext, minFee: minFee.toString(), extraFee: '0' })
   const sendResult = await submit(
     CREATE_CAMPAIGN,

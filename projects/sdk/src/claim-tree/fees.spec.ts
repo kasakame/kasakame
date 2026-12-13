@@ -10,6 +10,9 @@ describe('fee sizing', () => {
     expect(pledgeOpUpIterations(4n)).toStrictEqual(0)
     expect(pledgeOpUpIterations(15n)).toStrictEqual(1)
     expect(pledgeOpUpIterations(1023n)).toStrictEqual(3)
+    // The net 670-op take budget funds both rungs where the old 700-op sizing stopped one take short.
+    expect(pledgeOpUpIterations(2047n)).toStrictEqual(4)
+    expect(pledgeOpUpIterations(16383n)).toStrictEqual(5)
     expect(pledgeOpUpIterations(MAX_TREE_SIZE)).toStrictEqual(6)
   })
 

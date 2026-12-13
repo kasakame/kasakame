@@ -22,6 +22,8 @@ export const PUBLIC_API = {
   fetchVaultBoxOrUndefined: 'helper',
   getCachedCampaigns: 'helper',
   isCreatorOnlyErrorCode: 'helper',
+  pledgeGroup: 'build',
+  refundGroup: 'build',
   refundOpUpIterations: 'helper',
   refundWindowEndsAt: 'helper',
   setCachedCampaigns: 'helper',

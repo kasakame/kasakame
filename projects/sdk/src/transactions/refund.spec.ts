@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
@@ -113,6 +113,16 @@ describe('refund', () => {
       txCount: 1,
       route: 'campaign',
     })
+  })
+
+  it('refundGroup throws a typed failure when the session is not configured', async () => {
+    resetTestSdk()
+
+    const failure = await transactions
+      .refundGroup(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
+      .catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured', operation: 'refund', appId: 9n })
   })
 
   it('refund retries through the vault when the campaign settles mid-send', async () => {

@@ -19,7 +19,7 @@ import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { registrationBox } from './register.js'
-import { retryOnStaleProof } from './submit.js'
+import { retryOnStaleProof, send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -93,7 +93,9 @@ async function buildPledgeGroup(
  * @returns The unsigned group.
  */
 export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]> {
-  const { composer } = await buildPledgeGroup(appId, session, amountMicroAlgos)
+  const outcome = await send(PLEDGE, () => buildPledgeGroup(appId, session, amountMicroAlgos), appId)
+  if ('error' in outcome) throw outcome.error
+  const { composer } = outcome.value
   const { transactions } = await composer.build()
   logWritePrepared(EVENTS.pledgePrepared, appId, transactions.length)
   return withoutGroupId(transactions)
@@ -135,12 +137,12 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
  * @returns The confirmed transaction ids, round, position, and amount.
  */
 export async function cancelPledge(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation> {
-  const { algorand, vaultAppId } = getSdkConfig()
   const started = Date.now()
-  // The AppClient drops defaultSigner when sender is passed explicitly (string vs Address identity check), so register globally like pledge/delete.
-  algorand.account.setSigner(session.address, session.signer)
-  const minFee = await fetchMinimumFee(algorand)
   const attempt = async (): Promise<WriteConfirmation> => {
+    const { algorand, vaultAppId } = getSdkConfig()
+    // The AppClient drops defaultSigner when sender is passed explicitly (string vs Address identity check), so register globally like pledge/delete.
+    algorand.account.setSigner(session.address, session.signer)
+    const minFee = await fetchMinimumFee(algorand)
     await waitForIndexerCatchUp()
     const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
     const client = campaignClientFor(appId, session)

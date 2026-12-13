@@ -5,7 +5,6 @@ import {
   FEE_MICRO_ALGOS,
   MICRO_ALGOS_PER_ALGO,
   OPUP_AVAILABLE_BUDGET,
-  OPUP_BUDGET_PER_ITERATION,
   OPUP_ITERATION_SLACK,
   OPUP_SPEND_NET_BUDGET,
   PLEDGE_BASE_COST,
@@ -57,7 +56,7 @@ export const SELECTORS = {
  */
 export function pledgeExtraFee(peaks: number): bigint {
   const required = peaks * PLEDGE_PEAK_COST + PLEDGE_BASE_COST
-  const iterations = Math.max(0, Math.ceil((required + OPUP_ITERATION_SLACK - OPUP_AVAILABLE_BUDGET) / OPUP_BUDGET_PER_ITERATION))
+  const iterations = Math.max(0, Math.ceil((required + OPUP_ITERATION_SLACK - OPUP_AVAILABLE_BUDGET) / OPUP_SPEND_NET_BUDGET))
   return BigInt(iterations) * FEE_MICRO_ALGOS
 }
 

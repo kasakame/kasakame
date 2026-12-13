@@ -96,7 +96,7 @@ export declare const SPEND_BASE_COST = 700;
 export declare const OPUP_BUDGET_PER_ITERATION = 700;
 /** Conservative budget available before the first OpUp take. */
 export declare const OPUP_AVAILABLE_BUDGET = 1000;
-/** Net budget a spend take makes available after its loop cost. */
+/** Net budget a take makes available after its loop cost; sizes both spend and pledge takes. */
 export declare const OPUP_SPEND_NET_BUDGET = 670;
 /** Safety margin in the off-chain spend top-up estimate. */
 export declare const SPEND_TOP_UP_OVERHEAD = 12;

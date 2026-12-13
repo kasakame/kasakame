@@ -11,7 +11,7 @@ import { REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
-import { send } from './submit.js'
+import { send, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Result of `registerCampaign`: a confirmation, or a skipped result with its reason. */
@@ -64,7 +64,8 @@ export async function sendRegistration(
  * @returns The confirmed registration; a skipped result carries `reason` and empty `txIds`.
  */
 export async function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult> {
-  if (getSdkConfig().registryAppId === 0n) {
+  const { registryAppId } = await submit(REGISTER_CAMPAIGN, () => Promise.resolve(getSdkConfig()), appId)
+  if (registryAppId === 0n) {
     logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.noRegistry)
     return { txIds: [], appId, skipped: true, reason: REGISTRATION_SKIP_REASONS.noRegistry }
   }
