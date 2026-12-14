@@ -1,5 +1,6 @@
+import { SdkError } from '@kasakame/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { frontendSdkLogger, logError } from './log'
+import { frontendSdkLogger, logError, logReadError } from './log'
 
 /* eslint-disable testing-library/no-debugging-utils -- logger tests call debug on purpose. */
 
@@ -22,6 +23,44 @@ describe('logError', () => {
     const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
     const production = await import('./log')
     production.logError('pledge', new Error('boom'))
+    expect(consoleMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('logReadError', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('logs the action, app id, and classified type and code', () => {
+    const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' })
+    logReadError('browse-pledge', error, 42n)
+
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:browse-pledge]', {
+      appId: '42',
+      type: 'lookup',
+      code: 'campaign-not-indexed',
+      message: 'not indexed',
+      error,
+    })
+  })
+
+  it('omits the app id and code when absent', () => {
+    const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = new Error('offline')
+    logReadError('browse-load', error)
+
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:browse-load]', { type: 'unknown', message: 'offline', error })
+  })
+
+  it('stays silent in a production build', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const production = await import('./log')
+    production.logReadError('browse-load', new Error('offline'))
     expect(consoleMock).not.toHaveBeenCalled()
   })
 })

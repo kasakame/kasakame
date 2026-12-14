@@ -12,6 +12,7 @@ import {
   listCampaigns,
   setCachedCampaigns,
 } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import { required } from '../../../test/required'
 import { mockWallet } from '../../../test/wallet'
 import CampaignList from './CampaignList'
@@ -26,6 +27,10 @@ vi.mock('@txnlab/use-wallet-react', () => ({
 
 vi.mock('../../../lib/backend', () => ({
   fetchBlockedCreators: vi.fn<typeof fetchBlockedCreators>(),
+}))
+
+vi.mock('../../../lib/log', () => ({
+  logReadError: vi.fn<typeof logReadError>(),
 }))
 
 vi.mock('../../../lib/campaign', async () => {
@@ -44,9 +49,11 @@ const fetchMyPledgeMock = vi.mocked(fetchMyPledgeTotal)
 const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchBlockedCreatorsMock = vi.mocked(fetchBlockedCreators)
+const logReadErrorMock = vi.mocked(logReadError)
 const useWalletMock = mockWallet()
 beforeEach(() => {
   clearCachedCampaigns()
+  logReadErrorMock.mockClear()
   useWalletMock.mockReturnValue({ activeAddress: null })
   fetchBlockedCreatorsMock.mockResolvedValue(new Set())
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
@@ -239,6 +246,7 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-load', expect.any(Error))
   })
 
   it('retries the catalog from the error state without a reload', async () => {
@@ -337,6 +345,16 @@ describe('CampaignList', () => {
     expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
   })
 
+  it('keeps the successful pledge totals when one read fails', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    fetchMyPledgeMock.mockImplementation((id: bigint) => (id === 1n ? Promise.reject(new Error('offline')) : Promise.resolve(250_000n)))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(1)
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
+  })
+
   it('does not replay pledge totals when the cached list matches the refresh', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
     setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
@@ -378,6 +396,8 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 2n)
   })
 
   it('uses the vault fallback only for failed campaigns', async () => {
@@ -534,10 +554,23 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => {
-      setTimeout(r, 0)
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted', expect.any(Error))
     })
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
+  })
+
+  it('logs a failed deleted header and keeps the other deleted campaigns', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n, 10n]))
+    fetchCampaignHeaderMock.mockImplementation((id: bigint) =>
+      id === 9n ? Promise.reject(new Error('offline')) : Promise.resolve(deletedHeader(10n)),
+    )
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('Deleted campaign 10')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted-header', expect.any(Error), 9n)
+    expect(screen.queryByText('Deleted campaign 9')).not.toBeInTheDocument()
   })
 
   it('shows deleted campaigns even when there are no live campaigns', async () => {

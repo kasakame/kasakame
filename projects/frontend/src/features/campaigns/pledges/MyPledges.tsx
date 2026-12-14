@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
 
 interface MyPledgesProps {
@@ -65,16 +66,17 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
             campaign.myPledgeMicroAlgos = leaves.reduce((total, leaf) => total + leaf.amount, 0n)
             found.push(campaign)
             if (!cancelled) setCampaigns([...found].sort(byStatusThenDeadline))
-            // eslint-disable-next-line no-restricted-syntax -- a campaign whose reads fail is skipped; the other results still render.
-          } catch {
+          } catch (failure) {
             // A campaign whose reads fail is skipped; the other results still render.
+            logReadError('pledges-campaign', failure, id)
           }
         }),
       )
     }
 
     void load()
-      .catch(() => {
+      .catch((failure: unknown) => {
+        logReadError('pledges-load', failure)
         if (!cancelled) setError('Failed to load your pledges. Is the indexer reachable?')
       })
       .finally(() => {

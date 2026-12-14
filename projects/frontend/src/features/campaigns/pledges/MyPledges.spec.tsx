@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import { required } from '../../../test/required'
 import { mockWallet } from '../../../test/wallet'
 import MyPledges from './MyPledges'
@@ -14,6 +15,7 @@ const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
+const logReadErrorMock = vi.mocked(logReadError)
 const PLEDGE_AMOUNT = 250_000n
 
 vi.mock('@txnlab/use-wallet-react', () => ({
@@ -33,6 +35,10 @@ vi.mock('../../../lib/campaign', async () => {
     fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
   }
 })
+
+vi.mock('../../../lib/log', () => ({
+  logReadError: vi.fn<typeof logReadError>(),
+}))
 
 vi.mock('../shared/CampaignCard', () => ({
   default: ({ campaign, onSelect }: { campaign: CampaignViewModel; onSelect: (id: bigint) => void }) => (
@@ -175,6 +181,8 @@ describe('MyPledges', () => {
     expect(screen.getByText('CARD_4')).toBeInTheDocument()
     expect(screen.queryByText('CARD_2')).not.toBeInTheDocument()
     expect(screen.queryByText('CARD_3')).not.toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 2n)
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 3n)
   })
 
   it('renders an error state when the scan fails', async () => {
@@ -182,6 +190,7 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     expect(await screen.findByText(/Failed to load your pledges/u)).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-load', expect.any(Error))
   })
 
   it('keeps the loading state while the first replays are still running', async () => {

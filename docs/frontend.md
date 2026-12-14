@@ -49,7 +49,7 @@ Every money-moving action displays estimated network fees beside the button, and
 
 ## Logging
 
-`src/lib/log.ts` passes a development-only `SdkLogger` to `configureSdk` (silent in production; `VITE_LOG_LEVEL` defaults to `debug` in dev). `logError` logs `[kasakame:<action>]` with the caught error locally without leaking wallet material. Event names and context rules live in [`sdk.md#logging`](sdk.md#logging).
+`src/lib/log.ts` passes a development-only `SdkLogger` to `configureSdk` (silent in production; `VITE_LOG_LEVEL` defaults to `debug` in dev). `logError` logs `[kasakame:<action>]` with the caught error locally without leaking wallet material. `logReadError` adds the classified SDK `type`/`code` and, when known, the campaign `appId` for browse (`browse-load`, `browse-deleted`, `browse-deleted-header`, `browse-pledge`) and My Pledges (`pledges-load`, `pledges-campaign`); a failed pledge-total read leaves that card without a total. SDK event names and context rules live in [`sdk.md#logging`](sdk.md#logging).
 
 ### Error handling
 
