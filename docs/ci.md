@@ -87,16 +87,17 @@ All four manual (`workflow_dispatch`) workflows ship from `refs/heads/main` usin
 **Shared contract across all four workflows:**
 
 - **Inputs:** `version` (no `v` prefix; validated against `package.json` by `validate-version.ts` and verified unpublished via `assert-unpublished.ts`) and `dry_run` (defaults `true`, running prep/smoke without publishing or tagging). Prereleases publish to `next`; finals to `latest`.
-- **Artifact integrity:** `prep` packs and verifies the tarball (`verify-tarball.ts`), uploads it, `smoke` installs that exact tarball in a clean consumer (`pack-smoke.ts`), and `publish` ships the same bytes via `publish.ts --tarball <path> --ignore-scripts` (which runs `npm publish <tarball> --provenance`) then polls npm for up to 10 minutes (`verify-published.ts`).
+- **Job bounds:** every `prep`, `smoke`, and `publish` job sets `timeout-minutes` (prep/smoke 15, publish 20), so a stuck install or registry poll cannot hang a release; SDK LocalNet `integration` keeps 45 and the contracts GitHub release 10.
+- **Artifact integrity:** `prep` packs and verifies the tarball (`verify-tarball.ts` reads `package/package.json` from the packed artifact), uploads it, `smoke` installs that exact tarball in a clean consumer (`pack-smoke.ts`), and `publish` ships the same bytes via `publish.ts --tarball <path> --ignore-scripts` (which runs `npm publish <tarball> --provenance`) then polls npm for up to 10 minutes; `verify-published.ts` succeeds only when `npm view` prints the exact version, so an empty or mismatched result never confirms a publish.
 - **OIDC trusted publishing:** configure each package on npmjs.com (**Settings → Trusted Publisher**: owner `kasakame`, repo `kasakame`, matching workflow file, no environment, **Allow npm publish** enabled; **Allow npm dist-tag** off; Publishing access set to require 2FA and disallow tokens). Unused trusted-publisher configs expire after 2 days.
 - **Release order:** `@kasakame/contracts` → `@kasakame/constants` → `@kasakame/sdk` → consumer bump PR (`cli` + `frontend`) → `@kasakame/cli`. Frontend and backend deploy outside npm.
 
 | Workflow | Package / outputs | Extra gates & notes |
 | --- | --- | --- |
 | `release-contracts.yml` | `@kasakame/contracts` + GitHub Release `contracts-v<version>` (`arc56`, `arc32`, `teal`, `puya` tarballs) | Builds contracts, runs offline tests + tarball smoke; creates GitHub tag/release only after npm publish succeeds (`prerelease` defaults `true`). Generated clients never published. |
-| `release-constants.yml` | `@kasakame/constants` | Verifies committed `dist/` matches rebuild; smoke tests both runtime and `/source` entries. Ship before SDK/CLI. |
+| `release-constants.yml` | `@kasakame/constants` | Verifies committed `dist/` matches rebuild, runs offline `test:coverage`, and smoke tests both runtime and `/source` entries. Ship before SDK/CLI. |
 | `release-sdk.yml` | `@kasakame/sdk` | Builds against installed `@kasakame/contracts` (never builds contracts); runs LocalNet `integration` + tarball `smoke` (`SPECS_VERSION` + embedded source maps, no `.d.ts.map`). |
-| `release-cli.yml` | `@kasakame/cli` | Installs published `@kasakame/sdk` via `npm ci` (never `file:../sdk`); smoke tests `kasakame --help`. |
+| `release-cli.yml` | `@kasakame/cli` | Installs published `@kasakame/sdk` via `npm ci` (never `file:../sdk`); ships compiled JS only (no declarations or source maps) and smoke tests `kasakame --help`. |
 
 PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`, `build-sdk`, and `check-cli` using the same `projects/utils/release/packaging/` rules so PR and release packaging checks stay aligned. The `packaging` filter runs those four smokes when either packaging tree changes, without the LocalNet lanes; `check-frontend` passes `LOCAL_CONSTANTS` alongside `LOCAL_SDK` when the `constants` filter matches.
 

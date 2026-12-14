@@ -56,7 +56,7 @@ export const PACKAGE_CHECKS: Record<string, PackageCheck> = {
     name: '@kasakame/cli',
     smoke: 'cli.ts',
     expected: ['dist/'],
-    forbid: ['src/', 'test/', 'scripts/'],
+    forbid: ['src/', 'test/', 'scripts/', '.d.ts', '.map'],
   },
 }
 

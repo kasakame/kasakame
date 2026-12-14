@@ -19,7 +19,11 @@ if (tarballArg === undefined) {
 }
 
 try {
-  const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as Record<string, unknown>
+  // Verify the packed manifest, which prepack scripts may rewrite, instead of the working copy.
+  const packageJson = JSON.parse(execFileSync('tar', ['-xOzf', tarball, 'package/package.json'], { encoding: 'utf8' })) as Record<
+    string,
+    unknown
+  >
   for (const field of ['name', 'version', 'description', 'license'] as const) {
     assert.equal(typeof packageJson[field], 'string', `package.json is missing ${field}`)
   }

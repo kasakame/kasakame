@@ -26,6 +26,7 @@ jobs:
     name: Prepare and verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -75,6 +76,10 @@ jobs:
         run: npm run check-types
         working-directory: projects/constants
 
+      - name: Test coverage
+        run: npm run test:coverage
+        working-directory: projects/constants
+
       - name: Inspect package contents
         run: npm pack --dry-run
         working-directory: projects/constants
@@ -118,6 +123,7 @@ jobs:
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: prep
     permissions:
       contents: read
