@@ -1,6 +1,6 @@
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { frontendSdkLogger, logDebug, logError, logReadError } from './log'
+import { frontendSdkLogger, logDebug, logError, logReadError, logWarn } from './log'
 
 /* eslint-disable testing-library/no-debugging-utils -- logger tests call debug on purpose. */
 
@@ -53,6 +53,29 @@ describe('logDebug', () => {
     const consoleMock = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const production = await import('./log')
     production.logDebug('connect', new Error('dismissed'))
+    expect(consoleMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('logWarn', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('logs the context and error through the development warn channel', () => {
+    const consoleMock = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failure = new Error('blocked')
+    logWarn('pending-registration-save', failure)
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:pending-registration-save]', { error: failure })
+  })
+
+  it('stays silent in a production build', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    const consoleMock = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const production = await import('./log')
+    production.logWarn('pending-registration-save', new Error('blocked'))
     expect(consoleMock).not.toHaveBeenCalled()
   })
 })

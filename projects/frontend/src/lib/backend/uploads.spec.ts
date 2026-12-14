@@ -1,8 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
+import type * as Log from '../log'
+import { logError } from '../log'
 import { clearSession } from './auth'
 import type { CoverUpload, MetadataUpload } from './uploads'
 import { uploadCover, uploadMetadata } from './uploads'
+
+const logErrorMock = vi.mocked(logError)
+
+vi.mock('../log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
+
+beforeEach(() => {
+  logErrorMock.mockClear()
+})
+
+function failureText(error: unknown): string {
+  return error instanceof Error ? `${error.message} ${String(error.cause)}` : String(error)
+}
 
 function uploadInput(overrides: Partial<CoverUpload> = {}): CoverUpload {
   return {
@@ -200,15 +220,21 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('Signature rejected in your wallet.')
   })
 
-  it('throws when pinning fails', async () => {
+  it('logs a pinning failure without the token or file contents', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ token: 'SESSION-TOKEN-123' }))
         .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
     )
-    await expect(uploadCover(uploadInput())).rejects.toThrow('Pinning failed. Try again.')
+    const file = new File(['SECRET-COVER-BYTES'], 'cover.png', { type: 'image/png' })
+
+    await expect(uploadCover(uploadInput({ file }))).rejects.toThrow('Pinning failed. Try again.')
+    const logged = logErrorMock.mock.calls[logErrorMock.mock.calls.length - 1]?.[1]
+    expect(logged).toBeInstanceOf(Error)
+    expect(failureText(logged)).not.toContain('SESSION-TOKEN-123')
+    expect(failureText(logged)).not.toContain('SECRET-COVER-BYTES')
   })
 
   it('throws on a malformed pin response', async () => {
@@ -222,7 +248,7 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput())).rejects.toThrow('Pinning failed. Try again.')
   })
 
-  it('throws when the upload is unreachable', async () => {
+  it('throws and logs when the upload is unreachable', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch()
@@ -231,6 +257,8 @@ describe('uploadCover', () => {
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(uploadCover(uploadInput())).rejects.toThrow('Is the backend reachable?')
+    expect(logErrorMock).toHaveBeenLastCalledWith('upload-cover', expect.any(Error))
+    expect(logErrorMock.mock.calls[logErrorMock.mock.calls.length - 1]).toHaveLength(2)
   })
 })
 
@@ -343,7 +371,7 @@ describe('uploadMetadata', () => {
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Metadata pinning failed. Try again.')
   })
 
-  it('throws when the upload is unreachable', async () => {
+  it('throws and logs when the upload is unreachable', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch()
@@ -352,6 +380,8 @@ describe('uploadMetadata', () => {
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Is the backend reachable?')
+    expect(logErrorMock).toHaveBeenLastCalledWith('upload-metadata', expect.any(Error))
+    expect(logErrorMock.mock.calls[logErrorMock.mock.calls.length - 1]).toHaveLength(2)
   })
 
   it('clears an expired session and signs in again', async () => {

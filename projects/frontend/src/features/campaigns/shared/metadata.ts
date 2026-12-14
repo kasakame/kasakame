@@ -1,3 +1,4 @@
+import { logDebug } from '../../../lib/log'
 import { appEnv } from '../../../utils/env'
 import { isRecord } from '../../../utils/isRecord'
 
@@ -138,10 +139,16 @@ export async function fetchCampaignMetadata(uri: string): Promise<CampaignMetada
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
     })
-    if (!response.ok) return null
+    if (!response.ok) {
+      logDebug('metadata-load', new Error(`Metadata request failed with status ${response.status.toString()}.`))
+      return null
+    }
     if ((response.headers.get('content-type') ?? '').startsWith('image/')) return { image: uri }
-    return parseCampaignMetadata(await readCappedJson(response))
-  } catch {
+    const metadata = parseCampaignMetadata(await readCappedJson(response))
+    if (metadata === null) logDebug('metadata-load', new Error('Metadata body was empty, malformed, or over the size cap.'))
+    return metadata
+  } catch (error) {
+    logDebug('metadata-load', error)
     return null
   }
 }
