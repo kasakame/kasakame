@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Log from '../../lib/log'
+import { logError } from '../../lib/log'
 import type { WalletConnect, WalletManagerMock } from '../../test/wallet'
 import { mockNetwork, mockWallet, walletContext } from '../../test/wallet'
 import Nav from './Nav'
@@ -8,11 +10,20 @@ import Nav from './Nav'
 const useWalletMock = mockWallet()
 const useNetworkMock = mockNetwork()
 const { getWalletManagerMock } = vi.hoisted(() => ({ getWalletManagerMock: vi.fn<() => WalletManagerMock>() }))
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => walletContext(useWalletMock()),
   useNetwork: () => useNetworkMock(),
 }))
+
+vi.mock('../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
 
 vi.mock('../../lib/wallets', () => ({
   loadWalletManager: () => Promise.resolve(getWalletManagerMock()),
@@ -229,8 +240,9 @@ describe('Nav', () => {
     expect(resumeSession).not.toHaveBeenCalled()
   })
 
-  it('stays silent when revalidation finds a dead bridge', async () => {
-    const resumeSession = vi.fn<() => Promise<unknown>>().mockRejectedValue(new Error('No accounts found!'))
+  it('logs a dead bridge failure and keeps the UI quiet', async () => {
+    const failure = new Error('No accounts found!')
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockRejectedValue(failure)
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
@@ -239,7 +251,9 @@ describe('Nav', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => {
       expect(resumeSession).toHaveBeenCalledOnce()
+      expect(logErrorMock).toHaveBeenCalledWith('session-liveness', expect.any(Error))
     })
+    expect(logErrorMock.mock.calls[0]?.[1]).toHaveProperty('cause', failure)
     expect(screen.queryByText(/session expired/iu)).not.toBeInTheDocument()
   })
 

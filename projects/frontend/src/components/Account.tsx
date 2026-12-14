@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { algorand } from '../lib/algorand'
 import { explorerAccountUrl } from '../lib/explorer'
 import { formatAlgo } from '../lib/format'
+import { logError } from '../lib/log'
 import { ellipseAddress } from '../utils/ellipseAddress'
 import { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 
@@ -22,8 +23,11 @@ const Account = () => {
       .then((info) => {
         if (!cancelled) setBalanceMicroAlgos(info.balance.microAlgo)
       })
-      .catch(() => {
-        if (!cancelled) setBalanceMicroAlgos(null)
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          logError('account-balance', error)
+          setBalanceMicroAlgos(null)
+        }
       })
     return () => {
       cancelled = true

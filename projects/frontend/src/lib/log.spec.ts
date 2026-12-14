@@ -1,6 +1,6 @@
 import { SdkError } from '@kasakame/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { frontendSdkLogger, logError, logReadError } from './log'
+import { frontendSdkLogger, logDebug, logError, logReadError } from './log'
 
 /* eslint-disable testing-library/no-debugging-utils -- logger tests call debug on purpose. */
 
@@ -17,12 +17,42 @@ describe('logError', () => {
     expect(consoleMock).toHaveBeenCalledWith('[kasakame:pledge]', { error: failure })
   })
 
+  it('merges extra context beside the error', () => {
+    const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('boom')
+    logError('connect', failure, { walletId: 'defly' })
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:connect]', { walletId: 'defly', error: failure })
+  })
+
   it('stays silent in a production build', async () => {
     vi.resetModules()
     vi.stubEnv('DEV', false)
     const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
     const production = await import('./log')
     production.logError('pledge', new Error('boom'))
+    expect(consoleMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('logDebug', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('logs the context and error through the development debug channel', () => {
+    const consoleMock = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const failure = new Error('dismissed')
+    logDebug('connect', failure, { walletId: 'pera' })
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:connect]', { walletId: 'pera', error: failure })
+  })
+
+  it('stays silent in a production build', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    const consoleMock = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const production = await import('./log')
+    production.logDebug('connect', new Error('dismissed'))
     expect(consoleMock).not.toHaveBeenCalled()
   })
 })

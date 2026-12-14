@@ -127,8 +127,10 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         // Keep a deadline the user already typed; the chain time only sets the default.
         if (!deadlineEdited.current) setDeadline(toDateTimeLocal(now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)))
       })
-      .catch(() => {
-        if (!cancelled) setMessage('Could not read the chain time. Reload the page and try again.')
+      .catch((error: unknown) => {
+        if (cancelled) return
+        logError('create-chain-time', error)
+        setMessage('Could not read the chain time. Reload the page and try again.')
       })
     return () => {
       cancelled = true
