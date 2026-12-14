@@ -41,13 +41,13 @@ projects/frontend/src/
 │   ├── layout/        Nav.tsx, Footer.tsx, index.ts
 │   └── campaigns/
 │       ├── index.ts
-│       ├── browse/    CampaignList.tsx, CampaignListToolbar.tsx, useCatalogPage.ts
+│       ├── browse/    BrowseReadNotices.tsx, CampaignList.tsx, CampaignListToolbar.tsx, useCatalogPage.ts
 │       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
 │       │              upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, CampaignSummary.tsx,
 │       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
 │       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
-│       │              refundWindow.ts, useCampaignDetail.ts
+│       │              refundWindow.ts, useCampaignDetail.ts, WindowReadError.tsx
 │       ├── pledges/   MyPledges.tsx
 │       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,

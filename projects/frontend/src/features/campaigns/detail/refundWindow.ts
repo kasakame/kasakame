@@ -15,6 +15,23 @@ export type WindowRead =
   | { value: WindowInfo | null; error: false }
   | { value: null; error: true; failure: unknown; action: 'detail-vault-box' | 'detail-vault-config' }
 
+/** The window banner value and whether the latest read failed. */
+export interface WindowState {
+  info: WindowInfo | null
+  error: boolean
+}
+
+/**
+ * Apply a window read, keeping the last good banner when the read failed.
+ *
+ * @param current The existing window state.
+ * @param read The latest read.
+ * @returns The next window state.
+ */
+export function nextWindowState(current: WindowState, read: WindowRead): WindowState {
+  return read.error ? { ...current, error: true } : { info: read.value, error: false }
+}
+
 /**
  * Read a campaign's refund window from the vault box and vault config.
  *

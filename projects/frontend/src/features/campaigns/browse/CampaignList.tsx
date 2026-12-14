@@ -12,6 +12,7 @@ import {
 } from '../../../lib/campaign'
 import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
+import BrowseReadNotices from './BrowseReadNotices'
 import CampaignListToolbar from './CampaignListToolbar'
 import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
 
@@ -23,38 +24,49 @@ interface CampaignListProps {
 const PAGE_SIZE = 24
 const DELETED_READ_CHUNK = 16
 
+interface DeletedState {
+  campaigns: CampaignViewModel[]
+  failed: boolean
+}
+
+const withDeletedFailure =
+  (failed: boolean) =>
+  (current: DeletedState): DeletedState => ({ ...current, failed })
+
 /**
- * Enumerate deleted campaigns that still hold refunds; a failed header read omits that campaign.
+ * Enumerate deleted campaigns that still hold refunds; a failed header read omits that campaign and flags the partial result.
  *
  * @param nowSeconds Chain timestamp.
- * @returns Deleted campaigns with unrefunded pledges.
+ * @returns Deleted campaigns with unrefunded pledges and whether any header read failed.
  */
-async function loadDeletedCampaigns(nowSeconds: bigint): Promise<CampaignViewModel[]> {
+async function loadDeletedCampaigns(nowSeconds: bigint): Promise<DeletedState> {
   // Only unregistered vault ids are deleted, so the default view never reads headers for registered campaigns.
   const unregistered = await fetchCampaignIds({ deletedOnly: true })
   const ids = [...unregistered]
   const headers: (CampaignHeader | null)[] = []
+  let failed = false
   // Headers are read in chunks so a pledge-heavy chain cannot burst the indexer in one view.
   for (let index = 0; index < ids.length; index += DELETED_READ_CHUNK) {
-    headers.push(
-      ...(await Promise.all(
-        ids.slice(index, index + DELETED_READ_CHUNK).map(async (id): Promise<CampaignHeader | null> => {
-          try {
-            return await fetchCampaignHeader(id)
-          } catch (failure) {
-            logReadError('browse-deleted-header', failure, id)
-            return null
-          }
-        }),
-      )),
+    const chunk = await Promise.all(
+      ids.slice(index, index + DELETED_READ_CHUNK).map(async (id): Promise<CampaignHeader | null> => {
+        try {
+          return await fetchCampaignHeader(id)
+        } catch (failure) {
+          logReadError('browse-deleted-header', failure, id)
+          return null
+        }
+      }),
     )
+    if (chunk.some((header) => header === null)) failed = true
+    headers.push(...chunk)
   }
-  return headers
+  const campaigns = headers
     .filter(
       (header): header is CampaignHeader =>
         header !== null && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
     )
     .map((header) => campaignFromHeader(header, nowSeconds))
+  return { campaigns, failed }
 }
 
 const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
@@ -62,7 +74,8 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const { offset, statusFilter, page, nextOffset, setNextOffset, changeStatus, nextPage, previousPage } = useCatalogPage()
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
   const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
-  const [deletedCampaigns, setDeletedCampaigns] = useState<CampaignViewModel[]>([])
+  const [totalsReadFailed, setTotalsReadFailed] = useState(false)
+  const [deletedState, setDeletedState] = useState<DeletedState>({ campaigns: [], failed: false })
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +100,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     let cancelled = false
     setLoading(true)
     setError(null)
+    setDeletedState(withDeletedFailure(false))
 
     // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and the default first page paints instantly from cache.
     const cached = offset === 0 && statusFilter === ALL_STATUSES ? getCachedCampaigns() : undefined
@@ -129,11 +143,12 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           if (offset === 0 && statusFilter === ALL_STATUSES) {
             // A failed supplementary enumeration omits the section; the live list still renders.
             void loadDeletedCampaigns(result.nowSeconds)
-              .then((deleted) => {
-                if (!cancelled) setDeletedCampaigns(deleted)
+              .then(({ campaigns: deleted, failed }) => {
+                if (!cancelled) setDeletedState({ campaigns: deleted, failed })
               })
               .catch((failure: unknown) => {
                 logReadError('browse-deleted', failure)
+                if (!cancelled) setDeletedState(withDeletedFailure(true))
               })
           }
         }
@@ -164,11 +179,13 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     if (!activeAddress || baseCampaigns.length === 0) {
       lastViewerKey.current = null
       setPledgeTotals(new Map())
+      setTotalsReadFailed(false)
       return
     }
     // The cached paint and the fresh list usually carry the same ids; keep the in-flight batch instead of replaying it.
     if (lastViewerKey.current === viewerKey) return
     lastViewerKey.current = viewerKey
+    setTotalsReadFailed(false)
     const viewer = activeAddress
     void Promise.all(
       baseCampaigns.map(async (campaign) => {
@@ -186,6 +203,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
         const totals = new Map<bigint, bigint>()
         for (const [id, total] of entries) if (total !== undefined && total > 0n) totals.set(id, total)
         setPledgeTotals(totals)
+        setTotalsReadFailed(entries.some(([, total]) => total === undefined))
       }
     })
   }, [activeAddress, baseCampaigns, viewerKey])
@@ -212,7 +230,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     )
   }
 
-  if (error && campaigns.length === 0 && deletedCampaigns.length === 0) {
+  if (error && campaigns.length === 0 && deletedState.campaigns.length === 0) {
     return (
       <div>
         <p className="text-badge-failed">{error}</p>
@@ -235,14 +253,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
 
   return (
     <div>
-      {error !== null && (
-        <div className="mb-4 flex items-center gap-3 text-sm text-badge-failed">
-          <p className="m-0">{error}</p>
-          <button type="button" className="cursor-pointer text-muted underline hover:text-ink" onClick={retry}>
-            Try again
-          </button>
-        </div>
-      )}
+      <BrowseReadNotices error={error} onRetry={retry} deletedReadFailed={deletedState.failed} totalsReadFailed={totalsReadFailed} />
       <CampaignListToolbar
         statusFilter={statusFilter}
         page={page}
@@ -262,14 +273,14 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           ))}
         </div>
       )}
-      {deletedCampaigns.length > 0 && (
+      {deletedState.campaigns.length > 0 && (
         <section className="mt-8">
           <h2 className="m-0 mb-1 text-xl">Deleted campaigns</h2>
           <p className="mt-0 mb-4 text-sm text-muted">
             These campaigns were removed on-chain; their unrefunded pledges stay refundable from the vault until each refund window closes.
           </p>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
-            {deletedCampaigns.map((campaign) => (
+            {deletedState.campaigns.map((campaign) => (
               <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} />
             ))}
           </div>

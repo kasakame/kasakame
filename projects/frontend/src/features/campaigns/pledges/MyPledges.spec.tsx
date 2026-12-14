@@ -181,8 +181,30 @@ describe('MyPledges', () => {
     expect(screen.getByText('CARD_4')).toBeInTheDocument()
     expect(screen.queryByText('CARD_2')).not.toBeInTheDocument()
     expect(screen.queryByText('CARD_3')).not.toBeInTheDocument()
+    expect(screen.getByText('2 campaigns could not be read.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 2n)
     expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 3n)
+  })
+
+  it('names a single campaign that could not be read', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n]))
+    fetchCampaignHeaderMock.mockImplementation((id: bigint) =>
+      id === 2n ? Promise.reject(new Error('offline')) : Promise.resolve(header(id)),
+    )
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
+    render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+
+    expect(await screen.findByText('CARD_1')).toBeInTheDocument()
+    expect(await screen.findByText('1 campaign could not be read.')).toBeInTheDocument()
+  })
+
+  it('shows only the failure notice when every campaign read fails', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n]))
+    fetchCampaignHeaderMock.mockRejectedValue(new Error('offline'))
+    render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+
+    expect(await screen.findByText('2 campaigns could not be read.')).toBeInTheDocument()
+    expect(screen.queryByText(/No live pledges yet/u)).not.toBeInTheDocument()
   })
 
   it('renders an error state when the scan fails', async () => {
@@ -285,6 +307,26 @@ describe('MyPledges', () => {
     required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     await new Promise((r) => {
       setTimeout(r, 0)
+    })
+  })
+
+  it('does not update the failure count when unmounted before a campaign read rejects', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
+    let rejectHeader: ((reason?: unknown) => void) | undefined
+    fetchCampaignHeaderMock.mockReturnValue(
+      new Promise<CampaignHeader>((_, reject) => {
+        rejectHeader = reject
+      }),
+    )
+    const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+    await waitFor(() => {
+      expect(fetchCampaignHeaderMock).toHaveBeenCalledWith(1n)
+    })
+    unmount()
+
+    rejectHeader?.(new Error('offline'))
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 1n)
     })
   })
 })
