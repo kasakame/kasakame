@@ -3,6 +3,7 @@ import CampaignActions from './CampaignActions'
 import CampaignSummary from './CampaignSummary'
 import DeletedCampaign from './DeletedCampaign'
 import { useCampaignDetail } from './useCampaignDetail'
+import WindowReadError from './WindowReadError'
 
 interface CampaignDetailProps {
   appId: bigint
@@ -53,6 +54,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         campaign={campaign}
         title={title}
         windowInfo={detail.windowInfo}
+        windowError={detail.windowError}
         run={detail}
         onBack={onBack}
         onRetry={() => void detail.refreshSpend()}
@@ -80,6 +82,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
           title={title}
           windowInfo={detail.windowInfo}
         />
+        {detail.windowError && <WindowReadError />}
 
         <CampaignActions key={campaign.id} appId={campaign.id} detail={detail} />
       </div>

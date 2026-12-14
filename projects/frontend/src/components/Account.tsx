@@ -1,7 +1,9 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useState } from 'react'
 import { algorand } from '../lib/algorand'
+import { explorerAccountUrl } from '../lib/explorer'
 import { formatAlgo } from '../lib/format'
+import { logError } from '../lib/log'
 import { ellipseAddress } from '../utils/ellipseAddress'
 import { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
 
@@ -21,8 +23,11 @@ const Account = () => {
       .then((info) => {
         if (!cancelled) setBalanceMicroAlgos(info.balance.microAlgo)
       })
-      .catch(() => {
-        if (!cancelled) setBalanceMicroAlgos(null)
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          logError('account-balance', error)
+          setBalanceMicroAlgos(null)
+        }
       })
     return () => {
       cancelled = true
@@ -31,12 +36,7 @@ const Account = () => {
 
   return (
     <div>
-      <a
-        className="text-xl"
-        target="_blank"
-        rel="noreferrer"
-        href={`https://lora.algokit.io/${networkName}/account/${activeAddress ?? ''}/`}
-      >
+      <a className="text-xl" target="_blank" rel="noreferrer" href={explorerAccountUrl(activeAddress ?? '')}>
         Address: {ellipseAddress(activeAddress)}
       </a>
       <div className="text-xl">Network: {networkName}</div>

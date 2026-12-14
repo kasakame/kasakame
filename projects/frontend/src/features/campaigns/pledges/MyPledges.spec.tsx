@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import { required } from '../../../test/required'
 import { mockWallet } from '../../../test/wallet'
 import MyPledges from './MyPledges'
@@ -14,6 +15,7 @@ const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchMyLeavesMock = vi.mocked(fetchMyLeaves)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
+const logReadErrorMock = vi.mocked(logReadError)
 const PLEDGE_AMOUNT = 250_000n
 
 vi.mock('@txnlab/use-wallet-react', () => ({
@@ -33,6 +35,10 @@ vi.mock('../../../lib/campaign', async () => {
     fetchMyLeaves: vi.fn<typeof fetchMyLeaves>(),
   }
 })
+
+vi.mock('../../../lib/log', () => ({
+  logReadError: vi.fn<typeof logReadError>(),
+}))
 
 vi.mock('../shared/CampaignCard', () => ({
   default: ({ campaign, onSelect }: { campaign: CampaignViewModel; onSelect: (id: bigint) => void }) => (
@@ -132,8 +138,8 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS')
-    expect(fetchMyLeavesMock).toHaveBeenCalledWith(9n, 'ADDRESS')
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS', { vaultFallback: false })
+    expect(fetchMyLeavesMock).toHaveBeenCalledWith(9n, 'ADDRESS', { vaultFallback: false })
     expect(screen.getByText('PLEDGE_400000')).toBeInTheDocument()
     expect(screen.getByText('CARD_9')).toBeInTheDocument()
     expect(screen.getByText('PLEDGE_1000000')).toBeInTheDocument()
@@ -175,6 +181,30 @@ describe('MyPledges', () => {
     expect(screen.getByText('CARD_4')).toBeInTheDocument()
     expect(screen.queryByText('CARD_2')).not.toBeInTheDocument()
     expect(screen.queryByText('CARD_3')).not.toBeInTheDocument()
+    expect(screen.getByText('2 campaigns could not be read.')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 2n)
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 3n)
+  })
+
+  it('names a single campaign that could not be read', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n]))
+    fetchCampaignHeaderMock.mockImplementation((id: bigint) =>
+      id === 2n ? Promise.reject(new Error('offline')) : Promise.resolve(header(id)),
+    )
+    fetchMyLeavesMock.mockResolvedValue([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
+    render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+
+    expect(await screen.findByText('CARD_1')).toBeInTheDocument()
+    expect(await screen.findByText('1 campaign could not be read.')).toBeInTheDocument()
+  })
+
+  it('shows only the failure notice when every campaign read fails', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n]))
+    fetchCampaignHeaderMock.mockRejectedValue(new Error('offline'))
+    render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+
+    expect(await screen.findByText('2 campaigns could not be read.')).toBeInTheDocument()
+    expect(screen.queryByText(/No live pledges yet/u)).not.toBeInTheDocument()
   })
 
   it('renders an error state when the scan fails', async () => {
@@ -182,6 +212,7 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
     expect(await screen.findByText(/Failed to load your pledges/u)).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('pledges-load', expect.any(Error))
   })
 
   it('keeps the loading state while the first replays are still running', async () => {
@@ -269,13 +300,33 @@ describe('MyPledges', () => {
     )
     const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
     await waitFor(() => {
-      expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS')
+      expect(fetchMyLeavesMock).toHaveBeenCalledWith(1n, 'ADDRESS', { vaultFallback: false })
     })
     unmount()
 
     required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     await new Promise((r) => {
       setTimeout(r, 0)
+    })
+  })
+
+  it('does not update the failure count when unmounted before a campaign read rejects', async () => {
+    enumerateCampaignsMock.mockResolvedValue(new Set([1n]))
+    let rejectHeader: ((reason?: unknown) => void) | undefined
+    fetchCampaignHeaderMock.mockReturnValue(
+      new Promise<CampaignHeader>((_, reject) => {
+        rejectHeader = reject
+      }),
+    )
+    const { unmount } = render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
+    await waitFor(() => {
+      expect(fetchCampaignHeaderMock).toHaveBeenCalledWith(1n)
+    })
+    unmount()
+
+    rejectHeader?.(new Error('offline'))
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('pledges-campaign', expect.any(Error), 1n)
     })
   })
 })

@@ -49,6 +49,8 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: [
         'src/App.tsx', // Shell that mounts Home and the providers.
+        'src/features/account/index.ts', // Feature barrel that wires the lazy Account views.
+        'src/features/campaigns/index.ts', // Feature barrel that wires the lazy campaign views.
         'src/main.tsx', // Vite entry that mounts the React root.
         'src/vite-env.d.ts', // Vite ambient type declarations.
         'src/interfaces/network.ts', // Type-only network config shapes.

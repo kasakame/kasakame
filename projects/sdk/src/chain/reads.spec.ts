@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { OPERATIONS } from '../operations.js'
+import { getSdkConfig, setSdkSession } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
+import { fakeAlgorand } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
+import { configureTestSdk } from '../test/sdk.js'
 import { read, startRead } from './reads.js'
 
 beforeEach(() => {
+  configureTestSdk()
   setSdkLogger(loggerMock)
 })
 
@@ -125,6 +129,70 @@ describe('read', () => {
     assert(thrown instanceof SdkError)
     expect(thrown).toMatchObject({ type: 'network', operation: OPERATIONS.fetchVaultBox.name, message: 'down' })
     expect(loggerMock.error).toHaveBeenCalledOnce()
+  })
+
+  it('rotates to the next indexer and retries a network failure', async () => {
+    const first = fakeAlgorand()
+    const second = fakeAlgorand()
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+    const seen: unknown[] = []
+
+    const result = await read({ operation: OPERATIONS.listCampaigns }, () => {
+      seen.push(getSdkConfig().algorand)
+      return seen.length === 1 ? Promise.reject(new SdkError('network', 'down')) : Promise.resolve('ok')
+    })
+
+    expect(result).toBe('ok')
+    expect(seen).toStrictEqual([first, second])
+    expect(getSdkConfig().algorand).toBe(second)
+    expect(loggerMock.error).not.toHaveBeenCalled()
+  })
+
+  it('does not rotate an algod read', async () => {
+    const first = fakeAlgorand()
+    const second = fakeAlgorand()
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+    let calls = 0
+
+    await read({ operation: OPERATIONS.fetchChainTimestamp, source: 'algod' }, () => {
+      calls += 1
+      return Promise.reject(new SdkError('network', 'down'))
+    }).catch(() => undefined)
+
+    expect(calls).toBe(1)
+    expect(getSdkConfig().algorand).toBe(first)
+  })
+
+  it('logs the final failure after a rotated retry fails', async () => {
+    const first = fakeAlgorand()
+    const second = fakeAlgorand()
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+    let calls = 0
+
+    const thrown = await read({ operation: OPERATIONS.listCampaigns }, () => {
+      calls += 1
+      return Promise.reject(new SdkError('network', 'still down'))
+    }).catch((error: unknown) => error)
+
+    assert(thrown instanceof SdkError)
+    expect(thrown).toMatchObject({ type: 'network', message: 'still down' })
+    expect(calls).toBe(2)
+    expect(loggerMock.error).toHaveBeenCalledOnce()
+  })
+
+  it('does not rotate a contract failure', async () => {
+    const first = fakeAlgorand()
+    const second = fakeAlgorand()
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+    let calls = 0
+
+    await read({ operation: OPERATIONS.listCampaigns }, () => {
+      calls += 1
+      return Promise.reject(new SdkError('contract', 'campaign is not open'))
+    }).catch(() => undefined)
+
+    expect(calls).toBe(1)
+    expect(getSdkConfig().algorand).toBe(first)
   })
 
   it('logs a skipped read without an app id', () => {

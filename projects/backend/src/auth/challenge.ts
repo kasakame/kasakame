@@ -1,28 +1,19 @@
 import algosdk from 'algosdk'
 import { pool } from '../db.ts'
+import { ValidationError } from '../errors.ts'
+import { loginGenesisHash } from './config.ts'
 
 const CHALLENGE_TTL_MS = 300_000
 const NONCE_BYTES = 16
+// Two minimum fees; only accepted alongside expired rounds so the signed payment cannot be broadcast.
+const MAX_LOGIN_FEE = 2_000n
+const EXPIRED_FIRST_VALID = 1n
+const EXPIRED_LAST_VALID = 2n
 
 /** A sign-in challenge for one address: the client embeds the nonce in its SIWA request. */
 interface Challenge {
   nonce: string
   expiresAt: string
-}
-
-/**
- * Decode base64 to bytes (atob/btoa work in every runtime, unlike Node's Buffer).
- *
- * @param base64 Base64 input.
- * @returns Decoded bytes.
- */
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return bytes
 }
 
 /**
@@ -60,7 +51,7 @@ async function consumeNonce(nonce: string, address: string): Promise<void> {
     [nonce, address],
   )
   if (claimed.rowCount !== 1) {
-    throw new Error('invalid or expired challenge')
+    throw new ValidationError('invalid or expired challenge')
   }
 }
 
@@ -76,7 +67,32 @@ function loginNote(domain: string, nonce: string): string {
 }
 
 /**
- * Decode a signed login payment and check its shape: a single-key zero self-payment with no close-out or rekey.
+ * Reject parameters that would let a signed login payment be broadcast or replayed on another network.
+ *
+ * @param txn Decoded login payment.
+ */
+function assertUnbroadcastable(txn: algosdk.Transaction): void {
+  if (txn.group !== undefined) {
+    throw new ValidationError('grouped transactions are not allowed')
+  }
+  if (txn.lease !== undefined && txn.lease.length > 0) {
+    throw new ValidationError('leased transactions are not allowed')
+  }
+  const genesisHash = loginGenesisHash()
+  if (genesisHash !== undefined) {
+    const actual = txn.genesisHash
+    if (actual === undefined || !Buffer.from(actual).equals(genesisHash)) {
+      throw new ValidationError('transaction is not bound to this deployment')
+    }
+  }
+  const expired = txn.firstValid === EXPIRED_FIRST_VALID && txn.lastValid === EXPIRED_LAST_VALID
+  if (txn.fee !== BigInt(0) && !(txn.fee <= MAX_LOGIN_FEE && expired)) {
+    throw new ValidationError('login payment must be unbroadcastable')
+  }
+}
+
+/**
+ * Decode a signed login payment and check its shape: a single-key zero self-payment with no close-out, rekey, group, or lease, and parameters that cannot be broadcast.
  *
  * @param signedTxn Base64 signed transaction bytes.
  * @returns The decoded payment and its signature.
@@ -84,32 +100,33 @@ function loginNote(domain: string, nonce: string): string {
 function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig: Uint8Array } {
   let decoded: algosdk.SignedTransaction
   try {
-    decoded = algosdk.decodeSignedTransaction(base64ToBytes(signedTxn))
+    decoded = algosdk.decodeSignedTransaction(Buffer.from(signedTxn, 'base64'))
   } catch {
-    throw new Error('malformed signed transaction')
+    throw new ValidationError('malformed signed transaction')
   }
   const { txn, sig, msig, lsig, sgnr } = decoded
   if (sig === undefined) {
-    throw new Error('expected a single key signature')
+    throw new ValidationError('expected a single key signature')
   }
   if ([msig, lsig, sgnr].some((part) => part !== undefined)) {
-    throw new Error('expected a single key signature')
+    throw new ValidationError('expected a single key signature')
   }
   const { payment } = txn
   if (payment === undefined) {
-    throw new Error('expected a self payment')
+    throw new ValidationError('expected a self payment')
   }
   if (payment.receiver.toString() !== txn.sender.toString()) {
-    throw new Error('expected a self payment')
+    throw new ValidationError('expected a self payment')
   }
   if (payment.amount !== BigInt(0)) {
-    throw new Error('expected a zero payment')
+    throw new ValidationError('expected a zero payment')
   }
   if (payment.closeRemainderTo !== undefined || txn.rekeyTo !== undefined) {
-    throw new Error('close-out and rekey are not allowed')
+    throw new ValidationError('close-out and rekey are not allowed')
   }
+  assertUnbroadcastable(txn)
   return { txn, sig }
 }
 
-export { base64ToBytes, consumeNonce, createChallenge, decodeLoginPayment, loginNote }
+export { consumeNonce, createChallenge, decodeLoginPayment, loginNote }
 export type { Challenge }

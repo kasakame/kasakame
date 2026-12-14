@@ -7,5 +7,15 @@ import { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClien
  * @returns The explorer URL.
  */
 export function explorerTxUrl(txId: string): string {
-  return `https://lora.algokit.io/${getAlgoNetworkFromViteEnvironment()}/tx/${txId}`
+  return `https://lora.algokit.io/${encodeURIComponent(getAlgoNetworkFromViteEnvironment())}/tx/${encodeURIComponent(txId)}`
+}
+
+/**
+ * Lora account URL for the configured network.
+ *
+ * @param address Algorand address.
+ * @returns The explorer URL.
+ */
+export function explorerAccountUrl(address: string): string {
+  return `https://lora.algokit.io/${encodeURIComponent(getAlgoNetworkFromViteEnvironment())}/account/${encodeURIComponent(address)}/`
 }

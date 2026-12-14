@@ -1,8 +1,8 @@
-import { fetchChainTimestamp, fetchVaultConfig, finalize, refundWindowEndsAt } from '@kasakame/sdk'
+import { fetchChainTimestamp, fetchVaultBoxOrUndefined, fetchVaultConfig, finalize, refundWindowEndsAt } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatAlgo, formatDeadline } from './shared/format.js'
 import { requireAppId } from './shared/lookup.js'
-import { fetchVaultBoxOrUndefined, runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
+import { runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
 
 /**
  * Finalize a settled-failed campaign permissionlessly: sweep the residual to the vault's sweep target and release the box once the refund window closes or the box is fully paid out.

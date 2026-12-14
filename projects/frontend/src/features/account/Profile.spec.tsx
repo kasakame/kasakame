@@ -1,7 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearSession } from '../../lib/backend'
+import { clearProfileCache, clearSession } from '../../lib/backend'
+import type * as Log from '../../lib/log'
+import { logError } from '../../lib/log'
 import type { FetchResult } from '../../test/fetch'
 import { mockFetch } from '../../test/fetch'
 import { required } from '../../test/required'
@@ -12,15 +14,25 @@ import Profile from './Profile'
 const useWalletMock = mockWallet()
 const useNetworkMock = mockNetwork()
 const signDataMock = vi.fn<WalletSignData>()
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
   useNetwork: () => useNetworkMock(),
 }))
 
+vi.mock('../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
+
 describe('Profile', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearProfileCache()
     useWalletMock.mockReturnValue({
       activeAddress: 'ADDRESS',
       signData: signDataMock,
@@ -134,6 +146,7 @@ describe('Profile', () => {
     render(<Profile onBack={() => {}} />)
 
     expect(await screen.findByText(/Could not load your profile/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('profile-load', expect.any(Error))
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByDisplayValue('Kyogre Fan')).toBeInTheDocument()
@@ -247,6 +260,7 @@ describe('Profile', () => {
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
     expect(await screen.findByText('Saving failed. Try again.')).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('profile-save', expect.any(Error))
   })
 
   it('goes back from the form', async () => {

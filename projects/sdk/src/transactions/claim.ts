@@ -2,14 +2,12 @@ import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { CLAIM_EXTRA_INNERS } from '@kasakame/constants'
 import type { WalletSession } from '../chain/clients.js'
 import { campaignClientFor } from '../chain/clients.js'
-import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerRound } from '../chain/indexer.js'
 import { vaultBoxRef } from '../chain/vault.js'
 import { CLAIM } from '../operations.js'
-import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
-import { submit } from './submit.js'
+import { prepareWrite, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
 
 /**
@@ -20,11 +18,11 @@ import { logWriteAttempt, logWriteConfirmed } from './write-log.js'
  * @returns The confirmed transaction ids and round.
  */
 export async function claim(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
-  const { algorand, vaultAppId } = getSdkConfig()
   const started = Date.now()
+  const { config, minFee } = await prepareWrite(CLAIM, appId)
+  const { algorand, vaultAppId } = config
   // Same signer registration as pledge (see cancelPledge): without it the send always throws "No signer found".
   algorand.account.setSigner(session.address, session.signer)
-  const minFee = await fetchMinimumFee(algorand)
   const extraFee = CLAIM_EXTRA_INNERS * minFee
   logWriteAttempt(CLAIM, { appId, sender: session.address, minFee, extraFee })
   const client = campaignClientFor(appId, session)

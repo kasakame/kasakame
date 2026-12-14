@@ -53,6 +53,7 @@ export const EVENTS = {
   deploymentVerified: { name: 'deployment.verified', level: 'debug', kind: 'lifecycle' },
   feesMinimum: { name: 'fees.minimum', level: 'debug', kind: 'detail' },
   indexerHealthFailed: { name: 'indexer.health-failed', level: 'debug', kind: 'span' },
+  indexerRotated: { name: 'indexer.rotated', level: 'warn', kind: 'detail' },
   indexerReplay: { name: 'indexer.replay', level: 'debug', kind: 'detail' },
   indexerTimeout: { name: 'indexer.timeout', level: 'warn', kind: 'span' },
   indexerWaitCaughtUp: { name: 'indexer.wait.caught-up', level: 'debug', kind: 'span' },

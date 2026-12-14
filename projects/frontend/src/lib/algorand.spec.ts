@@ -12,6 +12,7 @@ vi.mock('../utils/network/getAlgoClientConfigs', () => {
     appIdFromEnv: () => 1001n,
     getAlgodConfigFromViteEnvironment: () => ({ server: 'http://localhost', port: 4001, token, network: 'localnet' }),
     getIndexerConfigFromViteEnvironment: () => ({ server: 'http://localhost', port: 8980, token: { 'X-Indexer-API-Token': token } }),
+    getIndexerFallbackConfigsFromViteEnvironment: () => [{ server: 'https://fallback.example', port: '', token: '', network: 'localnet' }],
   }
 })
 

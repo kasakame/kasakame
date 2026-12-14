@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Log from '../../../lib/log'
+import { logWarn } from '../../../lib/log'
 import type { PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
+
+const logWarnMock = vi.mocked(logWarn)
+
+vi.mock('../../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logWarn: vi.fn<typeof logWarn>(),
+  }
+})
 
 const SCOPE: PendingRegistrationScope = { network: 'algorand:testnet', registryAppId: 1001n, address: 'ADDRESS' }
 
@@ -13,6 +25,7 @@ function setRaw(raw: string): void {
 
 describe('pendingRegistration', () => {
   beforeEach(() => {
+    logWarnMock.mockClear()
     localStorage.clear()
   })
 
@@ -38,7 +51,7 @@ describe('pendingRegistration', () => {
     expect(loadPendingRegistration(SCOPE)).toStrictEqual({ appId: 42n })
   })
 
-  it('rejects malformed entries', () => {
+  it('rejects malformed entries and logs warnings', () => {
     setRaw('not json')
     expect(loadPendingRegistration(SCOPE)).toBeNull()
     setRaw('null')
@@ -51,13 +64,15 @@ describe('pendingRegistration', () => {
     expect(loadPendingRegistration(SCOPE)).toBeNull()
     setRaw(JSON.stringify({ appId: '0' }))
     expect(loadPendingRegistration(SCOPE)).toBeNull()
+    expect(logWarnMock).toHaveBeenCalledWith('pending-registration-parse', expect.any(Error))
   })
 
-  it('ignores storage that throws', () => {
+  it('ignores storage that throws and logs warnings', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')
     })
     expect(loadPendingRegistration(SCOPE)).toBeNull()
+    expect(logWarnMock).toHaveBeenCalledWith('pending-registration-load', expect.any(Error))
 
     vi.restoreAllMocks()
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -66,6 +81,7 @@ describe('pendingRegistration', () => {
     expect(() => {
       savePendingRegistration(SCOPE, 42n)
     }).not.toThrow()
+    expect(logWarnMock).toHaveBeenCalledWith('pending-registration-save', expect.any(Error))
 
     vi.restoreAllMocks()
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
@@ -74,5 +90,6 @@ describe('pendingRegistration', () => {
     expect(() => {
       clearPendingRegistration(SCOPE)
     }).not.toThrow()
+    expect(logWarnMock).toHaveBeenCalledWith('pending-registration-clear', expect.any(Error))
   })
 })

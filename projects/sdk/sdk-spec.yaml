@@ -2,7 +2,7 @@
 version: 1
 package:
   name: '@kasakame/sdk'
-  version: 0.4.0
+  version: 0.5.0
 exports:
   - name: BackerLeaf
     kind: interface
@@ -56,6 +56,21 @@ exports:
       }
     summary: A campaign's immutable creation metadata plus its live total and raw status.
     tags: []
+  - name: CampaignListOptions
+    kind: interface
+    signature: |-
+      export interface CampaignListOptions {
+        /** Registered ids to skip (registry mode) or campaigns to skip (registry-less scan). Defaults to 0. */
+        offset?: number
+        /** Campaigns per page, 1-50; omitted lists every match from the offset. */
+        limit?: number
+        /** Keep only campaigns with this display status. */
+        status?: CampaignStatus
+        /** Hide campaigns from these creator addresses (catalog moderation). */
+        hiddenCreators?: readonly string[]
+      }
+    summary: Paging and filter options for `listCampaigns`.
+    tags: []
   - name: CampaignListResult
     kind: interface
     signature: |-
@@ -66,6 +81,10 @@ exports:
         nowSeconds: bigint
         /** Registered campaigns whose read failed. */
         failures: CampaignReadFailure[]
+        /** True when the registry-less application scan hit its page cap; absent means complete. */
+        truncated?: boolean
+        /** Offset for the next page; absent when there is nothing more to list. */
+        nextOffset?: number
       }
     summary: Campaign list with the chain timestamp and any per-campaign failures.
     tags: []
@@ -799,9 +818,15 @@ exports:
     role: operation
   - name: fetchCampaignIds
     kind: function
-    signature: 'export async function fetchCampaignIds(): Promise<Set<bigint>>'
-    summary: 'Fetch every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.'
+    signature: 'export async function fetchCampaignIds(options: { includeRegistry?: boolean; deletedOnly?: boolean } = {}): Promise<Set<bigint>>'
+    summary: 'Fetch campaign app ids worth browsing: registered campaigns plus every campaign with a vault box (pledged, including deleted-but-unfinalized).'
     tags:
+      - name: param
+        text: options Enumeration control.
+      - name: param
+        text: options.includeRegistry When false, skip the Registry box scan and return only vault-box ids.
+      - name: param
+        text: options.deletedOnly When true, return only vault-box ids with no registration box (deleted campaigns).
       - name: returns
         text: The campaign app ids.
     role: operation
@@ -889,6 +914,16 @@ exports:
       - name: throws
         text: "{SdkError} With `type: 'lookup'` and code `vault-box-missing` when no box exists yet."
     role: operation
+  - name: fetchVaultBoxOrUndefined
+    kind: function
+    signature: 'export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxView | undefined>'
+    summary: Read a campaign's vault box, treating a missing box as undefined.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: returns
+        text: The unpacked box, or undefined when it does not exist yet.
+    role: helper
   - name: fetchVaultConfig
     kind: function
     signature: 'export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }>'
@@ -939,13 +974,15 @@ exports:
     role: operation
   - name: listCampaigns
     kind: function
-    signature: 'export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult>'
-    summary: List all campaigns. With a Registry, look each registered id up directly and keep readable campaigns when one lookup fails; without one, scan applications (small chains only).
+    signature: 'export function listCampaigns(viewerAddress?: string, options: CampaignListOptions = {}): Promise<CampaignListResult>'
+    summary: List campaigns. With a Registry, look up registered ids in pages and keep readable campaigns when one lookup fails; without one, scan applications (small chains only).
     tags:
       - name: param
         text: viewerAddress Connected wallet address, if any.
+      - name: param
+        text: options Paging, status filter, and hidden creators; a page bounds the registry reads.
       - name: returns
-        text: The campaigns, the chain timestamp used to derive them, and any per-campaign failures.
+        text: The campaign page, the chain timestamp used to derive it, and any per-campaign failures.
     role: operation
   - name: loadTree
     kind: function
@@ -1023,6 +1060,20 @@ exports:
       }
     summary: A confirmed pledge call with its paired payment, in chain order.
     tags: []
+  - name: pledgeGroup
+    kind: function
+    signature: 'export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]>'
+    summary: Build the pledge group without sending it; transactions come back unsigned with the session signer attached, and `pledge` is the build-and-send wrapper.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: param
+        text: session Wallet session holding the signer and address.
+      - name: param
+        text: amountMicroAlgos Pledge amount in microAlgos.
+      - name: returns
+        text: The unsigned group.
+    role: build
   - name: PledgeRecord
     kind: interface
     signature: |-
@@ -1050,6 +1101,20 @@ exports:
       - name: returns
         text: The confirmed transaction ids, round, position, and amount.
     role: operation
+  - name: refundGroup
+    kind: function
+    signature: 'export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]>'
+    summary: Build the refund group without sending it - unsigned transactions with the session signer attached; `refund` is the build-and-send wrapper.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: param
+        text: session Wallet session holding the signer and address.
+      - name: param
+        text: leaf The leaf to spend (from `fetchMyLeaves`).
+      - name: returns
+        text: The unsigned group.
+    role: build
   - name: refundOpUpIterations
     kind: function
     signature: 'export function refundOpUpIterations(n: bigint, k: bigint): number'
@@ -1101,6 +1166,7 @@ exports:
     signature: |-
       export const REGISTRY_CODES = {
         hashMismatch: 'hash-mismatch',
+        vaultMismatch: 'vault-mismatch',
       } as const
     summary: Stable registry error code.
     tags: []
@@ -1153,8 +1219,10 @@ exports:
       export interface SdkEndpointsConfig {
         /** Algod endpoint settings. */
         algod: SdkEndpointConfig
-        /** Indexer endpoint settings. */
+        /** Primary indexer endpoint settings. */
         indexer: SdkEndpointConfig
+        /** Indexer endpoints tried in order after the primary fails. */
+        indexerFallbacks?: readonly SdkEndpointConfig[]
         /** Registry app id (the campaign registry). */
         registryAppId: bigint
         /** ClaimsVault app id (pledge pool + refunds). */
@@ -1350,7 +1418,7 @@ exports:
   - name: setCachedCampaigns
     kind: function
     signature: 'export function setCachedCampaigns(result: { campaigns: CampaignViewModel[]; nowSeconds: bigint }): void'
-    summary: Store a fresh base list for instant paint on later mounts.
+    summary: Store a fresh viewer-free base list for instant paint on later mounts.
     tags:
       - name: param
         text: result Fresh campaigns and timestamp.
@@ -1429,7 +1497,7 @@ exports:
         leaves: Uint8Array[]
         /** Live pledge total, in microAlgos. */
         raised: bigint
-        /** Ascending frontier peaks; older callers may omit it, and append rebuilds it then. */
+        /** Ascending frontier peaks; when present it must match `leaves`, otherwise the tree rebuilds it. */
         frontier?: Uint8Array[]
       }
     summary: 'Tree working state: live leaves (or `Z` once nulled) in position order, plus the live total and frontier peaks.'
@@ -1464,12 +1532,12 @@ exports:
   - name: verifyDeployment
     kind: function
     signature: 'export function verifyDeployment(): Promise<void>'
-    summary: Verify that the configured Registry expects this SDK's Campaign program hash; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
+    summary: Verify that the configured Registry expects this SDK's Campaign program hash and vault; a mismatch would create a campaign that `register` rejects. No-op when no Registry is configured.
     tags:
       - name: returns
-        text: A promise that resolves when the Registry expects this bundle.
+        text: A promise that resolves when the Registry expects this bundle and vault.
       - name: throws
-        text: '{SdkError} When the Registry expects another bundle, or its hash cannot be read.'
+        text: '{SdkError} When the Registry expects another bundle or vault, or its globals cannot be read.'
     role: operation
   - name: waitForIndexerCatchUp
     kind: function
@@ -1559,6 +1627,7 @@ operations:
         - missing-bytecode
       registry:
         - hash-mismatch
+        - vault-mismatch
     contract:
       - contract: Campaign
         method: create
@@ -1611,6 +1680,7 @@ operations:
         - missing-bytecode
       registry:
         - hash-mismatch
+        - vault-mismatch
     contract: []
   - name: pledge
     kind: write
@@ -1632,7 +1702,11 @@ operations:
         name: pledge.proof-retry
         level: debug
         kind: lifecycle
-    errors: {}
+    errors:
+      state:
+        - missing-registry
+        - missing-refund-window
+        - missing-sweep-target
     contract:
       - contract: Campaign
         method: pledge
@@ -2184,6 +2258,10 @@ events:
     name: indexer.health-failed
     level: debug
     kind: span
+  - key: indexerRotated
+    name: indexer.rotated
+    level: warn
+    kind: detail
   - key: indexerReplay
     name: indexer.replay
     level: debug

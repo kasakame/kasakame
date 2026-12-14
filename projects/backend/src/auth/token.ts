@@ -36,7 +36,7 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
     return
   }
   try {
-    const { payload } = await jwtVerify(token, sessionSecret(), { issuer: TOKEN_ISSUER })
+    const { payload } = await jwtVerify(token, sessionSecret(), { issuer: TOKEN_ISSUER, algorithms: ['HS256'] })
     if (typeof payload.address !== 'string' || payload.address === '') {
       throw new Error('token has no address')
     }

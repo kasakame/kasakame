@@ -2,6 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, clearSettingsCache } from '../../lib/backend'
+import type * as Log from '../../lib/log'
+import { logError } from '../../lib/log'
 import type { FetchResult } from '../../test/fetch'
 import { mockFetch } from '../../test/fetch'
 import { required } from '../../test/required'
@@ -12,11 +14,20 @@ import Settings from './Settings'
 const useWalletMock = mockWallet()
 const useNetworkMock = mockNetwork()
 const signDataMock = vi.fn<WalletSignData>()
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
   useNetwork: () => useNetworkMock(),
 }))
+
+vi.mock('../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
 
 describe('Settings', () => {
   beforeEach(() => {
@@ -236,6 +247,7 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(await screen.findByText('Saving failed. Try again.')).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('settings-save', expect.any(Error))
   })
 
   it('goes back from the form', async () => {
@@ -263,6 +275,7 @@ describe('Settings', () => {
     render(<Settings onBack={() => {}} />)
 
     expect(await screen.findByText(/Could not load settings/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('settings-load', expect.any(Error))
     await user.click(screen.getByRole('button', { name: 'Retry' }))
 
     await waitFor(() => {

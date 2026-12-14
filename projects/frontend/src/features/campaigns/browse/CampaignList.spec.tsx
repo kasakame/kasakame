@@ -2,6 +2,7 @@ import { SdkError } from '@kasakame/sdk'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchBlockedCreators } from '../../../lib/backend'
 import type { CampaignHeader, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
 import {
   clearCachedCampaigns,
@@ -11,6 +12,7 @@ import {
   listCampaigns,
   setCachedCampaigns,
 } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import { required } from '../../../test/required'
 import { mockWallet } from '../../../test/wallet'
 import CampaignList from './CampaignList'
@@ -21,6 +23,14 @@ let rejectList: ((reason: unknown) => void) | undefined
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
+}))
+
+vi.mock('../../../lib/backend', () => ({
+  fetchBlockedCreators: vi.fn<typeof fetchBlockedCreators>(),
+}))
+
+vi.mock('../../../lib/log', () => ({
+  logReadError: vi.fn<typeof logReadError>(),
 }))
 
 vi.mock('../../../lib/campaign', async () => {
@@ -38,10 +48,14 @@ const listCampaignsMock = vi.mocked(listCampaigns)
 const fetchMyPledgeMock = vi.mocked(fetchMyPledgeTotal)
 const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
+const fetchBlockedCreatorsMock = vi.mocked(fetchBlockedCreators)
+const logReadErrorMock = vi.mocked(logReadError)
 const useWalletMock = mockWallet()
 beforeEach(() => {
   clearCachedCampaigns()
+  logReadErrorMock.mockClear()
   useWalletMock.mockReturnValue({ activeAddress: null })
+  fetchBlockedCreatorsMock.mockResolvedValue(new Set())
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
   fetchCampaignHeaderMock.mockRejectedValue(new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' }))
 })
@@ -102,11 +116,161 @@ describe('CampaignList', () => {
     expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
   })
 
+  it('reloads the catalog when the status filter changes', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Active' }))
+
+    await waitFor(() => {
+      expect(listCampaignsMock).toHaveBeenLastCalledWith(undefined, { offset: 0, limit: 24, status: 'open' })
+    })
+  })
+
+  it('shows a filter empty state when no campaign matches', async () => {
+    listCampaignsMock
+      .mockResolvedValueOnce({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+      .mockResolvedValueOnce({ campaigns: [], failures: [], nowSeconds: 1_000_000_000n })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Failed' }))
+
+    expect(await screen.findByText(/No campaigns match this view/u)).toBeInTheDocument()
+  })
+
+  it('refills the page after moderation hides every campaign on it', async () => {
+    fetchBlockedCreatorsMock.mockResolvedValue(new Set(['CREATOR1']))
+    listCampaignsMock
+      .mockResolvedValueOnce({ campaigns: [required(campaigns[0], 'first campaign')], failures: [], nowSeconds: 1_000_000_000n })
+      .mockResolvedValueOnce({ campaigns: [required(campaigns[1], 'second campaign')], failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#2')).toBeInTheDocument()
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    expect(listCampaignsMock).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ hiddenCreators: ['CREATOR1'] }))
+  })
+
+  it('clears the moderation filter when the backend unblocks every creator', async () => {
+    fetchBlockedCreatorsMock.mockResolvedValueOnce(new Set(['CREATOR1'])).mockResolvedValue(new Set())
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchBlockedCreatorsMock).toHaveBeenCalledTimes(3)
+    })
+    expect(listCampaignsMock).toHaveBeenLastCalledWith(undefined, { offset: 0, limit: 24 })
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+  })
+
+  it('shows the error page when a later page fails instead of the previous cards', async () => {
+    listCampaignsMock
+      .mockResolvedValueOnce({ campaigns, failures: [], nowSeconds: 1_000_000_000n, nextOffset: 24 })
+      .mockRejectedValueOnce(new Error('boom'))
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+  })
+
+  it('pages forward and back against the SDK next offset', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n, nextOffset: 24 })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Page 2')).toBeInTheDocument()
+    expect(listCampaignsMock).toHaveBeenLastCalledWith(undefined, { offset: 24, limit: 24 })
+    // The deleted section is global: a later page does not re-enumerate it.
+    expect(enumerateCampaignsMock).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(await screen.findByText('Page 1')).toBeInTheDocument()
+    expect(listCampaignsMock).toHaveBeenLastCalledWith(undefined, { offset: 0, limit: 24 })
+  })
+
+  it('hides a blocked creator’s live campaigns and keeps their refundable deleted ones', async () => {
+    fetchBlockedCreatorsMock.mockResolvedValue(new Set(['CREATOR1']))
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
+    fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#2')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    })
+    expect(await screen.findByText('Deleted campaign 9')).toBeInTheDocument()
+  })
+
+  it('renders the catalog without waiting for the moderation list', async () => {
+    fetchBlockedCreatorsMock.mockReturnValue(
+      new Promise<ReadonlySet<string>>(() => {
+        // Stays pending: the catalog must not wait for moderation.
+      }),
+    )
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+  })
+
+  it('drops a moderation list that arrives after unmount', async () => {
+    let resolveBlocked: ((value: ReadonlySet<string>) => void) | undefined
+    fetchBlockedCreatorsMock.mockReturnValue(
+      new Promise<ReadonlySet<string>>((resolve) => {
+        resolveBlocked = resolve
+      }),
+    )
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    unmount()
+
+    required(resolveBlocked, 'moderation was not requested')(new Set(['CREATOR1']))
+    await new Promise((r) => {
+      setTimeout(r, 0)
+    })
+  })
+
   it('renders an error state when loading fails', async () => {
     listCampaignsMock.mockRejectedValue(new Error('boom'))
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText(/Failed to load campaigns/u)).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-load', expect.any(Error))
+  })
+
+  it('retries the catalog from the error state without a reload', async () => {
+    listCampaignsMock
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(listCampaignsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('surfaces per-campaign read failures instead of an empty catalog', async () => {
+    listCampaignsMock.mockResolvedValue({
+      campaigns: [],
+      failures: [{ appId: 1n, type: 'network' }],
+      nowSeconds: 1_000_000_000n,
+    })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText(/Some campaigns could not be loaded/u)).toBeInTheDocument()
   })
 
   it('keeps cached campaigns visible when the background refresh fails', async () => {
@@ -119,7 +283,21 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     expect(screen.getByText('#1')).toBeInTheDocument()
+    expect(screen.getByText(/Could not reach the indexer\. Showing the last loaded campaigns/u)).toBeInTheDocument()
     expect(screen.queryByText(/Failed to load campaigns/u)).not.toBeInTheDocument()
+  })
+
+  it('shows a non-blocking banner when some campaigns fail to read', async () => {
+    listCampaignsMock.mockResolvedValue({
+      campaigns,
+      failures: [{ appId: 9n, type: 'network' }],
+      nowSeconds: 1_000_000_000n,
+    })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(screen.getByText(/Some campaigns could not be loaded/u)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('shows the error when an empty cached list cannot refresh', async () => {
@@ -158,11 +336,54 @@ describe('CampaignList', () => {
 
     // Cards render while pledge totals are still loading.
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    expect(listCampaignsMock).toHaveBeenCalledWith()
+    expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
     expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
+    expect(fetchMyPledgeMock).toHaveBeenCalledWith(1n, 'CONNECTED', { vaultFallback: false })
+    expect(fetchMyPledgeMock).toHaveBeenCalledWith(2n, 'CONNECTED', { vaultFallback: false })
 
     required(resolvePledge, 'pledges were not requested')(250_000n)
     expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
+  })
+
+  it('keeps the successful pledge totals when one read fails', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    fetchMyPledgeMock.mockImplementation((id: bigint) => (id === 1n ? Promise.reject(new Error('offline')) : Promise.resolve(250_000n)))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(1)
+    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
+  })
+
+  it('does not replay pledge totals when the cached list matches the refresh', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
+    setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
+    listCampaignsMock.mockReturnValue(
+      new Promise<CampaignListResult>((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    let resolvePledge: ((value: bigint) => void) | undefined
+    fetchMyPledgeMock.mockReturnValue(
+      new Promise<bigint>((resolve) => {
+        resolvePledge = resolve
+      }),
+    )
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
+    })
+    required(resolveList, 'refresh was not requested')({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    await waitFor(() => {
+      expect(screen.getByText('#1')).toBeInTheDocument()
+    })
+
+    // The refresh replaced the base array while the cached paint's batch was still in flight; its totals must still land.
+    required(resolvePledge, 'pledges were not requested')(250_000n)
+    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
+    expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
   })
 
   it('skips pledge totals that fail to load', async () => {
@@ -176,6 +397,40 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 2n)
+  })
+
+  it('uses the vault fallback only for failed campaigns', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
+    const failed: CampaignViewModel = { ...required(campaigns[0], 'campaign fixture missing'), status: 'failed' }
+    listCampaignsMock.mockResolvedValue({ campaigns: [failed], nowSeconds: 1_000_000_000n, failures: [] })
+    fetchMyPledgeMock.mockResolvedValue(0n)
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMyPledgeMock).toHaveBeenCalledWith(1n, 'CONNECTED', { vaultFallback: true })
+    })
+  })
+
+  it('re-reads pledge totals without reloading the catalog when the wallet changes', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS_A' })
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    fetchMyPledgeMock.mockResolvedValue(0n)
+    const { rerender } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
+    })
+
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS_B' })
+    rerender(<CampaignList onSelectCampaign={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(4)
+    })
+    expect(listCampaignsMock).toHaveBeenCalledTimes(1)
   })
 
   it('does not merge pledges when unmounted mid-fill', async () => {
@@ -249,13 +504,14 @@ describe('CampaignList', () => {
 
   it('shows deleted campaigns with pending refunds and opens them', async () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 9n]))
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
     const onSelectCampaign = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
 
     expect(await screen.findByText('Deleted campaigns')).toBeInTheDocument()
+    expect(enumerateCampaignsMock).toHaveBeenCalledWith({ deletedOnly: true })
     expect(fetchCampaignHeaderMock).toHaveBeenCalledTimes(1)
     expect(fetchCampaignHeaderMock).toHaveBeenCalledWith(9n)
     expect(screen.getByText('deleted')).toBeInTheDocument()
@@ -277,9 +533,9 @@ describe('CampaignList', () => {
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
   })
 
-  it('skips live ids, healthy headers, zero-raised and failed header lookups', async () => {
+  it('skips healthy headers, zero-raised and failed header lookups', async () => {
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    enumerateCampaignsMock.mockResolvedValue(new Set([1n, 2n, 3n, 4n, 5n]))
+    enumerateCampaignsMock.mockResolvedValue(new Set([3n, 4n, 5n]))
     fetchCampaignHeaderMock.mockImplementation((id: bigint) => {
       if (id === 3n) return Promise.resolve({ ...deletedHeader(3n), raisedMicroAlgos: 0n })
       if (id === 4n) return Promise.resolve({ ...deletedHeader(4n), deleted: false })
@@ -291,8 +547,6 @@ describe('CampaignList', () => {
     await waitFor(() => {
       expect(fetchCampaignHeaderMock).toHaveBeenCalledTimes(3)
     })
-    expect(fetchCampaignHeaderMock).not.toHaveBeenCalledWith(1n)
-    expect(fetchCampaignHeaderMock).not.toHaveBeenCalledWith(2n)
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
   })
 
@@ -302,10 +556,25 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => {
-      setTimeout(r, 0)
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted', expect.any(Error))
     })
+    expect(screen.getByText('Some deleted campaigns could not be loaded.')).toBeInTheDocument()
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
+  })
+
+  it('logs a failed deleted header and keeps the other deleted campaigns', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n, 10n]))
+    fetchCampaignHeaderMock.mockImplementation((id: bigint) =>
+      id === 9n ? Promise.reject(new Error('offline')) : Promise.resolve(deletedHeader(10n)),
+    )
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('Deleted campaign 10')).toBeInTheDocument()
+    expect(screen.getByText('Some deleted campaigns could not be loaded.')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted-header', expect.any(Error), 9n)
+    expect(screen.queryByText('Deleted campaign 9')).not.toBeInTheDocument()
   })
 
   it('shows deleted campaigns even when there are no live campaigns', async () => {
@@ -333,6 +602,24 @@ describe('CampaignList', () => {
     required(resolveEnumerate, 'enumeration was not requested')(new Set([9n]))
     await new Promise((r) => {
       setTimeout(r, 0)
+    })
+  })
+
+  it('ignores a deleted enumeration failure after unmount', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    let rejectEnumerate: ((reason?: unknown) => void) | undefined
+    enumerateCampaignsMock.mockReturnValue(
+      new Promise<Set<bigint>>((_, reject) => {
+        rejectEnumerate = reject
+      }),
+    )
+    const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    unmount()
+
+    rejectEnumerate?.(new Error('offline'))
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted', expect.any(Error))
     })
   })
 })

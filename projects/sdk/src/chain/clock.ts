@@ -9,7 +9,7 @@ import { read, startRead } from './reads.js'
  */
 export function fetchChainTimestamp(): Promise<bigint> {
   const readLog = startRead(FETCH_CHAIN_TIMESTAMP)
-  return read({ operation: FETCH_CHAIN_TIMESTAMP }, async () => {
+  return read({ operation: FETCH_CHAIN_TIMESTAMP, source: 'algod' }, async () => {
     const { algod } = getSdkConfig().algorand.client
     const status = await algod.status().do()
     const block = await algod.block(status.lastRound).headerOnly(true).do()

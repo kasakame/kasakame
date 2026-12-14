@@ -1,11 +1,11 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCachedCampaigns, setCachedCampaigns } from '../campaigns/cache.js'
-import { appCallCache, blockCache, loadOnce } from '../claim-tree/indexer/cache.js'
+import { appCallCache, blockCache, loadOnce, pledgeCache } from '../claim-tree/indexer/cache.js'
 import { EVENTS } from '../events.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
-import { configureSdk, getSdkConfig, resetSdkConfig } from './config.js'
+import { configureSdk, getSdkConfig, resetSdkConfig, rotateIndexer } from './config.js'
 import { getSdkLogger } from './log.js'
 import { SPECS_VERSION } from './specs-version.js'
 
@@ -68,6 +68,33 @@ describe('configureSdk', () => {
     expect(getSdkConfig().vaultAppId).toBe(8n)
   })
 
+  it('builds one client per indexer fallback and rotates in order', () => {
+    const fromConfigSpy = vi.spyOn(AlgorandClient, 'fromConfig')
+    const algod = { server: 'http://localhost', port: 4001, token: 'a'.repeat(64) }
+    const indexer = { server: 'https://primary.example', token: '' }
+    const fallback = { server: 'https://fallback.example', token: '' }
+    configureSdk({ algod, indexer, indexerFallbacks: [fallback], registryAppId: 1n, vaultAppId: 2n }, loggerMock)
+
+    expect(fromConfigSpy).toHaveBeenCalledTimes(2)
+    expect(fromConfigSpy).toHaveBeenNthCalledWith(1, { algodConfig: algod, indexerConfig: indexer })
+    expect(fromConfigSpy).toHaveBeenNthCalledWith(2, { algodConfig: algod, indexerConfig: fallback })
+    const primary = getSdkConfig().algorand
+
+    expect(rotateIndexer()).toBe(true)
+    expect(getSdkConfig().algorand).not.toBe(primary)
+    expect(loggerMock.warn).toHaveBeenCalledWith('indexer.rotated', { from: 0, to: 1 })
+
+    // Two endpoints keep cycling, so the next read starts from the endpoint after the last failure.
+    expect(rotateIndexer()).toBe(true)
+    expect(getSdkConfig().algorand).toBe(primary)
+  })
+
+  it('does not rotate a single-endpoint session', () => {
+    configureTestSdk()
+
+    expect(rotateIndexer()).toBe(false)
+  })
+
   it('stores the session and logs the configuration', () => {
     const algorand = configureTestSdk({ logger: loggerMock })
     expect(getSdkConfig().algorand).toBe(algorand)
@@ -98,22 +125,26 @@ describe('configureSdk', () => {
 
   it('clears session caches when configuring and resetting', async () => {
     await loadOnce(appCallCache, 1n, () => Promise.resolve([]), 'calls')
+    await loadOnce(pledgeCache, '2:vault', () => Promise.resolve([]), 'pledges')
     await loadOnce(blockCache, 2n, () => Promise.resolve({}), 'block')
     setCachedCampaigns({ campaigns: [], nowSeconds: 1n })
 
     configureTestSdk()
 
     expect(appCallCache.size).toBe(0)
+    expect(pledgeCache.size).toBe(0)
     expect(blockCache.size).toBe(0)
     expect(getCachedCampaigns()).toBeUndefined()
 
     await loadOnce(appCallCache, 3n, () => Promise.resolve([]), 'calls')
+    await loadOnce(pledgeCache, '4:vault', () => Promise.resolve([]), 'pledges')
     await loadOnce(blockCache, 4n, () => Promise.resolve({}), 'block')
     setCachedCampaigns({ campaigns: [], nowSeconds: 2n })
 
     resetSdkConfig()
 
     expect(appCallCache.size).toBe(0)
+    expect(pledgeCache.size).toBe(0)
     expect(blockCache.size).toBe(0)
     expect(getCachedCampaigns()).toBeUndefined()
   })

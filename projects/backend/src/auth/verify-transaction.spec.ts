@@ -1,14 +1,15 @@
 import algosdk from 'algosdk'
 import assert from 'node:assert/strict'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
 import { bytesToBase64, keypair, loginPaymentBlob } from '../test-fixtures.ts'
-import { base64ToBytes, createChallenge } from './challenge.ts'
+import { createChallenge } from './challenge.ts'
 
 describe('transaction-signature auth', () => {
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
   })
 
@@ -106,7 +107,7 @@ describe('transaction-signature auth', () => {
     const { address, sk } = keypair()
 
     const { nonce } = await createChallenge(address)
-    const decoded: unknown = algosdk.msgpackRawDecode(base64ToBytes(loginPaymentBlob(nonce, address, sk)))
+    const decoded: unknown = algosdk.msgpackRawDecode(Buffer.from(loginPaymentBlob(nonce, address, sk), 'base64'))
     assert(isRecord(decoded))
     const sigValue = decoded['sig']
     assert(sigValue instanceof Uint8Array)
@@ -170,6 +171,96 @@ describe('transaction-signature auth', () => {
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
     expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects a broadcastable payment', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(1000), firstValid: BigInt(100), lastValid: BigInt(200) })
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(400)
+  })
+
+  it('accepts a capped fee when the rounds are expired', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(1000), firstValid: BigInt(1), lastValid: BigInt(2) })
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(200)
+  })
+
+  it('rejects a fee above the login cap even with expired rounds', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(2_001), firstValid: BigInt(1), lastValid: BigInt(2) })
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects a grouped payment', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { group: true })
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects a leased payment', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { lease: true })
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(400)
+  })
+
+  it('binds the genesis hash when configured', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const genesisHash = new Uint8Array(32).fill(7)
+    const { nonce } = await createChallenge(address)
+
+    vi.stubEnv('GENESIS_HASH', Buffer.from(genesisHash).toString('base64'))
+    const matching = loginPaymentBlob(nonce, address, sk, { genesisHash })
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: matching } })).statusCode).toBe(200)
+
+    const { nonce: second } = await createChallenge(address)
+    vi.stubEnv('GENESIS_HASH', Buffer.alloc(32, 0xff).toString('base64'))
+    const mismatched = loginPaymentBlob(second, address, sk, { genesisHash })
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: mismatched } })).statusCode).toBe(
+      400,
+    )
+  })
+
+  it('returns 500 on a misconfigured genesis hash', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const { nonce } = await createChallenge(address)
+
+    vi.stubEnv('GENESIS_HASH', 'short')
+    const signedTxn = loginPaymentBlob(nonce, address, sk)
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })).statusCode).toBe(500)
+
+    const { nonce: second } = await createChallenge(address)
+    vi.stubEnv('GENESIS_HASH', `${Buffer.alloc(32).toString('base64')}!`)
+    const nonCanonical = loginPaymentBlob(second, address, sk)
+    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: nonCanonical } })).statusCode).toBe(
+      500,
+    )
   })
 
   it('rejects a non-payment', async () => {

@@ -4,7 +4,7 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 
 ## Read before editing
 
-| Area or task | Read first |
+| Area or task | Read and update |
 | --- | --- |
 | Contract source (`projects/contracts/smart_contracts/**`) or `projects/constants/**` | [`docs/campaign.md`](docs/campaign.md), [`docs/limits.md`](docs/limits.md) (caller model, group adjacency, cap saturation, final-day goal protection, box/asset/foreign-app rules, Registry hash bundling) |
 | Claim-tree math, proofs, or security invariants | [`docs/claim-tree-protocol.md`](docs/claim-tree-protocol.md) |
@@ -16,7 +16,9 @@ KasaKame is a non-custodial crowdfunding dApp on Algorand: three Algorand TypeSc
 | Tests, LocalNet, or coverage lanes | [`docs/testing.md`](docs/testing.md) and `kasakame-testing` |
 | CI workflows or package releases | [`docs/ci.md`](docs/ci.md) (and `kasakame-release` for releases/TestNet deploys) |
 | Layout, moves, lint, formatting, or packaging | [`docs/conventions.md`](docs/conventions.md) and `kasakame-structure` |
-| Issues, branches, PRs, or Project #1 | [`docs/work-tracking.md`](docs/work-tracking.md) and `kasakame-workflow` |
+| Issues, branches, PRs, or Project #1 | `AGENTS.md`, [`docs/work-tracking.md`](docs/work-tracking.md), `kasakame-workflow`, [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) |
+
+When a change falls in a row, read every file listed there (plus any touched package `README.md`) before editing, and update any whose claims changed — or note in the PR why none changed.
 
 On-demand skills (`disable-model-invocation: true`): `kasakame-release` for multi-package releases and TestNet deploy fan-outs; `kasakame-security-audit` for security reviews and audits.
 
@@ -36,11 +38,14 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 - **Testing unreleased SDK changes:** build `projects/sdk`, then run `npm install --no-save --install-links "file:../sdk"` in `projects/frontend` or `projects/cli`; `npm ci` restores the published package.
 - **Env files:** contracts and frontend use per-network `.env.localnet` and `.env.testnet` files from templates; `projects/backend` uses `projects/backend/.env`. Never commit secrets, mnemonics, or API keys.
 - **Comments:** one line, at most 200 characters, explaining why. Checked by `node projects/utils/scripts/check-comments.ts`.
-- **Docs sync:** update the owning doc, README, or skill in the same change when behavior, commands, limits, or layout change.
+- **Docs sync:** update the owning doc, README, skill, or `AGENTS.md` in the same change when behavior, commands, limits, layout, or process changes.
 - **Commands:** run commands as written without `--no-color` or `NO_COLOR`.
 
 ## Workflow and verification
 
-- **Issue first, then branch, then PR.** Create issues with `node projects/utils/work-tracking/create-issue.ts` (never raw `gh issue create`). Use Conventional Commits (`<= 72` chars), branch `type/N-slug`, one issue per PR, and squash merge. Never push to `main`, create a worktree, commit, push, or merge without explicit approval; propose a commit message first.
+- **Issue first, then branch, then PR:** load `kasakame-workflow` (with `git-workflow`) for the working loop, Project #1, and local gate. Create issues with `node projects/utils/work-tracking/create-issue.ts` (never raw `gh issue create`). Use Conventional Commits (`<= 72` chars), branch `type/N-slug`, one issue per PR, and squash merge. Never push to `main`, create a worktree, commit, push, or merge without explicit approval; propose a commit message first.
+- **One concern per branch:** structural moves, process/docs changes, and behavior changes do not share a branch. A repeated review finding opens a follow-up docs/process issue instead of hitchhiking on a feature or fix branch.
+- **Shared homes:** when a rule would live in two packages, move it to `@kasakame/utils` (repo/test tooling) or `@kasakame/sdk` (runtime domain logic), or state in the PR why the duplication is intentional.
+- **Verification lanes:** load `kasakame-testing`; ask before running LocalNet, heavy tests, or seed/deploy scripts that spend ALGOs.
 - **Required gate:** `Gate` in `build-and-test` must pass. Locally, run `format`, `lint`, `check-types`, and `test:coverage` in affected packages, plus repo checks (`npx --yes markdownlint-cli2@0.23.2`, `npm run lint:docs --prefix projects/utils`, `node projects/utils/scripts/check-comments.ts`).
 - **Contract changes:** treat size, MBR, fee, and program-hash changes as measured tradeoffs; run `npm run build`, `test:size`, `test:measure`, and `test:integration`, and record deltas in [`docs/limits.md`](docs/limits.md).

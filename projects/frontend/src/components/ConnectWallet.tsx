@@ -5,6 +5,7 @@ import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { adaptSignData, backendUrl, clearAccountCaches, ensureSession } from '../lib/backend'
 import { isDismissalError, isWrongNetworkError, WALLET_NETWORK_COPY } from '../lib/errors'
+import { logDebug, logError } from '../lib/log'
 import Account from './Account'
 
 interface ConnectWalletInterface {
@@ -76,7 +77,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                       const accounts = await wallet.connect()
                       const [account] = accounts
                       if (account !== undefined && account.address !== '') {
-                        // Pre-warm the backend session so later uploads skip their sign-in popup; failures stay silent (sign on demand), ARC-60 only so no wallet popup follows the connect.
+                        // Pre-warm the backend session so later uploads skip their sign-in popup; failures log at debug and sign on demand, ARC-60 only so no wallet popup follows the connect.
                         void ensureSession({
                           baseUrl: backendUrl(),
                           address: account.address,
@@ -84,11 +85,16 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                           sign: adaptSignData(signData),
                           statement: 'Sign in to kasakame.',
                           action: 'sign-in',
-                        }).catch(() => undefined)
+                        }).catch((error: unknown) => {
+                          logDebug('session-prewarm', error)
+                        })
                       }
                     } catch (error) {
                       // Closing the wallet popup is a dismissal, not a failure - reopen the menu quietly.
-                      if (!isDismissalError(error)) {
+                      if (isDismissalError(error)) {
+                        logDebug('connect', error, { walletId: wallet.id })
+                      } else {
+                        logError('connect', error, { walletId: wallet.id })
                         setConnectError(connectErrorCopy(wallet, error))
                       }
                       onShow()

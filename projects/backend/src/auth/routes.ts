@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
+import { rethrowUnlessValidation } from '../errors.ts'
 import { HTTP_BAD_REQUEST } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
@@ -30,6 +31,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
       const { address, data, authenticatorData, signature } = body
       if (
         typeof address !== 'string' ||
+        !algosdk.isValidAddress(address) ||
         typeof data !== 'string' ||
         typeof authenticatorData !== 'string' ||
         typeof signature !== 'string'
@@ -39,7 +41,8 @@ function registerAuthRoutes(app: FastifyInstance): void {
       }
       try {
         await reply.send({ token: await verifyChallenge(address, data, authenticatorData, signature) })
-      } catch {
+      } catch (error) {
+        rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
       }
     },
@@ -57,7 +60,8 @@ function registerAuthRoutes(app: FastifyInstance): void {
       }
       try {
         await reply.send({ token: await verifyTransactionChallenge(address, signedTxn) })
-      } catch {
+      } catch (error) {
+        rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
       }
     },

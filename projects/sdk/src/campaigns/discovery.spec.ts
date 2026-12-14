@@ -144,6 +144,29 @@ describe('fetchCampaignIds', () => {
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, 9n]))
   })
 
+  it('scans only vault boxes when includeRegistry is false', async () => {
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    vaultBoxesValue = { boxes: [{ name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
+
+    const ids = await fetchCampaignIds({ includeRegistry: false })
+
+    expect(ids).toStrictEqual(new Set([9n]))
+    expect(searchForApplicationBoxesMock).toHaveBeenCalledOnce()
+    expect(searchForApplicationBoxesMock).toHaveBeenLastCalledWith(2002n)
+  })
+
+  it('returns only unregistered vault ids for deletedOnly', async () => {
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    vaultBoxesValue = {
+      boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }, { name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }],
+      nextToken: undefined,
+    }
+
+    const ids = await fetchCampaignIds({ deletedOnly: true })
+
+    expect(ids).toStrictEqual(new Set([9n]))
+  })
+
   it('dedupes campaigns present in both the registry and the vault', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
@@ -250,12 +273,17 @@ describe('isRegistered', () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
-    expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: false }))
+    expect(debug).toHaveBeenCalledWith('registry.is-registered.skipped', { appId: '42', reason: 'missing-box' })
+    expect(debug).not.toHaveBeenCalledWith('registry.is-registered', expect.anything())
   })
 
-  it('returns false when algod reports the registration box missing', async () => {
+  it('returns false and logs one skip when algod reports the registration box missing', async () => {
+    const { debug } = loggerMock
+    setSdkLogger(loggerMock)
     registeredValueMock.mockRejectedValue(new Error('Network request error. Received status 404 (Not Found): box not found'))
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
+    expect(debug).toHaveBeenCalledWith('registry.is-registered.skipped', { appId: '42', reason: 'missing-box' })
+    expect(debug).not.toHaveBeenCalledWith('registry.is-registered', expect.anything())
   })
 
   it('rethrows other registration read errors', async () => {

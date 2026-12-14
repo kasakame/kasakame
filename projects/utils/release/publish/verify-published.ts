@@ -11,14 +11,25 @@ const attempts = 40
 const delayMs = 15_000
 const target = `${name}@${version}`
 
-for (let attempt = 1; attempt <= attempts; attempt += 1) {
+/**
+ * Whether the exact version is visible; an empty or different `npm view` result is not proof.
+ *
+ * @returns True when npm reports the released version.
+ */
+function isVisible(): boolean {
   try {
-    execFileSync('npm', ['view', target, 'version'], { stdio: 'ignore' })
+    return execFileSync('npm', ['view', target, 'version'], { encoding: 'utf8' }).trim() === version
+  } catch {
+    return false
+  }
+}
+
+for (let attempt = 1; attempt <= attempts; attempt += 1) {
+  if (isVisible()) {
     console.log(`${target} is visible (attempt ${String(attempt)}/${String(attempts)})`)
     process.exit(0)
-  } catch {
-    console.log(`${target} not visible yet (attempt ${String(attempt)}/${String(attempts)}); waiting`)
   }
+  console.log(`${target} not visible yet (attempt ${String(attempt)}/${String(attempts)}); waiting`)
   if (attempt < attempts) {
     await new Promise((resolve) => {
       setTimeout(resolve, delayMs)

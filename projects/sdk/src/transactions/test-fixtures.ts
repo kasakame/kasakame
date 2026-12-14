@@ -28,6 +28,8 @@ export {
   refundWindowMock,
   registryClientIdMock,
   registryClientModule,
+  registryGetAllMock,
+  registryVaultMock,
   sendCancelPledgeMock,
   sendClaimMock,
   sendCreateMock,
@@ -39,6 +41,7 @@ export {
   sendUnregisterMock,
   sweepTargetMock,
   vaultClientModule,
+  vaultGetAllMock,
   vaultRegistryMock,
 } from '../test/generated.js'
 

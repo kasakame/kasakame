@@ -1,6 +1,11 @@
 import { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { classifyError, configureSdk } from '@kasakame/sdk'
-import { appIdFromEnv, getAlgodConfigFromViteEnvironment, getIndexerConfigFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
+import {
+  appIdFromEnv,
+  getAlgodConfigFromViteEnvironment,
+  getIndexerConfigFromViteEnvironment,
+  getIndexerFallbackConfigsFromViteEnvironment,
+} from '../utils/network/getAlgoClientConfigs'
 import { frontendSdkLogger } from './log'
 
 /**
@@ -22,6 +27,8 @@ const indexerEndpoint = {
   token: indexerConfig.token,
 }
 
+const indexerFallbacks = getIndexerFallbackConfigsFromViteEnvironment().map(({ server, port, token }) => ({ server, port, token }))
+
 export const algorand = AlgorandClient.fromConfig({
   algodConfig: algod,
   indexerConfig: indexerEndpoint,
@@ -32,6 +39,7 @@ configureSdk(
   {
     algod,
     indexer: indexerEndpoint,
+    indexerFallbacks,
     registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'),
     vaultAppId: appIdFromEnv('VITE_VAULT_APP_ID'),
   },

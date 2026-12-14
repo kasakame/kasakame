@@ -1,8 +1,11 @@
 import { fail } from '../chain/failure-log.js'
+import { fetchMinimumFee } from '../chain/fees.js'
 import { clearTreeCache } from '../claim-tree/indexer/cache.js'
 import type { SdkError } from '../errors.js'
 import { classifyError, isStaleProof } from '../errors.js'
 import type { SdkRetryEntry, SdkWriteEntry } from '../operations.js'
+import type { SdkSession } from '../runtime/config.js'
+import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 
 /** The outcome of a submission: the send result, or the classified failure. */
@@ -42,6 +45,30 @@ export async function submit<T>(
   const outcome = await send(operation, run, appId)
   if ('error' in outcome) fail(operation, outcome.error, extra)
   return outcome.value
+}
+
+/**
+ * Read the session config and current minimum fee inside the write's classified scope.
+ *
+ * @param operation The write operation.
+ * @param appId The application the write targets, when known.
+ * @param extra Operation-specific fields to merge into the failure event.
+ * @returns The session config and minimum fee.
+ */
+export async function prepareWrite(
+  operation: SdkWriteEntry,
+  appId?: bigint,
+  extra: Record<string, unknown> = {},
+): Promise<{ config: SdkSession; minFee: bigint }> {
+  return submit(
+    operation,
+    async () => {
+      const config = getSdkConfig()
+      return { config, minFee: await fetchMinimumFee(config.algorand) }
+    },
+    appId,
+    extra,
+  )
 }
 
 /** Operation facts attached to a retry or routing event. */

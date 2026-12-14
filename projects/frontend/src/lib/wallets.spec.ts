@@ -6,35 +6,35 @@ function chainId(wallet: { id: string } | undefined): unknown {
   return typeof options === 'object' && options !== null && 'chainId' in options ? options.chainId : undefined
 }
 
-describe('getWalletManager', () => {
+describe('loadWalletManager', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.resetModules()
   })
 
   it('returns the KMD wallet on localnet', async () => {
-    const { getWalletManager } = await import('./wallets')
-    const manager = getWalletManager()
+    const { loadWalletManager } = await import('./wallets')
+    const manager = await loadWalletManager()
 
     expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
-    expect(getWalletManager()).toBe(manager)
+    expect(await loadWalletManager()).toBe(manager)
   })
 
   it('returns Defly, Pera, and Exodus elsewhere', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
-    const { getWalletManager } = await import('./wallets')
-    const manager = getWalletManager()
+    const { loadWalletManager } = await import('./wallets')
+    const manager = await loadWalletManager()
 
     expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416002)
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416002)
-    expect(getWalletManager()).toBe(manager)
+    expect(await loadWalletManager()).toBe(manager)
   })
 
   it('pins wallet sessions to MainNet', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'mainnet')
-    const { getWalletManager } = await import('./wallets')
-    const manager = getWalletManager()
+    const { loadWalletManager } = await import('./wallets')
+    const manager = await loadWalletManager()
 
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416001)
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416001)
@@ -43,16 +43,16 @@ describe('getWalletManager', () => {
 
   it('leaves wallet sessions unpinned on an unknown network', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'fnet')
-    const { getWalletManager } = await import('./wallets')
+    const { loadWalletManager } = await import('./wallets')
 
-    expect(chainId(getWalletManager().wallets.find((wallet) => wallet.id === 'pera'))).toBeUndefined()
+    expect(chainId((await loadWalletManager()).wallets.find((wallet) => wallet.id === 'pera'))).toBeUndefined()
   })
 
   it('defaults to the LocalNet wallet when the network is unset', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', undefined)
-    const { getWalletManager } = await import('./wallets')
+    const { loadWalletManager } = await import('./wallets')
 
-    expect(getWalletManager().wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
+    expect((await loadWalletManager()).wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
   })
 
   it('serializes object tokens for header auth', async () => {
@@ -73,8 +73,8 @@ describe('getWalletManager', () => {
         password: '',
       }),
     }))
-    const { getWalletManager } = await import('./wallets')
-    const manager = getWalletManager()
+    const { loadWalletManager } = await import('./wallets')
+    const manager = await loadWalletManager()
 
     expect(manager.networkConfig['testnet']?.algod.token).toBe('{"X-Api-Key":"secret"}')
   })
@@ -96,10 +96,33 @@ describe('getWalletManager', () => {
         password: '',
       }),
     }))
-    const { getWalletManager } = await import('./wallets')
-    const manager = getWalletManager()
+    const { loadWalletManager } = await import('./wallets')
+    const manager = await loadWalletManager()
 
     expect(manager.wallets.map((wallet) => wallet.id)).toStrictEqual(['kmd'])
+  })
+
+  it('retries after a failed load', async () => {
+    let attempts = 0
+    vi.doMock('../utils/network/getAlgoClientConfigs', () => ({
+      getAlgoNetworkFromViteEnvironment: () => 'testnet',
+      getAlgodConfigFromViteEnvironment: () => {
+        attempts += 1
+        if (attempts === 1) throw new Error('bad env')
+        return { server: 'http://localhost', port: '4001', token: 'x', network: 'testnet' }
+      },
+      getKmdConfigFromViteEnvironment: () => ({
+        server: 'http://localhost',
+        port: '4002',
+        token: '',
+        wallet: 'w',
+        password: '',
+      }),
+    }))
+    const { loadWalletManager } = await import('./wallets')
+
+    await expect(loadWalletManager()).rejects.toThrow('bad env')
+    await expect(loadWalletManager()).resolves.toBeDefined()
   })
 })
 

@@ -19,6 +19,7 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 1_000_000n, deleted: true })}
         title="Sunk costs"
         windowInfo={WINDOW_INFO}
+        windowError={false}
         run={{
           leaves: [LEAF],
           leavesError: false,
@@ -52,6 +53,7 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: '', raisedMicroAlgos: 0n, deleted: true })}
         title="Campaign #42"
         windowInfo={null}
+        windowError={false}
         run={{ leaves: [], leavesError: false, busy: false, busyAction: null, message: null, confirmation: null }}
         onBack={() => {}}
         onRetry={() => {}}
@@ -73,6 +75,7 @@ describe('DeletedCampaign', () => {
         campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 0n, deleted: true })}
         title="Sunk costs"
         windowInfo={null}
+        windowError={false}
         run={{ leaves: [], leavesError: true, busy: false, busyAction: null, message: null, confirmation: null }}
         onBack={() => {}}
         onRetry={onRetry}
