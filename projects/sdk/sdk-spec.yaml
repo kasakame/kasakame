@@ -310,6 +310,10 @@ exports:
           "vault-program-hash-must-be-32-bytes"
         ],
         [
+          "insufficient vault storage reserve",
+          "insufficient-vault-storage-reserve"
+        ],
+        [
           "registration deposit must be exact",
           "registration-deposit-must-be-exact"
         ],
@@ -546,6 +550,10 @@ exports:
           "title-must-not-be-empty"
         ],
         [
+          "totalLiability overflow",
+          "totalliability-overflow"
+        ],
+        [
           "transaction type is pay",
           "transaction-type-is-pay"
         ],
@@ -708,6 +716,10 @@ exports:
         [
           "raised overflow",
           "raised-overflow"
+        ],
+        [
+          "account funded",
+          "account-funded"
         ],
         [
           "goal too large",
