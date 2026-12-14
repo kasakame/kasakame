@@ -43,26 +43,27 @@ flowchart TD
 
 ## Workflow: build-and-test
 
-Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/build-and-test.yml) (17 jobs; `Gate` is the single required branch-protection check). Filter definitions (`contracts`, `contracts_chain`, `contracts_deploy`, `sdk`, `sdk_chain`, `cli`, `cli_chain`, `frontend`, `backend`, `utils`, `utils_core`, `constants`, `dependencies`, `ci`, `markdown`, `shell`, `workspace`) live in the `changes` job:
+Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/build-and-test.yml) (17 jobs; `Gate` is the single required branch-protection check). Filter definitions (`contracts`, `contracts_chain`, `contracts_deploy`, `sdk`, `sdk_chain`, `cli`, `cli_chain`, `packaging`, `frontend`, `backend`, `utils`, `utils_core`, `constants`, `dependencies`, `ci`, `ci_support`, `markdown`, `shell`, `workspace`) live in the `changes` job:
 
-- `utils_core` covers `projects/utils/{package.json,program-hash.ts,testing/**,scripts/localnet/network.ts}` (including the shared claim-tree reference and the deploy network check), triggering contract and SDK lanes; `release/`, `work-tracking/`, and the other demo/localnet scripts run only `check-utils`.
-- `workspace` fails open to verification jobs for unmatched root config (such as `.prettierrc.json`), never triggering `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
+- `utils_core` covers `projects/utils/{package.json,package-lock.json,program-hash.ts,testing/**,scripts/localnet/network.ts}` (including the shared claim-tree reference and the deploy network check), triggering contract and SDK lanes; `release/`, `work-tracking/`, and the other demo/localnet scripts run only `check-utils` outside the `packaging` lane.
+- `packaging` covers `projects/utils/release/**` and `projects/contracts/scripts/packaging/**`, triggering the four `npm run test:pack` smokes without the LocalNet lanes.
+- `workspace` (unmatched root config such as `.prettierrc.json`) and `ci_support` (`.github/{actions,scripts}`) fail open to verification jobs, so the lanes exercise the composite setup actions and install script; neither triggers `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
 
 | Job | Trigger (`run_*`) | Tooling | Artifacts / key checks |
 | --- | --- | --- | --- |
 | `changes` | Always | — | Runs `dorny/paths-filter`; needs `pull-requests: read` |
 | `comment-lint` | Always | Node 24 | `check-comments.ts --self-test` + full repo scan (no install) |
-| `repo-lint` | `ci \|\| shell \|\| markdown` | Node, Docker (`actionlint`), `pipx` (`zizmor`), `shellcheck` | `actionlint`, `zizmor` ([`zizmor.yml`](../zizmor.yml)), `shellcheck -x`, `markdownlint-cli2`, `lint:docs` |
+| `repo-lint` | `ci \|\| shell \|\| markdown` | Node, Docker (`actionlint`), `pipx` (`zizmor`), `shellcheck` | `actionlint`, `zizmor` ([`zizmor.yml`](../zizmor.yml); step-scoped `# zizmor: ignore` comments for the released-package installs), `shellcheck -x`, `markdownlint-cli2`, `lint:docs` |
 | `dependency-review` | PR + `dependencies` | — | Fails on high-severity runtime vulnerabilities |
-| `compile-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants` | Node, AlgoKit | `npm run build`, `test:size`, `test:pack`; uploads `contracts-artifacts` |
-| `check-contracts` | `contracts \|\| utils_core \|\| constants \|\| workspace` | Node | Pure Node (no build): format, lint, types, offline `test:coverage` |
-| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
-| `check-sdk` | `contracts \|\| sdk \|\| utils_core \|\| constants \|\| workspace` | Node | Consumes `sdk-generated` (or runs codegen); format, lint, types, `spec:check`, `test:coverage`, and vector drift check |
-| `check-frontend` | `contracts \|\| sdk \|\| constants \|\| frontend \|\| workspace` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `vite build` |
-| `check-cli` | `contracts \|\| sdk \|\| constants \|\| cli \|\| workspace` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `build`, `test:pack` |
-| `check-backend` | `backend \|\| workspace` | Node, Postgres | Format, lint, types, `db:migrate`, `test:coverage`, `build` |
-| `check-utils` | `utils \|\| constants \|\| workspace` | Node | Format, lint, types, `test:coverage`, work-tracking `--help` smoke |
-| `check-constants` | `constants \|\| workspace` | Node | `build` + `git status --porcelain -- projects/constants/dist`, checks, `test:coverage`, `test:pack` |
+| `compile-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants \|\| packaging` | Node, AlgoKit | `npm run build`, `test:size`, `test:pack`; uploads `contracts-artifacts` |
+| `check-contracts` | `contracts \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Pure Node (no build): format, lint, types, offline `test:coverage` |
+| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants \|\| packaging` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
+| `check-sdk` | `contracts \|\| sdk \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Consumes `sdk-generated` (or runs codegen); format, lint, types, `spec:check`, `test:coverage`, and vector drift check |
+| `check-frontend` | `contracts \|\| sdk \|\| constants \|\| frontend \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `vite build` |
+| `check-cli` | `contracts \|\| sdk \|\| constants \|\| cli \|\| workspace \|\| packaging \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `build`, `test:pack` |
+| `check-backend` | `backend \|\| workspace \|\| ci_support` | Node, Postgres | Format, lint, types, `db:migrate`, `test:coverage`, `build` |
+| `check-utils` | `utils \|\| constants \|\| workspace \|\| ci_support` | Node | Format, lint, types, `test:coverage`, work-tracking `--help` smoke |
+| `check-constants` | `constants \|\| workspace \|\| packaging \|\| ci_support` | Node | `build` + `git status --porcelain -- projects/constants/dist`, checks, `test:coverage`, `test:pack` |
 | `integration-test-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `contracts-artifacts`; runs `00`–`08` (or `01` alone on deploy-only changes) even if `check-contracts` failed |
 | `integration-test-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-generated`; runs SDK LocalNet `00`–`11` |
 | `integration-test-cli` | `cli_chain \|\| sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-dist` + `contracts-artifacts` (`CLI_SPECS=local` when contracts changed); runs CLI LocalNet `00`–`04` |
@@ -97,11 +98,11 @@ All four manual (`workflow_dispatch`) workflows ship from `refs/heads/main` usin
 | `release-sdk.yml` | `@kasakame/sdk` | Builds against installed `@kasakame/contracts` (never builds contracts); runs LocalNet `integration` + tarball `smoke` (`SPECS_VERSION` + embedded source maps, no `.d.ts.map`). |
 | `release-cli.yml` | `@kasakame/cli` | Installs published `@kasakame/sdk` via `npm ci` (never `file:../sdk`); smoke tests `kasakame --help`. |
 
-PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`, `build-sdk`, and `check-cli` using the same `projects/utils/release/packaging/` rules so PR and release packaging checks stay aligned.
+PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`, `build-sdk`, and `check-cli` using the same `projects/utils/release/packaging/` rules so PR and release packaging checks stay aligned. The `packaging` filter runs those four smokes when either packaging tree changes, without the LocalNet lanes; `check-frontend` passes `LOCAL_CONSTANTS` alongside `LOCAL_SDK` when the `constants` filter matches.
 
 ## Caching and dependencies
 
-- **Caching:** no custom Docker images. `setup-node-project` caches npm per `package-lock.json`; `setup-algokit` caches `~/.local` by AlgoKit/Python/OS; prebuilt images are `rhysd/actionlint:1.7.12`, Postgres, and LocalNet algod/indexer.
+- **Caching:** no custom Docker images. `setup-node-project` caches npm per `package-lock.json`; `setup-algokit` caches `~/.local` by AlgoKit/Python/OS; prebuilt images are digest-pinned `rhysd/actionlint:1.7.12` and Postgres 16 (bump the tag and digest together; Dependabot does not track workflow images), while LocalNet images come from AlgoKit.
 - **Dependabot** ([`.github/dependabot.yml`](../.github/dependabot.yml)): checks Actions and all seven npm projects weekly with a 7-day cooldown, grouping shared toolchain updates across projects while keeping security updates ungrouped. Frontend overrides pin `ws` (7.5.x) and `bn.js` (4.12.x).
 - **Accepted open advisories (tracked under #65, awaiting parent majors):**
   - `decode-uri-component` (frontend runtime): WalletConnect v1's `query-string@6` requires CommonJS 0.2 while patched 0.5.1 is ESM-only; waits for Defly to drop WalletConnect v1 (client-side URI parsing DoS).
