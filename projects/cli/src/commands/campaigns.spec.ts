@@ -111,6 +111,21 @@ describe('runCampaigns', () => {
     expect(rows[1]).toContain(MAX_UINT64.toString())
   })
 
+  it('labels scheduled campaigns with their UTC start time before startsAt', async () => {
+    sdkMocks.fetchChainTimestamp.mockResolvedValue(1_000n)
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([8n]))
+    sdkMocks.fetchCampaignHeader.mockResolvedValue(
+      header({ id: 8n, title: 'Upcoming', creator: 'BACKER', raisedMicroAlgos: 0n, startsAtSeconds: 3_600n, deadlineSeconds: 90_000n }),
+    )
+    sdkMocks.campaignStatus.mockReturnValue('open')
+
+    expect(await runCampaigns(commandContext({ command: 'campaigns' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/^8\s+Upcoming\s+scheduled \(1970-01-01 01:00 UTC\)\s+0 \/ 10 ALGO\s+1970-01-02 01:00 UTC\s+delete$/u),
+    )
+  })
+
   it('reports no campaigns for the address', async () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set())
 

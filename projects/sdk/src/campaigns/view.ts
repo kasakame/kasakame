@@ -1,6 +1,6 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type algosdk from 'algosdk'
-import { campaignState, campaignStatusFromRaw } from './decode.js'
+import { campaignState, campaignStatusFromRaw, optionalStartsAt } from './decode.js'
 
 /** Display status derived from a campaign's raw status, deadline, and funding. */
 export type CampaignStatus = 'open' | 'successful' | 'failed'
@@ -21,7 +21,7 @@ export interface CampaignViewModel {
   raisedMicroAlgos: bigint
   /** Deadline as a UNIX timestamp (seconds). */
   deadlineSeconds: bigint
-  /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+  /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
   startsAtSeconds?: bigint
   /** Derived display status. `funded` is computed, never stored on-chain. */
   status: CampaignStatus
@@ -47,7 +47,7 @@ export interface CampaignHeader {
   goalMicroAlgos: bigint
   /** Deadline as a UNIX timestamp (seconds). */
   deadlineSeconds: bigint
-  /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+  /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
   startsAtSeconds?: bigint
   /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
   raisedMicroAlgos: bigint
@@ -92,7 +92,7 @@ export function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): 
     goalMicroAlgos: header.goalMicroAlgos,
     raisedMicroAlgos: header.raisedMicroAlgos,
     deadlineSeconds: header.deadlineSeconds,
-    ...(header.startsAtSeconds === undefined ? {} : { startsAtSeconds: header.startsAtSeconds }),
+    ...optionalStartsAt(header.startsAtSeconds),
     status: campaignStatus(header, nowSeconds),
     claimed: header.status === 'claimed',
     deleted: header.deleted,
@@ -124,7 +124,7 @@ export function campaignFromApplication(
     goalMicroAlgos: state.goal,
     raisedMicroAlgos: state.raised,
     deadlineSeconds: state.deadline,
-    ...(state.startsAt === 0n ? {} : { startsAtSeconds: state.startsAt }),
+    ...optionalStartsAt(state.startsAt),
     status: campaignStatus(
       {
         id: app.id,

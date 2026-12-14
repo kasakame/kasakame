@@ -45,7 +45,7 @@ exports:
         goalMicroAlgos: bigint
         /** Deadline as a UNIX timestamp (seconds). */
         deadlineSeconds: bigint
-        /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+        /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
         startsAtSeconds?: bigint
         /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
         raisedMicroAlgos: bigint
@@ -143,7 +143,7 @@ exports:
         raisedMicroAlgos: bigint
         /** Deadline as a UNIX timestamp (seconds). */
         deadlineSeconds: bigint
-        /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+        /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
         startsAtSeconds?: bigint
         /** Derived display status. `funded` is computed, never stored on-chain. */
         status: CampaignStatus

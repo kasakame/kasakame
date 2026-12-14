@@ -226,6 +226,16 @@ function decodeAbiUint64(arg: Uint8Array | undefined): bigint | undefined {
 }
 
 /**
+ * Normalize an on-chain `startsAt` timestamp into an optional read-model field, omitting `0n` (immediate launch).
+ *
+ * @param startsAt Raw on-chain start timestamp, or undefined.
+ * @returns An object carrying `startsAtSeconds` only when scheduled in the future.
+ */
+export function optionalStartsAt(startsAt: bigint | undefined): { startsAtSeconds?: bigint } {
+  return startsAt === undefined || startsAt === 0n ? {} : { startsAtSeconds: startsAt }
+}
+
+/**
  * Decode the ARC-56 tuple args of Campaign.create (selector stripped): vault, title, metadataUri, goal, deadline, startsAt; uint64s are 8 big-endian bytes, byte[]s carry a 2-byte length prefix.
  *
  * @param args Application call args with the 4-byte method selector already removed.

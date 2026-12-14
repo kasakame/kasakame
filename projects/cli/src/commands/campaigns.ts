@@ -29,7 +29,7 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
         const row = [
           header.id.toString(),
           header.title,
-          describeStatus(header, status),
+          describeStatus(header, status, listed.nowSeconds),
           `${formatAlgo(header.raisedMicroAlgos)} / ${formatAlgo(header.goalMicroAlgos)} ALGO`,
           formatDeadline(header.deadlineSeconds),
         ]
