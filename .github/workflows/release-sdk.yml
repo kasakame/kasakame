@@ -65,7 +65,7 @@ jobs:
       - name: Install the released contracts package
         env:
           CONTRACTS_VERSION: ${{ steps.version.outputs.contracts }}
-        run: npm install --no-save --no-package-lock "@kasakame/contracts@$CONTRACTS_VERSION"
+        run: npm install --no-save --no-package-lock "@kasakame/contracts@$CONTRACTS_VERSION" # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
         working-directory: projects/sdk
 
       - name: Regenerate clients from the released contracts package
