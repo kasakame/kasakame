@@ -37,6 +37,9 @@ configureSdk({
 })
 ```
 
+Custom endpoints can list `indexerFallbacks`; when a read fails with a network
+error, the SDK rotates to the next endpoint and retries the read once.
+
 Every read and write uses that session. Reads go through the indexer; writes
 build transaction groups for the caller's `WalletSession`.
 
@@ -47,10 +50,13 @@ import { fetchChainTimestamp, fetchCampaign, listCampaigns, pledge } from '@kasa
 
 const now = await fetchChainTimestamp()
 const campaign = await fetchCampaign(appId, now)
-const { campaigns } = await listCampaigns(address)
+const { campaigns, nextOffset } = await listCampaigns(address, { limit: 24 })
 
 await pledge(appId, { address, signer }, amountMicroAlgos)
 ```
+
+`listCampaigns` pages with `offset`/`limit` (1-50) and can keep one `status`
+or hide campaigns from `hiddenCreators`, returning `nextOffset` for the next page.
 
 ### Campaign lifecycle
 
