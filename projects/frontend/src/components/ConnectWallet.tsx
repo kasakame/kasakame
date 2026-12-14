@@ -1,4 +1,3 @@
-import { WALLET_ID as EXODUS_WALLET_ID } from '@txnlab/use-wallet-exodus'
 import { WALLET_ID as KMD_WALLET_ID } from '@txnlab/use-wallet-kmd'
 import type { Wallet } from '@txnlab/use-wallet-react'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
@@ -18,9 +17,7 @@ interface ConnectWalletInterface {
 
 function connectErrorCopy(wallet: Wallet, error: unknown): string {
   if (isWrongNetworkError(error)) return WALLET_NETWORK_COPY
-  return wallet.id === EXODUS_WALLET_ID
-    ? `Couldn't connect to ${wallet.metadata.name}. Install the Exodus browser extension, then try again.`
-    : `Couldn't connect to ${wallet.metadata.name}. Check your wallet and try again.`
+  return `Couldn't connect to ${wallet.metadata.name}. Check your wallet and try again.`
 }
 
 const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) => {
@@ -39,10 +36,6 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
   }, [activeAddress])
 
   const isKmd = (wallet: Wallet) => wallet.id === KMD_WALLET_ID
-  // Only Exodus is extension-gated (window.algorand); Pera/Defly also support mobile, so their failures surface through the connect error below.
-  const isAvailable = (wallet: Wallet) => wallet.id !== EXODUS_WALLET_ID || globalThis.window.algorand !== undefined
-
-  const unavailableHint = 'Exodus browser extension not detected - install it to use Exodus'
 
   return (
     <dialog
@@ -68,7 +61,6 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                 data-test-id={`${wallet.id}-connect`}
                 className="m-2 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
                 key={`provider-${wallet.id}`}
-                title={isAvailable(wallet) ? undefined : unavailableHint}
                 onClick={() => {
                   void (async () => {
                     setConnectError(null)

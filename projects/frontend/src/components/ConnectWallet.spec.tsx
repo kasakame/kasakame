@@ -24,7 +24,6 @@ const wallets: WalletLike[] = [
     connect: vi.fn<WalletConnect>().mockResolvedValue([{ address: 'ADDRESS' }]),
     isActive: false,
   },
-  { id: 'exodus', metadata: { name: 'Exodus', icon: 'http://icon/exodus.png' }, connect: vi.fn<WalletConnect>(), isActive: false },
 ]
 
 const useWalletMock = mockWallet()
@@ -264,13 +263,13 @@ describe('ConnectWallet', () => {
 
   it('offers only wallets available on this network and explains the rest', () => {
     const pera = required(wallets[0], 'pera wallet missing from mock')
-    const exodus = required(wallets[2], 'exodus wallet missing from mock')
-    useWalletMock.mockReturnValue({ wallets: [pera, exodus], availableWallets: [pera], activeAddress: null })
+    const defly = required(wallets[1], 'defly wallet missing from mock')
+    useWalletMock.mockReturnValue({ wallets: [pera, defly], availableWallets: [pera], activeAddress: null })
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
     expect(screen.getByText('Pera Wallet')).toBeInTheDocument()
-    expect(screen.queryByText('Exodus')).not.toBeInTheDocument()
-    expect(screen.getByText('Not available on this network: Exodus.')).toBeInTheDocument()
+    expect(screen.queryByText('Defly Wallet')).not.toBeInTheDocument()
+    expect(screen.getByText('Not available on this network: Defly Wallet.')).toBeInTheDocument()
   })
 
   it('logs a dismissal at debug and stays silent in the UI', async () => {
@@ -289,17 +288,6 @@ describe('ConnectWallet', () => {
     expect(logDebugMock).toHaveBeenCalledWith('connect', failure, { walletId: 'defly' })
     expect(logErrorMock).not.toHaveBeenCalled()
     expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
-  })
-
-  it('shows the install message when the Exodus extension is missing', async () => {
-    useWalletMock.mockReturnValue({ wallets, activeAddress: null })
-    const exodus = required(wallets[2], 'exodus wallet missing from mock')
-    exodus.connect.mockRejectedValueOnce(new Error('Exodus is not available'))
-    const user = userEvent.setup()
-    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
-
-    await user.click(screen.getByRole('button', { name: /Exodus/u }))
-    expect(await screen.findByText(/Install the Exodus browser extension, then try again/u)).toBeInTheDocument()
   })
 
   it('hides the menu when a provider flow starts', async () => {
