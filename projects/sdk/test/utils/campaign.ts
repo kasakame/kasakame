@@ -3,7 +3,7 @@ import { advanceTime } from '@kasakame/utils/testing'
 import { expect } from 'vitest'
 import { clearTreeCache } from '../../src/claim-tree/indexer/cache.js'
 import type { BackerLeaf, CampaignHeader, VaultBoxView, WalletSession } from '../../src/index.js'
-import { SdkError, createCampaign, fetchCampaignHeader, fetchChainTimestamp, fetchMyLeaves, fetchVaultBox } from '../../src/index.js'
+import { createCampaign, fetchCampaignHeader, fetchChainTimestamp, fetchMyLeaves, fetchVaultBoxOrUndefined } from '../../src/index.js'
 
 /** Chain-relative deadline used by the SDK LocalNet fixtures. */
 export const TEST_DEADLINE_SECONDS = 90_000n
@@ -105,12 +105,7 @@ export interface CampaignSnapshot {
  */
 export async function campaignSnapshot(appId: bigint, address: string): Promise<CampaignSnapshot> {
   clearTreeCache()
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(appId)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === 'vault-box-missing')) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(appId)
   return {
     leaves: await fetchMyLeaves(appId, address),
     box,

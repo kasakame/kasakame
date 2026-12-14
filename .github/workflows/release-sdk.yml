@@ -26,6 +26,7 @@ jobs:
     name: Prepare and verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -65,7 +66,7 @@ jobs:
       - name: Install the released contracts package
         env:
           CONTRACTS_VERSION: ${{ steps.version.outputs.contracts }}
-        run: npm install --no-save --no-package-lock "@kasakame/contracts@$CONTRACTS_VERSION"
+        run: npm install --no-save --no-package-lock "@kasakame/contracts@$CONTRACTS_VERSION" # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
         working-directory: projects/sdk
 
       - name: Regenerate clients from the released contracts package
@@ -186,6 +187,7 @@ jobs:
   smoke:
     name: Smoke-test the packed package
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: prep
     steps:
       - name: Check out repository
@@ -213,6 +215,7 @@ jobs:
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [prep, smoke, integration]
     permissions:
       contents: read

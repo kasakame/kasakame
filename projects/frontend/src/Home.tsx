@@ -1,5 +1,5 @@
 import { useWallet } from '@txnlab/use-wallet-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { Profile, Settings } from './features/account'
 import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
 import { Footer, Nav } from './features/layout'
@@ -58,6 +58,12 @@ const Home = () => {
   const navigateSettings = useCallback(() => {
     navigate({ kind: 'settings' })
   }, [navigate])
+  const openCampaign = useCallback(
+    (appId: bigint) => {
+      navigate({ kind: 'detail', appId })
+    },
+    [navigate],
+  )
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
@@ -81,93 +87,89 @@ const Home = () => {
       />
 
       <main className="mx-auto w-full max-w-4xl flex-1 p-6">
-        {view.kind === 'list' && (
-          <>
-            <div className="mb-6 flex items-center justify-between">
-              <h1 className="m-0 text-page-title">Campaigns</h1>
-              <button
-                type="button"
-                className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!activeAddress}
-                title={activeAddress ? undefined : 'Connect your wallet to create a campaign'}
-                onClick={() => {
-                  navigate({ kind: 'create' })
-                }}
-              >
-                + New campaign
-              </button>
-            </div>
-            {!activeAddress && <p className="mb-6 text-sm text-muted">Connect your wallet to create a campaign.</p>}
-            <CampaignList
-              onSelectCampaign={(appId) => {
-                navigate({ kind: 'detail', appId })
-              }}
-            />
-          </>
-        )}
+        <Suspense fallback={<p className="text-muted">Loading…</p>}>
+          {view.kind === 'list' && (
+            <>
+              <div className="mb-6 flex items-center justify-between">
+                <h1 className="m-0 text-page-title">Campaigns</h1>
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!activeAddress}
+                  title={activeAddress ? undefined : 'Connect your wallet to create a campaign'}
+                  onClick={() => {
+                    navigate({ kind: 'create' })
+                  }}
+                >
+                  + New campaign
+                </button>
+              </div>
+              {!activeAddress && <p className="mb-6 text-sm text-muted">Connect your wallet to create a campaign.</p>}
+              <CampaignList onSelectCampaign={openCampaign} />
+            </>
+          )}
 
-        {view.kind === 'detail' && (
-          <CampaignDetail
-            appId={view.appId}
-            onBack={() => {
-              navigate({ kind: 'list' })
-            }}
-          />
-        )}
-
-        {view.kind === 'create' && (
-          <CreateCampaignForm
-            onCreated={(appId) => {
-              navigate({ kind: 'detail', appId })
-            }}
-            onCancel={() => {
-              goBack()
-            }}
-          />
-        )}
-
-        {view.kind === 'profile' && (
-          <Profile
-            onBack={() => {
-              navigate({ kind: 'list' })
-            }}
-          />
-        )}
-
-        {view.kind === 'pledges' && (
-          <MyPledges
-            onSelectCampaign={(appId) => {
-              navigate({ kind: 'detail', appId })
-            }}
-            onBack={() => {
-              navigate({ kind: 'list' })
-            }}
-          />
-        )}
-
-        {view.kind === 'projects' && (
-          <div className="mx-auto max-w-md py-12 text-center">
-            <h1 className="mb-4 text-2xl font-bold">My Projects</h1>
-            <p className="mb-6 text-muted">Coming soon — will show campaigns you created.</p>
-            <button
-              type="button"
-              className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
-              onClick={() => {
+          {view.kind === 'detail' && (
+            <CampaignDetail
+              appId={view.appId}
+              onBack={() => {
                 navigate({ kind: 'list' })
               }}
-            >
-              Back
-            </button>
-          </div>
-        )}
+            />
+          )}
 
-        {view.kind === 'settings' && (
-          <Settings
-            onBack={() => {
-              navigate({ kind: 'list' })
-            }}
-          />
-        )}
+          {view.kind === 'create' && (
+            <CreateCampaignForm
+              onCreated={(appId) => {
+                navigate({ kind: 'detail', appId })
+              }}
+              onCancel={() => {
+                goBack()
+              }}
+            />
+          )}
+
+          {view.kind === 'profile' && (
+            <Profile
+              onBack={() => {
+                navigate({ kind: 'list' })
+              }}
+            />
+          )}
+
+          {view.kind === 'pledges' && (
+            <MyPledges
+              onSelectCampaign={openCampaign}
+              onBack={() => {
+                navigate({ kind: 'list' })
+              }}
+            />
+          )}
+
+          {view.kind === 'projects' && (
+            <div className="mx-auto max-w-md py-12 text-center">
+              <h1 className="mb-4 text-2xl font-bold">My Projects</h1>
+              <p className="mb-6 text-muted">Coming soon — will show campaigns you created.</p>
+              <button
+                type="button"
+                className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
+                onClick={() => {
+                  navigate({ kind: 'list' })
+                }}
+              >
+                Back
+              </button>
+            </div>
+          )}
+
+          {view.kind === 'settings' && (
+            <Settings
+              onBack={() => {
+                navigate({ kind: 'list' })
+              }}
+            />
+          )}
+        </Suspense>
       </main>
 
       <Footer />

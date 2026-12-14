@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyLeaves } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
 
 interface MyPledgesProps {
@@ -33,6 +34,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [failedCount, setFailedCount] = useState(0)
 
   useEffect(() => {
     if (!activeAddress) {
@@ -40,6 +42,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
       setNowSeconds(null)
       setLoading(false)
       setError(null)
+      setFailedCount(0)
       return
     }
     let cancelled = false
@@ -47,6 +50,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
     setNowSeconds(null)
     setLoading(true)
     setError(null)
+    setFailedCount(0)
 
     // One history replay per enumerated campaign, streamed as each finishes; deleted campaigns count too, their vault refunds stay live until finalized.
     const load = async () => {
@@ -54,25 +58,31 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
       if (cancelled) return
       setNowSeconds(now)
       const found: CampaignViewModel[] = []
+      let failed = 0
       await Promise.all(
         [...ids].map(async (id) => {
           try {
-            const [header, leaves] = await Promise.all([fetchCampaignHeader(id), fetchMyLeaves(id, activeAddress)])
+            const header = await fetchCampaignHeader(id)
+            // Open and successful campaigns never need the vault scan; only failed ones can hold vault refunds.
+            const leaves = await fetchMyLeaves(id, activeAddress, { vaultFallback: header.status === 'failed' })
             if (leaves.length === 0) return
             const campaign = campaignFromHeader(header, now)
             campaign.myPledgeMicroAlgos = leaves.reduce((total, leaf) => total + leaf.amount, 0n)
             found.push(campaign)
             if (!cancelled) setCampaigns([...found].sort(byStatusThenDeadline))
-            // eslint-disable-next-line no-restricted-syntax -- a campaign whose reads fail is skipped; the other results still render.
-          } catch {
+          } catch (failure) {
             // A campaign whose reads fail is skipped; the other results still render.
+            logReadError('pledges-campaign', failure, id)
+            failed += 1
+            if (!cancelled) setFailedCount(failed)
           }
         }),
       )
     }
 
     void load()
-      .catch(() => {
+      .catch((failure: unknown) => {
+        logReadError('pledges-load', failure)
         if (!cancelled) setError('Failed to load your pledges. Is the indexer reachable?')
       })
       .finally(() => {
@@ -134,8 +144,13 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
   return (
     <div>
       {header}
+      {failedCount > 0 && (
+        <p className="mb-4 text-sm text-badge-failed">
+          {failedCount === 1 ? '1 campaign could not be read.' : `${failedCount.toString()} campaigns could not be read.`}
+        </p>
+      )}
       {campaigns.length === 0 ? (
-        <p className="text-muted">No live pledges yet. Back a campaign and it will show up here.</p>
+        failedCount === 0 && <p className="text-muted">No live pledges yet. Back a campaign and it will show up here.</p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
           {campaigns.map((campaign) => (

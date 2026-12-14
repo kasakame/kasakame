@@ -31,6 +31,7 @@ jobs:
     name: Prepare and verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -142,6 +143,7 @@ jobs:
   smoke:
     name: Smoke-test the packed package
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: prep
     steps:
       - name: Check out repository
@@ -167,6 +169,7 @@ jobs:
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [prep, smoke]
     permissions:
       contents: read
@@ -224,6 +227,7 @@ jobs:
   release:
     name: Create the GitHub release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [prep, smoke, publish]
     if: ${{ !inputs.dry_run }}
     permissions:

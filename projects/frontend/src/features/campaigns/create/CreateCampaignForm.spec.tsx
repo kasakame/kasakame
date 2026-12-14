@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import { clearSession } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
+import type { logDebug, logWarn } from '../../../lib/log'
 import { logError } from '../../../lib/log'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { mockFetch } from '../../../test/fetch'
@@ -47,7 +48,9 @@ function createResult(registration: CreateResult['registration'] = { ok: true, t
 type User = ReturnType<typeof userEvent.setup>
 
 vi.mock('../../../lib/log', () => ({
+  logDebug: vi.fn<typeof logDebug>(),
   logError: vi.fn<typeof logError>(),
+  logWarn: vi.fn<typeof logWarn>(),
 }))
 
 vi.mock('../../../lib/transaction', async () => {
@@ -73,6 +76,14 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
   useNetwork: () => useNetworkMock(),
 }))
+
+vi.mock('../../../lib/wallets', async (importOriginal) => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await importOriginal()
+  return {
+    disconnectQuietly: actual.disconnectQuietly,
+    loadWalletManager: () => Promise.resolve({ getWallet: () => undefined }),
+  }
+})
 
 describe('CreateCampaignForm', () => {
   beforeEach(() => {
@@ -636,10 +647,12 @@ describe('CreateCampaignForm', () => {
   })
 
   it('shows a message when the chain time cannot be loaded', async () => {
-    fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
+    const failure = new Error('offline')
+    fetchChainTimestampMock.mockRejectedValueOnce(failure)
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-chain-time', failure)
   })
 
   it('keeps a deadline the user picked before the chain time arrives', async () => {
@@ -693,6 +706,7 @@ describe('CreateCampaignForm', () => {
       await Promise.resolve()
     })
     expect(fetchChainTimestampMock).toHaveBeenCalledOnce()
+    expect(logErrorMock).not.toHaveBeenCalled()
   })
 
   it('requires a visible deadline when the chain time failed on load', async () => {
@@ -838,6 +852,8 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Metadata pinning failed/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-upload-metadata', expect.any(Error))
+    expect(logErrorMock.mock.calls.find(([action]) => action === 'create-upload-metadata')).toHaveLength(2)
   })
 
   it('shows a message when the cover upload fails', async () => {
@@ -850,6 +866,8 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-upload-cover', expect.any(Error))
+    expect(logErrorMock.mock.calls.find(([action]) => action === 'create-upload-cover')).toHaveLength(2)
   })
 
   it('reports a wallet dismissal during upload as cancelled', async () => {

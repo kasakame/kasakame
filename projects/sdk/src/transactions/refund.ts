@@ -6,20 +6,18 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clie
 import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
-import type { VaultBoxView } from '../chain/vault.js'
-import { VAULT_BOX_STATUS_FAILED, fetchVaultBox, vaultAddress, vaultBoxRef } from '../chain/vault.js'
+import { VAULT_BOX_STATUS_FAILED, fetchVaultBoxOrUndefined, vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
-import { LOOKUP_CODES } from '../codes.js'
-import { SdkError, isReroutable } from '../errors.js'
+import { isReroutable } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { REFUND } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
-import { retryOnStaleProof } from './submit.js'
+import { retryOnStaleProof, send } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -40,12 +38,7 @@ async function buildRefundGroup(
   algorand.account.setSigner(session.address, session.signer)
   const minFee = await fetchMinimumFee(algorand)
   await waitForIndexerCatchUp()
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(appId)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(appId)
   const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
   const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
   const path = pathBlobForRefund(tree, leaf.position)
@@ -89,7 +82,9 @@ async function buildRefundGroup(
  * @returns The unsigned group.
  */
 export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]> {
-  const { composer, route } = await buildRefundGroup(appId, session, leaf)
+  const outcome = await send(REFUND, () => buildRefundGroup(appId, session, leaf), appId)
+  if ('error' in outcome) throw outcome.error
+  const { composer, route } = outcome.value
   const { transactions } = await composer.build()
   logWritePrepared(EVENTS.refundPrepared, appId, transactions.length, { route })
   return withoutGroupId(transactions)

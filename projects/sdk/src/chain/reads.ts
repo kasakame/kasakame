@@ -2,6 +2,7 @@ import type { LookupErrorCode } from '../codes.js'
 import type { LookupSkipReason, SdkError } from '../errors.js'
 import { LOOKUP_ERRORS, classifyError, isMissingBoxFailure } from '../errors.js'
 import type { SdkDeploymentEntry, SdkReadEntry } from '../operations.js'
+import { rotateIndexer } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import { logFailure } from './failure-log.js'
 
@@ -22,6 +23,8 @@ export interface ReadOptions {
   appId?: bigint
   /** Return undefined for this expected lookup instead of throwing. */
   skip?: LookupErrorCode
+  /** Chain client the read uses; indexer reads rotate endpoints, algod reads do not. Defaults to indexer. */
+  source?: 'indexer' | 'algod'
 }
 
 /** Domain fields each public read logs on success; `startRead` adds `appId` and `durationMs`. */
@@ -144,13 +147,21 @@ export function read<T>(options: ReadOptions & { skip: LookupErrorCode }, run: (
 export function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T>
 export async function read<T>(options: ReadOptions, run: () => Promise<T>): Promise<T | undefined> {
   const started = Date.now()
+  const context = {
+    operation: options.operation.name,
+    ...(options.appId === undefined ? {} : { appId: options.appId }),
+  }
   try {
     return await run()
   } catch (error) {
-    const classified = classifyError(error, {
-      operation: options.operation.name,
-      ...(options.appId === undefined ? {} : { appId: options.appId }),
-    })
+    let classified = classifyError(error, context)
+    if (classified.type === 'network' && options.source !== 'algod' && rotateIndexer()) {
+      try {
+        return await run()
+      } catch (retryError) {
+        classified = classifyError(retryError, context)
+      }
+    }
     const reason = skipReason(classified, options.skip)
     if (reason !== undefined) {
       logReadSkip(options.operation, reason, options.appId)

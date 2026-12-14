@@ -8,7 +8,7 @@ import { isRecord } from '../../utils/isRecord'
 import { getCaipChainIdFromViteEnvironment } from '../../utils/network/getAlgoClientConfigs'
 import { algorand } from '../algorand'
 import { SESSION_COPY, TRANSACTION_FALLBACK_NOTICE, WALLET_REJECTION_COPY } from '../errors'
-import { logError } from '../log'
+import { logDebug, logError } from '../log'
 import { bytesToBase64, HTTP_OK, HTTP_UNAUTHORIZED, postJson } from './client'
 
 /**
@@ -188,8 +188,10 @@ function rethrowWalletRejection(error: unknown): never {
  * @returns The session JWT.
  */
 export async function signIn({ baseUrl, address, chainId, sign, statement, action }: SignIn): Promise<string> {
-  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address })
-  if (challenge.status !== HTTP_OK) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
+  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge')
+  if (challenge.status !== HTTP_OK) {
+    throw new Error(`Could not start the ${action}. Is the backend reachable?`, { cause: challenge.error })
+  }
   const nonce = challengeNonce(challenge.json, action)
 
   // The wallet requires canonical SIWA JSON; canonify of this plain object cannot fail.
@@ -207,13 +209,17 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
   /* v8 ignore next - canonify of the plain sign-in object always returns a string. */
   if (data === undefined) throw new Error('Could not build the sign-in request.')
   const { signature, authenticatorData } = await sign(bytesToBase64(utf8Bytes(data)))
-  const verified = await postJson(`${baseUrl}/auth/verify`, {
-    address,
-    data,
-    authenticatorData: bytesToBase64(authenticatorData),
-    signature: bytesToBase64(signature),
-  })
-  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.')
+  const verified = await postJson(
+    `${baseUrl}/auth/verify`,
+    {
+      address,
+      data,
+      authenticatorData: bytesToBase64(authenticatorData),
+      signature: bytesToBase64(signature),
+    },
+    'auth-verify',
+  )
+  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.', { cause: verified.error })
   return sessionToken(verified.json)
 }
 
@@ -248,6 +254,7 @@ export async function ensureSession(input: SignIn): Promise<string> {
       return token
     })
     .catch((error: unknown) => {
+      logDebug('auth-sign-in', error)
       rethrowWalletRejection(error)
     })
     .finally(() => {
@@ -321,8 +328,10 @@ export interface TxnSignIn {
  * @returns The session JWT.
  */
 export async function signInWithTransaction({ baseUrl, address, signTxn, action, getParams }: TxnSignIn): Promise<string> {
-  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address })
-  if (challenge.status !== HTTP_OK) throw new Error(`Could not start the ${action}. Is the backend reachable?`)
+  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge')
+  if (challenge.status !== HTTP_OK) {
+    throw new Error(`Could not start the ${action}. Is the backend reachable?`, { cause: challenge.error })
+  }
   const nonce = challengeNonce(challenge.json, action)
   const params = getParams === undefined ? await algorand.client.algod.getTransactionParams().do() : await getParams()
   const unsigned = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
@@ -331,13 +340,18 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
     amount: 0,
     // Mirrors `loginNote` on the backend (`kasakame login <domain> <nonce>`).
     note: utf8Bytes(`kasakame login ${location.host} ${nonce}`),
-    suggestedParams: params,
+    // Zero fee keeps the signed login payment unbroadcastable; the backend rejects broadcastable parameters.
+    suggestedParams: { ...params, fee: BigInt(0), flatFee: true },
   })
   const signed = await signTxn(algosdk.encodeUnsignedTransaction(unsigned))
-  const verified = await postJson(`${baseUrl}/auth/verify-txn`, {
-    address,
-    signedTxn: bytesToBase64(signed),
-  })
-  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.')
+  const verified = await postJson(
+    `${baseUrl}/auth/verify-txn`,
+    {
+      address,
+      signedTxn: bytesToBase64(signed),
+    },
+    'auth-verify-txn',
+  )
+  if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.', { cause: verified.error })
   return sessionToken(verified.json)
 }

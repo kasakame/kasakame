@@ -184,7 +184,7 @@ describe('wallet-signature auth', () => {
         url: '/auth/verify',
         payload: { address, data, authenticatorData, signature },
       })
-      expect(verified.statusCode).toBe(400)
+      expect(verified.statusCode).toBe(500)
     } finally {
       vi.unstubAllEnvs()
     }
@@ -205,7 +205,7 @@ describe('wallet-signature auth', () => {
       payload: { address, data, authenticatorData, signature },
     })
 
-    expect(verified.statusCode).toBe(400)
+    expect(verified.statusCode).toBe(500)
   })
 
   it('fails without the URI config', async () => {
@@ -222,6 +222,6 @@ describe('wallet-signature auth', () => {
       payload: { address, data, authenticatorData, signature },
     })
 
-    expect(verified.statusCode).toBe(400)
+    expect(verified.statusCode).toBe(500)
   })
 })

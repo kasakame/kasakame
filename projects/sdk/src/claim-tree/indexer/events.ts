@@ -1,8 +1,10 @@
 import type algosdk from 'algosdk'
 import { bytesToHex } from 'algosdk'
 import { u64beDecode } from '../../chain/bytes.js'
+import { mapInChunks } from '../../chain/concurrency.js'
+import { eachPage } from '../../chain/pages.js'
 import { read, startRead } from '../../chain/reads.js'
-import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND } from '../../chain/selectors.js'
+import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND, selectorOf } from '../../chain/selectors.js'
 import { EVENTS } from '../../events.js'
 import { FETCH_PLEDGES, FETCH_SPENDS } from '../../operations.js'
 import { getSdkConfig } from '../../runtime/config.js'
@@ -10,9 +12,8 @@ import { logEvent } from '../../runtime/log.js'
 import { base32ToBytes } from '../proof.js'
 import type { PledgeRecord } from '../tree.js'
 import type { ReplayStats } from './cache.js'
-import { BLOCK_LOOKUP_CHUNK, appCallCache, blockCache, emptyReplayStats, loadOnce } from './cache.js'
+import { appCallCache, blockCache, emptyReplayStats, loadOnce, pledgeCache } from './cache.js'
 
-const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
 
 /** A confirmed pledge call with its paired payment, in chain order. */
@@ -31,18 +32,6 @@ export interface SpendEvent {
 export interface SpendOptions {
   /** Scan the vault from the campaign's first round for refunds that predate the campaign foreign-app reference; defaults to true. */
   vaultFallback?: boolean
-}
-
-/**
- * Method selector (first 4 bytes, hex) of an app call's args.
- *
- * @param args Application args, selector first.
- * @returns The selector hex, or undefined when absent.
- */
-function selectorOf(args: Uint8Array[] | undefined): string | undefined {
-  const first = args?.[0]
-  if (!first || first.length < SELECTOR_BYTES) return undefined
-  return bytesToHex(first.subarray(0, SELECTOR_BYTES))
 }
 
 /**
@@ -90,16 +79,19 @@ async function searchAppCalls(appId: bigint, stats: ReplayStats, minRound?: bigi
   const load = async (): Promise<algosdk.indexerModels.Transaction[]> => {
     const { indexer } = getSdkConfig().algorand.client
     const calls: algosdk.indexerModels.Transaction[] = []
-    let nextToken: string | undefined
-    do {
-      let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
-      if (minRound !== undefined) query = query.minRound(minRound)
-      if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const { transactions, nextToken: token } = await query.do()
-      stats.pages += 1
-      calls.push(...transactions)
-      nextToken = token
-    } while (nextToken !== undefined)
+    await eachPage(
+      async (nextToken) => {
+        let query = indexer.searchForTransactions().applicationID(appId).limit(INDEXER_PAGE_LIMIT)
+        if (minRound !== undefined) query = query.minRound(minRound)
+        if (nextToken !== undefined) query = query.nextToken(nextToken)
+        const { transactions, nextToken: token } = await query.do()
+        stats.pages += 1
+        return { items: transactions, nextToken: token }
+      },
+      (transactions) => {
+        calls.push(...transactions)
+      },
+    )
     return calls
   }
   if (minRound !== undefined) return load()
@@ -172,29 +164,20 @@ function callsByRound(calls: algosdk.indexerModels.Transaction[]): RoundCalls[] 
  * @returns Rounds with their blocks.
  */
 async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: ReplayStats): Promise<RoundBlock[]> {
-  const withBlocks: RoundBlock[] = []
-  for (let index = 0; index < rounds.length; index += BLOCK_LOOKUP_CHUNK) {
-    const chunk = rounds.slice(index, index + BLOCK_LOOKUP_CHUNK)
-    withBlocks.push(
-      ...(await Promise.all(
-        chunk.map(async ([round, roundCalls]) => ({
-          round,
-          roundCalls,
-          block: await loadOnce(
-            blockCache,
-            round,
-            () => {
-              stats.blocks += 1
-              return indexer.lookupBlock(round).do()
-            },
-            'block',
-            stats,
-          ),
-        })),
-      )),
-    )
-  }
-  return withBlocks
+  return mapInChunks(rounds, async ([round, roundCalls]) => ({
+    round,
+    roundCalls,
+    block: await loadOnce(
+      blockCache,
+      round,
+      () => {
+        stats.blocks += 1
+        return indexer.lookupBlock(round).do()
+      },
+      'block',
+      stats,
+    ),
+  }))
 }
 
 /**
@@ -274,7 +257,8 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
     campaignId: campaignId.toString(),
     count: pledges.length,
   })
-  return pledges
+  // Return copies so a caller mutating the list cannot poison the memo.
+  return pledges.map((pledge) => ({ ...pledge }))
 }
 
 /**
@@ -285,11 +269,17 @@ export async function fetchPledges(campaignId: bigint, vaultAddress: string): Pr
  * @param stats Replay counters.
  * @returns Pledge events in append (position) order.
  */
-export async function loadPledges(
-  campaignId: bigint,
-  vaultAddress: string,
-  stats: ReplayStats = emptyReplayStats(),
-): Promise<PledgeEvent[]> {
+export function loadPledges(campaignId: bigint, vaultAddress: string, stats: ReplayStats = emptyReplayStats()): Promise<PledgeEvent[]> {
+  return loadOnce(
+    pledgeCache,
+    `${campaignId.toString()}:${vaultAddress}`,
+    () => loadPledgesUncached(campaignId, vaultAddress, stats),
+    'pledges',
+    stats,
+  )
+}
+
+async function loadPledgesUncached(campaignId: bigint, vaultAddress: string, stats: ReplayStats): Promise<PledgeEvent[]> {
   const { indexer } = getSdkConfig().algorand.client
   const calls = (await searchAppCalls(campaignId, stats)).filter(
     (t) => isNoOpCallTo(t, campaignId) && selectorOf(t.applicationTransaction?.applicationArgs) === SELECTOR_PLEDGE,

@@ -1,6 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mockFetch } from '../../../test/fetch'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Log from '../../../lib/log'
+import { logDebug } from '../../../lib/log'
+import { jsonResponse, mockFetch, textBody } from '../../../test/fetch'
 import { fetchCampaignMetadata, looksResolvable, parseCampaignMetadata, resolveImageSrc, resolveIpfsUri } from './metadata'
+
+const logDebugMock = vi.mocked(logDebug)
+
+vi.mock('../../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logDebug: vi.fn<typeof logDebug>(),
+  }
+})
+
+beforeEach(() => {
+  logDebugMock.mockClear()
+})
 
 describe('resolveIpfsUri', () => {
   it('maps ipfs:// URIs onto the gateway', () => {
@@ -89,7 +105,7 @@ describe('fetchCampaignMetadata', () => {
     const fetchMock = mockFetch().mockResolvedValue({
       ok: true,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: () => Promise.resolve({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
+      ...jsonResponse({ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }),
     })
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchCampaignMetadata('ipfs://QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toStrictEqual({
@@ -98,9 +114,10 @@ describe('fetchCampaignMetadata', () => {
       image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
       category: undefined,
     })
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG',
-    )
+    const [call] = fetchMock.mock.calls
+    expect(call?.[0]).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')
+    expect(call?.[1]?.referrerPolicy).toBe('no-referrer')
+    expect(call?.[1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('returns null without fetching on blank URIs', async () => {
@@ -118,13 +135,17 @@ describe('fetchCampaignMetadata', () => {
     expect(await fetchCampaignMetadata('data:text/plain,hello')).toBeNull()
     expect(await fetchCampaignMetadata(`ipfs://${cid}/../m.json`)).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(logDebugMock).not.toHaveBeenCalled()
   })
 
-  it('returns null on HTTP errors and network failures', async () => {
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) }))
+  it('logs HTTP errors and network failures at debug', async () => {
+    const networkFailure = new Error('offline')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({}) }))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
-    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(new Error('offline')))
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(networkFailure))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+    expect(logDebugMock).toHaveBeenLastCalledWith('metadata-load', networkFailure)
   })
 
   it('treats the URI itself as the image when it serves raw image bytes', async () => {
@@ -147,10 +168,76 @@ describe('fetchCampaignMetadata', () => {
       mockFetch().mockResolvedValue({
         ok: true,
         headers: new Headers(),
+        body: textBody('not json'),
         json: () => Promise.reject(new Error('not json')),
       }),
     )
     expect(await fetchCampaignMetadata('https://example.com/file.bin')).toBeNull()
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
+  })
+
+  it('rejects a declared oversized body without reading it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json', 'content-length': '262145' }),
+        ...jsonResponse({ name: 'Oversized' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
+  })
+
+  it('stops reading a chunked body past the cap', async () => {
+    const oversized = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(262_144))
+        controller.enqueue(new Uint8Array(1))
+        controller.close()
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: oversized,
+        json: () => Promise.resolve({ name: 'Oversized' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+  })
+
+  it('rejects a response without a body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: null,
+        json: () => Promise.resolve({ name: 'No body' }),
+      }),
+    )
+    expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+  })
+})
+
+describe('IPFS gateway configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('uses VITE_IPFS_GATEWAY and normalizes the trailing slash', () => {
+    vi.stubEnv('VITE_IPFS_GATEWAY', '  https://gateway.example/ipfs///  ')
+
+    expect(resolveIpfsUri('ipfs://QmExample/image.png')).toBe('https://gateway.example/ipfs/QmExample/image.png')
+  })
+
+  it('falls back to the default for a blank gateway', () => {
+    vi.stubEnv('VITE_IPFS_GATEWAY', '   ')
+
+    expect(resolveIpfsUri('ipfs://QmExample/image.png')).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmExample/image.png')
   })
 })
 

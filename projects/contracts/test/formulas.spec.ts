@@ -51,6 +51,9 @@ describe('contract LocalNet helpers', () => {
     expect(pledgeExtraFee(2)).toStrictEqual(0n)
     expect(pledgeExtraFee(3)).toStrictEqual(1_000n)
     expect(pledgeExtraFee(7)).toStrictEqual(2_000n)
+    // Net-budget sizing adds a take at these peak counts where the gross 700-op divisor stopped one short.
+    expect(pledgeExtraFee(11)).toStrictEqual(4_000n)
+    expect(pledgeExtraFee(14)).toStrictEqual(5_000n)
     expect(pledgeExtraFee(19)).toStrictEqual(6_000n)
   })
 

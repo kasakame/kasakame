@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
+    "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
     "upload-image": "node scripts/upload-image.ts",
     "check-types": "tsc --noEmit",
@@ -45,8 +46,8 @@
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^60.0.0",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "prettier-plugin-jsdoc": "^1.8.1",
     "prettier-plugin-organize-imports": "^4.3.0",
     "typescript": "^5.7.3",
@@ -60,8 +61,7 @@
     "jose": "^6.2.19",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
-    "sharp": "^0.35.6",
-    "tweetnacl": "^1.0.3"
+    "sharp": "^0.35.6"
   },
   "allowScripts": {
     "esbuild": true

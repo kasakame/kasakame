@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, token } from '../test-fixtures.ts'
+
+const AVATAR = CID_V0
+const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
 describe('profiles', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await pool().query('DELETE FROM profiles')
     await pool().query('DELETE FROM settings')
     await pool().query('DELETE FROM auth_nonces')
@@ -13,11 +17,13 @@ describe('profiles', () => {
   it('returns null fields for a fresh address with 404', async () => {
     const app = buildApp()
 
-    const missing = await app.inject({ method: 'GET', url: '/profiles?address=SOMEADDRESS' })
+    const missing = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
     const noAddress = await app.inject({ method: 'GET', url: '/profiles' })
+    const invalidAddress = await app.inject({ method: 'GET', url: '/profiles?address=not-an-address' })
 
     expect(missing.statusCode).toBe(404)
     expect(noAddress.statusCode).toBe(400)
+    expect(invalidAddress.statusCode).toBe(400)
   })
 
   it('allows PUT in the profile and settings preflight', async () => {
@@ -41,14 +47,14 @@ describe('profiles', () => {
       method: 'PUT',
       url: '/profiles',
       headers: { authorization: `Bearer ${auth}` },
-      payload: { display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' },
+      payload: { display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR, email: 'kyogre@example.com' },
     })
     expect(put.statusCode).toBe(200)
     expect(put.json()).toMatchObject({ address, display_name: 'Kyogre Fan', bio: 'Collector', email: 'kyogre@example.com' })
 
     const get = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
     expect(get.statusCode).toBe(200)
-    expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar' })
+    expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR })
     expect(get.json()).not.toHaveProperty('email')
 
     const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { authorization: `Bearer ${auth}` } })
@@ -76,6 +82,15 @@ describe('profiles', () => {
     const empty = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })
     const badType = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 7 } })
     const tooLong = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'x'.repeat(65) } })
+    const badAvatar = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { avatar_cid: 'QmAvatar' } })
+    const badEmail = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'not-an-email' } })
+    const headerInjection = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { email: 'a@example.com\r\nBcc: x@example.com' },
+    })
+    const c1Control = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'a@b\u0085.com' } })
     const notObject = await app.inject({
       method: 'PUT',
       url: '/profiles',
@@ -86,7 +101,24 @@ describe('profiles', () => {
     expect(empty.statusCode).toBe(400)
     expect(badType.statusCode).toBe(400)
     expect(tooLong.statusCode).toBe(400)
+    expect(badAvatar.statusCode).toBe(400)
+    expect(badEmail.statusCode).toBe(400)
+    expect(headerInjection.statusCode).toBe(400)
+    expect(c1Control.statusCode).toBe(400)
     expect(notObject.statusCode).toBe(400)
+  })
+
+  it('returns 500 when the profile write fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+
+    const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Kyogre' } })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
   })
 
   it('rejects unauthenticated writes', async () => {
@@ -117,6 +149,7 @@ describe('profiles', () => {
 
 describe('settings', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await pool().query('DELETE FROM profiles')
     await pool().query('DELETE FROM settings')
     await pool().query('DELETE FROM auth_nonces')
@@ -155,7 +188,11 @@ describe('settings', () => {
         expect((await app.inject({ ...request, headers })).statusCode).toBe(429)
       }
 
-      const publicRead = await app.inject({ method: 'GET', url: '/profiles?address=SOMEADDRESS' })
+      const second = keypair()
+      const secondHeaders = { authorization: `Bearer ${await token(app, second.address, second.sk)}` }
+      expect((await app.inject({ method: 'GET', url: '/settings', headers: secondHeaders })).statusCode).toBe(200)
+
+      const publicRead = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
       expect(publicRead.statusCode).toBe(404)
 
       vi.setSystemTime(Date.now() + 61_000)
@@ -163,6 +200,26 @@ describe('settings', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('rate-limits unauthenticated profile writes by IP', async () => {
+    const app = buildApp()
+    const headers = { authorization: 'Bearer bogus' }
+
+    for (let index = 0; index < 60; index++) {
+      expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(401)
+    }
+    expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(429)
+  })
+
+  it('rate-limits and validates public profile reads', async () => {
+    const app = buildApp()
+
+    expect((await app.inject({ method: 'GET', url: '/profiles?address=not-an-address' })).statusCode).toBe(400)
+    for (let index = 0; index < 29; index++) {
+      expect((await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })).statusCode).toBe(404)
+    }
+    expect((await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })).statusCode).toBe(429)
   })
 
   it('saves and reads settings', async () => {
@@ -211,5 +268,18 @@ describe('settings', () => {
     expect(badBool2.statusCode).toBe(400)
     expect(badTheme.statusCode).toBe(400)
     expect(notObject.statusCode).toBe(400)
+  })
+
+  it('returns 500 when the settings write fails', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+
+    const response = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { theme: 'dark' } })
+    failure.mockRestore()
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
   })
 })

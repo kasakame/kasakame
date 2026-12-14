@@ -4,7 +4,7 @@ import type * as ClaimTree from '../claim-tree/index.js'
 import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
 
@@ -129,5 +129,15 @@ describe('deleteCampaign', () => {
     const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.delete.confirmed')?.[1]
     expect(confirmed).toMatchObject({ appId: '9', sender: 'ADDRESS', txIds: ['GROUP'], unregister: true })
     expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('classifies a missing session config as a delete failure', async () => {
+    resetTestSdk()
+    setSdkLogger(fixtures.loggerMock)
+
+    const failure = await transactions.deleteCampaign(9n, fixtures.session).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured', operation: 'deleteCampaign', appId: 9n })
+    expect(fixtures.loggerMock.warn).toHaveBeenCalledWith('campaign.delete.failed', expect.objectContaining({ appId: '9' }))
   })
 })

@@ -12,7 +12,7 @@ const sdkMocks = vi.hoisted(() => ({
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
   campaignStatus: vi.fn<(header: Sdk.CampaignHeader) => Sdk.CampaignStatus>(),
   fetchMyLeaves: vi.fn<(...args: unknown[]) => unknown>(),
-  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBoxOrUndefined: vi.fn<(...args: unknown[]) => unknown>(),
   fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 const whoamiMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -37,7 +37,7 @@ beforeEach(() => {
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.campaignStatus.mockReturnValue('open')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n)])
-  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
+  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
   sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 86_400n, registryAppId: 1n, sweepTarget: 'SWEEP' })
   mnemonicAddressMock.mockResolvedValue(WALLET.address)
 })
@@ -135,7 +135,7 @@ describe('runPledges', () => {
 
   it('marks a refund window that has expired', async () => {
     sdkMocks.campaignStatus.mockReturnValue('failed')
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
     sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 500n, registryAppId: 1n, sweepTarget: 'SWEEP' })
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
@@ -147,7 +147,7 @@ describe('runPledges', () => {
 
   it('keeps a settled refund available inside its window', async () => {
     sdkMocks.campaignStatus.mockReturnValue('failed')
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { settledAt: 1_000n }))
     sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 10_000n, registryAppId: 1n, sweepTarget: 'SWEEP' })
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
@@ -157,7 +157,7 @@ describe('runPledges', () => {
 
   it('marks a failed refund without a vault box', async () => {
     sdkMocks.campaignStatus.mockReturnValue('failed')
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(undefined)
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 
@@ -171,7 +171,7 @@ describe('runPledges', () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
     sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
-    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('algod down'))
+    sdkMocks.fetchVaultBoxOrUndefined.mockRejectedValue(new Error('algod down'))
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
 

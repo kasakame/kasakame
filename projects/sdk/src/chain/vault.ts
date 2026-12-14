@@ -56,7 +56,7 @@ export function vaultAddress(): string {
  */
 export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
   const readLog = startRead(FETCH_VAULT_BOX, { appId })
-  const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing }, async () => {
+  const view = await read({ operation: FETCH_VAULT_BOX, appId, skip: LOOKUP_CODES.vaultBoxMissing, source: 'algod' }, async () => {
     const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
     const box = await vaultClient.state.box.campaignBox.value(appId)
@@ -92,6 +92,21 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
 }
 
 /**
+ * Read a campaign's vault box, treating a missing box as undefined.
+ *
+ * @param appId Campaign application id.
+ * @returns The unpacked box, or undefined when it does not exist yet.
+ */
+export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxView | undefined> {
+  try {
+    return await fetchVaultBox(appId)
+  } catch (error) {
+    if (error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing) return undefined
+    throw error
+  }
+}
+
+/**
  * The vault's configured values: the Registry it belongs to, the refund window (seconds), and the sweep target address.
  *
  * @returns The Registry app id, window, and sweep target.
@@ -99,24 +114,22 @@ export async function fetchVaultBox(appId: bigint): Promise<VaultBoxView> {
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
   const { algorand, vaultAppId } = getSdkConfig()
   const readLog = startRead(FETCH_VAULT_CONFIG)
-  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId }, async () => {
+  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId, source: 'algod' }, async () => {
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
-    // The vault stores its Registry from create, so this works even when the SDK session has no Registry configured.
-    const registryAppId = await vaultClient.state.global.registry()
+    // One getAll read: registry, window, and sweep target travel together.
+    const { registry: registryAppId, refundWindow: window, sweepTarget } = await vaultClient.state.global.getAll()
     if (registryAppId === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
         operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
-    const window = await vaultClient.state.global.refundWindow()
     if (window === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingRefundWindow, `vault ${vaultAppId.toString()} is missing refundWindow`, {
         operation: FETCH_VAULT_CONFIG.name,
         appId: vaultAppId,
       })
     }
-    const sweepTarget = await vaultClient.state.global.sweepTarget()
     if (sweepTarget === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingSweepTarget, `vault ${vaultAppId.toString()} is missing sweepTarget`, {
         operation: FETCH_VAULT_CONFIG.name,

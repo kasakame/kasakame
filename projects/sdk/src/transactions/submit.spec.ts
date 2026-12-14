@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { OPERATIONS } from '../operations.js'
 import { setSdkLogger } from '../runtime/log.js'
+import { chainMocks, resetChainMocks } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { logicError } from '../test/logic-error.js'
-import { retryOnStaleProof, submit } from './submit.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
+import { prepareWrite, retryOnStaleProof, submit } from './submit.js'
 
 beforeEach(() => {
   setSdkLogger(loggerMock)
@@ -29,6 +31,33 @@ describe('submission wrappers', () => {
     expect(loggerMock.error).toHaveBeenCalledWith('campaign.create.failed', {
       error: { type: 'unknown', message: 'boom', name: 'SdkError' },
     })
+  })
+
+  it('prepareWrite returns the session config and current minimum fee', async () => {
+    resetChainMocks()
+    configureTestSdk()
+    await expect(prepareWrite(OPERATIONS.claim, 9n)).resolves.toMatchObject({ minFee: 1_000n })
+  })
+
+  it('prepareWrite classifies and logs a missing session config', async () => {
+    resetTestSdk()
+    setSdkLogger(loggerMock)
+
+    const failure = await prepareWrite(OPERATIONS.deleteCampaign, 9n).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured', operation: 'deleteCampaign', appId: 9n })
+    const logged = loggerMock.warn.mock.calls.find(([event]) => event === 'campaign.delete.failed')?.[1]
+    expect(logged).toMatchObject({ appId: '9', error: { type: 'validation', code: 'sdk-not-configured' } })
+  })
+
+  it('prepareWrite classifies and logs a minimum-fee read failure', async () => {
+    resetChainMocks()
+    configureTestSdk()
+    setSdkLogger(loggerMock)
+    chainMocks.getSuggestedParams.mockRejectedValueOnce(Object.assign(new Error('service unavailable'), { status: 503 }))
+
+    const failure = await prepareWrite(OPERATIONS.claim, 9n).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ type: 'network', operation: 'claim', appId: 9n })
+    expect(loggerMock.error).toHaveBeenCalledWith('claim.failed', expect.objectContaining({ appId: '9' }))
   })
 
   it('retryOnStaleProof returns the first successful value', async () => {

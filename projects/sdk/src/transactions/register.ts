@@ -11,7 +11,7 @@ import { REGISTER_CAMPAIGN } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import type { SkippedResult, WriteConfirmation } from './confirmation.js'
 import { REGISTRATION_SKIP_REASONS, confirmationFromResult } from './confirmation.js'
-import { send } from './submit.js'
+import { send, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWriteSkipped } from './write-log.js'
 
 /** Result of `registerCampaign`: a confirmation, or a skipped result with its reason. */
@@ -21,10 +21,11 @@ export type RegisterCampaignResult = (WriteConfirmation & { skipped?: false }) |
  * The Registry's registration box for a campaign (prefix 'r' + 8-byte big-endian app id), needed by the inner `isRegistered` check.
  *
  * @param appId The campaign application id.
+ * @param registryAppId The Registry application id to declare.
  * @returns Box references for the Registry app.
  */
-export function registrationBox(appId: bigint): { appId: bigint; name: Uint8Array }[] {
-  return [{ appId: getSdkConfig().registryAppId, name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
+export function registrationBox(appId: bigint, registryAppId: bigint): { appId: bigint; name: Uint8Array }[] {
+  return [{ appId: registryAppId, name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), ...u64be(appId)]) }]
 }
 
 /**
@@ -63,7 +64,8 @@ export async function sendRegistration(
  * @returns The confirmed registration; a skipped result carries `reason` and empty `txIds`.
  */
 export async function registerCampaign(appId: bigint, session: WalletSession): Promise<RegisterCampaignResult> {
-  if (getSdkConfig().registryAppId === 0n) {
+  const { registryAppId } = await submit(REGISTER_CAMPAIGN, () => Promise.resolve(getSdkConfig()), appId)
+  if (registryAppId === 0n) {
     logWriteSkipped(REGISTER_CAMPAIGN, appId, REGISTRATION_SKIP_REASONS.noRegistry)
     return { txIds: [], appId, skipped: true, reason: REGISTRATION_SKIP_REASONS.noRegistry }
   }

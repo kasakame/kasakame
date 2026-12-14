@@ -22,11 +22,23 @@ configureSdk({
 })
 ```
 
-An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
+Custom endpoints can list indexer fallbacks; when a read fails with a `network` error, the SDK rotates to the next endpoint, retries the read once, and emits `indexer.rotated`. The indexer round waiter also polls the next endpoint after a network health-check failure; the algod status read in `waitForIndexerCatchUp` is not retried. Presets use their single built-in endpoint.
+
+```ts
+configureSdk({
+  algod: { server: 'https://testnet-api.algonode.cloud' },
+  indexer: { server: 'https://testnet-idx.algonode.cloud' },
+  indexerFallbacks: [{ server: 'https://testnet-idx.4160.nodely.dev' }],
+  registryAppId: 778736539n,
+  vaultAppId: 778736545n,
+})
+```
+
+An unconfigured session throws `SdkError` (`validation` / `sdk-not-configured`) before any chain call. Reconfiguring the session clears memoized campaign calls, parsed pledges, block reads, and the cached campaign list, so a network or deployment change never serves the previous configuration's data. Use `fetchChainTimestamp()` (block header time, never `Date.now()`) for deadline/status decisions.
 
 ## Operations
 
-Module layout and import boundaries live in [`conventions.md#sdk`](conventions.md#sdk). Every public function has one role in `spec/public-api.ts` (`operation`, `span`, `helper`, `config`, or `build`); only operations emit lifecycle events and carry an operation error contract.
+Module layout and import boundaries live in [`conventions.md#sdk`](conventions.md#sdk). Every public function has one role in `spec/public-api.ts` (`operation`, `span`, `helper`, `config`, or `build`); operations emit lifecycle events and carry an operation error contract, while `build` helpers log only their `prepared` event and throw classified errors without a failure event.
 
 ### Reads
 
@@ -34,19 +46,23 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | --- | --- | --- |
 | `fetchChainTimestamp` | `bigint` | — |
 | `waitForIndexerRound`, `waitForIndexerCatchUp` | `void` | Polls indexer to target round or algod tip (`waitForIndexerCatchUpBestEffort` swallows timeout after confirmed writes) |
-| `fetchCampaign` | `CampaignViewModel` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`) |
+| `fetchCampaign` | `CampaignViewModel` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`); attaches the viewer's live `myPledgeMicroAlgos`, live or deleted |
 | `fetchCampaignHeader` | `CampaignHeader` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`); recovers deleted campaigns from create tx, vault box, and claim history |
-| `listCampaigns` | `CampaignListResult` | Skips missing registered IDs; records per-campaign read failures in `failures` while returning healthy campaigns |
+| `listCampaigns` | `CampaignListResult` | Takes `{ offset, limit (1-50), status, hiddenCreators }`; skips missing registered IDs and returns `nextOffset` for the next page; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
-| `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with a 32-entry LRU memo (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
-| `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable |
+| `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with parsed-pledge and 32-entry LRU memos (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
+| `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable; `fetchCampaignIds({ includeRegistry: false })` scans only vault boxes |
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
 | `fetchVaultBox` | `VaultBoxView` | Throws `lookup` (`vault-box-missing`); wrong byte length throws `state` (`invalid-box`) |
-| `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Throws `state` when any vault global is missing |
-| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch`) if Registry hash differs from `SPECS_VERSION` |
+| `fetchVaultConfig` | `{ registryAppId; window; sweepTarget }` | Reads all three vault globals in one `getAll`; throws `state` when any is missing |
+| `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch` or `vault-mismatch`) when the Registry expects another bundle or is bound to another vault |
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
+- `fetchVaultBoxOrUndefined(appId)` is the helper form of `fetchVaultBox`: it returns `undefined` for a missing box and rethrows any other failure.
+- The cached base list is viewer-free: `setCachedCampaigns` strips `myPledgeMicroAlgos`, so another wallet's first paint never shows the previous viewer's pledge.
+- **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
+- **List bounds:** registered campaigns are read 16 at a time with jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. A paged call fetches only the registry ids it can reach (`offset + limit × 4`) and reads at most that many, so a filter or a flooded registry cannot turn one view into a registry-wide scan; omitting `limit` lists every match from the offset. A page can return fewer than `limit` campaigns with `nextOffset` set when the scan cap is reached. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
 
 ### Writes
 
@@ -54,7 +70,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | --- | --- | --- |
 | `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
 | `registerCampaign` | `RegisterCampaignResult` | Retries registration for an existing app; returns `SkippedResult` (`no-registry` or `already-registered`) when no work is needed. |
-| `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. |
+| `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. `pledge` resolves an unconfigured Registry from the vault and rejects with `state` (`missing-registry`) when neither configures one. |
 | `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |
 | `claim` | `WriteConfirmation` | Pays creator `paidIn - paidOut`. |
 | `deleteCampaign` | `WriteConfirmation` | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if unconfigured; `unregister` no-ops if unregistered). |
@@ -62,7 +78,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `releaseClaimed` | `WriteConfirmation` | Permissionless release of a claimed vault box (missing box is a contract no-op). |
 | `finalize` | `WriteConfirmation` | Permissionless residual sweep and box delete after the refund window (or immediately when `paidIn == paidOut`). |
 
-- `pledgeGroup` and `refundGroup` expose the underlying group assembly without sending.
+- `pledgeGroup` and `refundGroup` are public `build` helpers that return the unsigned group for external composition; `pledge` and `refund` are their build-and-send wrappers.
 - Every write resolves with `WriteConfirmation` (`txIds`, `confirmedRound?`, and operation-specific `appId`, `position`, or `amount`). Post-write indexer waits are best-effort so confirmed writes never report as failed; pre-write waits fail loudly.
 - The SDK forwards caller input values unchanged; consumers validate bounds before calling, while contracts remain the source of truth.
 
@@ -80,7 +96,7 @@ Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/
 | `wallet` | Wallet rejected or dismissed signing (`WALLET_CODES`) | `warn` |
 | `session` | Wallet session missing, expired, or disconnected (`SESSION_CODES`) | `warn` |
 | `network` | Node/indexer unreachable, timeout, rate-limited, or server error (`NETWORK_CODES`) | `error` |
-| `registry` | Registry expects another Campaign program hash (`REGISTRY_CODES`) | `error` |
+| `registry` | Registry expects another Campaign program hash or is bound to another vault (`REGISTRY_CODES`) | `error` |
 | `state` | Missing or malformed on-chain state, including torn indexer block replays (`STATE_CODES` or codeless) | `error` |
 | `unknown` | Unclassified failure (codeless) | `error` |
 
@@ -92,10 +108,10 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 
 | Operation | Kind | Operation-specific families | Contract methods |
 | --- | --- | --- | --- |
-| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch | `Campaign.create`, `Registry.register` |
+| `createCampaign` | write | validation: missing-bytecode; contract; registry: hash-mismatch, vault-mismatch | `Campaign.create`, `Registry.register` |
 | `registerCampaign` | write | contract | `Registry.register` |
-| `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch | - |
-| `pledge` | write | contract | `Campaign.pledge`, `ClaimsVault.credit` |
+| `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch, vault-mismatch | - |
+| `pledge` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Campaign.pledge`, `ClaimsVault.credit` |
 | `cancelPledge` | write | contract | `Campaign.cancelPledge` |
 | `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
 | `claim` | write | contract | `Campaign.claim` |
@@ -125,7 +141,7 @@ Consumer error-copy maps use `Partial<Record<SdkErrorCode, string>>` and gate ev
 Pass an optional `SdkLogger` to `configureSdk` (defaults to a no-op; wrap with `createLevelLogger(minLevel, sink)` to filter). The SDK never calls `console.*`, never mutates AlgoKit's global logger, and guards logger calls so a throwing sink never alters read/write outcomes.
 
 - **Event catalog:** [`projects/sdk/src/events.ts`](../projects/sdk/src/events.ts) and [`projects/sdk/sdk-spec.yaml`](../projects/sdk/sdk-spec.yaml) define every frozen event name (`<domain>.<action>.<phase>`), level, and context shape.
-- **Levels:** `debug` for reads, attempts, skips, retries, and span boundaries (`indexer.wait.start` / `caught-up`); `info` for config and confirmed writes; `warn` for expected/recoverable failures; `error` for unexpected failures. Terminal failure events carry `durationMs?` and nested `error` (`type`, `code?`, `txId?`, `message`, `name`, `pc?`, `trace?` ≤ 20 lines).
+- **Levels:** `debug` for reads, attempts, skips, retries, and span boundaries (`indexer.wait.start` / `caught-up`); `info` for config and confirmed writes; `warn` for expected/recoverable failures and indexer rotation (`indexer.rotated`); `error` for unexpected failures. Terminal failure events carry `durationMs?` and nested `error` (`type`, `code?`, `txId?`, `message`, `name`, `pc?`, `trace?` ≤ 20 lines).
 - **Values & privacy:** IDs, amounts, and rounds are decimal strings; byte arrays are lowercase hex; absent keys are omitted. Never log mnemonics, secret keys, signing material, raw transaction bytes, session tokens, API tokens, or raw HTTP headers.
 - **Host switches:** [frontend logging](frontend.md#logging) (`VITE_LOG_LEVEL`), [CLI verbose diagnostics](cli.md#verbose-diagnostics) (`--log-level` / `--verbose`), and [test logging](testing.md#test-logging) (`KASAKAME_TEST_LOG`).
 

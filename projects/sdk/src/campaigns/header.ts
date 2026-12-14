@@ -1,12 +1,10 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
-import { bytesToHex } from 'algosdk'
 import { read, startRead } from '../chain/reads.js'
-import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM } from '../chain/selectors.js'
-import type { VaultBoxView } from '../chain/vault.js'
-import { fetchVaultBox } from '../chain/vault.js'
+import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM, selectorOf } from '../chain/selectors.js'
+import { fetchVaultBoxOrUndefined } from '../chain/vault.js'
 import { LOOKUP_CODES } from '../codes.js'
-import { lookupError, SdkError } from '../errors.js'
+import { lookupError } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_HEADER } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -29,7 +27,6 @@ function creatorString(rawCreator: string | algosdk.Address | undefined): string
 }
 
 // Indexer page sizes and fixed ABI shapes.
-const SELECTOR_BYTES = 4
 const INDEXER_PAGE_LIMIT = 1000
 const CREATE_ARGS = 6
 const MILLIS_PER_SECOND = 1000
@@ -44,9 +41,7 @@ const MILLIS_PER_SECOND = 1000
  */
 function hasSelector(transaction: algosdk.indexerModels.Transaction, selector: string, appId: bigint): boolean {
   const appCall = transaction.applicationTransaction
-  if (appCall?.applicationId !== appId) return false
-  const arg = appCall.applicationArgs?.[0]
-  return arg !== undefined && arg.length >= SELECTOR_BYTES && bytesToHex(arg.subarray(0, SELECTOR_BYTES)) === selector
+  return appCall?.applicationId === appId && selectorOf(appCall.applicationArgs) === selector
 }
 
 /**
@@ -153,12 +148,7 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
       ? undefined
       : (await indexer.lookupBlock(createdAtRound).do()).transactions?.find((tx) => tx.createdApplicationIndex === application.id)
   const fields = creationFields(creation?.applicationTransaction?.applicationArgs)
-  let box: VaultBoxView | undefined
-  try {
-    box = await fetchVaultBox(application.id)
-  } catch (error) {
-    if (!(error instanceof SdkError && error.code === LOOKUP_CODES.vaultBoxMissing)) throw error
-  }
+  const box = await fetchVaultBoxOrUndefined(application.id)
   if (box !== undefined) {
     const status = vaultStatus(box.status)
     const raisedMicroAlgos = box.paidIn - box.paidOut

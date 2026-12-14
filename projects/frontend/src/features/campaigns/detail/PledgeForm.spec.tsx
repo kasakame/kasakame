@@ -38,6 +38,14 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
+vi.mock('../../../lib/wallets', async (importOriginal) => {
+  const actual: { disconnectQuietly: (wallet: unknown) => Promise<void> } = await importOriginal()
+  return {
+    disconnectQuietly: actual.disconnectQuietly,
+    loadWalletManager: () => Promise.resolve({ getWallet: () => undefined }),
+  }
+})
+
 describe('PledgeForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()

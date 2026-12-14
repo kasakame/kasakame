@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { clearAccountCaches } from '../lib/backend'
 import { WALLET_NETWORK_COPY } from '../lib/errors'
+import type * as Log from '../lib/log'
+import { logDebug, logError } from '../lib/log'
 import { mockFetch } from '../test/fetch'
 import { required } from '../test/required'
 import type { WalletConnect, WalletLike, WalletSignData } from '../test/wallet'
@@ -38,6 +40,17 @@ vi.mock('./Account', () => ({
 }))
 
 const clearAccountCachesMock = vi.fn<typeof clearAccountCaches>()
+const logDebugMock = vi.mocked(logDebug)
+const logErrorMock = vi.mocked(logError)
+
+vi.mock('../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logDebug: vi.fn<typeof logDebug>(),
+    logError: vi.fn<typeof logError>(),
+  }
+})
 
 vi.mock('../lib/backend', async () => {
   const actual = await vi.importActual('../lib/backend')
@@ -51,6 +64,7 @@ vi.mock('../lib/backend', async () => {
 
 describe('ConnectWallet', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
   })
 
@@ -124,6 +138,23 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(signData).toHaveBeenCalled()
     })
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
+  })
+
+  it('logs a backend prewarm failure at debug without failing connect', async () => {
+    const failure = new Error('Method not supported: signData')
+    const signData = vi.fn<WalletSignData>().mockRejectedValue(failure)
+    wallets[0]?.connect.mockResolvedValueOnce([{ address: 'PREWARM-FAIL-ADDRESS' }])
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) }))
+    const user = userEvent.setup()
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Pera Wallet'))
+    await waitFor(() => {
+      expect(logDebugMock).toHaveBeenCalledWith('session-prewarm', failure)
+    })
+    expect(logErrorMock).not.toHaveBeenCalled()
     expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
@@ -201,7 +232,8 @@ describe('ConnectWallet', () => {
   it('shows an error when connecting fails', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
     const defly = required(wallets[1], 'defly wallet missing from mock')
-    defly.connect.mockRejectedValueOnce(new Error('no extension'))
+    const failure = new Error('no extension')
+    defly.connect.mockRejectedValueOnce(failure)
     const onHide = vi.fn<() => void>()
     const onShow = vi.fn<() => void>()
     const user = userEvent.setup()
@@ -209,6 +241,8 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Defly Wallet'))
     expect(await screen.findByText(/Couldn't connect to Defly Wallet/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('connect', failure, { walletId: 'defly' })
+    expect(logDebugMock).not.toHaveBeenCalled()
     expect(onHide).toHaveBeenCalled()
     expect(onShow).toHaveBeenCalled()
   })
@@ -239,10 +273,11 @@ describe('ConnectWallet', () => {
     expect(screen.getByText('Not available on this network: Exodus.')).toBeInTheDocument()
   })
 
-  it('stays silent when the wallet popup is dismissed', async () => {
+  it('logs a dismissal at debug and stays silent in the UI', async () => {
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
     const defly = required(wallets[1], 'defly wallet missing from mock')
-    defly.connect.mockRejectedValueOnce(new Error('Connect modal is closed by user'))
+    const failure = new Error('Connect modal is closed by user')
+    defly.connect.mockRejectedValueOnce(failure)
     const onShow = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={onShow} />)
@@ -251,6 +286,8 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(onShow).toHaveBeenCalled()
     })
+    expect(logDebugMock).toHaveBeenCalledWith('connect', failure, { walletId: 'defly' })
+    expect(logErrorMock).not.toHaveBeenCalled()
     expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 

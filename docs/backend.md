@@ -7,6 +7,9 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 1. Copy `.env.template` to `projects/backend/.env` and configure:
    - `SESSION_SECRET`: at least 32 bytes (`openssl rand -hex 32`); startup rejects missing, short, or placeholder values.
    - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
+   - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
+   - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
+   - Startup validates `SESSION_SECRET`, `APP_DOMAIN`, `APP_URI`, `DATABASE_URL`, and `PINATA_JWT`; blank values and template placeholders such as `change-me` stop the process before it listens.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -18,26 +21,60 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Per-address limits live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
-| `GET /health` | Public | — | Health check |
+| `GET /health` | Public | — | Readiness probe: runs `SELECT 1`, returns `503` when Postgres is unavailable |
 | `POST /auth/challenge` | Public | 30 req/min | Issue single-use sign-in nonce |
 | `POST /auth/verify` | Public | 30 req/min | Verify ARC-60 `signData` proof; issue JWT |
-| `POST /auth/verify-txn` | Public | 30 req/min | Verify zero-amount self-payment fallback; issue JWT |
+| `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
 | `GET /me` | JWT | — | Return authenticated address |
-| `GET /profiles?address=` | Public | — | Public profile only (email excluded) |
-| `GET /profiles/me`, `PUT /profiles` | JWT | 30 req/min | Owner profile read/write (includes private email) |
-| `GET /settings`, `PUT /settings` | JWT | 30 req/min | Owner notification settings read/write |
-| `POST /uploads` | JWT | 10 req/min + 50 MiB/day | Validate, re-encode, and pin cover image to IPFS |
-| `POST /uploads/metadata` | JWT | 10 req/min + 50 MiB/day | Validate and pin ARC-3-style metadata JSON to IPFS |
+| `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
+| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns |
+| `GET /profiles/me`, `PUT /profiles` | JWT | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes private email) |
+| `GET /settings`, `PUT /settings` | JWT | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
+| `POST /uploads` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover image to IPFS |
+| `POST /uploads/metadata` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate and pin ARC-3-style metadata JSON to IPFS |
+
+- **Login fallback:** the signed payment is a zero self-payment with no group or lease; the fee is `0` or at most `2,000 µA` with rounds `1..2`; `GENESIS_HASH` pins the network when set. Accepted proofs are never broadcast.
+- **Profiles:** `GET /profiles` validates the address and is rate-limited per IP; owner profile/settings routes are rate-limited per wallet.
 
 ## Upload rules and quotas
 
-- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table) and **10 req/min**. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
-- **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
-- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
+- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP** (IPv6 grouped by /64). Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
+- **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
+- **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
+- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
+- **Blocked addresses:** both upload routes reject an address listed in `blocked_addresses` with `403` after authentication, before any quota is spent.
+
+## Abuse takedown
+
+Block an uploader and unpin their CIDs from Pinata with one operator command (needs `DATABASE_URL` and `PINATA_JWT`):
+
+```bash
+cd projects/backend
+npm run abuse:takedown -- --address <wallet> --reason "spam campaign" --cid <cid> [--cid <cid> ...]
+```
+
+- The address is inserted into `blocked_addresses` before unpinning, so uploads stop immediately; the first reason is kept if the address is blocked again.
+- Blocking also hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
+- Each `--cid` is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned.
+- Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
+- The script prints `blocked <address>` and the per-CID outcome, and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
+- Verify the state and audit trail with:
+
+  ```sql
+  SELECT * FROM blocked_addresses WHERE address = '<wallet>';
+  SELECT cid, status, attempted_at FROM takedown_cids WHERE address = '<wallet>' ORDER BY attempted_at DESC;
+  ```
+
+## Runtime resilience
+
+- **Postgres:** the pool sets a 5 s connection timeout and a 10 s statement timeout; idle client errors are logged to stderr instead of crashing the process. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
+- **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
+- **Pinata:** every pin and unpin call times out after 30 s; pin failures return `502`.
+- **Logging and headers:** the request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Layout and verification
 
