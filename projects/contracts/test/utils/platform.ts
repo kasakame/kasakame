@@ -170,8 +170,10 @@ export async function registerCampaign(stack: ContractStack, appId: bigint, crea
 export interface DeployCampaignOptions {
   /** Funding target. Defaults to {@link DEFAULT_GOAL}. */
   goal?: bigint
-  /** Seconds from chain time to the deadline. Defaults to one day. */
+  /** Seconds from chain time to the deadline (measured from start when `startsAtOffset` is set). Defaults to one day. */
   deadlineOffset?: number
+  /** Optional seconds from chain time to `startsAt`; defaults to 0 (immediate launch). */
+  startsAtOffset?: number
   /** Campaign title. */
   title?: string
   /** Metadata URI. */
@@ -198,17 +200,23 @@ export async function deployCampaign(
   const creatorBefore = await accountInfo(stack.algorand, creatorAddr)
   const status = await stack.algorand.client.algod.status().do()
   const block = await stack.algorand.client.algod.block(status.lastRound).headerOnly(true).do()
-  const deadline = block.block.header.timestamp + BigInt(options.deadlineOffset ?? SECONDS_PER_DAY)
+  const startsAt =
+    options.startsAtOffset === undefined || options.startsAtOffset === 0
+      ? 0n
+      : block.block.header.timestamp + BigInt(options.startsAtOffset)
+  const effectiveStart = startsAt === 0n ? block.block.header.timestamp : startsAt
+  const deadline = effectiveStart + BigInt(options.deadlineOffset ?? SECONDS_PER_DAY)
   const vaultId = options.vaultId ?? stack.vault.appId
   const registry = new AppFactory({ appSpec: stack.specs.campaign, algorand: stack.algorand, defaultSender: creatorAddr })
   const { appClient } = await registry.send.create({
-    method: 'create(uint64,byte[],byte[],uint64,uint64)void',
+    method: 'create(uint64,byte[],byte[],uint64,uint64,uint64)void',
     args: [
       vaultId,
       new TextEncoder().encode(options.title ?? 'Seed campaign'),
       new TextEncoder().encode(options.uri ?? 'ipfs://seed'),
       options.goal ?? DEFAULT_GOAL,
       deadline,
+      startsAt,
     ],
     sender: creatorAddr,
     appReferences: [vaultId],

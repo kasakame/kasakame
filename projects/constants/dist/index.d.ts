@@ -28,6 +28,8 @@ export declare const SECONDS_PER_DAY = 86400;
 export declare const MIN_CAMPAIGN_DURATION_SECONDS = 86400;
 /** Maximum campaign duration, in seconds. */
 export declare const MAX_CAMPAIGN_DURATION_SECONDS: number;
+/** Maximum lead time before a scheduled campaign starts, in seconds (90 days). */
+export declare const MAX_CAMPAIGN_LEAD_SECONDS: number;
 /** Final-day window for the goal-protection cancel rule, in seconds. */
 export declare const FINAL_DAY_SECONDS = 86400;
 /** Minimum vault refund window, in seconds. */
@@ -44,12 +46,12 @@ export declare const REGISTER_DEPOSIT_MICRO_ALGOS = 18900n;
 export declare const VAULT_BOX_MBR_MICRO_ALGOS = 32100n;
 /** Platform storage reserve funded to each deployed app account, in microAlgos. */
 export declare const PLATFORM_STORAGE_RESERVE_MICRO_ALGOS = 1000000n;
-/** Campaign app MBR, in microAlgos: 4 byte-slices + 6 uints + 1 extra page. */
-export declare const CAMPAIGN_APP_MBR_MICRO_ALGOS = 571000n;
+/** Campaign app MBR, in microAlgos: 4 byte-slices + 7 uints + 1 extra page. */
+export declare const CAMPAIGN_APP_MBR_MICRO_ALGOS = 599500n;
 /** Capital a creator locks on create + register, in microAlgos: app MBR + Registry deposit. */
 export declare const CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS: bigint;
 /** Conservative create-balance floor for wallet pre-checks: locked capital plus fees, in microAlgos. */
-export declare const CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS = 600000n;
+export declare const CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS = 630000n;
 /** Minimum transaction fee, in microAlgos. */
 export declare const FEE_MICRO_ALGOS = 1000n;
 /** Conservative pledge fee for wallet pre-checks, in microAlgos: group fee plus OpUp takes. */

@@ -57,8 +57,8 @@ void runScript('seed', async () => {
     const deadline = now + BigInt(c.days * SECONDS_PER_DAY)
 
     const { result } = await campaignFactory.send.create({
-      method: 'create(uint64,byte[],byte[],uint64,uint64)void',
-      args: [vaultId, new TextEncoder().encode(`${c.creator}'s campaign`), new TextEncoder().encode(metadataUri), goal, deadline],
+      method: 'create(uint64,byte[],byte[],uint64,uint64,uint64)void',
+      args: [vaultId, new TextEncoder().encode(`${c.creator}'s campaign`), new TextEncoder().encode(metadataUri), goal, deadline, 0n],
       sender: creator.addr,
       appReferences: [vaultId],
     })

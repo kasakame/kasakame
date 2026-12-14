@@ -58,6 +58,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `verifyDeployment` | `void` | Skips when no Registry configured; throws `registry` (`hash-mismatch` or `vault-mismatch`) when the Registry expects another bundle or is bound to another vault |
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
+- `CampaignHeader` and `CampaignViewModel` expose an optional `startsAtSeconds` for scheduled campaigns; immediate campaigns omit it.
 - Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing).
 - `fetchVaultBoxOrUndefined(appId)` is the helper form of `fetchVaultBox`: it returns `undefined` for a missing box and rethrows any other failure.
 - The cached base list is viewer-free: `setCachedCampaigns` strips `myPledgeMicroAlgos`, so another wallet's first paint never shows the previous viewer's pledge.
@@ -68,7 +69,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 | Operation | Returns | Behavior and partial / skip outcomes |
 | --- | --- | --- |
-| `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
+| `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Accepts optional `{ startsAtSeconds }` for a scheduled launch (`0n` or omitted opens immediately). Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
 | `registerCampaign` | `RegisterCampaignResult` | Retries registration for an existing app; returns `SkippedResult` (`no-registry` or `already-registered`) when no work is needed. |
 | `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. `pledge` resolves an unconfigured Registry from the vault and rejects with `state` (`missing-registry`) when neither configures one. |
 | `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |

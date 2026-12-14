@@ -24,6 +24,7 @@ import {
   FINAL_DAY_SECONDS,
   LEAF_DOMAIN_HEX,
   MAX_CAMPAIGN_DURATION_SECONDS,
+  MAX_CAMPAIGN_LEAD_SECONDS,
   MAX_GOAL_MICRO_ALGOS,
   MAX_METADATA_URI_BYTES,
   MAX_PLEDGE_MICRO_ALGOS,
@@ -97,6 +98,9 @@ export class Campaign extends Contract {
   /** Deadline, as a UNIX timestamp (seconds). */
   deadline = GlobalState<uint64>()
 
+  /** Optional start time as a UNIX timestamp (seconds); 0 opens immediately on creation. */
+  startsAt = GlobalState<uint64>({ initialValue: 0 })
+
   /** Live pledge total, in microAlgos (pledges minus cancellations/refunds). */
   raised = GlobalState<uint64>({ initialValue: 0 })
 
@@ -117,9 +121,11 @@ export class Campaign extends Contract {
    * @param metadataUri URI of the off-chain campaign metadata (ARC-3-style JSON blob).
    * @param goal Funding target in microAlgos.
    * @param deadline UNIX timestamp (seconds) after which pledging closes.
+   * @param startsAt Optional UNIX timestamp (seconds) when pledging opens; 0 opens immediately.
    */
+  // eslint-disable-next-line max-params -- ABI create arguments are flat positional values; struct packing adds bytecode and opcode overhead.
   @abimethod({ onCreate: 'require' })
-  create(vault: Application, title: bytes, metadataUri: bytes, goal: uint64, deadline: uint64): void {
+  create(vault: Application, title: bytes, metadataUri: bytes, goal: uint64, deadline: uint64, startsAt: uint64): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Txn.applicationId.id === 0, 'must be called on app creation')
     assert(vault.id !== Uint64(0), 'vault required')
@@ -130,10 +136,16 @@ export class Campaign extends Contract {
     // A goal below the minimum pledge can only be met by overfunding; 10^16 µA is the total ALGO supply.
     assert(goal >= Uint64(MIN_GOAL_MICRO_ALGOS), 'goal below minimum')
     assert(goal <= Uint64(MAX_GOAL_MICRO_ALGOS), 'goal too large')
-    // At least one day of review; at most 180 days so the failed-campaign box cannot be pinned indefinitely.
-    assert(deadline > Global.latestTimestamp, 'deadline must be in the future')
-    assert(deadline >= Global.latestTimestamp + Uint64(MIN_CAMPAIGN_DURATION_SECONDS), 'deadline must be at least one day out')
-    assert(deadline <= Global.latestTimestamp + Uint64(MAX_CAMPAIGN_DURATION_SECONDS), 'deadline too far')
+    let effectiveStart: uint64 = Global.latestTimestamp
+    if (startsAt !== Uint64(0)) {
+      assert(startsAt > Global.latestTimestamp, 'start time must be in the future')
+      assert(startsAt <= Global.latestTimestamp + Uint64(MAX_CAMPAIGN_LEAD_SECONDS), 'start time too far')
+      effectiveStart = startsAt
+    }
+    // At least one day of review; at most 180 days from start so the failed-campaign box cannot be pinned indefinitely.
+    assert(deadline > effectiveStart, 'deadline must be in the future')
+    assert(deadline >= effectiveStart + Uint64(MIN_CAMPAIGN_DURATION_SECONDS), 'deadline must be at least one day out')
+    assert(deadline <= effectiveStart + Uint64(MAX_CAMPAIGN_DURATION_SECONDS), 'deadline too far')
 
     this.creator.value = Txn.sender
     this.vault.value = vault
@@ -141,6 +153,7 @@ export class Campaign extends Contract {
     this.metadataUri.value = metadataUri
     this.goal.value = goal
     this.deadline.value = deadline
+    this.startsAt.value = startsAt
     this.raised.value = 0
     this.status.value = STATUS_OPEN
     this.root.value = ZERO_ROOT
@@ -156,6 +169,7 @@ export class Campaign extends Contract {
   @abimethod()
   pledge(payment: gtxn.PaymentTxn, frontier: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
+    assert(Global.latestTimestamp >= this.startsAt.value, 'campaign has not started yet')
     assert(Global.latestTimestamp < this.deadline.value, 'pledging is closed')
     assert(this.status.value === STATUS_OPEN, 'campaign is not open')
     assert(payment.receiver === this.vault.value.address, 'payment must be made to the vault')

@@ -89,6 +89,7 @@ export {
 } from './transactions/index.js'
 export type {
   CampaignRegistrationResult,
+  CreateCampaignOptions,
   CreateCampaignResult,
   RegisterCampaignResult,
   RegistrationSkipReason,

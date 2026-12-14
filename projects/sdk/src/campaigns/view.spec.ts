@@ -78,6 +78,10 @@ describe('campaignFromHeader', () => {
   it('does not mark a failed header as claimed', () => {
     expect(campaignFromHeader(header({ status: 'failed' }), 2_000n).claimed).toBe(false)
   })
+
+  it('preserves startsAtSeconds when set on the header', () => {
+    expect(campaignFromHeader(header({ startsAtSeconds: 750n }), 500n).startsAtSeconds).toBe(750n)
+  })
 })
 
 describe('campaignFromApplication', () => {
@@ -93,6 +97,14 @@ describe('campaignFromApplication', () => {
     expect(vm.deadlineSeconds).toBe(2_000n)
     expect(vm.status).toBe('successful')
     expect(vm.myPledgeMicroAlgos).toBe(250_000n)
+  })
+
+  it('includes startsAtSeconds when the application has a scheduled start', () => {
+    const app = campaignApp()
+    app.params.globalState = [...(app.params.globalState ?? []), kv('startsAt', tealUint(1_500n))]
+    const vm = campaignFromApplication(app, 1_000n)
+    assert(vm !== undefined)
+    expect(vm.startsAtSeconds).toBe(1_500n)
   })
 
   it('returns undefined when the campaign keys are incomplete', () => {

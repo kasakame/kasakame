@@ -29,7 +29,7 @@ export function decodeBoxAppId(name: Uint8Array, prefix: number): bigint | undef
 }
 
 /** The global-state key names this contract materialises. */
-const KNOWN_KEYS = ['creator', 'title', 'metadataUri', 'goal', 'deadline', 'raised', 'status', 'root', 'n'] as const
+const KNOWN_KEYS = ['creator', 'title', 'metadataUri', 'goal', 'deadline', 'startsAt', 'raised', 'status', 'root', 'n'] as const
 
 const utf8 = new TextDecoder()
 
@@ -72,6 +72,7 @@ export interface DecodedGlobalState {
   metadataUri?: string
   goal?: bigint
   deadline?: bigint
+  startsAt?: bigint
   raised?: bigint
   status?: bigint
   root?: Uint8Array
@@ -128,6 +129,7 @@ export interface CampaignState {
   metadataUri: string
   goal: bigint
   deadline: bigint
+  startsAt: bigint
   raised: bigint
   status: bigint
   root: Uint8Array
@@ -161,6 +163,7 @@ export function campaignState(app: algosdk.indexerModels.Application): CampaignS
     metadataUri: state.metadataUri,
     goal: state.goal,
     deadline: state.deadline,
+    startsAt: state.startsAt ?? 0n,
     raised: state.raised,
     status: state.status,
     root: state.root,
@@ -223,25 +226,37 @@ function decodeAbiUint64(arg: Uint8Array | undefined): bigint | undefined {
 }
 
 /**
- * Decode the ARC-56 tuple args of Campaign.create (selector stripped): vault, title, metadataUri, goal, deadline; uint64s are 8 big-endian bytes, byte[]s carry a 2-byte length prefix.
+ * Normalize an on-chain `startsAt` timestamp into an optional read-model field, omitting `0n` (immediate launch).
+ *
+ * @param startsAt Raw on-chain start timestamp, or undefined.
+ * @returns An object carrying `startsAtSeconds` only when scheduled in the future.
+ */
+export function optionalStartsAt(startsAt: bigint | undefined): { startsAtSeconds?: bigint } {
+  return startsAt === undefined || startsAt === 0n ? {} : { startsAtSeconds: startsAt }
+}
+
+/**
+ * Decode the ARC-56 tuple args of Campaign.create (selector stripped): vault, title, metadataUri, goal, deadline, startsAt; uint64s are 8 big-endian bytes, byte[]s carry a 2-byte length prefix.
  *
  * @param args Application call args with the 4-byte method selector already removed.
- * @returns The decoded title, metadata URI, goal and deadline, or empty values when an argument is malformed.
+ * @returns The decoded title, metadata URI, goal, deadline, and startsAt, or empty values when an argument is malformed.
  */
 export function decodeCreateArgs(args: Uint8Array[]): {
   title: string
   metadataUri: string
   goal: bigint
   deadline: bigint
+  startsAt: bigint
 } {
   // args[0] = vault (uint64); not needed in the header.
-  const [, titleArg, metadataUriArg, goalArg, deadlineArg] = args
+  const [, titleArg, metadataUriArg, goalArg, deadlineArg, startsAtArg] = args
   const title = decodeAbiBytes(titleArg)
   const metadataUri = decodeAbiBytes(metadataUriArg)
   const goal = decodeAbiUint64(goalArg)
   const deadline = decodeAbiUint64(deadlineArg)
-  if (title === undefined || metadataUri === undefined || goal === undefined || deadline === undefined) {
-    return { title: '', metadataUri: '', goal: 0n, deadline: 0n }
+  const startsAt = startsAtArg === undefined ? 0n : decodeAbiUint64(startsAtArg)
+  if (title === undefined || metadataUri === undefined || goal === undefined || deadline === undefined || startsAt === undefined) {
+    return { title: '', metadataUri: '', goal: 0n, deadline: 0n, startsAt: 0n }
   }
-  return { title, metadataUri, goal, deadline }
+  return { title, metadataUri, goal, deadline, startsAt }
 }

@@ -12,6 +12,7 @@ import {
   deleteCampaign,
   deployCampaign,
   deployStack,
+  expectSendRejected,
   isRegistered,
   pledge,
   spendCampaign,
@@ -160,4 +161,26 @@ describe('02 single campaign', () => {
 
     await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
   })
+
+  test(
+    'CON-017 a scheduled campaign rejects pledges before start and deletes cleanly',
+    { tags: ['smoke', 'happy', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const campaign = await deployCampaign(stack, creator.addr.toString(), { startsAtOffset: 3_600 })
+
+      await expectSendRejected(
+        stack,
+        campaign.appId,
+        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, new ClaimTreeOracle()),
+        /campaign has not started yet/u,
+        { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
+      )
+
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+      await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
+      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
+    },
+  )
 })

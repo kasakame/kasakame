@@ -17,9 +17,19 @@ export type RefundState = 'available' | 'missing' | 'window-closed'
  *
  * @param header The campaign header.
  * @param status The derived campaign status.
+ * @param nowSeconds Optional chain timestamp used to label scheduled pre-start campaigns.
  * @returns The display label.
  */
-export function describeStatus(header: CampaignHeader, status: CampaignStatus): string {
+export function describeStatus(header: CampaignHeader, status: CampaignStatus, nowSeconds?: bigint): string {
+  if (
+    !header.deleted &&
+    status === 'open' &&
+    nowSeconds !== undefined &&
+    header.startsAtSeconds !== undefined &&
+    header.startsAtSeconds > nowSeconds
+  ) {
+    return `scheduled (${formatDeadline(header.startsAtSeconds)})`
+  }
   const base = header.status === 'claimed' ? 'successful (claimed)' : status
   return header.deleted ? `${base}, deleted` : base
 }

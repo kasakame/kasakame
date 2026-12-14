@@ -9,7 +9,7 @@ import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_HEADER } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
-import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState } from './decode.js'
+import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalStartsAt } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -111,6 +111,7 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
     metadataUri: state.metadataUri ?? '',
     goalMicroAlgos: state.goal ?? 0n,
     deadlineSeconds: state.deadline ?? 0n,
+    ...optionalStartsAt(state.startsAt),
     raisedMicroAlgos: state.raised ?? 0n,
     status: campaignStatusFromRaw(state.status, application.id),
   }
@@ -126,12 +127,18 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
  */
 function creationFields(
   args: Uint8Array[] | undefined,
-): Pick<HeaderFields, 'title' | 'metadataUri' | 'goalMicroAlgos' | 'deadlineSeconds'> {
+): Pick<HeaderFields, 'title' | 'metadataUri' | 'goalMicroAlgos' | 'deadlineSeconds' | 'startsAtSeconds'> {
   if (args === undefined || args.length < CREATE_ARGS) {
     return { title: '', metadataUri: '', goalMicroAlgos: 0n, deadlineSeconds: 0n }
   }
-  const { title, metadataUri, goal, deadline } = decodeCreateArgs(args.slice(1))
-  return { title, metadataUri, goalMicroAlgos: goal, deadlineSeconds: deadline }
+  const { title, metadataUri, goal, deadline, startsAt } = decodeCreateArgs(args.slice(1))
+  return {
+    title,
+    metadataUri,
+    goalMicroAlgos: goal,
+    deadlineSeconds: deadline,
+    ...optionalStartsAt(startsAt),
+  }
 }
 
 /**

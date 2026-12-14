@@ -17,6 +17,12 @@ import { logWriteConfirmed, logWriteSkipped } from './write-log.js'
 /** Outcome of the registration step that follows a successful create. */
 export type CampaignRegistrationResult = { ok: true; txIds: string[] } | ({ ok: true } & SkippedResult) | { ok: false; error: SdkError }
 
+/** Optional creation parameters for {@link createCampaign}. */
+export interface CreateCampaignOptions {
+  /** Optional start time as a UNIX timestamp (seconds); 0n (or omitted) opens immediately. */
+  startsAtSeconds?: bigint
+}
+
 /** Result of `createCampaign`: the campaign exists, and `registration` records the separate Registry step. */
 export interface CreateCampaignResult extends WriteConfirmation {
   appId: bigint
@@ -56,21 +62,26 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
  * @param metadataUri URI of the off-chain campaign metadata.
  * @param goalMicroAlgos Funding target in microAlgos.
  * @param deadlineSeconds Deadline as a UNIX timestamp (seconds).
+ * @param options Optional creation settings (e.g. scheduled start time).
  * @returns The new app id, escrow address, and the nested registration result.
  */
+// eslint-disable-next-line max-params -- optional options keeps the 5-arg createCampaign signature backwards compatible.
 export async function createCampaign(
   session: WalletSession,
   title: string,
   metadataUri: string,
   goalMicroAlgos: bigint,
   deadlineSeconds: bigint,
+  options: CreateCampaignOptions = {},
 ): Promise<CreateCampaignResult> {
+  const startsAtSeconds = options.startsAtSeconds ?? 0n
   const operationStarted = Date.now()
   const createContext = {
     creator: session.address,
     title,
     goalMicroAlgos: goalMicroAlgos.toString(),
     deadlineSeconds: deadlineSeconds.toString(),
+    ...(startsAtSeconds === 0n ? {} : { startsAtSeconds: startsAtSeconds.toString() }),
     metadataUri,
   }
   const titleBytes = new TextEncoder().encode(title)
@@ -96,6 +107,7 @@ export async function createCampaign(
           metadataUri: metadataUriBytes,
           goal: goalMicroAlgos,
           deadline: deadlineSeconds,
+          startsAt: startsAtSeconds,
         },
         appReferences: [vaultAppId],
       }),
