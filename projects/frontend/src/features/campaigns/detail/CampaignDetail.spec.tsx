@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
-import { logError } from '../../../lib/log'
+import { logError, logReadError } from '../../../lib/log'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import {
   cancelPledge,
@@ -62,9 +62,11 @@ vi.mock('../../../lib/transaction', async () => {
 })
 
 const logErrorMock = vi.mocked(logError)
+const logReadErrorMock = vi.mocked(logReadError)
 
 vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
+  logReadError: vi.fn<typeof logReadError>(),
 }))
 
 const useWalletMock = mockWallet()
@@ -275,6 +277,7 @@ describe('CampaignDetail', () => {
     })
     expect(screen.queryByText(/Failed to load campaign/u)).not.toBeInTheDocument()
     expect(screen.getByText('Second campaign')).toBeInTheDocument()
+    expect(logReadErrorMock).not.toHaveBeenCalledWith('detail-load', expect.anything(), expect.anything())
   })
 
   it('keeps the newer refresh when an older one lands late', async () => {
@@ -325,6 +328,7 @@ describe('CampaignDetail', () => {
     })
     expect(screen.queryByText(/Could not refresh data/u)).not.toBeInTheDocument()
     expect(screen.getByText('Newer')).toBeInTheDocument()
+    expect(logReadErrorMock).not.toHaveBeenCalledWith('detail-spend-refresh', expect.anything(), expect.anything())
   })
 
   it('drops an action result for a campaign the user already left', async () => {
@@ -419,6 +423,7 @@ describe('CampaignDetail', () => {
     expect(screen.getByText('PLEDGE_FORM')).toBeInTheDocument()
     expect(screen.getByText('Could not load your pledges.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-leaves', expect.any(Error), APP_ID)
   })
 
   it('retries a failed leaves read', async () => {
@@ -449,6 +454,7 @@ describe('CampaignDetail', () => {
 
     expect(await screen.findByText('Could not load your pledges.')).toBeInTheDocument()
     expect(screen.getByText('Refund my pledge')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-leaves', expect.any(Error), APP_ID)
   })
 
   it('shows the refund window banner for settled failed campaigns', async () => {
@@ -504,6 +510,7 @@ describe('CampaignDetail', () => {
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-vault-box', expect.any(Error), APP_ID)
   })
 
   it('hides the refund window banner when the config lookup fails', async () => {
@@ -514,6 +521,7 @@ describe('CampaignDetail', () => {
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-vault-config', expect.any(Error), APP_ID)
   })
 
   it('ignores a vault box that is not failed', async () => {
@@ -547,6 +555,7 @@ describe('CampaignDetail', () => {
 
     await waitFor(() => {
       expect(getCampaignMock).toHaveBeenCalledTimes(2)
+      expect(logReadErrorMock).toHaveBeenCalledWith('detail-window-refresh', expect.any(Error), APP_ID)
     })
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
   })
@@ -806,6 +815,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Failed to load campaign/u)).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-load', expect.any(Error), APP_ID)
   })
 
   it('hides the delete button for a successful campaign that has not been claimed', async () => {
@@ -925,6 +935,7 @@ describe('CampaignDetail', () => {
     await user.click(screen.getByText('Claim funds'))
     expect(await screen.findByText(/Could not refresh data/u)).toBeInTheDocument()
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
+    expect(logReadErrorMock).toHaveBeenCalledWith('detail-spend-refresh', expect.any(Error), APP_ID)
   })
 
   it('shows a success message after a successful claim', async () => {

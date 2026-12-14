@@ -5,12 +5,12 @@ import { fetchChainTimestamp } from '../../../lib/algorand'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
 import { errorMessage, sessionRecovery } from '../../../lib/errors'
-import { logError } from '../../../lib/log'
+import { logError, logReadError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
-import type { WindowInfo } from './refundWindow'
+import type { WindowInfo, WindowRead } from './refundWindow'
 import { readWindowInfo } from './refundWindow'
 
 const PERCENT = 100
@@ -167,7 +167,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       try {
         // Only failed campaigns can hold vault refunds that campaign history does not show.
         return { address, items: await fetchMyLeaves(appId, address, { vaultFallback: status === 'failed' }), error: false }
-      } catch {
+      } catch (failure) {
+        logReadError('detail-leaves', failure, appId)
         return { address, items: [], error: true }
       }
     },
@@ -179,7 +180,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setLeafState((current) => (result.error && current.address === result.address ? { ...current, error: true } : result))
   }, [])
 
-  const readWindow = useCallback(async (): Promise<{ request: number; value: WindowInfo | null; error: boolean }> => {
+  const readWindow = useCallback(async (): Promise<{ request: number } & WindowRead> => {
     const request = ++latestWindowRequest.current
     return { request, ...(await readWindowInfo(appId)) }
   }, [appId])
@@ -194,12 +195,14 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       const leafResult = await readLeaves(result.status)
       // A newer load (different campaign or wallet) owns the state now.
       if (request !== latestCoreRequest.current) return
+      if (window.error && window.request === latestWindowRequest.current) logReadError(window.action, window.failure, appId)
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
       if (!window.error && window.request === latestWindowRequest.current) setWindowInfo(window.value)
     } catch (loadError) {
       if (request !== latestCoreRequest.current) return
+      logReadError('detail-load', loadError, appId)
       setError(
         loadError instanceof SdkError && loadError.type === 'lookup'
           ? 'Campaign not found (or it is not a Campaign app).'
@@ -222,6 +225,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       applyLeaves(leafResult)
     } catch (refreshError) {
       if (request !== latestCoreRequest.current || lastAppId.current !== appId) return
+      logReadError('detail-spend-refresh', refreshError, appId)
       setMessage(
         refreshError instanceof SdkError && refreshError.type === 'lookup'
           ? 'This campaign could not be found. It may have been deleted.'
@@ -233,8 +237,9 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   // Window banner reload (background only): keep the last good banner when a read fails or a newer view owns it.
   const refreshWindow = useCallback(async () => {
     const result = await readWindow()
+    if (result.error && result.request === latestWindowRequest.current) logReadError('detail-window-refresh', result.failure, appId)
     if (!result.error && result.request === latestWindowRequest.current) setWindowInfo(result.value)
-  }, [readWindow])
+  }, [appId, readWindow])
 
   // Layout effect: invalidate in-flight reads before paint when the campaign changes, so no late result can reach the new view.
   useLayoutEffect(() => {
@@ -344,14 +349,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     message,
     confirmation,
     windowInfo,
-    leaves: flags.leaves,
-    leavesError: flags.leavesError,
-    percent: flags.percent,
-    canPledge: flags.canPledge,
-    canClaim: flags.canClaim,
-    canRefund: flags.canRefund,
-    canCancelPledge: flags.canCancelPledge,
-    canDelete: flags.canDelete,
+    ...flags,
     refreshSpend,
     handleClaim,
     handleDelete,
