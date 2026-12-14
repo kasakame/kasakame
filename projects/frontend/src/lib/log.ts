@@ -28,16 +28,20 @@ export const frontendSdkLogger: SdkLogger = import.meta.env.DEV ? createLevelLog
 
 /** Frontend action logger; host actions are not SDK events, so this keeps the free-form context. */
 interface HostLogger {
+  debug: (event: string, context?: Readonly<Record<string, unknown>>) => void
   error: (event: string, context?: Readonly<Record<string, unknown>>) => void
 }
 
 const DEV_HOST_LOGGER: HostLogger = {
+  debug: (event, context) => {
+    console.debug(`[kasakame:${event}]`, context)
+  },
   error: (event, context) => {
     console.error(`[kasakame:${event}]`, context)
   },
 }
 
-const NOOP_HOST_LOGGER: HostLogger = { error: () => undefined }
+const NOOP_HOST_LOGGER: HostLogger = { debug: () => undefined, error: () => undefined }
 
 const frontendHostLogger: HostLogger = import.meta.env.DEV ? DEV_HOST_LOGGER : NOOP_HOST_LOGGER
 
@@ -52,9 +56,21 @@ function configuredLevel(): SdkLogLevel {
  *
  * @param action The action that failed (pledge, create, claim, ...).
  * @param error The caught failure.
+ * @param context Extra fields merged beside the error.
  */
-export function logError(action: string, error: unknown): void {
-  frontendHostLogger.error(action, { error })
+export function logError(action: string, error: unknown, context?: Readonly<Record<string, unknown>>): void {
+  frontendHostLogger.error(action, { ...context, error })
+}
+
+/**
+ * Log a debug-level action failure; uses the debug console channel.
+ *
+ * @param action The action that failed (connect, session-prewarm, ...).
+ * @param error The caught failure.
+ * @param context Extra fields merged beside the error.
+ */
+export function logDebug(action: string, error: unknown, context?: Readonly<Record<string, unknown>>): void {
+  frontendHostLogger.debug(action, { ...context, error })
 }
 
 /**

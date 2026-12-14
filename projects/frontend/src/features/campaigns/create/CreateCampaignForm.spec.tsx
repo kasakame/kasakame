@@ -644,10 +644,12 @@ describe('CreateCampaignForm', () => {
   })
 
   it('shows a message when the chain time cannot be loaded', async () => {
-    fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
+    const failure = new Error('offline')
+    fetchChainTimestampMock.mockRejectedValueOnce(failure)
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-chain-time', failure)
   })
 
   it('keeps a deadline the user picked before the chain time arrives', async () => {
@@ -701,6 +703,7 @@ describe('CreateCampaignForm', () => {
       await Promise.resolve()
     })
     expect(fetchChainTimestampMock).toHaveBeenCalledOnce()
+    expect(logErrorMock).not.toHaveBeenCalled()
   })
 
   it('requires a visible deadline when the chain time failed on load', async () => {
@@ -846,6 +849,8 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Metadata pinning failed/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-upload-metadata', expect.any(Error))
+    expect(logErrorMock.mock.calls[0]).toHaveLength(2)
   })
 
   it('shows a message when the cover upload fails', async () => {
@@ -858,6 +863,8 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('create-upload-cover', expect.any(Error))
+    expect(logErrorMock.mock.calls[0]).toHaveLength(2)
   })
 
   it('reports a wallet dismissal during upload as cancelled', async () => {

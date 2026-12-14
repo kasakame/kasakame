@@ -3,6 +3,7 @@ import { classifyError, WALLET_CODES } from '@kasakame/sdk'
 import { adaptSignData, adaptSignTransaction, backendUrl, uploadCover, uploadMetadata } from '../../../lib/backend'
 import type { Result } from '../../../lib/errors'
 import { WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../../../lib/errors'
+import { logError } from '../../../lib/log'
 
 export interface UploadInput {
   address: string
@@ -32,6 +33,7 @@ export interface UploadInput {
  * @returns The metadata URI, or the upload failure.
  */
 export async function uploadAttachments(input: UploadInput): Promise<Result<{ metadataUri: string }>> {
+  let operation = 'create-upload-cover'
   try {
     const sign = adaptSignData(input.signData)
     const signTxn = adaptSignTransaction(input.signTransactions)
@@ -45,6 +47,7 @@ export async function uploadAttachments(input: UploadInput): Promise<Result<{ me
       onFallback: input.onFallback,
       file: input.file,
     })
+    operation = 'create-upload-metadata'
     const metadataUri = await uploadMetadata({
       baseUrl,
       address: input.address,
@@ -62,6 +65,7 @@ export async function uploadAttachments(input: UploadInput): Promise<Result<{ me
     }
     return { metadataUri }
   } catch (error) {
+    logError(operation, error)
     const { type, code } = classifyError(error)
     if (type === 'wallet') {
       return { message: code === WALLET_CODES.dismissed ? WALLET_DISMISSAL_COPY : WALLET_REJECTION_COPY.signIn }

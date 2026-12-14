@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Log from '../lib/log'
+import { logError } from '../lib/log'
 import { required } from '../test/required'
 import { mockWallet } from '../test/wallet'
 import type { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
@@ -8,6 +10,7 @@ import Account from './Account'
 const useWalletMock = mockWallet()
 const getAlgoNetworkMock = vi.fn<typeof getAlgoNetworkFromViteEnvironment>()
 const getInformationMock = vi.fn<(address: string) => Promise<{ balance: { microAlgo: bigint } }>>()
+const logErrorMock = vi.mocked(logError)
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -20,6 +23,14 @@ vi.mock('../utils/network/getAlgoClientConfigs', () => ({
 vi.mock('../lib/algorand', () => ({
   algorand: { account: { getInformation: (...args: [string]) => getInformationMock(...args) } },
 }))
+
+vi.mock('../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
 
 describe('Account', () => {
   beforeEach(() => {
@@ -46,13 +57,15 @@ describe('Account', () => {
     expect(await screen.findByText('Balance: 5 ALGO')).toBeInTheDocument()
   })
 
-  it('hides the balance when the lookup fails', async () => {
-    getInformationMock.mockRejectedValue(new Error('offline'))
+  it('hides the balance and logs when the lookup fails', async () => {
+    const failure = new Error('offline')
+    getInformationMock.mockRejectedValue(failure)
     render(<Account />)
     await new Promise((r) => {
       setTimeout(r, 0)
     })
     expect(screen.queryByText(/Balance:/u)).not.toBeInTheDocument()
+    expect(logErrorMock).toHaveBeenCalledWith('account-balance', failure)
   })
 
   it('renders without a balance when no wallet is connected', () => {

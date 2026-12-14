@@ -31,10 +31,11 @@ describe('ensureLiveSessionFor', () => {
     expect(resumeSession).toHaveBeenCalledOnce()
   })
 
-  it('throws a session-classified error when the bridge is dead', async () => {
-    const resumeSession = vi.fn<() => Promise<unknown>>().mockRejectedValue(new Error('No accounts found!'))
+  it('throws a session-classified error with the original cause when the bridge is dead', async () => {
+    const failure = new Error('No accounts found!')
+    const resumeSession = vi.fn<() => Promise<unknown>>().mockRejectedValue(failure)
     const manager = managerWith({ resumeSession })
 
-    await expect(ensureLiveSessionFor(manager, wallet)).rejects.toThrow('Wallet session expired')
+    await expect(ensureLiveSessionFor(manager, wallet)).rejects.toMatchObject({ message: 'Wallet session expired', cause: failure })
   })
 })
