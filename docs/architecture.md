@@ -9,7 +9,7 @@ Contract state and methods live in [`campaign.md`](campaign.md); claim-tree math
 | Campaign app | One stateful app per campaign | Enforces rules; tracks the Merkle root; holds no funds |
 | ClaimsVault | One ownerless app per deployment | Holds all pledged ALGO pooled; pays cancels, refunds, and claims |
 | Registry | One ownerless app per deployment | Registers campaigns against the deployment's fixed Campaign hash and official vault |
-| Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly / Exodus (KMD on LocalNet) |
+| Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly (KMD on LocalNet) |
 | CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
 | Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning ([`backend.md`](backend.md)); catalog and creator updates planned |
 
@@ -85,7 +85,7 @@ The Registry and indexer handle campaign discovery and outcome verification with
 | --- | --- |
 | Contracts | Algorand TypeScript (PuyaTs) via AlgoKit; TEAL + ARC-32/56 specs |
 | Client SDK | AlgoKit Utils `AlgorandClient` + generated typed clients |
-| Wallet | `@txnlab/use-wallet` + `@perawallet/use-wallet-pera` (Pera, Defly, Exodus; KMD on LocalNet) |
+| Wallet | `@txnlab/use-wallet` + `@perawallet/use-wallet-pera` (Pera, Defly; KMD on LocalNet) |
 | CLI | Node.js + `@kasakame/sdk`; WalletConnect v1 or local mnemonic |
 | Reads | `algosdk.Indexer` for app state, boxes, and transaction history |
 | Frontend tests | Vitest + Testing Library, 100% gate across `src/**/*.{ts,tsx}` |

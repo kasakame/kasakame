@@ -2,7 +2,6 @@ import { pera } from '@perawallet/use-wallet-pera'
 import type { WalletAdapterConfig } from '@txnlab/use-wallet'
 import { WalletManager } from '@txnlab/use-wallet'
 import { defly } from '@txnlab/use-wallet-defly'
-import { exodus } from '@txnlab/use-wallet-exodus'
 import {
   getAlgodConfigFromViteEnvironment,
   getAlgoNetworkFromViteEnvironment,
@@ -68,7 +67,6 @@ async function createWalletManager(): Promise<WalletManager> {
     supportedWallets = [
       defly(chainPin),
       pera(chainPin),
-      exodus(),
       // If you are interested in the WalletConnect v2 provider, see https://github.com/TxnLab/use-wallet for integration instructions
     ]
   }

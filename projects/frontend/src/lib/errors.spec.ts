@@ -156,7 +156,6 @@ describe('error predicates', () => {
     expect(isDismissalError(new Error('Connect modal is closed by user'))).toBe(true)
     expect(isDismissalError(new Error('Connect is cancelled by user'))).toBe(true)
     expect(isDismissalError(new Error('modal_closed'))).toBe(true)
-    expect(isDismissalError(new Error('Exodus is not available.'))).toBe(false)
     expect(isDismissalError(new Error('no extension'))).toBe(false)
     expect(isDismissalError(undefined)).toBe(false)
     expect(isDismissalError(new SdkError('state', 'cancelled by user'))).toBe(false)

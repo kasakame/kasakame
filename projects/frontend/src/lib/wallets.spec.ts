@@ -20,12 +20,12 @@ describe('loadWalletManager', () => {
     expect(await loadWalletManager()).toBe(manager)
   })
 
-  it('returns Defly, Pera, and Exodus elsewhere', async () => {
+  it('returns Defly and Pera elsewhere', async () => {
     vi.stubEnv('VITE_ALGOD_NETWORK', 'testnet')
     const { loadWalletManager } = await import('./wallets')
     const manager = await loadWalletManager()
 
-    expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'exodus', 'pera'])
+    expect(manager.wallets.map((wallet) => wallet.id).sort()).toStrictEqual(['defly', 'pera'])
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416002)
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416002)
     expect(await loadWalletManager()).toBe(manager)
@@ -38,7 +38,6 @@ describe('loadWalletManager', () => {
 
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'pera'))).toBe(416001)
     expect(chainId(manager.wallets.find((wallet) => wallet.id === 'defly'))).toBe(416001)
-    expect(chainId(manager.wallets.find((wallet) => wallet.id === 'exodus'))).toBeUndefined()
   })
 
   it('leaves wallet sessions unpinned on an unknown network', async () => {
