@@ -138,7 +138,7 @@ Three contracts participate: **Campaign**, **ClaimsVault**, and **Registry**. Th
 
 ### Vault global state and boxes
 
-Global state: `registry (Application)`, `refundWindow (uint64)`, `sweepTarget (Account)`. Campaign global schema is documented in [`campaign.md#global-state-and-boxes`](campaign.md#global-state-and-boxes).
+Global state: `registry (Application)`, `refundWindow (uint64)`, `sweepTarget (Account)`, `totalLiability (uint64)`. Campaign global schema is documented in [`campaign.md#global-state-and-boxes`](campaign.md#global-state-and-boxes).
 
 Per campaign, one 65-byte box with key `'c' ‖ appId` (9 bytes; MBR 32,100 µA):
 
@@ -193,10 +193,10 @@ Clients reconstruct each campaign tree from **top-level** block transactions; in
 
 Two paths converge on `status = FAILED` in the vault box:
 
-- **`Campaign.delete()` (creator):** inner-calls `Vault.settle(app, root, N)` (`Txn.sender == app.address`; writes `root, N, settledAt = latestTimestamp, status = FAILED` if `OPEN`; no-op if already `FAILED`).
+- **`Campaign.delete()` (creator):** inner-calls `Vault.settle(app, root, N)` (`Txn.sender == app.address`; deletes the box immediately if `paidIn == paidOut` in either `OPEN` or `FAILED`; otherwise writes `root, N, settledAt = latestTimestamp, status = FAILED` if `OPEN`, or no-ops if already `FAILED`).
 - **`Vault.settleOpen(app)` (permissionless):** asserts box `OPEN`, reads live campaign globals, verifies `vault` matches, `root` is 32 bytes, and either deadline passed with `raised < goal` or `n == MAX_TREE_SIZE && raised < goal`, then writes `root, N, settledAt = now, status = FAILED`. After this, `payBack` rejects and refunds flow through `Vault.refund`.
 
-Once `status == FAILED` and either `paidIn == paidOut` or `latestTimestamp ≥ settledAt + refundWindow`, permissionless `Vault.finalize(app)` pays `paidIn − paidOut` to `sweepTarget` and deletes the box in O(1).
+Once `status == FAILED` and either `paidIn == paidOut` or `latestTimestamp > settledAt + refundWindow`, permissionless `Vault.finalize(app)` pays `paidIn − paidOut` to `sweepTarget` and deletes the box in O(1). When `Vault.settle(app, root, n)` runs on a campaign with `paidIn == paidOut`, it deletes the box directly without waiting for `finalize`.
 
 ### Cross-campaign isolation and outer resource references
 
@@ -217,6 +217,7 @@ All invariants are enforced on-chain:
 3. Every leaf matches one verified payment and one `credit` (§9 group-position guards), so `refunds + cancels + claim ≤ paidIn`.
 4. `finalize` pays `paidIn − paidOut`, so per campaign `paidIn = cancels + liveRefunds + vaultRefunds + claim + residual`.
 5. **Pooled isolation:** per-campaign balance guards prevent one campaign's outflows from touching another campaign's funds.
+6. **Storage reserve isolation:** `totalLiability` tracks `sum(paidIn − paidOut)` across all boxes; box creation asserts `vault.balance − totalLiability ≥ vault.minBalance` so box MBR never borrows against escrowed backer pledges.
 
 ## 12. State machines
 
@@ -228,9 +229,11 @@ Campaign app transitions live in [`campaign.md#state-machine`](campaign.md#state
 absent ──credit──▶ OPEN          (first pledge; campaign OPEN, Registry check on creation)
 OPEN ──credit/payBack──▶ OPEN
 OPEN ──payClaim──▶ CLAIMED ──notifyDelete/releaseClaimed──▶ absent
-OPEN ──settle (campaign delete)──▶ FAILED
+OPEN ──settle (paidIn == paidOut)──▶ absent
+OPEN ──settle (paidIn > paidOut)──▶ FAILED
 OPEN ──settleOpen (permissionless)──▶ FAILED
 FAILED ──refund──▶ FAILED        (within window; paidOut grows)
+FAILED ──settle (paidIn == paidOut)──▶ absent
 FAILED ──finalize──▶ absent      (window closed or paidIn == paidOut; residual to sweepTarget)
 ```
 

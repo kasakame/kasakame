@@ -1,5 +1,5 @@
 import type { Account, bytes } from '@algorandfoundation/algorand-typescript'
-import { Bytes, Global, OnCompleteAction } from '@algorandfoundation/algorand-typescript'
+import { Bytes, Global, OnCompleteAction, Uint64 } from '@algorandfoundation/algorand-typescript'
 import { TestExecutionContext, toExternalValue } from '@algorandfoundation/algorand-typescript-testing'
 import {
   CAMPAIGN_STATUS_CLAIMED,
@@ -101,6 +101,11 @@ describe('ClaimsVault', () => {
     appId: number,
     fields: { paidIn: number | bigint; paidOut: number; root: string; n: number; status: number; settledAt: number },
   ): void {
+    const previous = vault.campaignBox(appId).exists ? readBox(vault, appId) : undefined
+    const previousUnpaid = previous ? previous.paidIn - previous.paidOut : 0n
+    const nextUnpaid = BigInt(fields.paidIn) - BigInt(fields.paidOut)
+    const currentLiability = toExternalValue(vault.totalLiability.value)
+    vault.totalLiability.value = Uint64(currentLiability - previousUnpaid + nextUnpaid)
     vault.campaignBox(appId).value = Bytes(
       Buffer.concat([
         toU64(fields.paidIn),
@@ -170,6 +175,7 @@ describe('ClaimsVault', () => {
       const vault = createVault()
       expect(toExternalValue(vault.registry.value.id)).toStrictEqual(REGISTRY_APP_ID)
       expect(toExternalValue(vault.refundWindow.value)).toStrictEqual(MIN_REFUND_WINDOW_SECONDS)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(0)
     })
 
     test('rejects a window below the 30-day minimum', () => {
@@ -572,6 +578,55 @@ describe('ClaimsVault', () => {
       expect(box.paidIn).toStrictEqual(1500n)
       expect(box.paidOut).toStrictEqual(200n)
       expect(box.status).toStrictEqual(OPEN)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(1300)
+    })
+
+    test('rejects a first touch that would overflow totalLiability', () => {
+      const vault = createVault()
+      vault.totalLiability.value = Uint64(MAX_UINT64 - 500n)
+      const caller = ctx.defaultSender
+      const app = campaignApp()
+      ctx.txn
+        .createScope(
+          [
+            ctx.any.txn.payment({ sender: caller, receiver: vaultAccount(vault), amount: 1000 }),
+            pledgeCall(app, caller),
+            ctx.any.txn.applicationCall({ appId: vault, sender: caller }),
+          ],
+          2,
+        )
+        .execute(() => {
+          expect(() => {
+            vault.credit(app, 1000)
+          }).toThrow('totalLiability overflow')
+        })
+
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(MAX_UINT64 - 500n)
+    })
+
+    test('rejects an existing-box inflow that would overflow totalLiability', () => {
+      const vault = createVault()
+      writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 0, root: ZERO_ROOT_HEX, n: 1, status: OPEN, settledAt: 0 })
+      vault.totalLiability.value = Uint64(MAX_UINT64 - 500n)
+      const caller = ctx.any.account()
+      const app = campaignApp()
+      ctx.txn
+        .createScope(
+          [
+            ctx.any.txn.payment({ sender: caller, receiver: vaultAccount(vault), amount: 1000 }),
+            pledgeCall(app, caller),
+            ctx.any.txn.applicationCall({ appId: vault, sender: caller }),
+          ],
+          2,
+        )
+        .execute(() => {
+          expect(() => {
+            vault.credit(app, 1000)
+          }).toThrow('totalLiability overflow')
+        })
+
+      expect(readBox(vault, CAMPAIGN_APP_ID).paidIn).toStrictEqual(1000n)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(MAX_UINT64 - 500n)
     })
 
     test('rejects an inflow that would overflow paidIn', () => {
@@ -660,6 +715,7 @@ describe('ClaimsVault', () => {
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
       expect(box.paidOut).toStrictEqual(500n)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(500)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
       expect(payout.receiver).toStrictEqual(backer)
       expect(toExternalValue(payout.amount)).toStrictEqual(300)
@@ -719,6 +775,7 @@ describe('ClaimsVault', () => {
       const box = readBox(vault, CAMPAIGN_APP_ID)
       expect(box.status).toStrictEqual(CLAIMED)
       expect(box.paidOut).toStrictEqual(1000n)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(0)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
       expect(payout.receiver).toStrictEqual(creator)
       expect(toExternalValue(payout.amount)).toStrictEqual(800)
@@ -796,6 +853,26 @@ describe('ClaimsVault', () => {
       expect(box.root).toStrictEqual(ROOT)
       expect(box.n).toStrictEqual(3n)
       expect(box.settledAt).toStrictEqual(500n)
+    })
+
+    test('deletes an open box immediately when paidIn equals paidOut', () => {
+      const vault = createVault()
+      writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 1000, root: ZERO_ROOT_HEX, n: 1, status: OPEN, settledAt: 0 })
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
+        vault.settle(campaignApp(), Bytes(Buffer.from(ROOT, 'hex')), 1)
+      })
+
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
+    })
+
+    test('deletes a failed box immediately when paidIn equals paidOut', () => {
+      const vault = createVault()
+      writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 1000, root: ROOT, n: 1, status: FAILED, settledAt: 500 })
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
+        vault.settle(campaignApp(), Bytes(Buffer.from(ZERO_ROOT_HEX, 'hex')), 1)
+      })
+
+      expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
     })
 
     test('rejects a claimed box', () => {
@@ -1057,6 +1134,21 @@ describe('ClaimsVault', () => {
       })
     })
 
+    test('allows a refund on the exact final second of the window', () => {
+      const vault = createVault()
+      const { backers, txids } = failedBoxWithTree(vault, 100, 1)
+      const txid = txids[0] ?? ''
+      const backer = backers[0] ?? ctx.defaultSender
+      ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
+        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
+      })
+
+      const box = readBox(vault, CAMPAIGN_APP_ID)
+      expect(box.paidOut).toStrictEqual(BigInt(AMOUNT))
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(0)
+    })
+
     test('rejects a refund after the window closes', () => {
       const vault = createVault()
       writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 0, root: ZERO_ROOT_HEX, n: 1, status: FAILED, settledAt: 100 })
@@ -1162,6 +1254,7 @@ describe('ClaimsVault', () => {
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
       expect(box.paidOut).toStrictEqual(BigInt(3 * AMOUNT))
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(0)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
       expect(toExternalValue(payout.amount)).toStrictEqual(AMOUNT)
     })
@@ -1339,14 +1432,24 @@ describe('ClaimsVault', () => {
       }).toThrow('refund window still open')
     })
 
+    test('rejects finalization on the exact final second of the refund window', () => {
+      const vault = createVault()
+      writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 200, root: ZERO_ROOT_HEX, n: 1, status: FAILED, settledAt: 100 })
+      ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
+      expect(() => {
+        vault.finalize(campaignApp())
+      }).toThrow('refund window still open')
+    })
+
     test('sweeps the residual and deletes the box once the window closes', () => {
       const sweep = ctx.any.account()
       const vault = createVault(sweep)
       writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 200, root: ZERO_ROOT_HEX, n: 1, status: FAILED, settledAt: 100 })
-      ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
+      ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS + 1 })
       vault.finalize(campaignApp())
 
       expect(vault.campaignBox(CAMPAIGN_APP_ID).exists).toStrictEqual(false)
+      expect(toExternalValue(vault.totalLiability.value)).toStrictEqual(0)
       const payout = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
       expect(payout.receiver).toStrictEqual(sweep)
       expect(toExternalValue(payout.amount)).toStrictEqual(800)

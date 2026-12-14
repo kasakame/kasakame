@@ -1,6 +1,6 @@
 # Limits, sizes, storage, and fees
 
-Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-11-30; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
+Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-14; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
 
 ## Hard AVM / Algorand limits
 
@@ -56,7 +56,7 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Campaign | 2,249 B | 4 B | 2,253 B | 1 (2 pages) | 4,096 B | 1,843 B |
-| ClaimsVault | 2,874 B | 4 B | 2,878 B | 1 (2 pages) | 4,096 B | 1,218 B |
+| ClaimsVault | 3,012 B | 4 B | 3,016 B | 1 (2 pages) | 4,096 B | 1,080 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
 `Campaign` sits **205 bytes over** the 1-page (2,048 B) boundary; trimming 205 B saves 100,000 µA of creator MBR.
@@ -66,18 +66,18 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 | Contract | Global schema | Extra pages | App MBR | Who pays | Local state |
 | --- | --- | ---: | ---: | --- | --- |
 | Campaign | 4 byte-slices + 6 uints | 1 | **571,000 µA** | Creator | None |
-| ClaimsVault | 1 byte-slice + 2 uints | 1 | **307,000 µA** | Platform/deployer | None |
+| ClaimsVault | 1 byte-slice + 3 uints | 1 | **335,500 µA** | Platform/deployer | None |
 | Registry | 3 byte-slices + 2 uints | 0 | **307,000 µA** | Platform/deployer | None |
 
 - Campaign app account holds **0 ALGO** (no boxes or assets).
-- Vault app account holds `100,000` base + `32,100` per live/failed campaign box (deploy funds 1 ALGO ≈ 28 boxes).
+- Vault app account holds `100,000` base + `32,100` per live/failed campaign box (deploy funds 1 ALGO ≈ 28 boxes; `totalLiability` blocks box creation from borrowing MBR against escrowed backer pledges).
 - Registry app account holds `100,000` base + `18,900` per registration box (deploy funds 1 ALGO; each creator's 18,900 µA deposit covers their box).
 
 ### Per-campaign boxes
 
 | Item | Key | Value | MBR | Owner | Lifecycle |
 | --- | --- | --- | ---: | --- | --- |
-| Vault campaign box | `'c' + appId` (9 B) | `paidIn(8) ‖ paidOut(8) ‖ root(32) ‖ N(8) ‖ status(1) ‖ settledAt(8)` (65 B) | 32,100 µA | Vault app account (platform-funded) | Opened by first `credit`; freed by `notifyDelete`, `releaseClaimed`, or `finalize` |
+| Vault campaign box | `'c' + appId` (9 B) | `paidIn(8) ‖ paidOut(8) ‖ root(32) ‖ N(8) ‖ status(1) ‖ settledAt(8)` (65 B) | 32,100 µA | Vault app account (platform-funded) | Opened by first `credit`; freed by `notifyDelete`, `releaseClaimed`, `settle` (when `paidIn == paidOut`), or `finalize` |
 | Registry box | `'r' + appId` (9 B) | Creator address (32 B) | 18,900 µA | Registry app account (creator deposit) | Opened by `register`; freed by `unregister` |
 
 ## Supported tree size
@@ -131,7 +131,7 @@ Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `mi
 | --- | ---: | --- |
 | Registry app MBR | 307,000 µA | Locked on deployer account |
 | Registry app-account funding | 1,000,000 µA | Base + registration headroom |
-| Vault app MBR | 307,000 µA | Locked on deployer account |
+| Vault app MBR | 335,500 µA | Locked on deployer account |
 | Vault app-account funding | 1,000,000 µA | Base + ~28 campaign boxes; monitor and top up as active campaigns grow |
 | Deploy fees | ~5,000 µA | Registry create/fund + vault create/fund/bind |
 

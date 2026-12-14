@@ -85,6 +85,9 @@ export class ClaimsVault extends Contract {
   /** Refund window in seconds after settlement; fixed at creation. */
   refundWindow = GlobalState<uint64>()
 
+  /** Aggregate unpaid backer pledges across all boxes (`sum(paidIn - paidOut)`); prevents box MBR from borrowing against backer funds. */
+  totalLiability = GlobalState<uint64>({ initialValue: 0 })
+
   /** Campaign app id → packed box (paidIn ‖ paidOut ‖ root ‖ n ‖ status ‖ settledAt); absent until first `credit`. */
   campaignBox = BoxMap<uint64, bytes>({ keyPrefix: 'c' })
 
@@ -110,6 +113,7 @@ export class ClaimsVault extends Contract {
     this.registry.value = registry
     this.sweepTarget.value = target
     this.refundWindow.value = window
+    this.totalLiability.value = Uint64(0)
   }
 
   /**
@@ -151,12 +155,15 @@ export class ClaimsVault extends Contract {
     assert(payment.rekeyTo === Global.zeroAddress, 'payment must not rekey')
 
     if (existing.length === Uint64(0)) {
+      assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
       this.checkRegistration(app)
       /* v8 ignore next - see checkRegistration; covered on LocalNet. */
       this.createBox(app.id, amount)
     } else {
       const paidIn: uint64 = op.btoi(existing.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
       assert(paidIn <= Uint64(MAX_UINT64) - amount, 'paidIn overflow')
+      assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
+      this.totalLiability.value = this.totalLiability.value + amount
       this.campaignBox(app.id).value = this.packBox(
         paidIn + amount,
         op.btoi(existing.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
@@ -193,7 +200,13 @@ export class ClaimsVault extends Contract {
    */
   /* v8 ignore next - reachable only for registered campaigns (see checkRegistration); covered on LocalNet. */
   private createBox(appId: uint64, amount: uint64): void {
+    this.totalLiability.value = this.totalLiability.value + amount
     this.campaignBox(appId).value = this.packBox(amount, Uint64(0), ZERO_ROOT, Uint64(0), BOX_OPEN, Uint64(0))
+    // Keep platform storage reserve above MBR without counting escrowed backer pledges.
+    assert(
+      Global.currentApplicationAddress.balance - this.totalLiability.value >= Global.currentApplicationAddress.minBalance,
+      'insufficient vault storage reserve',
+    )
   }
 
   /**
@@ -214,6 +227,7 @@ export class ClaimsVault extends Contract {
     const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
+    this.totalLiability.value = this.totalLiability.value - amount
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + amount,
@@ -248,6 +262,7 @@ export class ClaimsVault extends Contract {
     const payout: uint64 = paidIn - paidOut
     assert(payout > Uint64(0), 'nothing to claim')
 
+    this.totalLiability.value = this.totalLiability.value - payout
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + payout,
@@ -283,19 +298,21 @@ export class ClaimsVault extends Contract {
 
     const box = this.readBox(app.id)
     const status = box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET)
+    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
+    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
     if (status === BOX_OPEN) {
       // 2^19 - 1: a cap-saturated campaign that missed its goal is failed in fact.
       assert(n <= Uint64(MAX_TREE_SIZE), 'n above maximum')
-      this.campaignBox(app.id).value = this.packBox(
-        op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
-        op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
-        root,
-        n,
-        BOX_FAILED,
-        Global.latestTimestamp,
-      )
+      if (paidIn === paidOut) {
+        this.campaignBox(app.id).delete()
+      } else {
+        this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, root, n, BOX_FAILED, Global.latestTimestamp)
+      }
     } else {
       assert(status === BOX_FAILED, 'already claimed')
+      if (paidIn === paidOut) {
+        this.campaignBox(app.id).delete()
+      }
     }
   }
 
@@ -389,6 +406,7 @@ export class ClaimsVault extends Contract {
     assert(this.combineBlob(leaf, k, path, r, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET), 'proof does not match root')
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
+    this.totalLiability.value = this.totalLiability.value - amount
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + amount,
@@ -465,10 +483,11 @@ export class ClaimsVault extends Contract {
     const settledAt: uint64 = op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES))
     const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
     const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
-    assert(paidIn === paidOut || Global.latestTimestamp >= settledAt + this.refundWindow.value, 'refund window still open')
+    assert(paidIn === paidOut || Global.latestTimestamp > settledAt + this.refundWindow.value, 'refund window still open')
 
     const residual: uint64 = paidIn - paidOut
     if (residual > Uint64(0)) {
+      this.totalLiability.value = this.totalLiability.value - residual
       itxn
         .payment({
           receiver: this.sweepTarget.value,
