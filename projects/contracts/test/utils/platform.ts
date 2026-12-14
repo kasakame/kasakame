@@ -200,7 +200,10 @@ export async function deployCampaign(
   const creatorBefore = await accountInfo(stack.algorand, creatorAddr)
   const status = await stack.algorand.client.algod.status().do()
   const block = await stack.algorand.client.algod.block(status.lastRound).headerOnly(true).do()
-  const startsAt = options.startsAtOffset === undefined ? 0n : block.block.header.timestamp + BigInt(options.startsAtOffset)
+  const startsAt =
+    options.startsAtOffset === undefined || options.startsAtOffset === 0
+      ? 0n
+      : block.block.header.timestamp + BigInt(options.startsAtOffset)
   const effectiveStart = startsAt === 0n ? block.block.header.timestamp : startsAt
   const deadline = effectiveStart + BigInt(options.deadlineOffset ?? SECONDS_PER_DAY)
   const vaultId = options.vaultId ?? stack.vault.appId

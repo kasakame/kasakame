@@ -67,6 +67,29 @@ function deletionBlock(innerTxns: unknown[]): unknown {
   return { transactions: [{ applicationTransaction: { applicationId: CAMPAIGN_ID, onCompletion: 'delete' }, innerTxns }] }
 }
 
+const LIVE_GLOBAL_STATE = [
+  kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
+  kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
+  kv('goal', tealUint(10_000_000n)),
+  kv('deadline', tealUint(2_000n)),
+  kv('raised', tealUint(5_000_000n)),
+  kv('status', tealUint(0n)),
+  kv('n', tealUint(3n)),
+]
+
+function liveApplication(globalState = LIVE_GLOBAL_STATE) {
+  return {
+    id: CAMPAIGN_ID,
+    deleted: false,
+    params: {
+      creator: 'SENDER',
+      approvalProgram: new Uint8Array(),
+      clearStateProgram: new Uint8Array(),
+      globalState,
+    },
+  }
+}
+
 describe('fetchCampaignHeader', () => {
   let lookupApplicationsDoMock: ReturnType<typeof vi.fn>
   let lookupBlockDoMock: ReturnType<typeof vi.fn>
@@ -84,26 +107,7 @@ describe('fetchCampaignHeader', () => {
 
   beforeEach(() => {
     lookupApplicationsDoMock = vi.fn<(...args: unknown[]) => unknown>()
-    lookupApplicationsDoMock.mockResolvedValue({
-      application: {
-        id: CAMPAIGN_ID,
-        deleted: false,
-        params: {
-          creator: 'SENDER',
-          approvalProgram: new Uint8Array(),
-          clearStateProgram: new Uint8Array(),
-          globalState: [
-            kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
-            kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
-            kv('goal', tealUint(10_000_000n)),
-            kv('deadline', tealUint(2_000n)),
-            kv('raised', tealUint(5_000_000n)),
-            kv('status', tealUint(0n)),
-            kv('n', tealUint(3n)),
-          ],
-        },
-      },
-    })
+    lookupApplicationsDoMock.mockResolvedValue({ application: liveApplication() })
     lookupBlockDoMock = vi.fn<(...args: unknown[]) => unknown>()
     lookupBlockDoMock.mockResolvedValue({ transactions: [] })
     campaignBoxValueMock.mockResolvedValue(undefined)
@@ -574,26 +578,11 @@ describe('fetchCampaignHeader', () => {
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+  })
+
+  it('reads startsAtSeconds for a live campaign and recovers it for a deleted campaign', async () => {
     lookupApplicationsDoMock.mockResolvedValueOnce({
-      application: {
-        id: CAMPAIGN_ID,
-        deleted: false,
-        params: {
-          creator: 'SENDER',
-          approvalProgram: new Uint8Array(),
-          clearStateProgram: new Uint8Array(),
-          globalState: [
-            kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
-            kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
-            kv('goal', tealUint(10_000_000n)),
-            kv('deadline', tealUint(2_000n)),
-            kv('startsAt', tealUint(1_500n)),
-            kv('raised', tealUint(0n)),
-            kv('status', tealUint(0n)),
-            kv('n', tealUint(0n)),
-          ],
-        },
-      },
+      application: liveApplication([...LIVE_GLOBAL_STATE, kv('startsAt', tealUint(1_500n))]),
     })
     const scheduled = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(scheduled.startsAtSeconds).toBe(1_500n)

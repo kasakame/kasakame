@@ -909,7 +909,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Delete campaign'))
-    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/~0\.62 ALGO locked/u)).toBeInTheDocument()
     expect(screen.getByText(/refund from the vault until/u)).toBeInTheDocument()
   })
 
@@ -956,7 +956,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await user.click(await screen.findByText('Delete campaign'))
-    expect(screen.getByText(/~0\.59 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/~0\.62 ALGO locked/u)).toBeInTheDocument()
     expect(screen.queryByText(/refund from the vault/u)).not.toBeInTheDocument()
   })
 

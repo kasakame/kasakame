@@ -328,12 +328,6 @@ describe('Campaign', () => {
       expect(contract.raised.value).toStrictEqual(amount)
     })
 
-    test('allows deleting a pristine scheduled campaign before startsAt', () => {
-      const startsAt = CREATION_TIME + 3_600
-      const contract = createCampaign(GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt)
-      contract.delete()
-      expect(contract.status.value).toStrictEqual(STATUS_OPEN)
-    })
     test('appends four pledges, root/n/raised matching the oracle at every step', () => {
       const contract = createCampaign()
       const backers = [ctx.any.account(), ctx.any.account(), ctx.any.account()]
@@ -1236,6 +1230,15 @@ describe('Campaign', () => {
       expect(firstInnerSelector()).toStrictEqual('09200848')
       const inner = ctx.txn.lastGroup.lastItxnGroup().getPaymentInnerTxn()
       expect(inner.receiver).toStrictEqual(ctx.defaultSender)
+    })
+
+    test('allows deleting a pristine scheduled campaign before startsAt', () => {
+      const startsAt = CREATION_TIME + 3_600
+      const contract = createCampaign(GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt)
+      deleteScope(contract, ctx.defaultSender).execute(() => {
+        contract.delete()
+      })
+      expect(contract.status.value).toStrictEqual(STATUS_OPEN)
     })
 
     test('notifies the vault on a claimed campaign', () => {
