@@ -141,6 +141,17 @@ describe('frontendSdkLogger', () => {
     expect(error).toHaveBeenCalledWith('[kasakame:campaign.read]', { a: 1 })
   })
 
+  it('defaults development builds to debug', async () => {
+    vi.resetModules()
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+
+    const development = await import('./log')
+    development.frontendSdkLogger.debug('campaign.read')
+
+    expect(debug).toHaveBeenCalledWith('[kasakame:logging.enabled]', { level: 'debug' })
+    expect(debug).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
+  })
+
   it('honors VITE_LOG_LEVEL in development', async () => {
     vi.resetModules()
     vi.stubEnv('VITE_LOG_LEVEL', 'warn')
@@ -155,7 +166,88 @@ describe('frontendSdkLogger', () => {
 
     expect(debug).not.toHaveBeenCalled()
     expect(info).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith('[kasakame:logging.enabled]', { level: 'warn' })
     expect(warn).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
+  })
+
+  it('honors an explicit production level for SDK and host logs', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_LOG_LEVEL', 'warn')
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const production = await import('./log')
+    production.frontendSdkLogger.debug('campaign.read')
+    production.frontendSdkLogger.info('campaign.read')
+    production.frontendSdkLogger.warn('campaign.read')
+    production.frontendSdkLogger.error('campaign.read')
+    const failure = new Error('boom')
+    production.logDebug('host', failure)
+    production.logWarn('host', failure)
+    production.logError('host', failure)
+
+    expect(debug).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith('[kasakame:logging.enabled]', { level: 'warn' })
+    expect(warn).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
+    expect(warn).toHaveBeenCalledWith('[kasakame:host]', { error: failure })
+    expect(error).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
+    expect(error).toHaveBeenCalledWith('[kasakame:host]', { error: failure })
+  })
+
+  it('honors an explicit production info level', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_LOG_LEVEL', 'info')
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+
+    const production = await import('./log')
+    production.frontendSdkLogger.debug('campaign.read')
+    production.frontendSdkLogger.info('campaign.read')
+
+    expect(debug).not.toHaveBeenCalled()
+    expect(info).toHaveBeenCalledWith('[kasakame:logging.enabled]', { level: 'info' })
+    expect(info).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
+  })
+
+  it('stays silent in production when VITE_LOG_LEVEL is not a valid level', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_LOG_LEVEL', 'trace')
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const production = await import('./log')
+    production.frontendSdkLogger.debug('campaign.read')
+    production.logError('host', new Error('boom'))
+
+    expect(debug).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('filters warnings below an explicit production error level', async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_LOG_LEVEL', 'error')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const production = await import('./log')
+    production.frontendSdkLogger.warn('campaign.read')
+    production.logWarn('host', new Error('boom'))
+    production.frontendSdkLogger.error('campaign.read')
+
+    expect(warn).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith('[kasakame:logging.enabled]', { level: 'error' })
+    expect(error).toHaveBeenCalledWith('[kasakame:campaign.read]', undefined)
   })
 
   it('defaults an unknown VITE_LOG_LEVEL to debug', async () => {
