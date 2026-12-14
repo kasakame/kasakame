@@ -4,6 +4,7 @@ import Fastify from 'fastify'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { pool } from './db.ts'
 import { HTTP_INTERNAL_SERVER_ERROR, HTTP_NO_CONTENT, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
+import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
@@ -52,6 +53,7 @@ export function buildApp(): FastifyInstance {
   app.register(async (scope) => {
     await scope.register(rateLimit, { global: false })
     registerAuthRoutes(scope)
+    registerModerationRoutes(scope)
     registerProfileRoutes(scope)
     registerUploadRoutes(scope)
   })

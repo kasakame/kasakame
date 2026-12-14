@@ -1,5 +1,6 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchBlockedCreators } from '../../../lib/backend'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import {
   campaignFromHeader,
@@ -10,14 +11,45 @@ import {
   listCampaigns,
 } from '../../../lib/campaign'
 import CampaignCard from '../shared/CampaignCard'
+import CampaignListToolbar from './CampaignListToolbar'
+import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
 
 interface CampaignListProps {
   /** Set when the user opens a specific campaign (state-based navigation). */
   onSelectCampaign: (id: bigint) => void
 }
 
+const PAGE_SIZE = 24
+const DELETED_READ_CHUNK = 16
+
+/**
+ * Enumerate deleted campaigns that still hold refunds; a failed header read omits that campaign.
+ *
+ * @param nowSeconds Chain timestamp.
+ * @returns Deleted campaigns with unrefunded pledges.
+ */
+async function loadDeletedCampaigns(nowSeconds: bigint): Promise<CampaignViewModel[]> {
+  // Only unregistered vault ids are deleted, so the default view never reads headers for registered campaigns.
+  const unregistered = await fetchCampaignIds({ deletedOnly: true })
+  const ids = [...unregistered]
+  const headers: (CampaignHeader | undefined)[] = []
+  // Headers are read in chunks so a pledge-heavy chain cannot burst the indexer in one view.
+  for (let index = 0; index < ids.length; index += DELETED_READ_CHUNK) {
+    headers.push(
+      ...(await Promise.all(ids.slice(index, index + DELETED_READ_CHUNK).map((id) => fetchCampaignHeader(id).catch(() => undefined)))),
+    )
+  }
+  return headers
+    .filter(
+      (header): header is CampaignHeader =>
+        header !== undefined && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
+    )
+    .map((header) => campaignFromHeader(header, nowSeconds))
+}
+
 const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const { activeAddress } = useWallet()
+  const { offset, statusFilter, page, nextOffset, setNextOffset, changeStatus, nextPage, previousPage } = useCatalogPage()
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
   const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
   const [deletedCampaigns, setDeletedCampaigns] = useState<CampaignViewModel[]>([])
@@ -25,6 +57,8 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [blockedCreators, setBlockedCreators] = useState<ReadonlySet<string>>(new Set())
+  const blockedRef = useRef<ReadonlySet<string>>(new Set())
   const lastViewerKey = useRef<string | null>(null)
   const mounted = useRef(true)
 
@@ -44,45 +78,52 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     setLoading(true)
     setError(null)
 
-    // Deleted campaigns leave the Registry, so only the vault-box scan can still find their refunds; the live list already covered the Registry.
-    const loadDeleted = async (liveCampaigns: CampaignViewModel[], now: bigint) => {
-      try {
-        const all = await fetchCampaignIds({ includeRegistry: false })
-        const live = new Set(liveCampaigns.map((campaign) => campaign.id))
-        const headers = await Promise.all(
-          [...all].filter((id) => !live.has(id)).map((id) => fetchCampaignHeader(id).catch(() => undefined)),
-        )
-        const deleted = headers
-          .filter(
-            (header): header is CampaignHeader =>
-              header !== undefined && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
-          )
-          .map((header) => campaignFromHeader(header, now))
-        if (!cancelled) setDeletedCampaigns(deleted)
-        // eslint-disable-next-line no-restricted-syntax -- a failed supplementary enumeration omits the section; the live list still renders.
-      } catch {
-        // Supplementary section: a failed enumeration omits it, the live list still renders.
-      }
-    }
-
-    // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and a cached list paints instantly with no spinner.
-    const cached = getCachedCampaigns()
+    // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and the default first page paints instantly from cache.
+    const cached = offset === 0 && statusFilter === ALL_STATUSES ? getCachedCampaigns() : undefined
+    setNextOffset(undefined)
     if (cached) {
       setNowSeconds(cached.nowSeconds)
       setBaseCampaigns(cached.campaigns)
       setLoading(false)
     } else {
       setLoading(true)
+      // A failed page or filter load must not leave the previous page's cards under the new page label.
+      setBaseCampaigns([])
     }
-    listCampaigns()
+    const hiddenCreators = blockedRef.current.size > 0 ? [...blockedRef.current] : undefined
+    const options = {
+      offset,
+      limit: PAGE_SIZE,
+      ...(statusFilter === ALL_STATUSES ? {} : { status: statusFilter }),
+      ...(hiddenCreators === undefined ? {} : { hiddenCreators }),
+    }
+    // Moderation must never delay the catalog: the list paints on its own and a changed block list refills the page.
+    void fetchBlockedCreators().then((blocked) => {
+      if (cancelled || blocked === undefined) return
+      const changed = blocked.size !== blockedRef.current.size || [...blocked].some((address) => !blockedRef.current.has(address))
+      if (!changed) return
+      blockedRef.current = blocked
+      setBlockedCreators(blocked)
+      setReloadKey((key) => key + 1)
+    })
+    listCampaigns(undefined, options)
       .then((result) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
           setBaseCampaigns(result.campaigns)
+          setNextOffset(result.nextOffset)
           if (result.failures.length > 0) {
             setError('Some campaigns could not be loaded. Is the indexer reachable?')
           }
-          void loadDeleted(result.campaigns, result.nowSeconds)
+          // The deleted section is global; one default-view load covers every page and filter.
+          if (offset === 0 && statusFilter === ALL_STATUSES) {
+            // A failed supplementary enumeration omits the section; the live list still renders.
+            void loadDeletedCampaigns(result.nowSeconds)
+              .then((deleted) => {
+                if (!cancelled) setDeletedCampaigns(deleted)
+              })
+              .catch(() => undefined)
+          }
         }
       })
       .catch(() => {
@@ -102,7 +143,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [offset, statusFilter, reloadKey, setNextOffset])
 
   // A wallet change only re-reads pledge totals; the catalog itself is address-independent.
   const viewerKey = `${activeAddress ?? ''}:${baseCampaigns.map((campaign) => `${campaign.id.toString()}:${campaign.status}`).join(',')}`
@@ -136,6 +177,11 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
         return total === undefined ? campaign : { ...campaign, myPledgeMicroAlgos: total }
       }),
     [baseCampaigns, pledgeTotals],
+  )
+
+  const visibleCampaigns = useMemo(
+    () => campaigns.filter((campaign) => !blockedCreators.has(campaign.creator)),
+    [campaigns, blockedCreators],
   )
 
   if (loading) {
@@ -177,11 +223,21 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           </button>
         </div>
       )}
-      {campaigns.length === 0 ? (
-        <p className="text-muted">No campaigns yet. Create the first one!</p>
+      <CampaignListToolbar
+        statusFilter={statusFilter}
+        page={page}
+        nextOffset={nextOffset}
+        changeStatus={changeStatus}
+        nextPage={nextPage}
+        previousPage={previousPage}
+      />
+      {visibleCampaigns.length === 0 ? (
+        <p className="text-muted">
+          {page === 1 && statusFilter === ALL_STATUSES ? 'No campaigns yet. Create the first one!' : 'No campaigns match this view.'}
+        </p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
-          {campaigns.map((campaign) => (
+          {visibleCampaigns.map((campaign) => (
             <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} />
           ))}
         </div>

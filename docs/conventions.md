@@ -15,7 +15,7 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 | `sdk` | Claim-tree math, campaign reads, transaction assembly, vocabulary (`events.ts`, `codes.ts`, `operations.ts`) | `src/index.ts`; generated clients via `chain/clients.ts` (`spec/` unshipped) |
 | `frontend` | React UI, wallet flow, and optional backend client | `src/Home.tsx`; feature barrels under `src/features/*/index.ts` |
 | `cli` | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID | `src/index.ts` |
-| `backend` | Optional Fastify + Postgres auth, profiles, settings, and IPFS uploads | `src/index.ts`; `app.ts` composes the service |
+| `backend` | Optional Fastify + Postgres auth, profiles, settings, IPFS uploads, and catalog moderation | `src/index.ts`; `app.ts` composes the service |
 | `utils` | Private repo-local, release, work-tracking, test, and demo/LocalNet helpers (never published) | `.` (`program-hash.ts`), `./testing`, and `./localnet/network` |
 | `docs` | Human-facing technical docs and this layout contract | Flat `docs/*.md` |
 | `.agents/skills` | Repository skills for AI agents | `.agents/skills/<name>/SKILL.md` |
@@ -41,7 +41,7 @@ projects/frontend/src/
 │   ├── layout/        Nav.tsx, Footer.tsx, index.ts
 │   └── campaigns/
 │       ├── index.ts
-│       ├── browse/    CampaignList.tsx
+│       ├── browse/    CampaignList.tsx, CampaignListToolbar.tsx, useCatalogPage.ts
 │       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
 │       │              upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, CampaignSummary.tsx,
@@ -75,6 +75,7 @@ projects/backend/src/
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
 ├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts
+├── moderation/        routes.ts
 ├── profiles/          routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
 ```
@@ -140,7 +141,7 @@ Enforced by `import/no-restricted-paths` (TypeScript resolver):
 - **Frontend:** `lib`, `components`, and `utils` never import `features`; cross-feature imports go through `features/<domain>/index.ts`.
 - **SDK:** `src/generated/` enters only through `chain/clients.ts`, `src/codes.ts`, and `src/errors.ts`. Layering: `events` & `codes` → `operations` / `errors` → `runtime` → `chain` → `claim-tree` & `campaigns` → `transactions`. `src/` never imports `spec/`. The one inversion is the session-cache reset registry: feature caches register a reset with `runtime`, which never imports them.
 - **CLI:** `app → commands → auth`, with `src/options.ts` below all three.
-- **Backend:** `auth`, `profiles`, and `uploads` never import `app.ts`.
+- **Backend:** `auth`, `moderation`, `profiles`, and `uploads` never import `app.ts`.
 - **Contracts:** `smart_contracts/` never imports `deploy`, `scripts`, or `test`.
 - **Cross-package:** import only package entry points or documented subpaths (`@kasakame/constants/source` in `.algo.ts` and release smoke; `@kasakame/utils/testing` in tests; `@kasakame/utils/localnet/network` in deploy and deploy tests); `@kasakame/*/src/*` and `@kasakame/*/dist/*` are blocked.
 

@@ -17,7 +17,14 @@ export {
   listCampaigns,
   setCachedCampaigns,
 } from './campaigns/index.js'
-export type { CampaignHeader, CampaignListResult, CampaignReadFailure, CampaignStatus, CampaignViewModel } from './campaigns/index.js'
+export type {
+  CampaignHeader,
+  CampaignListOptions,
+  CampaignListResult,
+  CampaignReadFailure,
+  CampaignStatus,
+  CampaignViewModel,
+} from './campaigns/index.js'
 export { fetchChainTimestamp } from './chain/clock.js'
 export { waitForIndexerCatchUp, waitForIndexerRound } from './chain/indexer.js'
 export {

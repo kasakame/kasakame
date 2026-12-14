@@ -1,5 +1,6 @@
 export { clearAccountCaches, clearProfileCache, clearSettingsCache } from './accountCache'
 export * from './auth'
 export { backendUrl } from './client'
+export { fetchBlockedCreators } from './moderation'
 export * from './profiles'
 export * from './uploads'

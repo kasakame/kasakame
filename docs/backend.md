@@ -31,6 +31,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 | `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
 | `GET /me` | JWT | — | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
+| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns |
 | `GET /profiles/me`, `PUT /profiles` | JWT | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes private email) |
 | `GET /settings`, `PUT /settings` | JWT | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover image to IPFS |
@@ -57,6 +58,7 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" --cid <cid
 ```
 
 - The address is inserted into `blocked_addresses` before unpinning, so uploads stop immediately; the first reason is kept if the address is blocked again.
+- Blocking also hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
 - Each `--cid` is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned.
 - Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
 - The script prints `blocked <address>` and the per-CID outcome, and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
