@@ -37,8 +37,8 @@ configureSdk({
 })
 ```
 
-Custom endpoints can list `indexerFallbacks`; when a read fails with a network
-error, the SDK rotates to the next endpoint and retries the read once.
+Pass `indexerFallbacks` to try extra indexer hosts; when a read fails with a
+network error, the SDK rotates to the next endpoint and retries once.
 
 Every read and write uses that session. Reads go through the indexer; writes
 build transaction groups for the caller's `WalletSession`.
@@ -55,8 +55,9 @@ const { campaigns, nextOffset } = await listCampaigns(address, { limit: 24 })
 await pledge(appId, { address, signer }, amountMicroAlgos)
 ```
 
-`listCampaigns` pages with `offset`/`limit` (1-50) and can keep one `status`
-or hide campaigns from `hiddenCreators`, returning `nextOffset` for the next page.
+`listCampaigns` pages with `offset`/`limit` (1-50), filters by display `status`,
+and skips campaigns whose creator is listed in `hiddenCreators`. It returns
+`nextOffset` when another page exists.
 
 ### Campaign lifecycle
 
