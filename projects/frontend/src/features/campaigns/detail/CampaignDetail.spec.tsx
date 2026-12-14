@@ -510,6 +510,7 @@ describe('CampaignDetail', () => {
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Could not load the refund window. Some refund details may be unavailable.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('detail-vault-box', expect.any(Error), APP_ID)
   })
 
@@ -521,6 +522,7 @@ describe('CampaignDetail', () => {
 
     await screen.findByText('Campaign #42')
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Could not load the refund window. Some refund details may be unavailable.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('detail-vault-config', expect.any(Error), APP_ID)
   })
 
@@ -556,6 +558,32 @@ describe('CampaignDetail', () => {
     await waitFor(() => {
       expect(getCampaignMock).toHaveBeenCalledTimes(2)
       expect(logReadErrorMock).toHaveBeenCalledWith('detail-window-refresh', expect.any(Error), APP_ID)
+    })
+    expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
+    expect(screen.getByText('Could not load the refund window. Some refund details may be unavailable.')).toBeInTheDocument()
+  })
+
+  it('ignores a stale background window read', async () => {
+    setCachedCampaigns({ campaigns: [viewModel('failed')], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
+    let resolveFirstBox: ((value: Awaited<ReturnType<typeof fetchVaultBoxOrUndefined>>) => void) | undefined
+    fetchVaultBoxOrUndefinedMock
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirstBox = resolve
+        }),
+      )
+      .mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    useWalletMock.mockReturnValue({ activeAddress: 'OTHER', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
+    rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveFirstBox, 'first vault box was not requested')({ status: 1, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+      await Promise.resolve()
     })
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
   })
@@ -748,6 +776,26 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
+  })
+
+  it('shows the refund window notice on a deleted campaign', async () => {
+    getCampaignMock.mockResolvedValue({
+      id: APP_ID,
+      creator: 'CREATOR',
+      title: 'Sunk costs',
+      metadataUri: '',
+      goalMicroAlgos: 10_000_000n,
+      raisedMicroAlgos: 1_000_000n,
+      deadlineSeconds: 999_999_999n,
+      status: 'failed',
+      claimed: false,
+      deleted: true,
+    } satisfies CampaignViewModel)
+    fetchVaultBoxOrUndefinedMock.mockRejectedValue(new Error('offline'))
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
+    expect(screen.getByText('Could not load the refund window. Some refund details may be unavailable.')).toBeInTheDocument()
   })
 
   it('shows and retries the leaves error on a deleted campaign', async () => {

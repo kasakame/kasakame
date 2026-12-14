@@ -10,8 +10,8 @@ import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
-import type { WindowInfo, WindowRead } from './refundWindow'
-import { readWindowInfo } from './refundWindow'
+import type { WindowInfo, WindowRead, WindowState } from './refundWindow'
+import { nextWindowState, readWindowInfo } from './refundWindow'
 
 const PERCENT = 100
 
@@ -111,6 +111,7 @@ export interface CampaignDetailState extends PledgeRunState {
   loading: boolean
   error: string | null
   windowInfo: WindowInfo | null
+  windowError: boolean
   percent: number
   canPledge: boolean
   canClaim: boolean
@@ -139,7 +140,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const latestWindowRequest = useRef(0)
   const mounted = useRef(true)
   const lastAppId = useRef(appId)
-  const [windowInfo, setWindowInfo] = useState<WindowInfo | null>(null)
+  const [windowState, setWindowState] = useState<WindowState>({ info: null, error: false })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -199,7 +200,9 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
-      if (!window.error && window.request === latestWindowRequest.current) setWindowInfo(window.value)
+      // The core request owns the view; a newer window read implies a newer core request.
+      /* v8 ignore next */
+      if (window.request === latestWindowRequest.current) setWindowState((current) => nextWindowState(current, window))
     } catch (loadError) {
       if (request !== latestCoreRequest.current) return
       logReadError('detail-load', loadError, appId)
@@ -237,8 +240,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   // Window banner reload (background only): keep the last good banner when a read fails or a newer view owns it.
   const refreshWindow = useCallback(async () => {
     const result = await readWindow()
+    if (result.request === latestWindowRequest.current) setWindowState((current) => nextWindowState(current, result))
     if (result.error && result.request === latestWindowRequest.current) logReadError('detail-window-refresh', result.failure, appId)
-    if (!result.error && result.request === latestWindowRequest.current) setWindowInfo(result.value)
   }, [appId, readWindow])
 
   // Layout effect: invalidate in-flight reads before paint when the campaign changes, so no late result can reach the new view.
@@ -250,7 +253,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     latestWindowRequest.current += 1
     setCampaign(null)
     setNowSeconds(null)
-    setWindowInfo(null)
+    setWindowState({ info: null, error: false })
     setLeafState({ address: null, items: [], error: false })
     setLoading(true)
     setError(null)
@@ -348,7 +351,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     busyAction,
     message,
     confirmation,
-    windowInfo,
+    windowInfo: windowState.info,
+    windowError: windowState.error,
     ...flags,
     refreshSpend,
     handleClaim,

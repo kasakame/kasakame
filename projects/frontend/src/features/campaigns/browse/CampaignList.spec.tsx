@@ -352,6 +352,7 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(1)
+    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
   })
 
@@ -396,6 +397,7 @@ describe('CampaignList', () => {
       setTimeout(r, 0)
     })
     expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
+    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
     expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 2n)
   })
@@ -557,6 +559,7 @@ describe('CampaignList', () => {
     await waitFor(() => {
       expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted', expect.any(Error))
     })
+    expect(screen.getByText('Some deleted campaigns could not be loaded.')).toBeInTheDocument()
     expect(screen.queryByText('Deleted campaigns')).not.toBeInTheDocument()
   })
 
@@ -569,6 +572,7 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('Deleted campaign 10')).toBeInTheDocument()
+    expect(screen.getByText('Some deleted campaigns could not be loaded.')).toBeInTheDocument()
     expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted-header', expect.any(Error), 9n)
     expect(screen.queryByText('Deleted campaign 9')).not.toBeInTheDocument()
   })
@@ -598,6 +602,24 @@ describe('CampaignList', () => {
     required(resolveEnumerate, 'enumeration was not requested')(new Set([9n]))
     await new Promise((r) => {
       setTimeout(r, 0)
+    })
+  })
+
+  it('ignores a deleted enumeration failure after unmount', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    let rejectEnumerate: ((reason?: unknown) => void) | undefined
+    enumerateCampaignsMock.mockReturnValue(
+      new Promise<Set<bigint>>((_, reject) => {
+        rejectEnumerate = reject
+      }),
+    )
+    const { unmount } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    unmount()
+
+    rejectEnumerate?.(new Error('offline'))
+    await waitFor(() => {
+      expect(logReadErrorMock).toHaveBeenCalledWith('browse-deleted', expect.any(Error))
     })
   })
 })
