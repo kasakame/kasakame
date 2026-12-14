@@ -41,15 +41,15 @@ jobs:
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
       run_dependency_review: ${{ github.event_name == 'pull_request' && steps.filter.outputs.dependencies == 'true' }}
-      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
-      run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
-      run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
-      run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' }}
+      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' }}
+      run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' }}
+      run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_contracts_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
       run_sdk_integration: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
@@ -95,6 +95,7 @@ jobs:
               - '!**/LICENSE'
             utils_core:
               - 'projects/utils/package.json'
+              - 'projects/utils/package-lock.json'
               - 'projects/utils/program-hash.ts'
               - 'projects/utils/scripts/localnet/network.ts'
               - 'projects/utils/testing/**'
@@ -150,6 +151,10 @@ jobs:
               - '!projects/cli/src/**/test-fixtures.ts'
               - '!**/*.md'
               - '!**/LICENSE'
+            # Shared release packaging scripts; run each package's npm pack smoke without the LocalNet suites.
+            packaging:
+              - 'projects/utils/release/**'
+              - 'projects/contracts/scripts/packaging/**'
             ci:
               - '.github/**'
               - 'zizmor.yml'
@@ -159,12 +164,16 @@ jobs:
               - '.agents/skills/**/*.md'
               - '.markdownlint-cli2.jsonc'
               - 'projects/utils/eslint.markdown.config.mjs'
-            skills:
-              - '.agents/skills/**'
             shell:
               - '**/*.sh'
               - '**/*.bash'
               - '!**/node_modules/**'
+            # Composite actions and install scripts; verification lanes run them through setup-node and install-local-sdk.
+            ci_support:
+              - '.github/actions/**'
+              - '.github/scripts/**'
+              - '!**/*.md'
+              - '!**/LICENSE'
             workspace:
               - '**'
               - '!projects/contracts/**'
@@ -222,7 +231,7 @@ jobs:
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
-            rhysd/actionlint:1.7.12
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
       - name: Run zizmor
         if: ${{ !cancelled() && needs.changes.outputs.ci == 'true' }}
         run: pipx run --spec zizmor==1.33.1 zizmor --format=github .
@@ -379,7 +388,7 @@ jobs:
 
       - name: Install the released contracts package
         if: needs.changes.outputs.run_compile_contracts != 'true'
-        run: |
+        run: | # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
           contracts_version=$(node -p "require('../contracts/package.json').version")
           npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
         working-directory: projects/sdk
@@ -444,7 +453,7 @@ jobs:
           path: projects/sdk/src/generated
       - name: Regenerate clients (no producer run)
         if: needs.build-sdk.result == 'skipped'
-        run: |
+        run: | # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
           contracts_version=$(node -p "require('../contracts/package.json').version")
           npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
           npm run codegen
@@ -505,6 +514,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/frontend
       - name: Check formatting
@@ -595,7 +605,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: kasakame

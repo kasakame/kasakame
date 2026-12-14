@@ -4,35 +4,47 @@ import path from 'node:path'
 import process from 'node:process'
 
 const args = process.argv.slice(2)
+const usage =
+  'usage: node projects/utils/release/publish/publish.ts <package-dir> --tag <tag> [--tarball <path>] [--dry-run] [--ignore-scripts]'
 let packageDirArg: string | undefined
 let tag: string | undefined
 let tarball: string | undefined
 let dryRun = false
 let ignoreScripts = false
 
+/**
+ * Refuse an unusable invocation before any publish can happen.
+ *
+ * @param message Why the invocation is invalid.
+ */
+function fail(message: string): never {
+  console.error(`${message}\n${usage}`)
+  process.exit(2)
+}
+
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index]
-  if (arg === '--tag') {
-    tag = args[index + 1]
-    index += 1
-  } else if (arg === '--tarball') {
-    tarball = args[index + 1]
+  if (arg === undefined) continue
+  if (arg === '--tag' || arg === '--tarball') {
+    const value = args[index + 1]
+    if (value === undefined || value.trim() === '' || value.startsWith('--')) fail(`${arg} requires a value`)
+    if (arg === '--tag') tag = value
+    else tarball = value
     index += 1
   } else if (arg === '--dry-run') {
     dryRun = true
   } else if (arg === '--ignore-scripts') {
     ignoreScripts = true
-  } else if (arg !== undefined) {
+  } else if (arg.startsWith('--')) {
+    fail(`unknown flag ${arg}`)
+  } else if (packageDirArg === undefined) {
     packageDirArg = arg
+  } else {
+    fail(`unexpected argument ${arg}`)
   }
 }
 
-if (!packageDirArg || !tag) {
-  console.error(
-    'usage: node projects/utils/release/publish/publish.ts <package-dir> --tag <tag> [--tarball <path>] [--dry-run] [--ignore-scripts]',
-  )
-  process.exit(2)
-}
+if (!packageDirArg || !tag) fail('a package directory and --tag are required')
 
 const packageDir = path.resolve(packageDirArg)
 const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {

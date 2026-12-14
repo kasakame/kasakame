@@ -45,7 +45,7 @@ An audit describes findings and fixes without modifying target source.
 ## Core invariants and threat model
 
 - Vault balance covers all live pledges (`paidIn - paidOut` per campaign); residual sweep runs only after the 730-day failed-campaign refund window.
-- Every refund leaf binds backer address, amount, payment TxID, campaign app ID, and domain separator; proofs cannot replay across campaigns, positions, or amounts.
+- Every refund leaf binds backer address, amount, payment TxID, and a domain separator; proofs cannot replay across campaigns (each verifies against that campaign's box root), positions, or amounts.
 - Each pledge payment backs exactly one `Campaign.pledge` and one top-level `Vault.credit`; group adjacency, sender, receiver, amount, close/rekey, and fees are verified.
 - Campaign state transitions Open → Failed or Claimed once; authorization is explicit (creator-only claim/delete/unregister, campaign-only inner vault payouts, ownerless Registry admission by program hash, one-time permissionless `bindVault`).
 - Frontend and backend hold no user keys; users sign the group displayed on the intended network.
@@ -57,7 +57,7 @@ Full equations, authorization matrix, and adversarial scenarios: [`references/ka
 | # | Check | What clear looks like |
 | --- | --- | --- |
 | 1 | Vault conservation | `paidIn`/`paidOut`, vault balance, and campaign box agree across every lifecycle and delete path. |
-| 2 | Leaf binding | Domain separation, field order, amount endianness, TxID, and campaign ID match the protocol. |
+| 2 | Leaf binding | Domain separation, field order, amount endianness, and TxID match the protocol. |
 | 3 | Proof replay | Nullified leaves, cross-campaign replay, stale frontiers, forged paths, position swaps, and amount tampering reject with state untouched. |
 | 4 | Registry admission | Campaign hash, vault hash, sweep target, and refund window are fixed at create; only the matching vault binds; impostor campaigns reject. |
 | 5 | State machine | Open/Failed/Claimed is single-transition; final-day goal protection, `settleOpen`, deadline, and refund window behave as documented. |

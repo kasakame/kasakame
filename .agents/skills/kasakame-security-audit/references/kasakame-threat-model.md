@@ -42,9 +42,9 @@ The campaign escrow is never funded. A pledge pays the vault app account, append
 | Campaign `cancelPledge` | Backer (top-level) | Open, before deadline, final-day goal protection |
 | Campaign `refund` | Backer (top-level) | After deadline, Failed, valid proof |
 | Campaign `claim` | Creator (top-level) | After deadline, goal reached |
-| Campaign `delete` | Creator (top-level) | Settled/claimed, paired `unregister`, not live |
+| Campaign `delete` | Creator (top-level) | Settled, failed in fact, or pristine; paired `unregister`; never live |
 | Vault `credit` | Anyone (top-level) | Immediately follows `Campaign.pledge` and is final in group; Registry first-touch check |
-| Vault `payBack`, `payClaim`, `settle`, `notifyDelete` | Campaign app only (inner call) | `Global.callerApplicationId` matches target campaign |
+| Vault `payBack`, `payClaim`, `settle`, `notifyDelete` | Campaign app only (inner call) | `Txn.sender` equals the campaign app account; `settle`/`notifyDelete` return early without a box |
 | Vault `settleOpen` | Anyone (top-level) | Deadline/failed or cap-saturation escape |
 | Vault `refund` | Backer (top-level) | Failed, inside the window, valid proof |
 | Vault `releaseClaimed` | Anyone (top-level) | Claimed box only |
@@ -55,9 +55,9 @@ The campaign escrow is never funded. A pledge pays the vault app account, append
 
 ## Proof and replay model
 
-- The leaf binds the backer address, amount, payment transaction ID, and campaign app ID under a domain separator.
+- The leaf is `H(0x01 ‖ backer ‖ amount-be64 ‖ txid)`: the backer address, amount, and payment transaction ID under a one-byte domain separator.
 - The stored root and `n` pin the frontier. A proof carries the sibling path, top, and lower segments; the vault verifies it against its own stored root.
-- A nullified leaf cannot be refunded twice. A proof from one campaign cannot be replayed in another; the campaign app ID is part of the binding.
+- A nullified leaf cannot be refunded twice. A proof from one campaign cannot be replayed in another: the vault verifies it against that campaign's box root.
 - The pledge payment TxID anchors the leaf. One payment must not back two credits or two leaves.
 - `sender` binding prevents a third party from redirecting a proof. Verify the exact field order and endianness in `docs/claim-tree-protocol.md`.
 
@@ -70,7 +70,7 @@ These are intentional; verify they hold instead of reporting them alone:
 - Exact group size is not enforced. Composability is intentional; relative indices and one-payment-per-credit are the controls.
 - The vault is pooled; the campaign app holds no funds. Pledges pay the vault app account.
 - The refund window is fixed at 730 days; the sweep target is fixed at Registry creation.
-- Campaign, Vault, and Registry reject Update, Delete, OptIn, CloseOut, and ClearState.
+- Campaign accepts `DeleteApplication` only through its `delete` method; Vault and Registry reject Delete. All three reject Update, OptIn, and CloseOut, and keep no local state for ClearState to expose.
 - `delete` requires the paired Registry `unregister`; the cap-saturation path has an early `settleOpen` escape.
 - Payment TxIDs and nullified leaves provide replay protection; there is no lease-based scheme.
 - `settleOpen` before the deadline is limited to cap saturation; it is not a general early exit.
@@ -90,7 +90,7 @@ These are intentional; verify they hold instead of reporting them alone:
 | 8 | Asset ID | No | ALGO-only; confirm no ASA path |
 | 9 | Asset opt-in DoS | No | ALGO-only; confirm no ASA path |
 | 10 | Inner transaction fee | Yes | `ensureBudget` takes, fee pooling, no self inner calls |
-| 11 | ClearState | Yes | Apps reject it; no local state |
+| 11 | ClearState | Yes | Apps keep no local state, so clearing it cannot skip approval checks |
 
 ## Adversarial scenarios and existing tests
 
