@@ -295,6 +295,32 @@ export class Campaign extends Contract {
   }
 
   /**
+   * Cancel an open campaign before its deadline (creator only): marks it Failed and settles the vault box so backers can refund immediately via the vault.
+   */
+  @abimethod()
+  abort(): void {
+    assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
+    assert(Txn.sender === this.creator.value, 'only the creator can abort')
+    assert(this.status.value === STATUS_OPEN, 'campaign is not open')
+    assert(Global.latestTimestamp < this.deadline.value, 'deadline has passed')
+
+    this.status.value = STATUS_FAILED
+
+    itxn
+      .applicationCall({
+        appId: this.vault.value,
+        appArgs: [
+          VAULT_SETTLE_SELECTOR,
+          op.itob(Global.currentApplicationId.id),
+          this.prefixedBytes(this.root.value),
+          op.itob(this.n.value),
+        ],
+        fee: Uint64(0),
+      })
+      .submit()
+  }
+
+  /**
    * Delete the campaign and close its account to the creator: O(1) on every path, and the vault keeps paying refunds after deletion (see docs/claim-tree-protocol.md).
    */
   @abimethod({ allowActions: 'DeleteApplication' })

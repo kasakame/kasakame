@@ -1,6 +1,6 @@
 # CLI
 
-`@kasakame/cli` (`kasakame` binary) is the terminal escape hatch for KasaKame: list, refund, withdraw, claim, delete, and clean up campaigns by app ID using a WalletConnect wallet or local mnemonic. It talks directly to public algod and indexer endpoints with no KasaKame backend required.
+`@kasakame/cli` (`kasakame` binary) is the terminal escape hatch for KasaKame: list, refund, withdraw, claim, abort, delete, and clean up campaigns by app ID using a WalletConnect wallet or local mnemonic. It talks directly to public algod and indexer endpoints with no KasaKame backend required.
 
 ## Install
 
@@ -24,6 +24,7 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 | `refund <appId>` | Backer write | Refunds live pledges from a failed campaign (before or after delete). Rejects a missing vault box or closed refund window before opening the wallet. Requires `--pledge <k>` or `--all` if > 1 live pledge; reports partial failures and continues remaining pledges. |
 | `withdraw <appId>` | Backer write | Cancels live pledges while open before deadline (subject to final-day goal protection, checked before signing). Same `--pledge`/`--all` and partial-failure rules as `refund`. |
 | `claim <appId>` | Creator write | Claims `paidIn - paidOut` after deadline on a funded campaign (creator only, once). |
+| `abort <appId>` | Creator write | Aborts an open campaign before its deadline so backers can refund immediately via the vault (creator only). |
 | `delete <appId>` | Creator write | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if `--registry` omitted; `unregister` no-ops if unregistered). Rejects live funded or live open campaigns with pledges. |
 | `settle-open <appId>` | Permissionless | Marks a live failed or cap-saturated campaign's vault box `Failed` when the creator is gone; signer pays fee only. |
 | `finalize <appId>` | Permissionless | Sweeps residual to `sweepTarget` and deletes a failed box after the 730-day window (or immediately when `paidIn == paidOut`); works post-delete. |

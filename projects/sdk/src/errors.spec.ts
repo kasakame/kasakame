@@ -120,7 +120,7 @@ describe('error code registry', () => {
 describe('CONTRACT_ERROR_CODES_BY_METHOD', () => {
   const BY_METHOD = CONTRACT_ERROR_CODES_BY_METHOD as Readonly<Record<string, Readonly<Record<string, readonly ContractErrorCode[]>>>>
   const CONTRACT_METHODS = {
-    Campaign: ['create', 'pledge', 'cancelPledge', 'refund', 'claim', 'delete'],
+    Campaign: ['create', 'pledge', 'cancelPledge', 'refund', 'claim', 'abort', 'delete'],
     ClaimsVault: [
       'create',
       'credit',
@@ -256,6 +256,7 @@ describe('creator-only codes', () => {
     const creatorOnly = [
       CONTRACT_CODES.onlyTheCampaignCreatorCanRegister,
       CONTRACT_CODES.onlyTheCampaignCreatorCanUnregister,
+      CONTRACT_CODES.onlyTheCreatorCanAbort,
       CONTRACT_CODES.onlyTheCreatorCanClaim,
       CONTRACT_CODES.onlyTheCreatorCanDelete,
     ]

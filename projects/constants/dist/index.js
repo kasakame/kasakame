@@ -62,6 +62,8 @@ export const FEE_MICRO_ALGOS = 1000n;
 export const PLEDGE_FEE_HEADROOM_MICRO_ALGOS = 10000n;
 /** Inner transactions funded by the credit call: the first-touch Registry check. */
 export const CREDIT_EXTRA_INNERS = 1n;
+/** Inner transactions funded by the abort call: the vault settle inner call. */
+export const ABORT_EXTRA_INNERS = 1n;
 /** Inner transactions funded by the claim call: the vault app call and payment. */
 export const CLAIM_EXTRA_INNERS = 2n;
 /** Inner transactions funded by the delete call: settle/notify and the escrow close. */
@@ -70,6 +72,8 @@ export const DELETE_EXTRA_INNERS = 2n;
 export const UNREGISTER_EXTRA_INNERS = 1n;
 /** Extra fee for the first-touch Registry check inside `credit`. */
 export const FEE_CREDIT_EXTRA_MICRO_ALGOS = CREDIT_EXTRA_INNERS * FEE_MICRO_ALGOS;
+/** Extra fee for the vault settle inner call inside `abort`. */
+export const FEE_ABORT_EXTRA_MICRO_ALGOS = ABORT_EXTRA_INNERS * FEE_MICRO_ALGOS;
 /** Extra fee for the claim inner app call plus payment. */
 export const FEE_CLAIM_EXTRA_MICRO_ALGOS = CLAIM_EXTRA_INNERS * FEE_MICRO_ALGOS;
 /** Extra fee for the delete settle/notify inner call plus escrow close. */
@@ -78,6 +82,8 @@ export const FEE_DELETE_EXTRA_MICRO_ALGOS = DELETE_EXTRA_INNERS * FEE_MICRO_ALGO
 export const FEE_UNREGISTER_EXTRA_MICRO_ALGOS = UNREGISTER_EXTRA_INNERS * FEE_MICRO_ALGOS;
 /** Credit call fee: outer call plus the first-touch Registry check. */
 export const CREDIT_FEE_MICRO_ALGOS = FEE_MICRO_ALGOS + FEE_CREDIT_EXTRA_MICRO_ALGOS;
+/** Abort call fee: outer call plus the vault settle inner call. */
+export const ABORT_FEE_MICRO_ALGOS = FEE_MICRO_ALGOS + FEE_ABORT_EXTRA_MICRO_ALGOS;
 /** Claim call fee: outer call plus the inner app call and payment. */
 export const CLAIM_FEE_MICRO_ALGOS = FEE_MICRO_ALGOS + FEE_CLAIM_EXTRA_MICRO_ALGOS;
 /** Delete call fee: outer call plus the settle/notify inner call and escrow close. */

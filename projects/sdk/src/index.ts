@@ -69,6 +69,7 @@ export { createLevelLogger } from './runtime/log.js'
 export type { SdkLogLevel, SdkLogger } from './runtime/log.js'
 export { SPECS_VERSION } from './runtime/specs-version.js'
 export {
+  abortCampaign,
   cancelPledge,
   claim,
   createCampaign,

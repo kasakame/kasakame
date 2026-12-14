@@ -14,7 +14,7 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 | `constants` | Protocol, fee, and AVM values (`src/index.ts`, single file of direct `export const`) | `@kasakame/constants` (`dist/`); `@kasakame/constants/source` for Puya |
 | `sdk` | Claim-tree math, campaign reads, transaction assembly, vocabulary (`events.ts`, `codes.ts`, `operations.ts`) | `src/index.ts`; generated clients via `chain/clients.ts` (`spec/` unshipped) |
 | `frontend` | React UI, wallet flow, and optional backend client | `src/Home.tsx`; feature barrels under `src/features/*/index.ts` |
-| `cli` | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID | `src/index.ts` |
+| `cli` | Escape-hatch refund, withdraw, claim, abort, delete, and vault cleanup by app ID | `src/index.ts` |
 | `backend` | Optional Fastify + Postgres auth, profiles, settings, IPFS uploads, and catalog moderation | `src/index.ts`; `app.ts` composes the service |
 | `utils` | Private repo-local, release, work-tracking, test, and demo/LocalNet helpers (never published) | `.` (`program-hash.ts`), `./testing`, and `./localnet/network` |
 | `docs` | Human-facing technical docs and this layout contract | Flat `docs/*.md` |
@@ -99,7 +99,7 @@ projects/sdk/
     ├── chain/         clients.ts, bytes.ts, concurrency.ts, selectors.ts, clock.ts, indexer.ts,
     │                  pages.ts, reads.ts, retry.ts, failure-log.ts, fees.ts, vault.ts, verify.ts
     ├── claim-tree/    tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts, indexer/
-    ├── transactions/  submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts,
+    ├── transactions/  submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts, abort.ts,
     │                  delete.ts, cleanup.ts, confirmation.ts, write-log.ts, index.ts
     ├── runtime/       config.ts, log.ts, session-cache.ts, specs-version.ts
     └── generated/     Gitignored codegen output (imported via chain/clients.ts, codes.ts, errors.ts)

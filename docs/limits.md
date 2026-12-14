@@ -56,11 +56,11 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Campaign | 2,329 B | 4 B | 2,333 B | 1 (2 pages) | 4,096 B | 1,763 B |
+| Campaign | 2,423 B | 4 B | 2,427 B | 1 (2 pages) | 4,096 B | 1,669 B |
 | ClaimsVault | 3,012 B | 4 B | 3,016 B | 1 (2 pages) | 4,096 B | 1,080 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-`Campaign` sits **285 bytes over** the 1-page (2,048 B) boundary, with 1,763 B of page-2 headroom for the remaining v1 features.
+`Campaign` sits **379 bytes over** the 1-page (2,048 B) boundary, with 1,669 B of page-2 headroom for the remaining v1 features.
 
 ## Current app MBR and storage
 
@@ -121,6 +121,7 @@ Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `mi
 | Cancel / refund (campaign) | campaign + `payBack` + payment + 0..14 actual takes (15 funded) | 5,000–18,000 µA | 5,000 at N=4; 8,000 at N=100; +1,000 per funded take |
 | Refund (vault) | vault + payment + 0..14 actual takes (15 funded) | 4,000–17,000 µA | One payout inner; +1,000 per funded take |
 | Claim | campaign + `payClaim` + payment | 3,000 µA | Fixed |
+| Abort | campaign + `settle` | 2,000 µA | Fixed (creator only, before deadline) |
 | `[unregister, delete]` | unregister + deposit return + delete + settle/notify + escrow close | 5,000 µA | Fixed (`Registry.unregister` alone: 2,000 µA) |
 | `settleOpen` | vault only | 1,000 µA | Permissionless; SDK and CLI |
 | `finalize` | vault + inner payment (if residual) | 1,000–2,000 µA | 1,000 µA without residual; SDK and CLI |

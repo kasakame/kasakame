@@ -12,6 +12,7 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.goalWasReached]: 'The campaign reached its goal; there is nothing to refund.',
   [CONTRACT_CODES.goalWasReachedNoRefunds]: 'The campaign reached its goal; there is nothing to refund.',
   [CONTRACT_CODES.deadlineHasNotPassed]: 'The deadline has not passed yet.',
+  [CONTRACT_CODES.deadlineHasPassed]: 'The deadline has already passed.',
   [CONTRACT_CODES.refundWindowClosed]: 'The refund window has closed.',
   [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
   [CONTRACT_CODES.campaignReachedMaximumSize]: 'The campaign is full and cannot accept more pledges.',
@@ -100,6 +101,8 @@ function fallback(command: CommandName | undefined): string {
       return 'Could not withdraw the pledges. Please try again.'
     case 'claim':
       return 'Could not claim the campaign. Please try again.'
+    case 'abort':
+      return 'Could not abort the campaign. Please try again.'
     case 'delete':
       return 'Could not delete the campaign. Please try again.'
     case 'settle-open':

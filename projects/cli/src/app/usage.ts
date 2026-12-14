@@ -9,6 +9,7 @@ Commands:
   refund <appId>   Backer: refund your pledges from a failed campaign
   withdraw <appId> Backer: withdraw your pledges while a campaign is open
   claim <appId>    Creator: claim a successful campaign's funds
+  abort <appId>    Creator: abort an open campaign early so backers can refund
   delete <appId>   Creator: delete your campaign and reclaim its deposit
 
 Vault cleanup (permissionless):

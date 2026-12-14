@@ -117,6 +117,10 @@ export const OPERATION_SPECS = {
     errors: {},
     contract: [['Campaign', 'claim']],
   },
+  abortCampaign: {
+    errors: {},
+    contract: [['Campaign', 'abort']],
+  },
   deleteCampaign: {
     errors: {
       state: [STATE_CODES.missingRegistry, STATE_CODES.missingRefundWindow, STATE_CODES.missingSweepTarget],
@@ -220,6 +224,7 @@ export const OPERATION_ROLES = {
   cancelPledge: 'operation',
   refund: 'operation',
   claim: 'operation',
+  abortCampaign: 'operation',
   deleteCampaign: 'operation',
   settleOpen: 'operation',
   releaseClaimed: 'operation',

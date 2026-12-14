@@ -1,11 +1,13 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import { MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { CAMPAIGN_STATUS_FAILED, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { ContractStack } from './utils'
 import {
   ClaimTreeOracle,
+  DEFAULT_GOAL,
+  abortCampaign,
   campaignBox,
   campaignBoxExists,
   campaignState,
@@ -16,6 +18,7 @@ import {
   isRegistered,
   pledge,
   spendCampaign,
+  spendVault,
 } from './utils'
 
 interface CampaignFixture {
@@ -180,6 +183,30 @@ describe('02 single campaign', () => {
 
       await deleteCampaign(stack, campaign.appId, creator.addr.toString())
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
+      expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
+    },
+  )
+
+  test(
+    'CON-018 creator aborts a funded open campaign early, backer refunds from vault, creator deletes',
+    { tags: ['smoke', 'happy', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const campaign = await deployCampaign(stack, creator.addr.toString(), { goal: DEFAULT_GOAL })
+      const oracle = new ClaimTreeOracle()
+
+      const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), DEFAULT_GOAL, oracle)
+      await abortCampaign(stack, campaign.appId, creator.addr.toString())
+
+      expect((await campaignState(campaign.appClient)).status).toStrictEqual(CAMPAIGN_STATUS_FAILED)
+      expect((await campaignBox(stack.vault.client, campaign.appId)).status).toStrictEqual(2)
+
+      await spendVault(stack, campaign.appId, backer.addr.toString(), 0, DEFAULT_GOAL, txid, oracle)
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
+
+      await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
       expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
     },
   )

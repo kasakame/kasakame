@@ -16,6 +16,9 @@ export interface EventSpec<Name extends string = string, Level extends EventLeve
 
 /** Every event the SDK emits. */
 export const EVENTS = {
+  campaignAbortConfirmed: { name: 'campaign.abort.confirmed', level: 'info', kind: 'lifecycle' },
+  campaignAbortFailed: { name: 'campaign.abort.failed', level: 'by-error-type', kind: 'lifecycle' },
+  campaignAbortRequested: { name: 'campaign.abort.requested', level: 'debug', kind: 'lifecycle' },
   campaignCreateCompleted: { name: 'campaign.create.completed', level: 'info', kind: 'detail' },
   campaignCreateCreated: { name: 'campaign.create.created', level: 'info', kind: 'lifecycle' },
   campaignCreateFailed: { name: 'campaign.create.failed', level: 'by-error-type', kind: 'lifecycle' },

@@ -10,7 +10,7 @@ Contract state and methods live in [`campaign.md`](campaign.md); claim-tree math
 | ClaimsVault | One ownerless app per deployment | Holds all pledged ALGO pooled; pays cancels, refunds, and claims |
 | Registry | One ownerless app per deployment | Registers campaigns against the deployment's fixed Campaign hash and official vault |
 | Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly (KMD on LocalNet) |
-| CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
+| CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, abort, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
 | Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning ([`backend.md`](backend.md)); catalog and creator updates planned |
 
 Any Algorand address with a wallet is a creator or backer; no username/password account system exists.
@@ -58,6 +58,7 @@ Campaign escrows hold zero ALGO. Every pledge pays the vault app account, append
 | Success | Creator calls `claim()` after deadline with goal met | Vault pays the creator `paidIn - paidOut`; box marks `Claimed` |
 | Failure | First `refund()` after deadline with goal missed | Box settles `Failed` on delete or `settleOpen`; backers refund leaves from campaign or vault |
 | Pre-deadline exit | Backer calls `cancelPledge()` while open | Leaf nulls in place; vault pays the backer |
+| Early abort | Creator calls `abort()` while open before deadline | Campaign marks `Failed`; vault settles immediately so backers can refund |
 | Creator delete | Creator submits `[Registry.unregister, Campaign.delete]` | Unregister returns deposit; delete settles/notifies vault, closes escrow, deletes app |
 
 Both settlement paths run in O(1). Failed-campaign refunds stay open for 730 days after settlement, after which permissionless `finalize()` sweeps residual ALGO to `sweepTarget` and releases the box (a fully paid-out box can finalize immediately). Deleted campaigns keep refunding straight from the vault with the same proofs.

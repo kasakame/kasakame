@@ -1,6 +1,6 @@
 # @kasakame/cli
 
-Escape-hatch CLI for [kasakame](https://github.com/kasakame/kasakame), a non-custodial crowdfunding dApp on Algorand. Refund, withdraw, claim, delete, and clean up campaigns by app ID from a terminal using a wallet app or local mnemonic. Talks directly to public algod and indexer endpoints with no KasaKame backend required.
+Escape-hatch CLI for [kasakame](https://github.com/kasakame/kasakame), a non-custodial crowdfunding dApp on Algorand. Refund, withdraw, claim, abort, delete, and clean up campaigns by app ID from a terminal using a wallet app or local mnemonic. Talks directly to public algod and indexer endpoints with no KasaKame backend required.
 
 ## Install
 
@@ -22,6 +22,7 @@ Or run one-off with `npx @kasakame/cli --help`.
 | `refund <appId>`              | Refund live pledges from a failed campaign (before or after delete)                  |
 | `withdraw <appId>`            | Cancel live pledges while a campaign is open                                         |
 | `claim <appId>`               | Claim a successful campaign as its creator                                           |
+| `abort <appId>`               | Abort an open campaign early as its creator so backers can refund                    |
 | `delete <appId>`              | Delete a settled/empty campaign and reclaim MBR + deposit                            |
 | `settle-open <appId>`         | Permissionlessly settle a failed campaign whose creator is gone                      |
 | `finalize <appId>`            | Permissionlessly sweep residual and free a failed vault box after the window         |

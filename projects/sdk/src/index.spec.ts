@@ -21,6 +21,7 @@ const PUBLIC_EXPORTS = [
   'SdkError',
   'VALIDATION_CODES',
   'WALLET_CODES',
+  'abortCampaign',
   'campaignFromHeader',
   'campaignStatus',
   'cancelPledge',

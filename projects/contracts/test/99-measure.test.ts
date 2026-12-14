@@ -3,7 +3,17 @@ import { MICRO_ALGOS_PER_ALGO, SECONDS_PER_DAY } from '@kasakame/constants'
 import { advanceTime } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
 import type { ContractStack } from './utils'
-import { ClaimTreeOracle, claimCampaign, deleteCampaign, deployCampaign, deployStack, pledge, spendCampaign, spendVault } from './utils'
+import {
+  ClaimTreeOracle,
+  abortCampaign,
+  claimCampaign,
+  deleteCampaign,
+  deployCampaign,
+  deployStack,
+  pledge,
+  spendCampaign,
+  spendVault,
+} from './utils'
 import { measureEnabled, printMeasurementReport } from './utils/measure'
 
 /**
@@ -61,6 +71,11 @@ describe.skipIf(!measureEnabled())('contract cost report', { tags: ['chain'] }, 
     await pledge(stack, successful.appClient, successful.appId, backerB.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, successOracle)
     await advanceTime(fixture, SECONDS_PER_DAY)
     await claimCampaign(stack, successful.appId, creator.addr.toString())
+
+    const aborted = await deployCampaign(stack, creator.addr.toString())
+    const abortOracle = new ClaimTreeOracle()
+    await pledge(stack, aborted.appClient, aborted.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, abortOracle)
+    await abortCampaign(stack, aborted.appId, creator.addr.toString())
 
     expect(printMeasurementReport()).toBeGreaterThan(0)
   })

@@ -77,7 +77,7 @@ Each file deploys its own stack and asserts µA-exact balances/MBRs/fees, atomic
 | --- | --- | --- | --- |
 | `test/00-contract-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, `bindVault`, embedded selectors, register/unregister |
 | `test/01-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | `deploy:localnet` operator command end-to-end (`npm run test:deploy:localnet` runs this file alone) |
-| `test/02-single-campaign.test.ts` | `CON-010`..`CON-017` | `smoke`, `happy` | Create, pledge, cancel, delete, pristine registered/unregistered delete, minimum pledge, scheduled pre-start rejection/delete |
+| `test/02-single-campaign.test.ts` | `CON-010`..`CON-018` | `smoke`, `happy` | Create, pledge, cancel, delete, pristine registered/unregistered delete, minimum pledge, scheduled pre-start rejection/delete, creator early abort + vault refund + delete |
 | `test/03-funding.test.ts` | `CON-020`..`CON-044` | `happy` | Failed refund before/after delete, residual sweep, claim, `[unregister, delete]`, `settleOpen`, `releaseClaimed` |
 | `test/04-multi-actor.test.ts` | `CON-050`..`CON-062` | `happy`, `scale` | 10 campaigns/creators, 5 backers, cross-backing, pool isolation, normal-lane random sequence |
 | `test/05-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | Pledge/credit/register/unregister/delete/vault guards, close/rekey/ClearState, replay/stale/forged proofs, final-day goal protection, inner-call pollution, on-completion guards |
