@@ -342,8 +342,8 @@ Every proof the reference rejects (stale, forged, double, wrong amount/sender/`k
 | 31 | `credit` under another campaign's box | Registration-gated and pledge-paired; misattribution is self-harm under that campaign's cap | app checks |
 | 32 | `credit` after delete/settlement | Settled/deleted campaigns cannot emit `pledge`; `FAILED`/`CLAIMED` boxes reject `credit` | app checks + AVM |
 | 33 | Campaign registered with foreign vault | `register` checks campaign's `vault` global against Registry's bound vault | app checks |
-| 34 | Delisted campaign keeps taking pledges | `unregister` requires `Campaign.delete` immediately after (`NoOp` on both) | app checks + group shape |
-| 35 | Raw delete leaves registration behind | `Campaign.delete` requires preceding `Registry.unregister` (`unregister` no-ops if unregistered) | app checks + group shape |
+| 34 | Delisted campaign keeps taking pledges | `unregister` requires `Campaign.delete` immediately after (`NoOp` unregister, `DeleteApplication` campaign delete) | app checks + group shape |
+| 35 | Raw delete leaves registration behind | `Campaign.delete` requires preceding `Registry.unregister` (`unregister` skips state changes if unregistered but still requires the paired delete) | app checks + group shape |
 | 36 | `ClearState` paired-call bypass | Paired calls assert `NoOp` on-completion | app checks + AVM |
 | 37 | Custom clear-state program | `register` hashes `sha256(itob(approval.length) ‖ approval ‖ clear)` | SHA + app checks |
 | 38 | Inner-call pollution (`[pay, pledge, credit]` inside an app) | Top-level caller guard (`Global.callerApplicationId == 0`) rejects inner groups before a leaf appends | app checks |

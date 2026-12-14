@@ -327,7 +327,7 @@ export class Campaign extends Contract {
         })
         .submit()
     } else {
-      // Always settle (a no-op without a box): this also settles stray no-pledge inflows a pristine campaign cannot see, so they become finalizable.
+      // Settle before deleting so the vault box moves to FAILED with this tree's root and n; a campaign without pledges has no box and no-ops.
       itxn
         .applicationCall({
           appId: this.vault.value,

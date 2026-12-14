@@ -15,7 +15,7 @@ Ship downstream packages only after upstream versions are live on npm:
 1. `@kasakame/contracts` (`release-contracts.yml`)
 2. `@kasakame/constants` (`release-constants.yml`)
 3. `@kasakame/sdk` (`release-sdk.yml`)
-4. **Consumer bump PR** (updates `projects/cli` and `projects/frontend` to the published SDK and contracts versions)
+4. **Consumer bump PR** (updates `projects/cli` and `projects/frontend` to the published SDK version)
 5. `@kasakame/cli` (`release-cli.yml`)
 
 ## Shared pre-release checks
@@ -39,7 +39,7 @@ Ship downstream packages only after upstream versions are live on npm:
    - `projects/cli/src/app/parse.ts`
    - `projects/cli/src/app/parse.spec.ts`
    - `projects/cli/src/app/usage.ts`
-   - `projects/frontend/.env.testnet` (if tracked template/defaults changed)
+   - `projects/frontend/.env.testnet.template`
    - *Done when:* `git grep` for the old TestNet app IDs returns zero matches.
 
 ## 2. Constants release
@@ -51,9 +51,9 @@ Ship downstream packages only after upstream versions are live on npm:
 ## 3. SDK release and consumer bump PR
 
 1. **Release PR:**
-   - Bump `projects/sdk/package.json` + lockfile (and `@kasakame/contracts` / `@kasakame/constants` ranges if bumped).
+   - Bump `projects/sdk/package.json` + lockfile (and the `@kasakame/constants` range if bumped).
    - Run `npm run spec:report && npm run spec:check`, `npm run test:coverage`, `npm run build`, and `npm run test:pack`.
-   - Update `projects/sdk/README.md` and `docs/sdk.md` if public surface or peer ranges changed.
+   - Update `projects/sdk/README.md` and `docs/sdk.md` if the public surface or dependency ranges changed.
    - Merge to `main` and dispatch `release-sdk.yml` (`dry_run=true`, then `dry_run=false`).
 2. **Consumer bump PR (after `@kasakame/sdk` is live on npm):**
    - Update `@kasakame/sdk` (and `@kasakame/contracts` devDependency in `projects/cli/package.json` when contracts bumped!) in `projects/cli/package.json` and `projects/frontend/package.json`, then regenerate both lockfiles.
