@@ -15,7 +15,7 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 | `sdk` | Claim-tree math, campaign reads, transaction assembly, vocabulary (`events.ts`, `codes.ts`, `operations.ts`) | `src/index.ts`; generated clients via `chain/clients.ts` (`spec/` unshipped) |
 | `frontend` | React UI, wallet flow, and optional backend client | `src/Home.tsx`; feature barrels under `src/features/*/index.ts` |
 | `cli` | Escape-hatch refund, withdraw, claim, delete, and vault cleanup by app ID | `src/index.ts` |
-| `backend` | Optional Fastify + Postgres auth, profiles, settings, and IPFS uploads | `src/index.ts`; `app.ts` composes the service |
+| `backend` | Optional Fastify + Postgres auth, profiles, settings, IPFS uploads, and catalog moderation | `src/index.ts`; `app.ts` composes the service |
 | `utils` | Private repo-local, release, work-tracking, test, and demo/LocalNet helpers (never published) | `.` (`program-hash.ts`), `./testing`, and `./localnet/network` |
 | `docs` | Human-facing technical docs and this layout contract | Flat `docs/*.md` |
 | `.agents/skills` | Repository skills for AI agents | `.agents/skills/<name>/SKILL.md` |
@@ -41,19 +41,19 @@ projects/frontend/src/
 │   ├── layout/        Nav.tsx, Footer.tsx, index.ts
 │   └── campaigns/
 │       ├── index.ts
-│       ├── browse/    CampaignList.tsx
+│       ├── browse/    BrowseReadNotices.tsx, CampaignList.tsx, CampaignListToolbar.tsx, useCatalogPage.ts
 │       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
 │       │              upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, CampaignSummary.tsx,
 │       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
 │       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
-│       │              refundWindow.ts, useCampaignDetail.ts
+│       │              refundWindow.ts, useCampaignDetail.ts, WindowReadError.tsx
 │       ├── pledges/   MyPledges.tsx
 │       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, log.ts, session.ts, transaction.ts, wallets.ts
-├── components/        ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
-├── utils/             ellipseAddress.ts, env.ts, isRecord.ts, network/
+├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
+├── utils/             csp.ts, ellipseAddress.ts, env.ts, isRecord.ts, network/
 ├── interfaces/        network.ts
 ├── styles/            App.css
 └── test/              campaign.ts, fetch.ts, required.ts, setup.ts, wallet.ts
@@ -65,14 +65,19 @@ projects/frontend/src/
 projects/backend/src/
 ├── app.ts             Fastify composer and route registration
 ├── index.ts           Process entry
-├── db.ts              Postgres access
+├── cid.ts             CIDv0/CIDv1 guard
+├── db.ts              Postgres pool, timeouts, and shutdown
+├── env.ts             Required environment validation
+├── errors.ts          Typed request-validation error
 ├── http.ts            Shared HTTP helpers
-├── rate-limit.ts      Per-address request rate limiting
+├── startup.ts         Startup configuration validation
+├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
-├── auth/              challenge.ts, config.ts, routes.ts, token.ts, verify.ts
+├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts
+├── moderation/        routes.ts
 ├── profiles/          routes.ts, store.ts
-└── uploads/           cover.ts, pinata.ts, quota.ts, routes.ts
+└── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
 ```
 
 `migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint.
@@ -82,7 +87,7 @@ projects/backend/src/
 ```text
 projects/sdk/
 ├── sdk-spec.yaml      Generated public spec (`npm run spec:report` / `spec:check`)
-├── spec/              declarations.ts, public-api.ts, consumer-literals.spec.ts, operation-contracts.spec.ts
+├── spec/              declarations.ts, public-api.ts, public-api.spec.ts, sdk-spec.spec.ts, consumer-literals.spec.ts, operation-contracts.spec.ts
 ├── scripts/           codegen.ts, spec.ts, generate-claimtree-vectors.ts
 └── src/
     ├── index.ts
@@ -91,8 +96,8 @@ projects/sdk/
     ├── operations.ts  Operation constants, OPERATIONS, operation types
     ├── errors.ts      SdkError, lookup table, matcher, classifier
     ├── campaigns/     decode.ts, view.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
-    ├── chain/         clients.ts, bytes.ts, selectors.ts, clock.ts, indexer.ts, reads.ts,
-    │                  failure-log.ts, fees.ts, vault.ts, verify.ts
+    ├── chain/         clients.ts, bytes.ts, concurrency.ts, selectors.ts, clock.ts, indexer.ts,
+    │                  pages.ts, reads.ts, retry.ts, failure-log.ts, fees.ts, vault.ts, verify.ts
     ├── claim-tree/    tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts, indexer/
     ├── transactions/  submit.ts, create.ts, register.ts, pledge.ts, refund.ts, claim.ts,
     │                  delete.ts, cleanup.ts, confirmation.ts, write-log.ts, index.ts
@@ -136,7 +141,7 @@ Enforced by `import/no-restricted-paths` (TypeScript resolver):
 - **Frontend:** `lib`, `components`, and `utils` never import `features`; cross-feature imports go through `features/<domain>/index.ts`.
 - **SDK:** `src/generated/` enters only through `chain/clients.ts`, `src/codes.ts`, and `src/errors.ts`. Layering: `events` & `codes` → `operations` / `errors` → `runtime` → `chain` → `claim-tree` & `campaigns` → `transactions`. `src/` never imports `spec/`. The one inversion is the session-cache reset registry: feature caches register a reset with `runtime`, which never imports them.
 - **CLI:** `app → commands → auth`, with `src/options.ts` below all three.
-- **Backend:** `auth`, `profiles`, and `uploads` never import `app.ts`.
+- **Backend:** `auth`, `moderation`, `profiles`, and `uploads` never import `app.ts`.
 - **Contracts:** `smart_contracts/` never imports `deploy`, `scripts`, or `test`.
 - **Cross-package:** import only package entry points or documented subpaths (`@kasakame/constants/source` in `.algo.ts` and release smoke; `@kasakame/utils/testing` in tests; `@kasakame/utils/localnet/network` in deploy and deploy tests); `@kasakame/*/src/*` and `@kasakame/*/dist/*` are blocked.
 
@@ -170,7 +175,7 @@ Non-obvious overrides and pinned choices:
 | --- | --- |
 | `contracts` `.algo.ts` | Outside Unicorn (AVM lacks JS stdlib); `max-lines`/`max-statements` off (ABI + bytecode size constrain methods). `ClaimsVault.packBox` keeps an inline `max-params` exception because a struct parameter adds 51 ops to `credit` and breaks the cap-scale guard. |
 | `contracts` simulator specs | Relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` for `algorand-typescript-testing` proxies. |
-| `sdk` | `src/errors.ts` carries a `max-lines` exception; `claim-tree.vectors.ts` disables `max-lines` (committed data). |
+| `sdk` | `src/errors.ts`, `src/operations.ts`, `spec/declarations.ts`, and `claim-tree.vectors.ts` carry `max-lines` exceptions (taxonomy, operation registry, spec table, committed data). |
 | Tests (`*.spec.ts(x)`) | `no-magic-numbers`, `no-empty-function`, and size budgets off; `@typescript-eslint/no-unsafe-type-assertion` and `@vitest/eslint-plugin` (pinned to 1.5.x until TypeScript 6) stay on. |
 | `unicorn` | Pinned to v60 until ESLint 10 allows v80; `no-null`, `prefer-module`, `prefer-ternary` off. |
 | `no-console` | Enabled in frontend, SDK, and backend `src/` (only `frontend/src/lib/log.ts` exempt); CLI, scripts, and tests exempt. |

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { coverBytes, keypair, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, resetUploadState, token } from '../test-fixtures.ts'
+import { blockAddress } from './abuse.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const PNG_BYTES = await coverBytes()
@@ -15,13 +16,12 @@ describe('POST /uploads', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
-    await pool().query('DELETE FROM upload_quotas')
+    await resetUploadState()
   })
 
   it('pins an image and returns the CID', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
-    const seen: { url: unknown; init: { method?: unknown; headers?: unknown; body?: unknown } }[] = []
+    const seen: { url: unknown; init: { method?: unknown; headers?: unknown; body?: unknown; signal?: unknown } }[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn((url: unknown, init: { method?: unknown; headers?: unknown; body?: unknown }) => {
@@ -43,6 +43,7 @@ describe('POST /uploads', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://api.pinata.cloud/pinning/pinFileToIPFS')
     expect(seen[0]?.init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer test-jwt' } })
+    expect(seen[0]?.init.signal).toBeInstanceOf(AbortSignal)
     assert(seen[0]?.init.body instanceof FormData)
     const file = seen[0].init.body.get('file')
     assert(file instanceof File)
@@ -72,6 +73,33 @@ describe('POST /uploads', () => {
     await app.inject({ method: 'POST', url: `/uploads?filename=${'a'.repeat(10_000)}`, headers, payload: PNG_BYTES })
 
     expect(names).toStrictEqual(['Kyogre.webp', 'evil.webp', 'upload.webp', "Rayquaza's cover.webp", `${'a'.repeat(100)}.webp`])
+  })
+
+  it('rejects both upload routes for a blocked address', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await blockAddress(address, 'spam campaign')
+
+    const image = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+    const metadata = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { authorization: `Bearer ${auth}` },
+      payload: { name: 'Kyogre', description: 'spam' },
+    })
+
+    expect(image.statusCode).toBe(403)
+    expect(metadata.statusCode).toBe(403)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('rejects unauthenticated uploads', async () => {
@@ -182,6 +210,44 @@ describe('POST /uploads', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('rejects an exhausted wallet before decoding the image', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: Buffer.from('not an image'),
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns 429 when the processed cover no longer fits', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES - 1)
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('marks the address for the alert above the daily threshold', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk('QmTestCid')
@@ -229,5 +295,21 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(500)
+  })
+
+  it('rejects the placeholder PINATA_JWT', async () => {
+    vi.stubEnv('PINATA_JWT', 'change-me')
+    pinOk('QmTestCid')
+    const app = buildApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toStrictEqual({ error: 'upload failed' })
   })
 })

@@ -1,3 +1,5 @@
+import { logWarn } from '../../../lib/log'
+
 const STORAGE_PREFIX = 'kasakame.pendingRegistration'
 
 /** Context that scopes a pending registration to one network, deployment, and creator. */
@@ -18,6 +20,11 @@ function storageKey(scope: PendingRegistrationScope): string {
   return `${STORAGE_PREFIX}:${scope.network}:${scope.registryAppId.toString()}:${scope.address}`
 }
 
+function malformedEntry(): null {
+  logWarn('pending-registration-parse', new Error('Pending registration entry is malformed.'))
+  return null
+}
+
 /**
  * Read the pending create-registration entry for this scope.
  *
@@ -25,16 +32,23 @@ function storageKey(scope: PendingRegistrationScope): string {
  * @returns The pending entry, or null when absent or malformed.
  */
 export function loadPendingRegistration(scope: PendingRegistrationScope): PendingRegistration | null {
+  let raw: string | null
   try {
-    const raw = localStorage.getItem(storageKey(scope))
-    if (raw === null) return null
+    raw = localStorage.getItem(storageKey(scope))
+  } catch (error) {
+    logWarn('pending-registration-load', error)
+    return null
+  }
+  if (raw === null) return null
+  try {
     const stored: unknown = JSON.parse(raw)
-    if (typeof stored !== 'object' || stored === null) return null
+    if (typeof stored !== 'object' || stored === null) return malformedEntry()
     const { appId } = stored as { appId?: unknown }
-    if (typeof appId !== 'string') return null
+    if (typeof appId !== 'string') return malformedEntry()
     const id = BigInt(appId)
-    return id > 0n ? { appId: id } : null
-  } catch {
+    return id > 0n ? { appId: id } : malformedEntry()
+  } catch (error) {
+    logWarn('pending-registration-parse', error)
     return null
   }
 }
@@ -50,8 +64,9 @@ export function savePendingRegistration(scope: PendingRegistrationScope, appId: 
   try {
     localStorage.setItem(storageKey(scope), JSON.stringify({ appId: appId.toString() }))
     return true
-  } catch {
+  } catch (error) {
     // Storage can be unavailable; the in-memory retry still works.
+    logWarn('pending-registration-save', error)
     return false
   }
 }
@@ -66,8 +81,9 @@ export function clearPendingRegistration(scope: PendingRegistrationScope): boole
   try {
     localStorage.removeItem(storageKey(scope))
     return true
-  } catch {
+  } catch (error) {
     // Storage can be unavailable; ignore it.
+    logWarn('pending-registration-clear', error)
     return false
   }
 }

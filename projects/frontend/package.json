@@ -41,7 +41,7 @@
     "eslint-plugin-tailwindcss": "^4.4.0",
     "eslint-plugin-testing-library": "^7.16.3",
     "eslint-plugin-unicorn": "^60.0.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
     "prettier-plugin-jsdoc": "^1.8.1",
@@ -56,7 +56,7 @@
   "dependencies": {
     "@algorandfoundation/algokit-utils": "^9.2.3",
     "@kasakame/constants": "file:../constants",
-    "@kasakame/sdk": "^0.4.0",
+    "@kasakame/sdk": "^0.5.0",
     "@perawallet/use-wallet-pera": "^1.0.0",
     "@txnlab/use-wallet": "^5.4.3",
     "@txnlab/use-wallet-defly": "^5.4.3",

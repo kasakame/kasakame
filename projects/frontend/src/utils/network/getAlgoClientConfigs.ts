@@ -73,6 +73,23 @@ export function getIndexerConfigFromViteEnvironment(): AlgoViteClientConfig {
 }
 
 /**
+ * Read the fallback indexer client configs from the Vite environment.
+ *
+ * @returns Fallback indexer configs in order; the primary port and token apply to each.
+ */
+export function getIndexerFallbackConfigsFromViteEnvironment(): AlgoViteClientConfig[] {
+  const env = appEnv()
+  const port = env.VITE_INDEXER_PORT ?? ''
+  const token = env.VITE_INDEXER_TOKEN ?? ''
+  const network = getAlgoNetworkFromViteEnvironment()
+  return (env.VITE_INDEXER_FALLBACK_SERVERS ?? '')
+    .split(',')
+    .map((server) => server.trim())
+    .filter((server) => server !== '')
+    .map((server) => ({ server, port, token, network }))
+}
+
+/**
  * Read the KMD client config from the Vite environment.
  *
  * @returns KMD client config.

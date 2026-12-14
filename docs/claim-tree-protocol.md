@@ -275,7 +275,7 @@ Worst case for pledge is `N = 2ᵏ−1` (maximal popcount); worst case for refun
 - **Pledge** (2 top-level app calls; prelude leaves ~1,000 ops): `ensureBudget(240·popcount(N) + 400)`. Measured takes: N=15 → 1; N=1,000 → 2; N=131,071 → 5; `2¹⁹ − 1` → 6.
 - **Spend (`cancelPledge`, `refund`, `Vault.refund`):** sized from the caller's path blob before `pathLen`/`popcount` run: `ensureBudget(250·⌊path.length/32⌋ + 700)` (`h = r + c + top`). The ABI router and guards leave ~600 of the 700 base ops. Measured takes: N=4, k=2 → 2; N=100, k=0 → 4; N=1,023, k=11 (h=18) → 7; `2¹⁹ − 1` (h=36), k=0 → 14.
 
-The SDK mirrors these formulas with zero pre-top-up headroom on spends (`ceil((250·h + 700 + 12) / 670)`), funding up to 15 takes while the contract requests at most 14 (14 takes + `payBack` + payment = 16 inner txns = `MaxInnerTransactions`). `FEE_CREDIT_EXTRA_MICRO_ALGOS` (1,000 µA) covers the first-touch Registry check. The `06-scale` ladder's N=1,023 rung (`h = 18`, 7 takes) proves ≥ 487 prelude ops survive (above the ~262 needed at cap).
+The SDK mirrors these formulas with zero pre-top-up headroom on spends (`ceil((250·h + 700 + 12) / 670)`) and sizes pledge takes on the net 670 after the ~1,000-op prelude (`ceil((240·popcount(N) + 400 + 10 − 1,000) / 670)`), which can fund one extra take over the measured count at some rungs (for example N=131,071); spends fund up to 15 takes while the contract requests at most 14 (14 takes + `payBack` + payment = 16 inner txns = `MaxInnerTransactions`). `FEE_CREDIT_EXTRA_MICRO_ALGOS` (1,000 µA) covers the first-touch Registry check. The `06-scale` ladder's N=1,023 rung (`h = 18`, 7 takes) proves ≥ 487 prelude ops survive (above the ~262 needed at cap).
 
 **Supported cap, footprint, and fees:** `Campaign.pledge` caps `N` at **524,287** (`2¹⁹ − 1`; argument ceiling `N ≤ 2³² − 1` is higher, bounded by `MaxInnerTransactions = 16`). See [`limits.md#supported-tree-size`](limits.md#supported-tree-size) for cap saturation and AVM shapes, [`limits.md#current-compiled-footprint`](limits.md#current-compiled-footprint) for bytecode sizes, and [`limits.md#current-transaction-fees`](limits.md#current-transaction-fees) for measured fee ranges.
 
@@ -342,8 +342,8 @@ Every proof the reference rejects (stale, forged, double, wrong amount/sender/`k
 | 31 | `credit` under another campaign's box | Registration-gated and pledge-paired; misattribution is self-harm under that campaign's cap | app checks |
 | 32 | `credit` after delete/settlement | Settled/deleted campaigns cannot emit `pledge`; `FAILED`/`CLAIMED` boxes reject `credit` | app checks + AVM |
 | 33 | Campaign registered with foreign vault | `register` checks campaign's `vault` global against Registry's bound vault | app checks |
-| 34 | Delisted campaign keeps taking pledges | `unregister` requires `Campaign.delete` immediately after (`NoOp` on both) | app checks + group shape |
-| 35 | Raw delete leaves registration behind | `Campaign.delete` requires preceding `Registry.unregister` (`unregister` no-ops if unregistered) | app checks + group shape |
+| 34 | Delisted campaign keeps taking pledges | `unregister` requires `Campaign.delete` immediately after (`NoOp` unregister, `DeleteApplication` campaign delete) | app checks + group shape |
+| 35 | Raw delete leaves registration behind | `Campaign.delete` requires preceding `Registry.unregister` (`unregister` skips state changes if unregistered but still requires the paired delete) | app checks + group shape |
 | 36 | `ClearState` paired-call bypass | Paired calls assert `NoOp` on-completion | app checks + AVM |
 | 37 | Custom clear-state program | `register` hashes `sha256(itob(approval.length) ‖ approval ‖ clear)` | SHA + app checks |
 | 38 | Inner-call pollution (`[pay, pledge, credit]` inside an app) | Top-level caller guard (`Global.callerApplicationId == 0`) rejects inner groups before a leaf appends | app checks |

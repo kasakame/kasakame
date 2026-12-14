@@ -1,2 +1,4 @@
-export { default as Profile } from './Profile'
-export { default as Settings } from './Settings'
+import { lazy } from 'react'
+
+export const Profile = lazy(() => import('./Profile'))
+export const Settings = lazy(() => import('./Settings'))

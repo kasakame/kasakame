@@ -1,5 +1,4 @@
 import type * as Sdk from '@kasakame/sdk'
-import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -8,7 +7,7 @@ import type { FakeContext } from './test-fixtures.js'
 import { VAULT_CLAIMED, VAULT_OPEN, WALLET, commandContext, commandContextWithoutAppId, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBoxOrUndefined: vi.fn<(...args: unknown[]) => unknown>(),
   releaseClaimed: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
@@ -28,7 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_CLAIMED))
+  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_CLAIMED))
   sdkMocks.releaseClaimed.mockResolvedValue({ txIds: ['RELEASETX'], confirmedRound: 99n })
 })
 
@@ -38,7 +37,7 @@ afterEach(() => {
 
 describe('runReleaseClaimed', () => {
   it('releases a claimed campaign box in one session', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_CLAIMED, { paidOut: 2_000_000n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_CLAIMED, { paidOut: 2_000_000n }))
 
     expect(await runReleaseClaimed(ctx({ command: 'release-claimed' }))).toBe(0)
 
@@ -58,7 +57,7 @@ describe('runReleaseClaimed', () => {
   })
 
   it('reports a missing box without opening the wallet', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(undefined)
 
     expect(await runReleaseClaimed(ctx({ command: 'release-claimed' }))).toBe(0)
 
@@ -67,13 +66,13 @@ describe('runReleaseClaimed', () => {
   })
 
   it('propagates other vault box failures', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('offline'))
+    sdkMocks.fetchVaultBoxOrUndefined.mockRejectedValue(new Error('offline'))
 
     await expect(runReleaseClaimed(ctx({ command: 'release-claimed' }))).rejects.toThrow('offline')
   })
 
   it('rejects a box that is not claimed before opening the wallet', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
 
     await expect(runReleaseClaimed(ctx({ command: 'release-claimed' }))).rejects.toThrow(
       "Campaign 1 is not claimed; only a claimed campaign's vault box can be released",

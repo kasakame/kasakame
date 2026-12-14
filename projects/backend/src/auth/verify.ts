@@ -1,25 +1,12 @@
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
-import nacl from 'tweetnacl'
 import { pool } from '../db.ts'
+import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
-import { base64ToBytes, consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
+import { consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
 import { appDomain, appUri } from './config.ts'
+import { verifyEd25519 } from './ed25519.ts'
 import { issueSessionToken } from './token.ts'
-
-/**
- * Concat two byte arrays (tweetnacl works on plain Uint8Arrays in every realm).
- *
- * @param first First bytes.
- * @param second Second bytes.
- * @returns Concatenated bytes.
- */
-function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
-  const out = new Uint8Array(first.length + second.length)
-  out.set(first)
-  out.set(second, first.length)
-  return out
-}
 
 /**
  * SHA-256 digest (ARC-60 signing input hashing).
@@ -27,7 +14,7 @@ function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
  * @param bytes Input bytes.
  * @returns The 32-byte digest.
  */
-function sha256(bytes: Uint8Array): Uint8Array {
+function sha256(bytes: Uint8Array): Buffer {
   return createHash('sha256').update(bytes).digest()
 }
 
@@ -45,34 +32,31 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
   try {
     siwa = JSON.parse(data) as unknown
   } catch {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   if (!isRecord(siwa)) {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   const { domain, uri, account_address, type, version, nonce } = siwa
   if (typeof nonce !== 'string' || nonce === '') {
-    throw new Error('malformed SIWA request')
+    throw new ValidationError('malformed SIWA request')
   }
   if (domain !== appDomain() || uri !== appUri() || account_address !== address || type !== 'ed25519' || version !== '1') {
-    throw new Error('SIWA request is not bound to this deployment')
+    throw new ValidationError('SIWA request is not bound to this deployment')
   }
   // ARC-60 binds the domain via the authenticator data's leading hash; trailing fields are allowed, so only the prefix is compared.
-  const authenticatorBytes = base64ToBytes(authenticatorData)
+  const authenticatorBytes = Buffer.from(authenticatorData, 'base64')
   const domainHash = sha256(new TextEncoder().encode(appDomain()))
-  if (
-    authenticatorBytes.length < domainHash.length ||
-    !Buffer.from(authenticatorBytes.subarray(0, domainHash.length)).equals(Buffer.from(domainHash))
-  ) {
-    throw new Error('signature is not bound to this deployment')
+  if (authenticatorBytes.length < domainHash.length || !authenticatorBytes.subarray(0, domainHash.length).equals(domainHash)) {
+    throw new ValidationError('signature is not bound to this deployment')
   }
-  const valid = nacl.sign.detached.verify(
-    concatBytes(sha256(new TextEncoder().encode(data)), sha256(base64ToBytes(authenticatorData))),
-    base64ToBytes(signature),
+  const valid = verifyEd25519(
+    Buffer.concat([sha256(new TextEncoder().encode(data)), sha256(authenticatorBytes)]),
+    Buffer.from(signature, 'base64'),
     algosdk.decodeAddress(address).publicKey,
   )
   if (!valid) {
-    throw new Error('invalid signature')
+    throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address)
   return issueSessionToken(address)
@@ -88,7 +72,7 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
 async function verifyTransactionChallenge(address: string, signedTxn: string): Promise<string> {
   const { txn, sig } = decodeLoginPayment(signedTxn)
   if (txn.sender.toString() !== address) {
-    throw new Error('transaction is not from the claimed address')
+    throw new ValidationError('transaction is not from the claimed address')
   }
   const note = Buffer.from(txn.note).toString('utf8')
   const domain = appDomain()
@@ -99,11 +83,11 @@ async function verifyTransactionChallenge(address: string, signedTxn: string): P
   ).rows.map((row) => row.nonce)
   const nonce = live.find((candidate) => note === loginNote(domain, candidate))
   if (nonce === undefined) {
-    throw new Error('invalid or expired challenge')
+    throw new ValidationError('invalid or expired challenge')
   }
-  const valid = nacl.sign.detached.verify(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)
+  const valid = verifyEd25519(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)
   if (!valid) {
-    throw new Error('invalid signature')
+    throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address)
   return issueSessionToken(address)

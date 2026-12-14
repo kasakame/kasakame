@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from './CampaignImage'
@@ -12,7 +13,7 @@ interface CampaignCardProps {
 
 const PERCENT = 100
 
-const CampaignCard = ({ campaign, nowSeconds, onSelect }: CampaignCardProps) => {
+const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect }: CampaignCardProps) {
   const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const pledgeLine =
     campaign.myPledgeMicroAlgos !== undefined && campaign.myPledgeMicroAlgos > 0n
@@ -73,6 +74,6 @@ const CampaignCard = ({ campaign, nowSeconds, onSelect }: CampaignCardProps) => 
       <p className={`mt-3 mb-0 text-sm font-semibold text-teal-dark${pledgeLine === null ? ' invisible' : ''}`}>{pledgeLine ?? ' '}</p>
     </button>
   )
-}
+})
 
 export default CampaignCard

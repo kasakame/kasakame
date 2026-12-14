@@ -32,8 +32,46 @@ describe('tree cache', () => {
     await fetchPledges(CAMPAIGN, VAULT)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(1)
     expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(1)
-    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'calls', key: '42' })
-    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'block', key: '100' })
+    expect(debug).toHaveBeenCalledWith('tree.cache.hit', { kind: 'pledges', key: `${CAMPAIGN.toString()}:${VAULT}` })
+  })
+
+  it('keys parsed pledges by campaign and vault address', async () => {
+    mockSuccessfulReplay()
+    await fetchPledges(CAMPAIGN, VAULT)
+
+    // A different vault address misses the parsed-pledge memo and re-runs pairing against the new receiver.
+    await expect(fetchPledges(CAMPAIGN, BACKER_A)).rejects.toThrow('has no paired payment')
+    expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(1)
+    expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns a fresh pledge array so callers cannot poison the memo', async () => {
+    mockSuccessfulReplay()
+
+    const first = await fetchPledges(CAMPAIGN, VAULT)
+    first.length = 0
+    const second = await fetchPledges(CAMPAIGN, VAULT)
+
+    expect(second).toHaveLength(1)
+  })
+
+  it('reuses parsed pledges across more than 32 rounds', async () => {
+    const rounds = Array.from({ length: 40 }, (_, index) => 100n + BigInt(index))
+    const calls = rounds.map((round) =>
+      pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, round, { group: GROUP }),
+    )
+    const blocks = new Map<bigint, unknown[]>()
+    for (const [index, round] of rounds.entries()) {
+      blocks.set(round, [payA, calls[index]])
+    }
+    indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [calls]]])))
+    indexerMock.lookupBlock.mockImplementation(blockMock(blocks))
+
+    await fetchPledges(CAMPAIGN, VAULT)
+    await fetchPledges(CAMPAIGN, VAULT)
+
+    expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(1)
+    expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(rounds.length)
   })
 
   it('refetches after clearTreeCache and logs the cleared entries', async () => {
@@ -46,6 +84,7 @@ describe('tree cache', () => {
     await fetchPledges(CAMPAIGN, VAULT)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(2)
     expect(indexerMock.lookupBlock).toHaveBeenCalledTimes(2)
+    expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'pledges', key: `${CAMPAIGN.toString()}:${VAULT}`, reason: 'cleared' })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'calls', key: '42', reason: 'cleared' })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'block', key: '100', reason: 'cleared' })
   })
@@ -66,6 +105,11 @@ describe('tree cache', () => {
     const pledges = await fetchPledges(CAMPAIGN, VAULT)
     expect(pledges).toHaveLength(1)
     expect(indexerMock.searchForTransactions).toHaveBeenCalledTimes(2)
+    expect(debug).toHaveBeenCalledWith('tree.cache.evict', {
+      kind: 'pledges',
+      key: `${CAMPAIGN.toString()}:${VAULT}`,
+      reason: 'load-failed',
+    })
     expect(debug).toHaveBeenCalledWith('tree.cache.evict', { kind: 'calls', key: '42', reason: 'load-failed' })
   })
 

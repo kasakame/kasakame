@@ -9,14 +9,14 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Contracts offline | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm test` / `npm run test:coverage` | Node only (`algorand-typescript-testing` + Vitest) |
 | Contracts size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run build && npm run test:size` | Compiled ARC-56 bytecode; pins `test/utils/contract-budgets.ts` |
 | Contracts cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | LocalNet + build; opt-in profiler against `test/utils/contract-opcodes.json` |
-| Contracts LocalNet | `test/00`–`08` (93 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
+| Contracts LocalNet | `test/00`–`08` (81 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
 | Contracts cap scale | `test/99-cap-{failed,claimed}.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); skip locally |
 | SDK offline | `src/**/*.spec.ts`, `spec/*.spec.ts` | `npm run test:coverage && npm run spec:check && npm run test:pack` | Node only; checks `sdk-spec.yaml`, vectors, consumer literals, tarball |
 | SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
 | CLI offline | `src/**/*.spec.ts` | `npm run test:coverage && npm run build && npm run test:pack` | Node only (mocked SDK & WalletConnect) |
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
-| Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:localnet` |
-| Backend | `src/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
+| Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
+| Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
 
@@ -31,14 +31,14 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 | `contracts` | `smart_contracts/**/*.algo.ts`, `deploy/**/*.ts`, `scripts/**/*.ts` | Specs/tests, `artifacts/`, `deploy/index.ts` |
 | `sdk` | `src/**/*.ts` | `src/generated/`, fixtures, `src/test/**`, specs, `test/**` |
 | `cli` | `src/**/*.ts` | Bin entry, command fixtures, specs |
-| `frontend` | `src/**/*.{ts,tsx}` | `App.tsx`, `main.tsx`, `vite-env.d.ts`, `interfaces/network.ts`, `src/test/**`, `scripts/**`, specs |
+| `frontend` | `src/**/*.{ts,tsx}` | `App.tsx`, `main.tsx`, `vite-env.d.ts`, `interfaces/network.ts`, `features/account/index.ts`, `features/campaigns/index.ts`, `src/test/**`, `scripts/**`, specs |
 | `backend` | `src/**/*.ts` | `src/index.ts`, `scripts/**`, fixtures, specs |
 
 ## Compiled-contract analysis
 
 `npm run build` passes `--treat-warnings-as-errors` to `algokit compile ts`, so `compile-contracts` fails on any Puya compiler warning (ignored `debugger`/class declarations, duplicate completion actions, missing `super.approvalProgram()`).
 
-`algokit task analyze` (Tealer 0.1.2) remains a local review aid only: its 56 findings across the eight artifacts come from four stateless-only detectors and `ensureBudget`/ARC-4 router false positives; `audit-teal` excludes those detectors and reports 0 findings.
+`algokit task analyze` (Tealer 0.1.2) remains a local review aid only: its 56 findings across the six artifacts come from four stateless-only detectors and `ensureBudget`/ARC-4 router false positives; `audit-teal` excludes those detectors and reports 0 findings.
 
 ## Test file naming
 

@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_INDEXER_TOKEN: string
   readonly VITE_INDEXER_SERVER: string
   readonly VITE_INDEXER_PORT: string
+  readonly VITE_INDEXER_FALLBACK_SERVERS: string
 
   readonly VITE_KMD_TOKEN: string
   readonly VITE_KMD_SERVER: string
@@ -17,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_KMD_WALLET: string
 
   readonly VITE_BACKEND_URL: string
+
+  readonly VITE_IPFS_GATEWAY?: string
 
   readonly VITE_LOG_LEVEL?: string
 }

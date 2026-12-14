@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import type { CoverResult, ProcessedCover } from './cover.ts'
-import { coverFilename, processCover } from './cover.ts'
+import { coverFilename, processCover, validateCoverMetadata } from './cover.ts'
 
 async function png(width = 4, height = 2): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: '#f00' } })
@@ -20,6 +20,28 @@ function cover(result: CoverResult): ProcessedCover {
   if (!result.ok) throw new Error(result.message)
   return result.image
 }
+
+describe('validateCoverMetadata', () => {
+  it('accepts matching dimensions and format', () => {
+    expect(validateCoverMetadata('png', { format: 'png', width: 4, height: 2 })).toBeNull()
+  })
+
+  it('rejects a format mismatch', () => {
+    expect(validateCoverMetadata('png', { format: 'jpeg', width: 4, height: 2 })).toBe('The cover image could not be read.')
+  })
+
+  it('rejects missing or non-positive dimensions', () => {
+    expect(validateCoverMetadata('png', { format: 'png', height: 2 })).toBe('The cover image could not be read.')
+    expect(validateCoverMetadata('png', { format: 'png', width: 4 })).toBe('The cover image could not be read.')
+    expect(validateCoverMetadata('png', { format: 'png', width: 0, height: 2 })).toBe('The cover image could not be read.')
+    expect(validateCoverMetadata('png', { format: 'png', width: 4, height: -1 })).toBe('The cover image could not be read.')
+  })
+
+  it('rejects oversized dimensions', () => {
+    expect(validateCoverMetadata('png', { format: 'png', width: 4097, height: 1 })).toBe('Covers must be at most 4096 pixels per side.')
+    expect(validateCoverMetadata('png', { format: 'png', width: 1, height: 4097 })).toBe('Covers must be at most 4096 pixels per side.')
+  })
+})
 
 describe('processCover', () => {
   it('re-encodes a PNG to WebP without metadata', async () => {

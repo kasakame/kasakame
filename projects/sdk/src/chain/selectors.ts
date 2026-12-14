@@ -1,4 +1,20 @@
 // ARC-4 selectors of the methods the SDK replays from indexer history and routes on; `selectors.spec.ts` recomputes them from the generated clients' ARC-56 specs.
+import { bytesToHex } from 'algosdk'
+
+// ARC-4 selectors are 4 bytes.
+const SELECTOR_BYTES = 4
+
+/**
+ * The ARC-4 selector at the head of an app call's arguments.
+ *
+ * @param args Application args, selector first.
+ * @returns The selector hex, or undefined when absent.
+ */
+export function selectorOf(args: Uint8Array[] | undefined): string | undefined {
+  const first = args?.[0]
+  if (first === undefined || first.length < SELECTOR_BYTES) return undefined
+  return bytesToHex(first.subarray(0, SELECTOR_BYTES))
+}
 
 /** Campaign `pledge(pay,byte[])void` selector. */
 export const SELECTOR_PLEDGE = 'a4030bd2'

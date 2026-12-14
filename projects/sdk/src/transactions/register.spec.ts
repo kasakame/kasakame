@@ -29,7 +29,7 @@ beforeEach(() => {
 
 describe('registerCampaign', () => {
   it('registrationBox encodes the app id big-endian after the prefix', () => {
-    expect(registrationBox(0x0102030405060708n)).toStrictEqual([
+    expect(registrationBox(0x0102030405060708n, 1_001n)).toStrictEqual([
       {
         appId: 1001n,
         name: new Uint8Array([REGISTRY_BOX_PREFIX.charCodeAt(0), 1, 2, 3, 4, 5, 6, 7, 8]),

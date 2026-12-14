@@ -1,5 +1,4 @@
 import type * as Sdk from '@kasakame/sdk'
-import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -20,7 +19,7 @@ const sdkMocks = vi.hoisted(() => ({
   fetchCampaignHeader: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
   campaignStatus: vi.fn<(...args: unknown[]) => unknown>(),
-  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBoxOrUndefined: vi.fn<(...args: unknown[]) => unknown>(),
   settleOpen: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
@@ -43,7 +42,7 @@ beforeEach(() => {
   sdkMocks.fetchCampaignHeader.mockResolvedValue(HEADER)
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.campaignStatus.mockReturnValue('failed')
-  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_OPEN))
+  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
   sdkMocks.settleOpen.mockResolvedValue({ txIds: ['SETTLETX'], confirmedRound: 99n })
 })
 
@@ -90,32 +89,32 @@ describe('runSettleOpen', () => {
     sdkMocks.campaignStatus.mockReturnValue('open')
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 is still open; there is nothing to settle')
-    expect(sdkMocks.fetchVaultBox).not.toHaveBeenCalled()
+    expect(sdkMocks.fetchVaultBoxOrUndefined).not.toHaveBeenCalled()
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('rejects a campaign without a vault box', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(undefined)
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 has no vault box; there is nothing to settle')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('propagates other vault box failures', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('offline'))
+    sdkMocks.fetchVaultBoxOrUndefined.mockRejectedValue(new Error('offline'))
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('offline')
   })
 
   it('rejects a box that is already settled', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED))
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 is already settled; backers can refund it')
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
   it('rejects a box that is not open', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_CLAIMED))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_CLAIMED))
 
     await expect(runSettleOpen(ctx({ command: 'settle-open' }))).rejects.toThrow('Campaign 1 was not failed; there is nothing to settle')
     expect(lastContext.session).not.toHaveBeenCalled()

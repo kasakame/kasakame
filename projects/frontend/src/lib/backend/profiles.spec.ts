@@ -1,9 +1,25 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
-import { clearSettingsCache } from './accountCache'
+import type * as Log from '../log'
+import { logError } from '../log'
+import { clearProfileCache, clearSettingsCache } from './accountCache'
 import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
 import { fetchMyProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
+
+const logErrorMock = vi.mocked(logError)
+
+vi.mock('../log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logError: vi.fn<typeof logError>(),
+  }
+})
+
+beforeEach(() => {
+  logErrorMock.mockClear()
+})
 
 function profileInput(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return {
@@ -45,6 +61,7 @@ function notOkJson(status: number): { ok: boolean; status: number; json: () => P
 describe('fetchMyProfile', () => {
   afterEach(() => {
     clearSession()
+    clearProfileCache()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
@@ -105,6 +122,39 @@ describe('fetchMyProfile', () => {
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toBeNull()
   })
 
+  it('caches profiles per address and clears one address', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
+
+    const first = await fetchMyProfile(input)
+    await expect(fetchMyProfile(input)).resolves.toStrictEqual(first)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    clearProfileCache('ADDRESS')
+    fetchMock.mockResolvedValueOnce(okJson({ display_name: 'Changed' }))
+    await expect(fetchMyProfile(input)).resolves.toMatchObject({ display_name: 'Changed' })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('caches a missing profile', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'a' }))
+      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(notOkJson(404))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
+
+    await expect(fetchMyProfile(input)).resolves.toBeNull()
+    await expect(fetchMyProfile(input)).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('rejects malformed and unreachable loads', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
@@ -137,6 +187,7 @@ describe('fetchMyProfile', () => {
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
       'Could not load the profile',
     )
+    expect(logErrorMock).toHaveBeenLastCalledWith('profile-load', expect.any(Error))
   })
 
   it('reports a wallet rejection instead of a network failure', async () => {
@@ -296,6 +347,7 @@ describe('saveProfile', () => {
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(saveProfile(profileInput())).rejects.toThrow('Is the backend reachable?')
+    expect(logErrorMock).toHaveBeenLastCalledWith('profile-save', expect.any(Error))
   })
 
   it('reports a wallet rejection when the sign-in is rejected', async () => {
@@ -434,6 +486,7 @@ describe('fetchSettings', () => {
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
       'Could not load settings',
     )
+    expect(logErrorMock).toHaveBeenLastCalledWith('settings-load', expect.any(Error))
   })
   it('reports a wallet rejection instead of a network failure', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
@@ -533,6 +586,7 @@ describe('saveSettings', () => {
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Is the backend reachable?')
+    expect(logErrorMock).toHaveBeenLastCalledWith('settings-save', expect.any(Error))
   })
 
   it('throws on a malformed save response', async () => {

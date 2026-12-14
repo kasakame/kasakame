@@ -1,11 +1,30 @@
 import { ScopeType } from '@txnlab/use-wallet'
 import algosdk from 'algosdk'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
 import { required } from '../../test/required'
 import { TRANSACTION_FALLBACK_NOTICE } from '../errors'
+import type * as Log from '../log'
+import { logDebug, logError } from '../log'
 import type { SignIn, SignTxn } from './auth'
 import { adaptSignData, adaptSignTransaction, clearSession, ensureSession, signInWithTransaction } from './auth'
+
+const logDebugMock = vi.mocked(logDebug)
+const logErrorMock = vi.mocked(logError)
+
+vi.mock('../log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logDebug: vi.fn<typeof logDebug>(),
+    logError: vi.fn<typeof logError>(),
+  }
+})
+
+beforeEach(() => {
+  logDebugMock.mockClear()
+  logErrorMock.mockClear()
+})
 
 const { algodParamsMock } = vi.hoisted(() => ({ algodParamsMock: vi.fn<() => Promise<algosdk.SuggestedParams>>() }))
 
@@ -59,6 +78,30 @@ describe('ensureSession', () => {
       .mockResolvedValueOnce(okJson({ nonce: 'n' }))
       .mockResolvedValueOnce(okJson({ token }))
   }
+
+  it('logs a sign-in request failure with the operation and original error', async () => {
+    const failure = new Error('offline')
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(failure))
+
+    const rejection = await ensureSession(sessionInput()).catch((error: unknown) => error)
+    expect(rejection).toHaveProperty('message', 'Could not start the upload. Is the backend reachable?')
+    expect(rejection).toHaveProperty('cause', failure)
+    expect(logErrorMock).toHaveBeenCalledWith('auth-challenge', failure, { path: '/auth/challenge', status: 0 })
+    expect(logDebugMock).toHaveBeenCalledWith('auth-sign-in', expect.any(Error))
+    expect(logDebugMock.mock.calls[0]?.[1]).toHaveProperty('cause', failure)
+  })
+
+  it('logs a failed signature verification with the auth-verify operation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce(okJson({ nonce: 'n' }))
+        .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve(null) }),
+    )
+
+    await expect(ensureSession(sessionInput())).rejects.toThrow('Sign-in failed')
+    expect(logErrorMock).toHaveBeenCalledWith('auth-verify', expect.any(Error), { path: '/auth/verify', status: 400 })
+  })
 
   it('reuses the token for the same address without signing again', async () => {
     const sign = vi.fn<SignIn['sign']>().mockResolvedValue({ signature: new Uint8Array([1]), authenticatorData: new Uint8Array([2]) })
@@ -422,6 +465,7 @@ describe('signInWithTransaction', () => {
     expect(unsigned.sender.toString()).toBe(txnAddress)
     expect(unsigned.payment?.receiver.toString()).toBe(txnAddress)
     expect(unsigned.payment?.amount).toBe(BigInt(0))
+    expect(unsigned.fee).toBe(BigInt(0))
     expect(Buffer.from(unsigned.note).toString('utf8')).toBe(`kasakame login ${location.host} abc123`)
 
     const { calls } = fetchMock.mock
@@ -462,6 +506,7 @@ describe('signInWithTransaction', () => {
         getParams: () => Promise.resolve(fakeParams()),
       }),
     ).rejects.toThrow('Sign-in failed')
+    expect(logErrorMock).toHaveBeenCalledWith('auth-verify-txn', expect.any(Error), { path: '/auth/verify-txn', status: 400 })
   })
 
   it('reads live params by default', async () => {

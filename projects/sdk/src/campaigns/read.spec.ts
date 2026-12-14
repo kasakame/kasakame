@@ -76,6 +76,29 @@ function registrationBoxName(appId: bigint): Uint8Array {
   return name
 }
 
+/**
+ * Ascending campaign app ids for a list fixture.
+ *
+ * @param count How many ids to generate.
+ * @returns The ids.
+ */
+function registeredIds(count: number): bigint[] {
+  return Array.from({ length: count }, (_, index) => 100n + BigInt(index))
+}
+
+/**
+ * Point the Registry box and lookup mocks at the given campaign ids.
+ *
+ * @param ids Registered ids.
+ * @param app Campaign fixture for one id; defaults to an open campaign.
+ */
+function mockRegistry(ids: readonly bigint[], app: (id: bigint) => algosdk.indexerModels.Application = (id) => campaignApp({ id })): void {
+  indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+    boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
+  )
+  indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: app(id) }))
+}
+
 beforeEach(() => {
   clearCachedCampaigns()
   campaignBoxValueMock.mockResolvedValue(undefined)
@@ -89,6 +112,17 @@ describe('cached base list', () => {
 
     await listCampaigns()
     expect(getCachedCampaigns()?.campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
+  })
+
+  it('keeps the viewer pledge out of the shared cache', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    indexerMock.searchForApplications.mockImplementation(() => searchBuilder(() => [campaignApp({ id: CAMPAIGN_ID })]))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const result = await listCampaigns('ADDRESS')
+
+    expect(result.campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(getCachedCampaigns()?.campaigns[0]?.myPledgeMicroAlgos).toBeUndefined()
   })
 
   it('clears the cached list', async () => {
@@ -132,8 +166,9 @@ describe('listCampaigns', () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
 
-    const { campaigns } = await listCampaigns()
+    const { campaigns, truncated } = await listCampaigns()
     expect(campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
+    expect(truncated).toBe(false)
     expect(indexerMock.searchForApplications).not.toHaveBeenCalled()
   })
 
@@ -152,6 +187,38 @@ describe('listCampaigns', () => {
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
 
     expect((await listCampaigns()).campaigns).toStrictEqual([])
+  })
+
+  it('attaches the viewer pledge to live registered campaigns', async () => {
+    indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const { campaigns } = await listCampaigns('ADDRESS')
+
+    expect(campaigns[0]?.myPledgeMicroAlgos).toBe(250_000n)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
+  })
+
+  it('does not replay pledges for deleted campaigns in a viewer list', async () => {
+    const deleted = new algosdk.indexerModels.Application({
+      id: OTHER_CAMPAIGN_ID,
+      deleted: true,
+      params: new algosdk.indexerModels.ApplicationParams({
+        approvalProgram: new Uint8Array(),
+        clearStateProgram: new Uint8Array(),
+      }),
+    })
+    indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+      boxSearchBuilder(() => [{ name: registrationBoxName(OTHER_CAMPAIGN_ID) }]),
+    )
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const { campaigns } = await listCampaigns('ADDRESS')
+
+    expect(campaigns).toStrictEqual([])
+    expect(loadMyLeavesMock).not.toHaveBeenCalled()
   })
 
   it('keeps readable campaigns when one registered lookup fails', async () => {
@@ -284,6 +351,255 @@ describe('listCampaigns', () => {
     expect(campaigns[0]?.status).toBe('failed')
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
+
+  it('caps the unfiltered scan after ten pages', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    let pages = 0
+    indexerMock.searchForApplications.mockImplementation(() => {
+      const builder = {
+        limit: () => builder,
+        nextToken: () => builder,
+        do: () => {
+          pages += 1
+          return Promise.resolve({ applications: [], nextToken: String(pages) })
+        },
+      }
+      return builder
+    })
+
+    const { truncated } = await listCampaigns()
+
+    expect(pages).toBe(10)
+    expect(truncated).toBe(true)
+  })
+
+  it('bounds registered lookups to sixteen in flight', async () => {
+    const ids = Array.from({ length: 40 }, (_, index) => 100n + BigInt(index))
+    indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+      boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
+    )
+    let inFlight = 0
+    let peak = 0
+    indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
+      includeAll: () => ({
+        do: async () => {
+          inFlight += 1
+          peak = Math.max(peak, inFlight)
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0)
+          })
+          inFlight -= 1
+          return { application: campaignApp({ id }) }
+        },
+      }),
+    }))
+
+    const { campaigns } = await listCampaigns()
+
+    expect(campaigns).toHaveLength(ids.length)
+    expect(peak).toBeLessThanOrEqual(16)
+  })
+
+  it('retries a rate-limited registered read with backoff', async () => {
+    const { error } = loggerMock
+    setSdkLogger(loggerMock)
+    vi.useFakeTimers()
+    try {
+      indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
+      let attempts = 0
+      indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
+        includeAll: () => ({
+          do: () => {
+            attempts += 1
+            if (attempts === 1) {
+              // Mirrors an indexer HTTP failure carrying its status.
+              return Promise.reject(Object.assign(new Error('too many requests'), { status: 429 }))
+            }
+            return Promise.resolve({ application: campaignApp({ id }) })
+          },
+        }),
+      }))
+
+      const pending = listCampaigns()
+      await vi.runAllTimersAsync()
+      const { campaigns } = await pending
+
+      expect(campaigns).toHaveLength(1)
+      expect(attempts).toBe(2)
+      expect(error).not.toHaveBeenCalledWith('campaign.read.failed', expect.objectContaining({ appId: '42' }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pages registered ids and reports the next offset', async () => {
+    const ids = registeredIds(30)
+    mockRegistry(ids)
+
+    const first = await listCampaigns(undefined, { limit: 10 })
+    expect(first.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(0, 10))
+    expect(first.nextOffset).toBe(10)
+
+    const second = await listCampaigns(undefined, { offset: 10, limit: 10 })
+    expect(second.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(10, 20))
+    expect(second.nextOffset).toBe(20)
+
+    const last = await listCampaigns(undefined, { offset: 20, limit: 10 })
+    expect(last.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(20))
+    expect(last.nextOffset).toBeUndefined()
+  })
+
+  it('does not drop or repeat ids when a page fills mid-batch', async () => {
+    const ids = registeredIds(20)
+    mockRegistry(ids)
+
+    const listed: bigint[] = []
+    let offset = 0
+    for (;;) {
+      const page = await listCampaigns(undefined, { offset, limit: 3 })
+      listed.push(...page.campaigns.map((campaign) => campaign.id))
+      if (page.nextOffset === undefined) break
+      offset = page.nextOffset
+    }
+
+    expect(listed).toStrictEqual(ids)
+  })
+
+  it('filters by display status and scans past non-matches', async () => {
+    const ids = registeredIds(30)
+    mockRegistry(ids, (id) => campaignApp({ id, status: id >= 110n ? 2n : 0n }))
+
+    const page = await listCampaigns(undefined, { limit: 5, status: 'successful' })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([110n, 111n, 112n, 113n, 114n])
+    expect(page.nextOffset).toBe(15)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(16)
+  })
+
+  it('stops a filtered page at four times its size', async () => {
+    mockRegistry(registeredIds(30))
+
+    const page = await listCampaigns(undefined, { limit: 5, status: 'failed' })
+
+    expect(page.campaigns).toStrictEqual([])
+    expect(page.nextOffset).toBe(20)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(20)
+  })
+
+  it('lists nothing when the offset is past the end', async () => {
+    mockRegistry(registeredIds(5))
+
+    const page = await listCampaigns(undefined, { offset: 100, limit: 10 })
+
+    expect(page.campaigns).toStrictEqual([])
+    expect(page.nextOffset).toBeUndefined()
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
+  })
+
+  it('caps the page size at fifty campaigns and one campaign per page below one', async () => {
+    mockRegistry(registeredIds(60))
+
+    const capped = await listCampaigns(undefined, { limit: 100 })
+    expect(capped.campaigns).toHaveLength(50)
+    expect(capped.nextOffset).toBe(50)
+
+    const floor = await listCampaigns(undefined, { limit: 0 })
+    expect(floor.campaigns).toHaveLength(1)
+    expect(floor.nextOffset).toBe(1)
+  })
+
+  it('does not cache a filtered or later page for instant paint', async () => {
+    mockRegistry(registeredIds(30))
+
+    await listCampaigns(undefined, { offset: 10, limit: 5 })
+    expect(getCachedCampaigns()).toBeUndefined()
+
+    await listCampaigns(undefined, { status: 'open', limit: 5 })
+    expect(getCachedCampaigns()).toBeUndefined()
+  })
+
+  it('bounds the viewer pledge replay to one indexer chunk', async () => {
+    mockRegistry(registeredIds(30))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const page = await listCampaigns('ADDRESS', { limit: 5 })
+
+    expect(page.campaigns).toHaveLength(5)
+    // A page reads at most one 16-id chunk, so a flooded registry cannot trigger a pledge replay per registration.
+    expect(loadMyLeavesMock).toHaveBeenCalledTimes(16)
+  })
+
+  it('pages and filters the registry-less application scan', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    indexerMock.searchForApplications.mockImplementation(() =>
+      searchBuilder(() => [campaignApp({ id: 101n, status: 1n }), campaignApp({ id: 102n }), campaignApp({ id: 103n, status: 1n })]),
+    )
+
+    const first = await listCampaigns(undefined, { limit: 1, status: 'failed' })
+    expect(first.campaigns.map((campaign) => campaign.id)).toStrictEqual([101n])
+    expect(first.nextOffset).toBe(1)
+
+    const second = await listCampaigns(undefined, { offset: 1, limit: 1, status: 'failed' })
+    expect(second.campaigns.map((campaign) => campaign.id)).toStrictEqual([103n])
+    expect(second.nextOffset).toBeUndefined()
+  })
+
+  it('scans no more registry boxes than the page can reach', async () => {
+    const ids = registeredIds(30)
+    let boxCalls = 0
+    indexerMock.searchForApplicationBoxes.mockImplementation(() => {
+      const builder = {
+        limit: () => builder,
+        nextToken: () => builder,
+        do: () => {
+          const start = boxCalls * 10
+          boxCalls += 1
+          const boxes = ids.slice(start, start + 10).map((id) => ({ name: registrationBoxName(id) }))
+          return Promise.resolve({ boxes, nextToken: start + 10 < ids.length ? String(start + 10) : undefined })
+        },
+      }
+      return builder
+    })
+    indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: campaignApp({ id }) }))
+
+    const page = await listCampaigns(undefined, { limit: 5 })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(0, 5))
+    expect(page.nextOffset).toBe(5)
+    expect(boxCalls).toBe(2)
+  })
+
+  it('hides blocked creators before filling the page', async () => {
+    const ids = registeredIds(20)
+    const hiddenCreator = algosdk.encodeAddress(new Uint8Array(32).fill(1))
+    mockRegistry(ids, (id) => campaignApp({ id, creator: id < 105n ? hiddenCreator : ZERO_ADDRESS }))
+
+    const page = await listCampaigns(undefined, { limit: 5, hiddenCreators: [hiddenCreator] })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([105n, 106n, 107n, 108n, 109n])
+    expect(page.nextOffset).toBe(10)
+  })
+
+  it('hides blocked creators in the registry-less scan', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    const hiddenCreator = algosdk.encodeAddress(new Uint8Array(32).fill(1))
+    indexerMock.searchForApplications.mockImplementation(() =>
+      searchBuilder(() => [campaignApp({ id: 101n, creator: hiddenCreator }), campaignApp({ id: 102n })]),
+    )
+
+    const { campaigns } = await listCampaigns(undefined, { hiddenCreators: [hiddenCreator] })
+
+    expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([102n])
+  })
+
+  it('sorts registered ids so page offsets stay stable', async () => {
+    mockRegistry([120n, 100n, 110n])
+
+    const page = await listCampaigns(undefined, { limit: 1 })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([100n])
+    expect(page.nextOffset).toBe(1)
+  })
 })
 
 describe('fetchCampaign', () => {
@@ -378,8 +694,9 @@ describe('fetchCampaign', () => {
       }),
     )
     campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16), 1_500n))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
-    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).toStrictEqual({
+    expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n, 'ADDRESS')).toStrictEqual({
       id: OTHER_CAMPAIGN_ID,
       creator: ZERO_ADDRESS,
       title: 'Deleted campaign',
@@ -389,13 +706,36 @@ describe('fetchCampaign', () => {
       deadlineSeconds: 2_000n,
       status: 'successful',
       claimed: true,
+      myPledgeMicroAlgos: 250_000n,
       deleted: true,
     })
     expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
     expect(campaignBoxValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
     expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('uses the vault fallback for a deleted failed campaign', async () => {
+    const deleted = new algosdk.indexerModels.Application({
+      id: OTHER_CAMPAIGN_ID,
+      deleted: true,
+      params: new algosdk.indexerModels.ApplicationParams({
+        creator: ZERO_ADDRESS,
+        approvalProgram: new Uint8Array(),
+        clearStateProgram: new Uint8Array(),
+      }),
+    })
+    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
+    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, 2, 1_500n))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const vm = await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n, 'ADDRESS')
+
+    expect(vm.status).toBe('failed')
+    expect(vm.myPledgeMicroAlgos).toBe(250_000n)
+    expect(loadMyLeavesMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
   it('throws not-a-campaign for an unrelated app and logs the skip', async () => {

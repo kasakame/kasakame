@@ -38,6 +38,7 @@ export const STATE_CODES = {
 /** Stable registry error code. */
 export const REGISTRY_CODES = {
   hashMismatch: 'hash-mismatch',
+  vaultMismatch: 'vault-mismatch',
 } as const
 
 /** Stable wallet error code. */

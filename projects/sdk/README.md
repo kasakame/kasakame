@@ -37,6 +37,9 @@ configureSdk({
 })
 ```
 
+Pass `indexerFallbacks` to try extra indexer hosts; when a read fails with a
+network error, the SDK rotates to the next endpoint and retries once.
+
 Every read and write uses that session. Reads go through the indexer; writes
 build transaction groups for the caller's `WalletSession`.
 
@@ -47,10 +50,14 @@ import { fetchChainTimestamp, fetchCampaign, listCampaigns, pledge } from '@kasa
 
 const now = await fetchChainTimestamp()
 const campaign = await fetchCampaign(appId, now)
-const { campaigns } = await listCampaigns(address)
+const { campaigns, nextOffset } = await listCampaigns(address, { limit: 24 })
 
 await pledge(appId, { address, signer }, amountMicroAlgos)
 ```
+
+`listCampaigns` pages with `offset`/`limit` (1-50), filters by display `status`,
+and skips campaigns whose creator is listed in `hiddenCreators`. It returns
+`nextOffset` when another page exists.
 
 ### Campaign lifecycle
 
@@ -58,7 +65,8 @@ The write helpers cover the full campaign flow: `createCampaign`,
 `registerCampaign`, `pledge`, `cancelPledge`, `refund`, `claim`, and
 `deleteCampaign`. The permissionless helpers `settleOpen`, `releaseClaimed`,
 and `finalize` clean up campaigns and recover vault boxes when the creator is
-gone.
+gone. `pledgeGroup` and `refundGroup` return the unsigned groups when an
+external composer needs to add transactions before sending.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before

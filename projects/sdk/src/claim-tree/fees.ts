@@ -1,6 +1,5 @@
 import {
   OPUP_AVAILABLE_BUDGET,
-  OPUP_BUDGET_PER_ITERATION,
   OPUP_ITERATION_SLACK,
   OPUP_SPEND_NET_BUDGET,
   PLEDGE_BASE_COST,
@@ -13,7 +12,7 @@ import { pathShape } from './proof.js'
 import type { TreeState } from './tree.js'
 
 /**
- * Maximum campaign tree size (2^19 - 1); must match `Campaign.MAX_TREE_SIZE` - the zero-headroom fee bound funds the worst-case OpUp takes with one spare.
+ * Maximum campaign tree size (2^19 - 1); must match `Campaign.MAX_TREE_SIZE` - the fee bounds cover the worst-case OpUp takes, with one spare on spends.
  */
 export { MAX_TREE_SIZE } from '@kasakame/constants'
 
@@ -21,11 +20,12 @@ export { MAX_TREE_SIZE } from '@kasakame/constants'
  * OpUp iterations the campaign will request for a pledge at the current tree size.
  *
  * @param n Tree size (positions ever appended).
- * @returns The number of 700-op budget top-ups.
+ * @returns The number of OpUp top-ups, sized on the net budget a take adds.
  */
 export function pledgeOpUpIterations(n: bigint): number {
   const required = popcount(n) * PLEDGE_PEAK_COST + PLEDGE_BASE_COST
-  return opUpIterations(required, OPUP_AVAILABLE_BUDGET)
+  // A take adds 700 ops gross but its loop consumes ~25, so size on the conservative net 670.
+  return Math.max(0, Math.ceil((required + OPUP_ITERATION_SLACK - OPUP_AVAILABLE_BUDGET) / OPUP_SPEND_NET_BUDGET))
 }
 
 /**
@@ -40,17 +40,6 @@ export function refundOpUpIterations(n: bigint, k: bigint): number {
   const pathElements = r + c + (hasTop ? 1 : 0)
   const required = pathElements * SPEND_ELEMENT_COST + SPEND_BASE_COST
   return Math.max(0, Math.ceil((required + SPEND_TOP_UP_OVERHEAD) / OPUP_SPEND_NET_BUDGET))
-}
-
-/**
- * Number of 700-op top-ups needed to reach the contract's required budget.
- *
- * @param required Contract target (`ensureBudget` argument).
- * @param available Conservative pre-top-up budget.
- * @returns The iteration count.
- */
-function opUpIterations(required: number, available: number): number {
-  return Math.max(0, Math.ceil((required + OPUP_ITERATION_SLACK - available) / OPUP_BUDGET_PER_ITERATION))
 }
 
 /**

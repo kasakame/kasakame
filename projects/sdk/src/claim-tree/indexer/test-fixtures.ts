@@ -19,6 +19,19 @@ export const VAULT = getApplicationAddress(VAULT_ID).toString()
 export const BACKER_A = encodeAddress(new Uint8Array(32).fill(1))
 export const BACKER_B = encodeAddress(new Uint8Array(32).fill(2))
 
+const TXID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+
+/**
+ * A unique base32 transaction id shaped like a confirmed id.
+ *
+ * @param prefix Leading character to separate fixture groups.
+ * @param index Sequence number within the prefix.
+ * @returns The fixture transaction id.
+ */
+export function uniqueTxid(prefix: string, index: number): string {
+  return `${prefix.repeat(50)}${TXID_ALPHABET.charAt(Math.floor(index / TXID_ALPHABET.length))}${TXID_ALPHABET.charAt(index % TXID_ALPHABET.length)}`
+}
+
 export const SELECTOR = {
   pledge: 'a4030bd2',
   cancel: '457e292e',

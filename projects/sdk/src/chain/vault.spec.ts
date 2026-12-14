@@ -10,9 +10,10 @@ import {
   refundWindowMock,
   resetMocks,
   sweepTargetMock,
+  vaultGetAllMock,
   vaultRegistryMock,
 } from '../transactions/test-fixtures.js'
-import { fetchVaultBox, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
+import { fetchVaultBox, fetchVaultBoxOrUndefined, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
 
 beforeEach(() => {
   resetMocks()
@@ -78,6 +79,14 @@ describe('vault helpers', () => {
     await expect(fetchVaultBox(9n)).rejects.toThrow('socket hang up')
   })
 
+  it('fetchVaultBoxOrUndefined returns undefined for a missing box and rethrows other failures', async () => {
+    campaignBoxValueMock.mockResolvedValue(undefined)
+    await expect(fetchVaultBoxOrUndefined(9n)).resolves.toBeUndefined()
+
+    campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
+    await expect(fetchVaultBoxOrUndefined(9n)).rejects.toThrow('socket hang up')
+  })
+
   it('fetchVaultBox rejects a malformed box with a typed failure', async () => {
     campaignBoxValueMock.mockResolvedValue(new Uint8Array(3))
 
@@ -100,6 +109,7 @@ describe('vault helpers', () => {
     vaultRegistryMock.mockResolvedValue(1_001n)
 
     await expect(fetchVaultConfig()).resolves.toStrictEqual({ registryAppId: 1_001n, window: 63_072_000n, sweepTarget: 'SWEEP' })
+    expect(vaultGetAllMock).toHaveBeenCalledOnce()
     expect(debug).toHaveBeenCalledWith(
       'vault.config',
       expect.objectContaining({

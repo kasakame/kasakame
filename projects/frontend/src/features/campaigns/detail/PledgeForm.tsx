@@ -8,7 +8,7 @@ import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
-import { disconnectQuietly, getWalletManager } from '../../../lib/wallets'
+import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { validateAmount } from '../shared/amount'
 import ConfirmationLine from './ConfirmationLine'
 
@@ -47,7 +47,7 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
         setMessage(microAlgos.message)
         return
       }
-      await ensureLiveSessionFor(getWalletManager(), activeWallet)
+      await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const result = await pledge(appId, { address, signer: transactionSigner }, microAlgos)
       setAmount('')
       setMessage('Pledge sent!')

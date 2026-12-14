@@ -1,7 +1,9 @@
+import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { authenticate } from '../auth/token.ts'
+import { rethrowUnlessValidation } from '../errors.ts'
 import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
-import { routeRateLimit } from '../rate-limit.ts'
+import { createIpRateLimitHook, createWalletRateLimitHook, profileIpRateLimit, ROUTE_RATE_MESSAGE, routeRateLimit } from '../rate-limit.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 /**
@@ -10,10 +12,17 @@ import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSetting
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: FastifyInstance): void {
-  app.get<{ Querystring: { address: unknown } }>('/profiles', async (request, reply) => {
+  // Fresh windows per route: each limiter hook closes over its own state.
+  const ownerGuards = () => [
+    createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
+    authenticate,
+    createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
+  ]
+
+  app.get<{ Querystring: { address: unknown } }>('/profiles', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const { address } = request.query
-    if (typeof address !== 'string' || address === '') {
-      await reply.code(HTTP_BAD_REQUEST).send({ error: 'address is required' })
+    if (typeof address !== 'string' || !algosdk.isValidAddress(address)) {
+      await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
       return
     }
     const profile = await getPublicProfile(address)
@@ -25,34 +34,60 @@ function registerProfileRoutes(app: FastifyInstance): void {
   })
 
   // Owner-only: the email is never part of the public profile response.
-  app.get('/profiles/me', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
-    const profile = await getProfile(authenticatedAddress(request))
-    if (profile === null) {
-      await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
-      return
-    }
-    await reply.send(profile)
-  })
+  app.get(
+    '/profiles/me',
+    {
+      onRequest: ownerGuards(),
+    },
+    async (request, reply) => {
+      const profile = await getProfile(authenticatedAddress(request))
+      if (profile === null) {
+        await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
+        return
+      }
+      await reply.send(profile)
+    },
+  )
 
-  app.put('/profiles', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
-    try {
-      await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
-    } catch {
-      await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
-    }
-  })
+  app.put(
+    '/profiles',
+    {
+      onRequest: ownerGuards(),
+    },
+    async (request, reply) => {
+      try {
+        await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
+      } catch (error) {
+        rethrowUnlessValidation(error)
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
+      }
+    },
+  )
 
-  app.get('/settings', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request) => {
-    return getSettings(authenticatedAddress(request))
-  })
+  app.get(
+    '/settings',
+    {
+      onRequest: ownerGuards(),
+    },
+    async (request) => {
+      return getSettings(authenticatedAddress(request))
+    },
+  )
 
-  app.put('/settings', { preHandler: authenticate, config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
-    try {
-      await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
-    } catch {
-      await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
-    }
-  })
+  app.put(
+    '/settings',
+    {
+      onRequest: ownerGuards(),
+    },
+    async (request, reply) => {
+      try {
+        await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
+      } catch (error) {
+        rethrowUnlessValidation(error)
+        await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
+      }
+    },
+  )
 }
 
 export { registerProfileRoutes }

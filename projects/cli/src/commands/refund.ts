@@ -1,9 +1,9 @@
-import { fetchVaultConfig, refund } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, fetchVaultConfig, refund } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatDeadline } from './shared/format.js'
 import { spendLeaves } from './shared/leaves.js'
 import { readCampaign, requireAppId } from './shared/lookup.js'
-import { expiredRefundEndsAt, fetchVaultBoxOrUndefined, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
+import { expiredRefundEndsAt, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
 
 /**
  * Refund every live pledge from a failed campaign, one wallet approval per pledge; every failed refund is reported and the rest still run.

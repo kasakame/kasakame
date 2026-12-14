@@ -75,7 +75,7 @@ export const OPERATION_SPECS = {
   createCampaign: {
     errors: {
       validation: [VALIDATION_CODES.missingBytecode],
-      registry: [REGISTRY_CODES.hashMismatch],
+      registry: [REGISTRY_CODES.hashMismatch, REGISTRY_CODES.vaultMismatch],
     },
     contract: [
       ['Campaign', 'create'],
@@ -89,12 +89,12 @@ export const OPERATION_SPECS = {
   verifyDeployment: {
     errors: {
       validation: [VALIDATION_CODES.missingBytecode],
-      registry: [REGISTRY_CODES.hashMismatch],
+      registry: [REGISTRY_CODES.hashMismatch, REGISTRY_CODES.vaultMismatch],
     },
     contract: [],
   },
   pledge: {
-    errors: {},
+    errors: { state: [STATE_CODES.missingRegistry, STATE_CODES.missingRefundWindow, STATE_CODES.missingSweepTarget] },
     contract: [
       ['Campaign', 'pledge'],
       ['ClaimsVault', 'credit'],

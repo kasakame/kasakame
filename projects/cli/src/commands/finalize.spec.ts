@@ -1,5 +1,4 @@
 import type * as Sdk from '@kasakame/sdk'
-import { SdkError } from '@kasakame/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliOptions } from '../options.js'
 import type { CommandContext } from './context.js'
@@ -8,7 +7,7 @@ import type { FakeContext } from './test-fixtures.js'
 import { VAULT_CLAIMED, VAULT_FAILED, WALLET, commandContext, commandContextWithoutAppId, vaultBox } from './test-fixtures.js'
 
 const sdkMocks = vi.hoisted(() => ({
-  fetchVaultBox: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchVaultBoxOrUndefined: vi.fn<(...args: unknown[]) => unknown>(),
   fetchVaultConfig: vi.fn<(...args: unknown[]) => unknown>(),
   fetchChainTimestamp: vi.fn<(...args: unknown[]) => unknown>(),
   finalize: vi.fn<(...args: unknown[]) => unknown>(),
@@ -30,7 +29,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 1_000_000n }))
+  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 1_000_000n }))
   sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 100n, sweepTarget: 'SWEEP' })
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.finalize.mockResolvedValue({ txIds: ['FINALIZETX'], confirmedRound: 99n })
@@ -51,7 +50,7 @@ describe('runFinalize', () => {
   })
 
   it('finalizes a fully paid-out box without reading the refund window', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 2_000_000n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 2_000_000n }))
 
     expect(await runFinalize(ctx({ command: 'finalize' }))).toBe(0)
 
@@ -69,7 +68,7 @@ describe('runFinalize', () => {
   })
 
   it('prints the release plan for a fully paid-out box in a dry run', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 2_000_000n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 2_000_000n }))
 
     expect(await runFinalize(ctx({ command: 'finalize', dryRun: true }))).toBe(0)
 
@@ -77,7 +76,7 @@ describe('runFinalize', () => {
   })
 
   it('rejects while the refund window is still open', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 1_000_000n, settledAt: 1_950n }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 1_000_000n, settledAt: 1_950n }))
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
       'The refund window for campaign 1 is open until 1970-01-01 00:34 UTC; backers can still refund',
@@ -86,7 +85,7 @@ describe('runFinalize', () => {
   })
 
   it('rejects a campaign without a vault box', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new SdkError('lookup', 'missing', { code: 'vault-box-missing' }))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(undefined)
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
       'Campaign 1 has no vault box; it was already finalized or never funded',
@@ -95,13 +94,13 @@ describe('runFinalize', () => {
   })
 
   it('propagates other vault box failures', async () => {
-    sdkMocks.fetchVaultBox.mockRejectedValue(new Error('offline'))
+    sdkMocks.fetchVaultBoxOrUndefined.mockRejectedValue(new Error('offline'))
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow('offline')
   })
 
   it('rejects a box that is not failed', async () => {
-    sdkMocks.fetchVaultBox.mockResolvedValue(vaultBox(VAULT_CLAIMED))
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_CLAIMED))
 
     await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
       'Campaign 1 is not settled as failed; there is nothing to finalize',

@@ -1,10 +1,10 @@
 ## Summary
 
-<!-- What does this PR change, and why? Use the change name, not the issue number. -->
+<!-- What shipped, and why? One or two sentences; link the issue instead of repeating its context. -->
 
 ## Changes
 
-<!-- Bullet list of the key changes. -->
+<!-- One bullet per acceptance criterion or per file, naming the files and showing how each criterion is covered. End with a bullet listing the docs updated, or state that none changed. -->
 
 ## Testing
 
@@ -12,9 +12,11 @@
 
 ## Checklist
 
+- [ ] Every acceptance criterion is covered in Changes, with the files named
 - [ ] Tests added or updated, and passing
 - [ ] Docs updated if behavior, commands, or limits changed
 - [ ] Layout: new code is in its owning package, no duplicate helper, specs and fixtures moved, module map updated
+- [ ] Diff read cold; configs and coverage includes match the change
 - [ ] No secrets or generated artifacts committed
 
 ## Related issue

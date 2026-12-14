@@ -25,7 +25,7 @@ export interface TreeState {
   leaves: Uint8Array[]
   /** Live pledge total, in microAlgos. */
   raised: bigint
-  /** Ascending frontier peaks; older callers may omit it, and append rebuilds it then. */
+  /** Ascending frontier peaks; when present it must match `leaves`, otherwise the tree rebuilds it. */
   frontier?: Uint8Array[]
 }
 
@@ -61,6 +61,8 @@ export function hashPair(left: Uint8Array, right: Uint8Array): Uint8Array {
  * @returns The leaf value.
  */
 export function leafFor(backer: string, amount: bigint, txidHex: string): Uint8Array {
+  // A transaction id is a 32-byte hash; a short one would zero-pad the preimage and forge a different leaf.
+  if (!/^[\da-f]{64}$/iu.test(txidHex)) throw new Error(`txid must be 64 hex characters, got ${txidHex.length.toString()}`)
   const preimage = new Uint8Array(LEAF_DOMAIN_BYTES + HASH_BYTES + UINT64_BYTES + HASH_BYTES)
   preimage[0] = Number.parseInt(LEAF_DOMAIN_HEX, 16)
   preimage.set(decodeAddress(backer).publicKey, 1)
@@ -79,6 +81,30 @@ export function emptyTree(): TreeState {
 }
 
 /**
+ * Number of set bits in a non-negative integer.
+ *
+ * @param value The value.
+ * @returns The set-bit count.
+ */
+function countSetBits(value: number): number {
+  let count = 0
+  for (let bits = value; bits > 0; bits &= bits - 1) count += 1
+  return count
+}
+
+/**
+ * The frontier peaks for a state, rebuilding when the cached peaks do not match the leaf count.
+ *
+ * @param state Current tree state.
+ * @returns The ascending peaks.
+ */
+export function currentFrontier(state: TreeState): Uint8Array[] {
+  const { frontier } = state
+  if (frontier?.length === countSetBits(state.leaves.length)) return frontier
+  return treeFrontier(state)
+}
+
+/**
  * Append one pledge leaf (frontier merge cascade), returning new state.
  *
  * @param state Current tree state (not mutated).
@@ -87,7 +113,7 @@ export function emptyTree(): TreeState {
  */
 export function appendLeaf(state: TreeState, pledge: PledgeRecord): TreeState {
   const leaf = leafFor(pledge.backer, pledge.amount, pledge.txidHex)
-  const peaks = state.frontier ?? treeFrontier(state)
+  const peaks = currentFrontier(state)
   // Merge cascade over the trailing ones of N: the first t peaks fold into the leaf, lowest first.
   let merged = leaf
   const t = trailingOnes(BigInt(state.leaves.length))
@@ -142,7 +168,7 @@ export function treeFrontier(state: TreeState): Uint8Array[] {
  * @returns The fold root (`Z` while empty).
  */
 export function treeRoot(state: TreeState): Uint8Array {
-  return foldPeaks(treeFrontier(state))
+  return foldPeaks(currentFrontier(state))
 }
 
 /**

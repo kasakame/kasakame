@@ -1,17 +1,23 @@
+import { requiredEnv } from '../env.ts'
+import { HTTP_NOT_FOUND } from '../http.ts'
+
 const PINATA_FILE_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS'
 const PINATA_JSON_URL = 'https://api.pinata.cloud/pinning/pinJSONToIPFS'
+const PINATA_UNPIN_URL = 'https://api.pinata.cloud/pinning/unpin'
+const PINATA_TIMEOUT_MS = 30_000
 
 const MAX_FILENAME_LENGTH = 100
 
 /** Pinning failed at the Pinata API (upstream fault) - maps to a 502. */
 export class PinningError extends Error {}
 
-function pinataJwt(): string {
-  const jwt = process.env.PINATA_JWT
-  if (!jwt) {
-    throw new Error('PINATA_JWT is not set (see .env.template)')
-  }
-  return jwt
+/**
+ * Read and validate the Pinata JWT.
+ *
+ * @returns The trimmed JWT.
+ */
+export function pinataJwt(): string {
+  return requiredEnv('PINATA_JWT')
 }
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
@@ -41,6 +47,55 @@ function extractCid(json: unknown): string {
   return cid
 }
 
+/** Unpin outcome for the takedown audit trail. */
+type UnpinOutcome = 'already-unpinned' | 'unpinned'
+
+/**
+ * Send one Pinata request with the JWT and a timeout, mapping upstream faults to `PinningError`.
+ *
+ * @param url Pinata endpoint.
+ * @param init Request options.
+ * @param init.method HTTP method.
+ * @param init.headers Extra request headers.
+ * @param init.body Request body.
+ * @param allowNotFound Treat a missing CID as success.
+ * @returns The raw Pinata response.
+ */
+async function pinataRequest(
+  url: string,
+  init: { method: string; headers?: Record<string, string>; body?: FormData | string },
+  allowNotFound: boolean,
+): Promise<Response> {
+  const jwt = pinataJwt()
+  try {
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${jwt}` },
+      signal: AbortSignal.timeout(PINATA_TIMEOUT_MS),
+    })
+    if (!response.ok && !(allowNotFound && response.status === HTTP_NOT_FOUND)) {
+      throw new PinningError(`pinning failed with status ${String(response.status)}`)
+    }
+    return response
+  } catch (error) {
+    if (error instanceof PinningError) throw error
+    throw new PinningError('pinning request failed', { cause: error })
+  }
+}
+
+/**
+ * Pin a request and return its CID.
+ *
+ * @param url Pinata endpoint.
+ * @param headers Extra request headers.
+ * @param body Request body.
+ * @returns The IPFS CID of the pinned content.
+ */
+async function pinRequest(url: string, headers: Record<string, string>, body: FormData | string): Promise<string> {
+  const response = await pinataRequest(url, { method: 'POST', headers, body }, false)
+  return extractCid(await response.json())
+}
+
 /**
  * Pin raw image bytes to IPFS via Pinata.
  *
@@ -50,24 +105,21 @@ function extractCid(json: unknown): string {
  * @returns The IPFS CID of the pinned file.
  */
 export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: string, filename: string): Promise<string> {
-  const jwt = pinataJwt()
-  try {
-    const form = new FormData()
-    form.append('file', new Blob([bytes], { type: contentType }), filename)
-    form.append('pinataMetadata', JSON.stringify({ name: filename }))
-    const response = await fetch(PINATA_FILE_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}` },
-      body: form,
-    })
-    if (!response.ok) {
-      throw new PinningError(`pinning failed with status ${String(response.status)}`)
-    }
-    return extractCid(await response.json())
-  } catch (error) {
-    if (error instanceof PinningError) throw error
-    throw new PinningError('pinning request failed', { cause: error })
-  }
+  const form = new FormData()
+  form.append('file', new Blob([bytes], { type: contentType }), filename)
+  form.append('pinataMetadata', JSON.stringify({ name: filename }))
+  return pinRequest(PINATA_FILE_URL, {}, form)
+}
+
+/**
+ * Unpin a CID from Pinata; an unknown CID counts as already unpinned.
+ *
+ * @param cid IPFS CID to unpin.
+ * @returns Whether this run removed it or it was already gone.
+ */
+export async function unpinCid(cid: string): Promise<UnpinOutcome> {
+  const response = await pinataRequest(`${PINATA_UNPIN_URL}/${encodeURIComponent(cid)}`, { method: 'DELETE' }, true)
+  return response.status === HTTP_NOT_FOUND ? 'already-unpinned' : 'unpinned'
 }
 
 /**
@@ -77,19 +129,9 @@ export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: stri
  * @returns The IPFS CID of the pinned blob.
  */
 export async function pinJson(metadata: Record<string, string>): Promise<string> {
-  const jwt = pinataJwt()
-  try {
-    const response = await fetch(PINATA_JSON_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name } }),
-    })
-    if (!response.ok) {
-      throw new PinningError(`pinning failed with status ${String(response.status)}`)
-    }
-    return extractCid(await response.json())
-  } catch (error) {
-    if (error instanceof PinningError) throw error
-    throw new PinningError('pinning request failed', { cause: error })
-  }
+  return pinRequest(
+    PINATA_JSON_URL,
+    { 'content-type': 'application/json' },
+    JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name } }),
+  )
 }

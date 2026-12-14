@@ -6,10 +6,8 @@ import { TransactionType } from 'algosdk'
 import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { vaultAddress } from '../src/chain/vault.js'
-import { deleteCampaign, fetchMyLeaves, fetchVaultBox } from '../src/index.js'
+import { deleteCampaign, fetchMyLeaves, fetchVaultBox, pledgeGroup, refundGroup } from '../src/index.js'
 import { getSdkConfig } from '../src/runtime/config.js'
-import { pledgeGroup } from '../src/transactions/pledge.js'
-import { refundGroup } from '../src/transactions/refund.js'
 import type { SdkStack } from './utils/index.js'
 import {
   advancePastDeadline,
