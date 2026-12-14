@@ -4,7 +4,7 @@ import { WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
 import { profileCache, settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
 import { ensureSession, requireSession } from './auth'
-import { backendUrl, readJson } from './client'
+import { backendUrl, readJson, statusFailure, withFailureLog } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -57,6 +57,14 @@ export interface SettingsInput {
   theme?: string
 }
 
+interface AccountLoadInput {
+  address: string
+  chainId: string | undefined
+  sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
+  signTxn?: SignTxn | undefined
+  onFallback?: ((message: string) => void) | undefined
+}
+
 function settingsFromJson(json: Record<string, unknown>, address: string): UserSettings | undefined {
   const { notify_funded, notify_failed, theme } = json
   if (typeof notify_funded !== 'boolean' || typeof notify_failed !== 'boolean' || typeof theme !== 'string') return undefined
@@ -76,8 +84,8 @@ function textField(value: unknown): string | null {
  */
 function sessionFailure(error: unknown, fallback: string): Error {
   if (error instanceof Error && error.message === WALLET_REJECTION_COPY.signIn) return error
-  if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY)
-  return new Error(fallback)
+  if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY, { cause: error })
+  return new Error(fallback, { cause: error })
 }
 
 /**
@@ -91,19 +99,11 @@ function sessionFailure(error: unknown, fallback: string): Error {
  * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The owner profile, or null when unset or without a backend. Rejects when the load fails.
  */
-export async function fetchMyProfile({
-  address,
-  chainId,
-  sign,
-  signTxn,
-  onFallback,
-}: {
-  address: string
-  chainId: string | undefined
-  sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
-  signTxn?: SignTxn | undefined
-  onFallback?: ((message: string) => void) | undefined
-}): Promise<MyProfile | null> {
+export function fetchMyProfile(input: AccountLoadInput): Promise<MyProfile | null> {
+  return withFailureLog('profile-load', () => requestMyProfile(input))
+}
+
+async function requestMyProfile({ address, chainId, sign, signTxn, onFallback }: AccountLoadInput): Promise<MyProfile | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
   const cached = profileCache.get(address)
@@ -126,16 +126,16 @@ export async function fetchMyProfile({
   let response: Response
   try {
     response = await fetch(`${base}/profiles/me`, { headers: { authorization: `Bearer ${token}` } })
-  } catch {
-    throw new Error('Could not load the profile. Check your connection and try again.')
+  } catch (error) {
+    throw new Error('Could not load the profile. Check your connection and try again.', { cause: error })
   }
   requireSession(response, address)
   if (response.status === HTTP_NOT_FOUND) {
     profileCache.set(address, null)
     return null
   }
-  if (!response.ok) throw new Error('Could not load the profile. Please try again.')
-  const json: unknown = await readJson(response)
+  if (!response.ok) throw new Error('Could not load the profile. Please try again.', { cause: statusFailure(response.status) })
+  const json: unknown = await readJson(response, 'profile-load')
   if (!isRecord(json)) throw new Error('Could not load the profile. Please try again.')
   const profile: MyProfile = {
     address,
@@ -159,19 +159,11 @@ export async function fetchMyProfile({
  * @param input.onFallback Called before the transaction-based sign-in fallback.
  * @returns The settings, or null without a backend. Rejects when the load fails.
  */
-export async function fetchSettings({
-  address,
-  chainId,
-  sign,
-  signTxn,
-  onFallback,
-}: {
-  address: string
-  chainId: string | undefined
-  sign: (payload: string) => Promise<{ signature: Uint8Array; authenticatorData: Uint8Array }>
-  signTxn?: SignTxn | undefined
-  onFallback?: ((message: string) => void) | undefined
-}): Promise<UserSettings | null> {
+export function fetchSettings(input: AccountLoadInput): Promise<UserSettings | null> {
+  return withFailureLog('settings-load', () => requestSettings(input))
+}
+
+async function requestSettings({ address, chainId, sign, signTxn, onFallback }: AccountLoadInput): Promise<UserSettings | null> {
   const base = backendUrl()
   if (base === '' || address === '') return null
   const cached = settingsCache.get(address)
@@ -194,12 +186,12 @@ export async function fetchSettings({
   let response: Response
   try {
     response = await fetch(`${base}/settings`, { headers: { authorization: `Bearer ${token}` } })
-  } catch {
-    throw new Error('Could not load settings. Check your connection and try again.')
+  } catch (error) {
+    throw new Error('Could not load settings. Check your connection and try again.', { cause: error })
   }
   requireSession(response, address)
-  if (!response.ok) throw new Error('Could not load settings. Please try again.')
-  const json: unknown = await readJson(response)
+  if (!response.ok) throw new Error('Could not load settings. Please try again.', { cause: statusFailure(response.status) })
+  const json: unknown = await readJson(response, 'settings-load')
   if (!isRecord(json)) throw new Error('Could not load settings. Please try again.')
   const settings = settingsFromJson(json, address)
   if (settings === undefined) throw new Error('Could not load settings. Please try again.')
@@ -226,7 +218,11 @@ function setProfileField(body: Record<string, unknown>, key: string, value: stri
  * @param input.email Email address, blank clears; omit to keep.
  * @returns The saved profile.
  */
-export async function saveProfile({
+export function saveProfile(input: ProfileInput): Promise<MyProfile> {
+  return withFailureLog('profile-save', () => requestSaveProfile(input))
+}
+
+async function requestSaveProfile({
   address,
   chainId,
   sign,
@@ -264,12 +260,12 @@ export async function saveProfile({
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-  } catch {
-    throw new Error('Saving failed. Is the backend reachable?')
+  } catch (error) {
+    throw new Error('Saving failed. Is the backend reachable?', { cause: error })
   }
   requireSession(response, address)
-  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
-  const json: unknown = await readJson(response)
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.', { cause: statusFailure(response.status) })
+  const json: unknown = await readJson(response, 'profile-save')
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const profile: MyProfile = {
     address,
@@ -296,7 +292,11 @@ export async function saveProfile({
  * @param input.theme Theme setting.
  * @returns The saved settings.
  */
-export async function saveSettings({
+export function saveSettings(input: SettingsInput): Promise<UserSettings> {
+  return withFailureLog('settings-save', () => requestSaveSettings(input))
+}
+
+async function requestSaveSettings({
   address,
   chainId,
   sign,
@@ -332,12 +332,12 @@ export async function saveSettings({
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-  } catch {
-    throw new Error('Saving failed. Is the backend reachable?')
+  } catch (error) {
+    throw new Error('Saving failed. Is the backend reachable?', { cause: error })
   }
   requireSession(response, address)
-  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.')
-  const json: unknown = await readJson(response)
+  if (response.status !== HTTP_OK) throw new Error('Saving failed. Try again.', { cause: statusFailure(response.status) })
+  const json: unknown = await readJson(response, 'settings-save')
   if (!isRecord(json)) throw new Error('Saving failed. Try again.')
   const settings = settingsFromJson(json, address)
   if (settings === undefined) throw new Error('Saving failed. Try again.')

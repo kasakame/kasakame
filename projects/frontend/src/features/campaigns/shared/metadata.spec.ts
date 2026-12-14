@@ -1,6 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Log from '../../../lib/log'
+import { logDebug } from '../../../lib/log'
 import { jsonResponse, mockFetch, textBody } from '../../../test/fetch'
 import { fetchCampaignMetadata, looksResolvable, parseCampaignMetadata, resolveImageSrc, resolveIpfsUri } from './metadata'
+
+const logDebugMock = vi.mocked(logDebug)
+
+vi.mock('../../../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logDebug: vi.fn<typeof logDebug>(),
+  }
+})
+
+beforeEach(() => {
+  logDebugMock.mockClear()
+})
 
 describe('resolveIpfsUri', () => {
   it('maps ipfs:// URIs onto the gateway', () => {
@@ -119,13 +135,17 @@ describe('fetchCampaignMetadata', () => {
     expect(await fetchCampaignMetadata('data:text/plain,hello')).toBeNull()
     expect(await fetchCampaignMetadata(`ipfs://${cid}/../m.json`)).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(logDebugMock).not.toHaveBeenCalled()
   })
 
-  it('returns null on HTTP errors and network failures', async () => {
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) }))
+  it('logs HTTP errors and network failures at debug', async () => {
+    const networkFailure = new Error('offline')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({}) }))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
-    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(new Error('offline')))
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(networkFailure))
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+    expect(logDebugMock).toHaveBeenLastCalledWith('metadata-load', networkFailure)
   })
 
   it('treats the URI itself as the image when it serves raw image bytes', async () => {
@@ -153,6 +173,7 @@ describe('fetchCampaignMetadata', () => {
       }),
     )
     expect(await fetchCampaignMetadata('https://example.com/file.bin')).toBeNull()
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
   })
 
   it('rejects a declared oversized body without reading it', async () => {
@@ -165,6 +186,7 @@ describe('fetchCampaignMetadata', () => {
       }),
     )
     expect(await fetchCampaignMetadata('https://example.com/m.json')).toBeNull()
+    expect(logDebugMock).toHaveBeenCalledWith('metadata-load', expect.any(Error))
   })
 
   it('stops reading a chunked body past the cap', async () => {

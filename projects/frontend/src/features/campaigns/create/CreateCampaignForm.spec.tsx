@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import { clearSession } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
+import type { logDebug, logWarn } from '../../../lib/log'
 import { logError } from '../../../lib/log'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { mockFetch } from '../../../test/fetch'
@@ -47,7 +48,9 @@ function createResult(registration: CreateResult['registration'] = { ok: true, t
 type User = ReturnType<typeof userEvent.setup>
 
 vi.mock('../../../lib/log', () => ({
+  logDebug: vi.fn<typeof logDebug>(),
   logError: vi.fn<typeof logError>(),
+  logWarn: vi.fn<typeof logWarn>(),
 }))
 
 vi.mock('../../../lib/transaction', async () => {
@@ -850,7 +853,7 @@ describe('CreateCampaignForm', () => {
 
     expect(await screen.findByText(/Metadata pinning failed/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('create-upload-metadata', expect.any(Error))
-    expect(logErrorMock.mock.calls[0]).toHaveLength(2)
+    expect(logErrorMock.mock.calls.find(([action]) => action === 'create-upload-metadata')).toHaveLength(2)
   })
 
   it('shows a message when the cover upload fails', async () => {
@@ -864,7 +867,7 @@ describe('CreateCampaignForm', () => {
 
     expect(await screen.findByText(/Could not start the upload/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('create-upload-cover', expect.any(Error))
-    expect(logErrorMock.mock.calls[0]).toHaveLength(2)
+    expect(logErrorMock.mock.calls.find(([action]) => action === 'create-upload-cover')).toHaveLength(2)
   })
 
   it('reports a wallet dismissal during upload as cancelled', async () => {

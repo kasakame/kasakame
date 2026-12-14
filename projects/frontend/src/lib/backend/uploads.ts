@@ -1,7 +1,7 @@
 import { isRecord } from '../../utils/isRecord'
 import type { SignTxn } from './auth'
 import { ensureSession, requireSession } from './auth'
-import { HTTP_OK, readJson } from './client'
+import { HTTP_OK, readJson, statusFailure, withFailureLog } from './client'
 
 /**
  * Optional backend pinning: cover images and campaign metadata blobs, authenticated with the cached session.
@@ -40,7 +40,11 @@ export interface CoverUpload {
  * @param upload.file Image file to pin.
  * @returns The `ipfs://` URI to store as the campaign metadata URI.
  */
-export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, onFallback, file }: CoverUpload): Promise<string> {
+export function uploadCover(upload: CoverUpload): Promise<string> {
+  return withFailureLog('upload-cover', () => requestCoverUpload(upload))
+}
+
+async function requestCoverUpload({ baseUrl, address, chainId, sign, signTxn, onFallback, file }: CoverUpload): Promise<string> {
   if (baseUrl === '') throw new Error('Image upload needs the backend configured (VITE_BACKEND_URL).')
 
   const token = await ensureSession({
@@ -61,12 +65,14 @@ export async function uploadCover({ baseUrl, address, chainId, sign, signTxn, on
       headers: { authorization: `Bearer ${token}`, 'content-type': file.type },
       body: file,
     })
-  } catch {
-    throw new Error('Pinning failed. Is the backend reachable?')
+  } catch (error) {
+    throw new Error('Pinning failed. Is the backend reachable?', { cause: error })
   }
   requireSession(upload, address)
-  if (upload.status !== HTTP_OK) throw new Error('Pinning failed. Try again.')
-  return `ipfs://${pinnedCid(await readJson(upload))}`
+  if (upload.status !== HTTP_OK) {
+    throw new Error('Pinning failed. Try again.', { cause: statusFailure(upload.status) })
+  }
+  return `ipfs://${pinnedCid(await readJson(upload, 'upload-cover'))}`
 }
 
 /** Inputs for a metadata-blob upload (see `uploadMetadata`). */
@@ -101,7 +107,11 @@ export interface MetadataUpload {
  * @param upload.category Campaign category, omitted when blank.
  * @returns The `ipfs://` URI to store as the campaign metadata URI.
  */
-export async function uploadMetadata({
+export function uploadMetadata(upload: MetadataUpload): Promise<string> {
+  return withFailureLog('upload-metadata', () => requestMetadataUpload(upload))
+}
+
+async function requestMetadataUpload({
   baseUrl,
   address,
   chainId,
@@ -136,10 +146,12 @@ export async function uploadMetadata({
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(metadata),
     })
-  } catch {
-    throw new Error('Metadata pinning failed. Is the backend reachable?')
+  } catch (error) {
+    throw new Error('Metadata pinning failed. Is the backend reachable?', { cause: error })
   }
   requireSession(upload, address)
-  if (upload.status !== HTTP_OK) throw new Error('Metadata pinning failed. Try again.')
-  return `ipfs://${pinnedCid(await readJson(upload))}`
+  if (upload.status !== HTTP_OK) {
+    throw new Error('Metadata pinning failed. Try again.', { cause: statusFailure(upload.status) })
+  }
+  return `ipfs://${pinnedCid(await readJson(upload, 'upload-metadata'))}`
 }
