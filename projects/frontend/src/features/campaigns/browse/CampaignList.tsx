@@ -10,6 +10,7 @@ import {
   getCachedCampaigns,
   listCampaigns,
 } from '../../../lib/campaign'
+import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
 import CampaignListToolbar from './CampaignListToolbar'
 import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
@@ -32,17 +33,26 @@ async function loadDeletedCampaigns(nowSeconds: bigint): Promise<CampaignViewMod
   // Only unregistered vault ids are deleted, so the default view never reads headers for registered campaigns.
   const unregistered = await fetchCampaignIds({ deletedOnly: true })
   const ids = [...unregistered]
-  const headers: (CampaignHeader | undefined)[] = []
+  const headers: (CampaignHeader | null)[] = []
   // Headers are read in chunks so a pledge-heavy chain cannot burst the indexer in one view.
   for (let index = 0; index < ids.length; index += DELETED_READ_CHUNK) {
     headers.push(
-      ...(await Promise.all(ids.slice(index, index + DELETED_READ_CHUNK).map((id) => fetchCampaignHeader(id).catch(() => undefined)))),
+      ...(await Promise.all(
+        ids.slice(index, index + DELETED_READ_CHUNK).map(async (id): Promise<CampaignHeader | null> => {
+          try {
+            return await fetchCampaignHeader(id)
+          } catch (failure) {
+            logReadError('browse-deleted-header', failure, id)
+            return null
+          }
+        }),
+      )),
     )
   }
   return headers
     .filter(
       (header): header is CampaignHeader =>
-        header !== undefined && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
+        header !== null && header.deleted && header.status !== 'claimed' && header.raisedMicroAlgos > 0n,
     )
     .map((header) => campaignFromHeader(header, nowSeconds))
 }
@@ -122,11 +132,14 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
               .then((deleted) => {
                 if (!cancelled) setDeletedCampaigns(deleted)
               })
-              .catch(() => undefined)
+              .catch((failure: unknown) => {
+                logReadError('browse-deleted', failure)
+              })
           }
         }
       })
-      .catch(() => {
+      .catch((failure: unknown) => {
+        logReadError('browse-load', failure)
         // A failed refresh keeps a painted cached list visible and explains why; only an empty view becomes an error page.
         if (!cancelled) {
           setError(
@@ -159,13 +172,20 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     const viewer = activeAddress
     void Promise.all(
       baseCampaigns.map(async (campaign) => {
-        const total = await fetchMyPledgeTotal(campaign.id, viewer, { vaultFallback: campaign.status === 'failed' }).catch(() => 0n)
-        return [campaign.id, total] as const
+        try {
+          const total = await fetchMyPledgeTotal(campaign.id, viewer, { vaultFallback: campaign.status === 'failed' })
+          return [campaign.id, total] as const
+        } catch (failure) {
+          logReadError('browse-pledge', failure, campaign.id)
+          return [campaign.id, undefined] as const
+        }
       }),
     ).then((entries) => {
       // One state update after the whole batch, so the grid re-renders once instead of once per campaign.
       if (mounted.current && lastViewerKey.current === viewerKey) {
-        setPledgeTotals(new Map(entries.filter(([, total]) => total > 0n)))
+        const totals = new Map<bigint, bigint>()
+        for (const [id, total] of entries) if (total !== undefined && total > 0n) totals.set(id, total)
+        setPledgeTotals(totals)
       }
     })
   }, [activeAddress, baseCampaigns, viewerKey])

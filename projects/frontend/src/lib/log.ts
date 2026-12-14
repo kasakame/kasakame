@@ -1,5 +1,5 @@
 import type { SdkLogger, SdkLogLevel } from '@kasakame/sdk'
-import { createLevelLogger } from '@kasakame/sdk'
+import { classifyError, createLevelLogger } from '@kasakame/sdk'
 
 const DEV_LOGGER: SdkLogger = {
   debug: (event, context) => {
@@ -50,9 +50,27 @@ function configuredLevel(): SdkLogLevel {
 /**
  * Log an action failure for debugging; console output never leaves the browser, so addresses and error details are safe to include.
  *
- * @param context The action that failed (pledge, create, claim, ...).
+ * @param action The action that failed (pledge, create, claim, ...).
  * @param error The caught failure.
  */
-export function logError(context: string, error: unknown): void {
-  frontendHostLogger.error(context, { error })
+export function logError(action: string, error: unknown): void {
+  frontendHostLogger.error(action, { error })
+}
+
+/**
+ * Log a read failure with its classified SDK type and code.
+ *
+ * @param action The read that failed (`browse-load`, `browse-pledge`, ...).
+ * @param error The caught failure.
+ * @param appId Campaign application id, when known.
+ */
+export function logReadError(action: string, error: unknown, appId?: bigint): void {
+  const classified = classifyError(error)
+  frontendHostLogger.error(action, {
+    ...(appId === undefined ? {} : { appId: appId.toString() }),
+    type: classified.type,
+    ...(classified.code === undefined ? {} : { code: classified.code }),
+    message: classified.message,
+    error,
+  })
 }
