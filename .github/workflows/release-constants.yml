@@ -1,6 +1,6 @@
 name: release-constants
 
-# Manual release of @kasakame/constants (first: the SDK and CLI peer-depend on it); version must match package.json, and publishing uses npm OIDC trusted publishing (see docs/ci.md).
+# Manual release of @kasakame/constants (first: the SDK and CLI depend on it); version must match package.json, and publishing uses npm OIDC trusted publishing (see docs/ci.md).
 on:
   workflow_dispatch:
     inputs:

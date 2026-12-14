@@ -62,7 +62,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 | `check-cli` | `contracts \|\| sdk \|\| constants \|\| cli \|\| workspace` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `build`, `test:pack` |
 | `check-backend` | `backend \|\| workspace` | Node, Postgres | Format, lint, types, `db:migrate`, `test:coverage`, `build` |
 | `check-utils` | `utils \|\| constants \|\| workspace` | Node | Format, lint, types, `test:coverage`, work-tracking `--help` smoke |
-| `check-constants` | `constants \|\| workspace` | Node | `build` + `git diff --exit-code` on `dist/`, checks, `test:coverage`, `test:pack` |
+| `check-constants` | `constants \|\| workspace` | Node | `build` + `git status --porcelain -- projects/constants/dist`, checks, `test:coverage`, `test:pack` |
 | `integration-test-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `contracts-artifacts`; runs `00`–`08` (or `01` alone on deploy-only changes) even if `check-contracts` failed |
 | `integration-test-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-generated`; runs SDK LocalNet `00`–`11` |
 | `integration-test-cli` | `cli_chain \|\| sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-dist` + `contracts-artifacts` (`CLI_SPECS=local` when contracts changed); runs CLI LocalNet `00`–`04` |
@@ -86,7 +86,7 @@ All four manual (`workflow_dispatch`) workflows ship from `refs/heads/main` usin
 **Shared contract across all four workflows:**
 
 - **Inputs:** `version` (no `v` prefix; validated against `package.json` by `validate-version.ts` and verified unpublished via `assert-unpublished.ts`) and `dry_run` (defaults `true`, running prep/smoke without publishing or tagging). Prereleases publish to `next`; finals to `latest`.
-- **Artifact integrity:** `prep` packs and verifies the tarball (`verify-tarball.ts`), uploads it, `smoke` installs that exact tarball in a clean consumer (`pack-smoke.ts`), and `publish` ships the same bytes via `npm publish --tarball ... --ignore-scripts --provenance` then polls npm for up to 10 minutes (`verify-published.ts`).
+- **Artifact integrity:** `prep` packs and verifies the tarball (`verify-tarball.ts`), uploads it, `smoke` installs that exact tarball in a clean consumer (`pack-smoke.ts`), and `publish` ships the same bytes via `publish.ts --tarball <path> --ignore-scripts` (which runs `npm publish <tarball> --provenance`) then polls npm for up to 10 minutes (`verify-published.ts`).
 - **OIDC trusted publishing:** configure each package on npmjs.com (**Settings → Trusted Publisher**: owner `kasakame`, repo `kasakame`, matching workflow file, no environment, **Allow npm publish** enabled; **Allow npm dist-tag** off; Publishing access set to require 2FA and disallow tokens). Unused trusted-publisher configs expire after 2 days.
 - **Release order:** `@kasakame/contracts` → `@kasakame/constants` → `@kasakame/sdk` → consumer bump PR (`cli` + `frontend`) → `@kasakame/cli`. Frontend and backend deploy outside npm.
 

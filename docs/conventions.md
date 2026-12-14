@@ -87,7 +87,7 @@ projects/backend/src/
 ```text
 projects/sdk/
 ├── sdk-spec.yaml      Generated public spec (`npm run spec:report` / `spec:check`)
-├── spec/              declarations.ts, public-api.ts, consumer-literals.spec.ts, operation-contracts.spec.ts
+├── spec/              declarations.ts, public-api.ts, public-api.spec.ts, sdk-spec.spec.ts, consumer-literals.spec.ts, operation-contracts.spec.ts
 ├── scripts/           codegen.ts, spec.ts, generate-claimtree-vectors.ts
 └── src/
     ├── index.ts
@@ -175,7 +175,7 @@ Non-obvious overrides and pinned choices:
 | --- | --- |
 | `contracts` `.algo.ts` | Outside Unicorn (AVM lacks JS stdlib); `max-lines`/`max-statements` off (ABI + bytecode size constrain methods). `ClaimsVault.packBox` keeps an inline `max-params` exception because a struct parameter adds 51 ops to `credit` and breaks the cap-scale guard. |
 | `contracts` simulator specs | Relax `no-unsafe-enum-assignment` and `no-unsafe-class-instance-assignment` for `algorand-typescript-testing` proxies. |
-| `sdk` | `src/errors.ts` carries a `max-lines` exception; `claim-tree.vectors.ts` disables `max-lines` (committed data). |
+| `sdk` | `src/errors.ts`, `src/operations.ts`, `spec/declarations.ts`, and `claim-tree.vectors.ts` carry `max-lines` exceptions (taxonomy, operation registry, spec table, committed data). |
 | Tests (`*.spec.ts(x)`) | `no-magic-numbers`, `no-empty-function`, and size budgets off; `@typescript-eslint/no-unsafe-type-assertion` and `@vitest/eslint-plugin` (pinned to 1.5.x until TypeScript 6) stay on. |
 | `unicorn` | Pinned to v60 until ESLint 10 allows v80; `no-null`, `prefer-module`, `prefer-ternary` off. |
 | `no-console` | Enabled in frontend, SDK, and backend `src/` (only `frontend/src/lib/log.ts` exempt); CLI, scripts, and tests exempt. |

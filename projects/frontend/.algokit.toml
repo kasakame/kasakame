@@ -6,7 +6,7 @@ type = "frontend"
 name = 'frontend'
 
 [project.run]
-build = { commands = ['npm run build'], description = 'Build frontend' }
+build = { commands = ['npm run build:testnet'], description = 'Build frontend' }
 test = { commands = ['npm run test'], description = 'Run frontend tests' }
 lint = { commands = ['npm run lint'], description = 'Lint TypeScript sources with ESLint' }
 format = { commands = ['npm run format'], description = 'Check formatting with Prettier' }
