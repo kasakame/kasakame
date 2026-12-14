@@ -47,7 +47,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 
 - `utils_core` covers `projects/utils/{package.json,package-lock.json,program-hash.ts,testing/**,scripts/localnet/network.ts}` (including the shared claim-tree reference and the deploy network check), triggering contract and SDK lanes; `release/`, `work-tracking/`, and the other demo/localnet scripts run only `check-utils` outside the `packaging` lane.
 - `packaging` covers `projects/utils/release/**` and `projects/contracts/scripts/packaging/**`, triggering the four `npm run test:pack` smokes without the LocalNet lanes.
-- `workspace` fails open to verification jobs for unmatched root config (such as `.prettierrc.json`) and for `.github/{actions,scripts}` changes, so the lanes exercise the composite setup actions and install script; it never triggers `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
+- `workspace` (unmatched root config such as `.prettierrc.json`) and `ci_support` (`.github/{actions,scripts}`) fail open to verification jobs, so the lanes exercise the composite setup actions and install script; neither triggers `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
 
 | Job | Trigger (`run_*`) | Tooling | Artifacts / key checks |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`,
 
 ## Caching and dependencies
 
-- **Caching:** no custom Docker images. `setup-node-project` caches npm per `package-lock.json`; `setup-algokit` caches `~/.local` by AlgoKit/Python/OS; prebuilt images are digest-pinned `rhysd/actionlint:1.7.12`, Postgres 16, and LocalNet algod/indexer.
+- **Caching:** no custom Docker images. `setup-node-project` caches npm per `package-lock.json`; `setup-algokit` caches `~/.local` by AlgoKit/Python/OS; prebuilt images are digest-pinned `rhysd/actionlint:1.7.12` and Postgres 16, while LocalNet images come from AlgoKit.
 - **Dependabot** ([`.github/dependabot.yml`](../.github/dependabot.yml)): checks Actions and all seven npm projects weekly with a 7-day cooldown, grouping shared toolchain updates across projects while keeping security updates ungrouped. Frontend overrides pin `ws` (7.5.x) and `bn.js` (4.12.x).
 - **Accepted open advisories (tracked under #65, awaiting parent majors):**
   - `decode-uri-component` (frontend runtime): WalletConnect v1's `query-string@6` requires CommonJS 0.2 while patched 0.5.1 is ESM-only; waits for Defly to drop WalletConnect v1 (client-side URI parsing DoS).
