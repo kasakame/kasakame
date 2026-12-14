@@ -172,6 +172,8 @@ jobs:
             ci_support:
               - '.github/actions/**'
               - '.github/scripts/**'
+              - '!**/*.md'
+              - '!**/LICENSE'
             workspace:
               - '**'
               - '!projects/contracts/**'
