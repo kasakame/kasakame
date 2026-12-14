@@ -48,7 +48,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `waitForIndexerRound`, `waitForIndexerCatchUp` | `void` | Polls indexer to target round or algod tip (`waitForIndexerCatchUpBestEffort` swallows timeout after confirmed writes) |
 | `fetchCampaign` | `CampaignViewModel` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`, `not-a-campaign`); attaches the viewer's live `myPledgeMicroAlgos`, live or deleted |
 | `fetchCampaignHeader` | `CampaignHeader` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`); recovers deleted campaigns from create tx, vault box, and claim history |
-| `listCampaigns` | `CampaignListResult` | Skips missing registered IDs; records per-campaign read failures in `failures` while returning healthy campaigns |
+| `listCampaigns` | `CampaignListResult` | Takes `{ offset, limit (1-50), status, hiddenCreators }`; skips missing registered IDs and returns `nextOffset` for the next page; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
 | `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with parsed-pledge and 32-entry LRU memos (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
 | `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable; `fetchCampaignIds({ includeRegistry: false })` scans only vault boxes |
@@ -62,7 +62,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 - `fetchVaultBoxOrUndefined(appId)` is the helper form of `fetchVaultBox`: it returns `undefined` for a missing box and rethrows any other failure.
 - The cached base list is viewer-free: `setCachedCampaigns` strips `myPledgeMicroAlgos`, so another wallet's first paint never shows the previous viewer's pledge.
 - **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
-- **List bounds:** registered campaigns are read 16 at a time with jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
+- **List bounds:** registered campaigns are read 16 at a time with jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. A paged call fetches only the registry ids it can reach (`offset + limit × 4`) and reads at most that many, so a filter or a flooded registry cannot turn one view into a registry-wide scan; omitting `limit` lists every match from the offset. A page can return fewer than `limit` campaigns with `nextOffset` set when the scan cap is reached. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
 
 ### Writes
 

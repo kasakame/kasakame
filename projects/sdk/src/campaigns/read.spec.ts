@@ -76,6 +76,29 @@ function registrationBoxName(appId: bigint): Uint8Array {
   return name
 }
 
+/**
+ * Ascending campaign app ids for a list fixture.
+ *
+ * @param count How many ids to generate.
+ * @returns The ids.
+ */
+function registeredIds(count: number): bigint[] {
+  return Array.from({ length: count }, (_, index) => 100n + BigInt(index))
+}
+
+/**
+ * Point the Registry box and lookup mocks at the given campaign ids.
+ *
+ * @param ids Registered ids.
+ * @param app Campaign fixture for one id; defaults to an open campaign.
+ */
+function mockRegistry(ids: readonly bigint[], app: (id: bigint) => algosdk.indexerModels.Application = (id) => campaignApp({ id })): void {
+  indexerMock.searchForApplicationBoxes.mockImplementation(() =>
+    boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
+  )
+  indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: app(id) }))
+}
+
 beforeEach(() => {
   clearCachedCampaigns()
   campaignBoxValueMock.mockResolvedValue(undefined)
@@ -407,6 +430,175 @@ describe('listCampaigns', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('pages registered ids and reports the next offset', async () => {
+    const ids = registeredIds(30)
+    mockRegistry(ids)
+
+    const first = await listCampaigns(undefined, { limit: 10 })
+    expect(first.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(0, 10))
+    expect(first.nextOffset).toBe(10)
+
+    const second = await listCampaigns(undefined, { offset: 10, limit: 10 })
+    expect(second.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(10, 20))
+    expect(second.nextOffset).toBe(20)
+
+    const last = await listCampaigns(undefined, { offset: 20, limit: 10 })
+    expect(last.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(20))
+    expect(last.nextOffset).toBeUndefined()
+  })
+
+  it('does not drop or repeat ids when a page fills mid-batch', async () => {
+    const ids = registeredIds(20)
+    mockRegistry(ids)
+
+    const listed: bigint[] = []
+    let offset = 0
+    for (;;) {
+      const page = await listCampaigns(undefined, { offset, limit: 3 })
+      listed.push(...page.campaigns.map((campaign) => campaign.id))
+      if (page.nextOffset === undefined) break
+      offset = page.nextOffset
+    }
+
+    expect(listed).toStrictEqual(ids)
+  })
+
+  it('filters by display status and scans past non-matches', async () => {
+    const ids = registeredIds(30)
+    mockRegistry(ids, (id) => campaignApp({ id, status: id >= 110n ? 2n : 0n }))
+
+    const page = await listCampaigns(undefined, { limit: 5, status: 'successful' })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([110n, 111n, 112n, 113n, 114n])
+    expect(page.nextOffset).toBe(15)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(16)
+  })
+
+  it('stops a filtered page at four times its size', async () => {
+    mockRegistry(registeredIds(30))
+
+    const page = await listCampaigns(undefined, { limit: 5, status: 'failed' })
+
+    expect(page.campaigns).toStrictEqual([])
+    expect(page.nextOffset).toBe(20)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(20)
+  })
+
+  it('lists nothing when the offset is past the end', async () => {
+    mockRegistry(registeredIds(5))
+
+    const page = await listCampaigns(undefined, { offset: 100, limit: 10 })
+
+    expect(page.campaigns).toStrictEqual([])
+    expect(page.nextOffset).toBeUndefined()
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
+  })
+
+  it('caps the page size at fifty campaigns and one campaign per page below one', async () => {
+    mockRegistry(registeredIds(60))
+
+    const capped = await listCampaigns(undefined, { limit: 100 })
+    expect(capped.campaigns).toHaveLength(50)
+    expect(capped.nextOffset).toBe(50)
+
+    const floor = await listCampaigns(undefined, { limit: 0 })
+    expect(floor.campaigns).toHaveLength(1)
+    expect(floor.nextOffset).toBe(1)
+  })
+
+  it('does not cache a filtered or later page for instant paint', async () => {
+    mockRegistry(registeredIds(30))
+
+    await listCampaigns(undefined, { offset: 10, limit: 5 })
+    expect(getCachedCampaigns()).toBeUndefined()
+
+    await listCampaigns(undefined, { status: 'open', limit: 5 })
+    expect(getCachedCampaigns()).toBeUndefined()
+  })
+
+  it('bounds the viewer pledge replay to one indexer chunk', async () => {
+    mockRegistry(registeredIds(30))
+    loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
+
+    const page = await listCampaigns('ADDRESS', { limit: 5 })
+
+    expect(page.campaigns).toHaveLength(5)
+    // A page reads at most one 16-id chunk, so a flooded registry cannot trigger a pledge replay per registration.
+    expect(loadMyLeavesMock).toHaveBeenCalledTimes(16)
+  })
+
+  it('pages and filters the registry-less application scan', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    indexerMock.searchForApplications.mockImplementation(() =>
+      searchBuilder(() => [campaignApp({ id: 101n, status: 1n }), campaignApp({ id: 102n }), campaignApp({ id: 103n, status: 1n })]),
+    )
+
+    const first = await listCampaigns(undefined, { limit: 1, status: 'failed' })
+    expect(first.campaigns.map((campaign) => campaign.id)).toStrictEqual([101n])
+    expect(first.nextOffset).toBe(1)
+
+    const second = await listCampaigns(undefined, { offset: 1, limit: 1, status: 'failed' })
+    expect(second.campaigns.map((campaign) => campaign.id)).toStrictEqual([103n])
+    expect(second.nextOffset).toBeUndefined()
+  })
+
+  it('scans no more registry boxes than the page can reach', async () => {
+    const ids = registeredIds(30)
+    let boxCalls = 0
+    indexerMock.searchForApplicationBoxes.mockImplementation(() => {
+      const builder = {
+        limit: () => builder,
+        nextToken: () => builder,
+        do: () => {
+          const start = boxCalls * 10
+          boxCalls += 1
+          const boxes = ids.slice(start, start + 10).map((id) => ({ name: registrationBoxName(id) }))
+          return Promise.resolve({ boxes, nextToken: start + 10 < ids.length ? String(start + 10) : undefined })
+        },
+      }
+      return builder
+    })
+    indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: campaignApp({ id }) }))
+
+    const page = await listCampaigns(undefined, { limit: 5 })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual(ids.slice(0, 5))
+    expect(page.nextOffset).toBe(5)
+    expect(boxCalls).toBe(2)
+  })
+
+  it('hides blocked creators before filling the page', async () => {
+    const ids = registeredIds(20)
+    const hiddenCreator = algosdk.encodeAddress(new Uint8Array(32).fill(1))
+    mockRegistry(ids, (id) => campaignApp({ id, creator: id < 105n ? hiddenCreator : ZERO_ADDRESS }))
+
+    const page = await listCampaigns(undefined, { limit: 5, hiddenCreators: [hiddenCreator] })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([105n, 106n, 107n, 108n, 109n])
+    expect(page.nextOffset).toBe(10)
+  })
+
+  it('hides blocked creators in the registry-less scan', async () => {
+    configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }), registryAppId: 0n })
+    const hiddenCreator = algosdk.encodeAddress(new Uint8Array(32).fill(1))
+    indexerMock.searchForApplications.mockImplementation(() =>
+      searchBuilder(() => [campaignApp({ id: 101n, creator: hiddenCreator }), campaignApp({ id: 102n })]),
+    )
+
+    const { campaigns } = await listCampaigns(undefined, { hiddenCreators: [hiddenCreator] })
+
+    expect(campaigns.map((campaign) => campaign.id)).toStrictEqual([102n])
+  })
+
+  it('sorts registered ids so page offsets stay stable', async () => {
+    mockRegistry([120n, 100n, 110n])
+
+    const page = await listCampaigns(undefined, { limit: 1 })
+
+    expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([100n])
+    expect(page.nextOffset).toBe(1)
   })
 })
 

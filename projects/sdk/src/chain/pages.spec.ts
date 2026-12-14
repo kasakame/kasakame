@@ -66,4 +66,24 @@ describe('eachPage', () => {
     expect(calls).toBe(3)
     expect(truncated).toBe(true)
   })
+
+  it('stops when a visitor returns false', async () => {
+    let calls = 0
+    const seen: number[] = []
+    const { stopped, truncated } = await eachPage(
+      () => {
+        calls += 1
+        return Promise.resolve({ items: [calls], nextToken: String(calls) })
+      },
+      (items) => {
+        seen.push(...items)
+        return seen.length < 2
+      },
+    )
+
+    expect(calls).toBe(2)
+    expect(seen).toStrictEqual([1, 2])
+    expect(stopped).toBe(true)
+    expect(truncated).toBe(false)
+  })
 })

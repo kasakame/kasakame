@@ -56,6 +56,21 @@ exports:
       }
     summary: A campaign's immutable creation metadata plus its live total and raw status.
     tags: []
+  - name: CampaignListOptions
+    kind: interface
+    signature: |-
+      export interface CampaignListOptions {
+        /** Registered ids to skip (registry mode) or campaigns to skip (registry-less scan). Defaults to 0. */
+        offset?: number
+        /** Campaigns per page, 1-50; omitted lists every match from the offset. */
+        limit?: number
+        /** Keep only campaigns with this display status. */
+        status?: CampaignStatus
+        /** Hide campaigns from these creator addresses (catalog moderation). */
+        hiddenCreators?: readonly string[]
+      }
+    summary: Paging and filter options for `listCampaigns`.
+    tags: []
   - name: CampaignListResult
     kind: interface
     signature: |-
@@ -68,6 +83,8 @@ exports:
         failures: CampaignReadFailure[]
         /** True when the registry-less application scan hit its page cap; absent means complete. */
         truncated?: boolean
+        /** Offset for the next page; absent when there is nothing more to list. */
+        nextOffset?: number
       }
     summary: Campaign list with the chain timestamp and any per-campaign failures.
     tags: []
@@ -801,13 +818,15 @@ exports:
     role: operation
   - name: fetchCampaignIds
     kind: function
-    signature: 'export async function fetchCampaignIds(options: { includeRegistry?: boolean } = {}): Promise<Set<bigint>>'
-    summary: 'Fetch every campaign app id worth browsing: registered with the Registry plus every campaign with a vault box (pledged, including deleted-but-unfinalized); the union dedupes.'
+    signature: 'export async function fetchCampaignIds(options: { includeRegistry?: boolean; deletedOnly?: boolean } = {}): Promise<Set<bigint>>'
+    summary: 'Fetch campaign app ids worth browsing: registered campaigns plus every campaign with a vault box (pledged, including deleted-but-unfinalized).'
     tags:
       - name: param
         text: options Enumeration control.
       - name: param
         text: options.includeRegistry When false, skip the Registry box scan and return only vault-box ids.
+      - name: param
+        text: options.deletedOnly When true, return only vault-box ids with no registration box (deleted campaigns).
       - name: returns
         text: The campaign app ids.
     role: operation
@@ -955,13 +974,15 @@ exports:
     role: operation
   - name: listCampaigns
     kind: function
-    signature: 'export function listCampaigns(viewerAddress?: string): Promise<CampaignListResult>'
-    summary: List all campaigns. With a Registry, look each registered id up directly and keep readable campaigns when one lookup fails; without one, scan applications (small chains only).
+    signature: 'export function listCampaigns(viewerAddress?: string, options: CampaignListOptions = {}): Promise<CampaignListResult>'
+    summary: List campaigns. With a Registry, look up registered ids in pages and keep readable campaigns when one lookup fails; without one, scan applications (small chains only).
     tags:
       - name: param
         text: viewerAddress Connected wallet address, if any.
+      - name: param
+        text: options Paging, status filter, and hidden creators; a page bounds the registry reads.
       - name: returns
-        text: The campaigns, the chain timestamp used to derive them, and any per-campaign failures.
+        text: The campaign page, the chain timestamp used to derive it, and any per-campaign failures.
     role: operation
   - name: loadTree
     kind: function

@@ -155,6 +155,18 @@ describe('fetchCampaignIds', () => {
     expect(searchForApplicationBoxesMock).toHaveBeenLastCalledWith(2002n)
   })
 
+  it('returns only unregistered vault ids for deletedOnly', async () => {
+    registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
+    vaultBoxesValue = {
+      boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }, { name: boxName(9n, VAULT_BOX_PREFIX_BYTE) }],
+      nextToken: undefined,
+    }
+
+    const ids = await fetchCampaignIds({ deletedOnly: true })
+
+    expect(ids).toStrictEqual(new Set([9n]))
+  })
+
   it('dedupes campaigns present in both the registry and the vault', async () => {
     registryBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) }], nextToken: undefined }
     vaultBoxesValue = { boxes: [{ name: boxName(CAMPAIGN_ID, VAULT_BOX_PREFIX_BYTE) }], nextToken: undefined }
