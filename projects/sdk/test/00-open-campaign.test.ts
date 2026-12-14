@@ -2,7 +2,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import { MICRO_ALGOS_PER_ALGO, REGISTER_DEPOSIT_MICRO_ALGOS, VAULT_BOX_MBR_MICRO_ALGOS } from '@kasakame/constants'
 import { accountInfo } from '@kasakame/utils/testing'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, finalize, isRegistered, pledge } from '../src/index.js'
+import { cancelPledge, deleteCampaign, fetchMyLeaves, fetchVaultBox, isRegistered, pledge } from '../src/index.js'
 import type { SdkStack } from './utils/index.js'
 import { campaignSpendFee, createTestCampaign, expectLeaves, headerOf, leafAt, pledgeFee, session, setupSdkStack } from './utils/index.js'
 
@@ -14,7 +14,7 @@ describe('SDK open campaign (localnet)', () => {
     stack = await setupSdkStack(fixture)
   })
 
-  test('SDK-001 create → pledge → cancel → later pledge → cancel → delete → finalize', { tags: ['smoke', 'happy', 'always'] }, async () => {
+  test('SDK-001 create → pledge → cancel → later pledge → cancel → delete', { tags: ['smoke', 'happy', 'always'] }, async () => {
     const creator = await session(fixture, 50n)
     const backer = await session(fixture, 50n)
 
@@ -75,25 +75,19 @@ describe('SDK open campaign (localnet)', () => {
     )
     expect((await headerOf(appId)).raisedMicroAlgos).toStrictEqual(0n)
 
-    // Delete: unregister + inner deposit (2) + delete + 2 inners (3) = 5 min fees; the deposit returns.
+    // Delete: unregister + inner deposit (2) + delete + 2 inners (3) = 5 min fees; the deposit returns and settle deletes the empty box.
     const creatorBeforeDelete = await accountInfo(stack.algorand, creator.address)
+    const vaultBeforeDelete = await accountInfo(stack.algorand, stack.vaultAddress)
     await deleteCampaign(appId, creator)
     const creatorAfterDelete = await accountInfo(stack.algorand, creator.address)
+    const vaultAfterDelete = await accountInfo(stack.algorand, stack.vaultAddress)
     expect(creatorBeforeDelete.minBalance - creatorAfterDelete.minBalance).toStrictEqual(campaignMbr)
     expect(creatorAfterDelete.balance - creatorBeforeDelete.balance).toStrictEqual(REGISTER_DEPOSIT_MICRO_ALGOS - 5n * stack.minFee)
+    expect(vaultBeforeDelete.minBalance - vaultAfterDelete.minBalance).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
     const registryAfterDelete = await accountInfo(stack.algorand, stack.registryAddress)
     expect(registryAfterDelete).toStrictEqual(registryBefore)
     expect(await isRegistered(appId)).toBe(false)
     await expect(stack.algorand.app.getById(appId)).rejects.toThrow()
-
-    // Finalize a fully paid-out failed box: vault outer only, releases the box MBR.
-    const creatorBeforeFinalize = await accountInfo(stack.algorand, creator.address)
-    const vaultBeforeFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
-    await finalize(appId, creator)
-    const creatorAfterFinalize = await accountInfo(stack.algorand, creator.address)
-    const vaultAfterFinalize = await accountInfo(stack.algorand, stack.vaultAddress)
-    expect(creatorBeforeFinalize.balance - creatorAfterFinalize.balance).toStrictEqual(stack.minFee)
-    expect(vaultBeforeFinalize.minBalance - vaultAfterFinalize.minBalance).toStrictEqual(VAULT_BOX_MBR_MICRO_ALGOS)
     await expect(fetchVaultBox(appId)).rejects.toMatchObject({ type: 'lookup', code: 'vault-box-missing' })
   })
 })

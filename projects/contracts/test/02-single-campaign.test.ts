@@ -89,10 +89,10 @@ describe('02 single campaign', () => {
     })
 
     test('CON-013 delete the cancelled campaign', async () => {
-      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
 
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
-      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(true)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
       expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
     })
   })
@@ -130,7 +130,7 @@ describe('02 single campaign', () => {
       'cancelPledge(uint64,uint64,byte[],byte[])void',
       oracle,
     )
-    await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+    await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
 
     await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
   })
@@ -158,6 +158,6 @@ describe('02 single campaign', () => {
     )
     expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
 
-    await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+    await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
   })
 })

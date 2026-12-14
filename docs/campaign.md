@@ -27,7 +27,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 
 ### Vault box (per campaign, 65 bytes)
 
-Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account and released by `notifyDelete`, `releaseClaimed`, or `finalize`.
+Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account (guarded against borrowing backer pledges via `totalLiability`) and released by `notifyDelete`, `releaseClaimed`, `settle` (when `paidIn == paidOut`), or `finalize`.
 
 ## State machine
 

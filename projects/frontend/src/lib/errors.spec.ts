@@ -25,6 +25,7 @@ const ALL_CODES = [
 
 // Codes without dedicated copy; the type, prefix, or action fallback is deliberate.
 const FALLBACK_CODES: readonly string[] = [
+  'account-funded',
   'amount-must-be-greater-than-zero',
   'application-exists',
   'bad-frontier-length',
@@ -65,6 +66,7 @@ const FALLBACK_CODES: readonly string[] = [
   'disconnected',
   'expired',
   'hash-mismatch',
+  'insufficient-vault-storage-reserve',
   'invalid-array-length-header',
   'invalid-box',
   'invalid-campaign-status',
@@ -116,6 +118,7 @@ const FALLBACK_CODES: readonly string[] = [
   'sweep-target-must-not-be-the-vault',
   'sweep-target-must-not-be-zero',
   'timeout',
+  'totalliability-overflow',
   'transaction-type-is-appl',
   'transaction-type-is-pay',
   'unknown-campaign',
