@@ -45,6 +45,8 @@ exports:
         goalMicroAlgos: bigint
         /** Deadline as a UNIX timestamp (seconds). */
         deadlineSeconds: bigint
+        /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+        startsAtSeconds?: bigint
         /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
         raisedMicroAlgos: bigint
         /** Raw on-chain status byte (open/failed/claimed), kept for completeness. */
@@ -141,6 +143,8 @@ exports:
         raisedMicroAlgos: bigint
         /** Deadline as a UNIX timestamp (seconds). */
         deadlineSeconds: bigint
+        /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+        startsAtSeconds?: bigint
         /** Derived display status. `funded` is computed, never stored on-chain. */
         status: CampaignStatus
         /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
@@ -374,6 +378,10 @@ exports:
           "refund-must-be-greater-than-zero"
         ],
         [
+          "start time must be in the future",
+          "start-time-must-be-in-the-future"
+        ],
+        [
           "title must be 123 bytes or fewer",
           "title-must-be-123-bytes-or-fewer"
         ],
@@ -432,6 +440,10 @@ exports:
         [
           "campaign balance outstanding",
           "campaign-balance-outstanding"
+        ],
+        [
+          "campaign has not started yet",
+          "campaign-has-not-started-yet"
         ],
         [
           "goal was reached, no refunds",
@@ -654,6 +666,10 @@ exports:
           "pledging-is-closed"
         ],
         [
+          "start time too far",
+          "start-time-too-far"
+        ],
+        [
           "registry required",
           "registry-required"
         ],
@@ -750,6 +766,7 @@ exports:
         metadataUri: string,
         goalMicroAlgos: bigint,
         deadlineSeconds: bigint,
+        options: CreateCampaignOptions = {},
       ): Promise<CreateCampaignResult>
     summary: 'Deploy a new campaign: create, then register with the Registry; nothing is funded. When registration fails the campaign still exists with `registered: false`, and `registerCampaign` retries it.'
     tags:
@@ -763,9 +780,20 @@ exports:
         text: goalMicroAlgos Funding target in microAlgos.
       - name: param
         text: deadlineSeconds Deadline as a UNIX timestamp (seconds).
+      - name: param
+        text: options Optional creation settings (e.g. scheduled start time).
       - name: returns
         text: The new app id, escrow address, and the nested registration result.
     role: operation
+  - name: CreateCampaignOptions
+    kind: interface
+    signature: |-
+      export interface CreateCampaignOptions {
+        /** Optional start time as a UNIX timestamp (seconds); 0n (or omitted) opens immediately. */
+        startsAtSeconds?: bigint
+      }
+    summary: Optional creation parameters for {@link createCampaign}.
+    tags: []
   - name: CreateCampaignResult
     kind: interface
     signature: |-

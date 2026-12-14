@@ -154,7 +154,7 @@ Atomic group: `[Payment (backer → vault, amount a), Campaign.pledge(payment, f
 
 Position guards ensure one payment backs exactly one pledge and one credit, preventing payment replay or uncredited leaves: `Payment` is immediately before `pledge`, `credit` is immediately after `pledge` and **final in the group**, and both app calls must be `NoOp` (rejecting `ClearState` bypasses). Standalone credits are rejected so every inflow has a backer leaf.
 
-- **`Campaign.pledge` asserts:** top-level caller (`Global.callerApplicationId == 0`); `status == OPEN`; before deadline; `payment.receiver == vault.address`; `payment.sender == Txn.sender`; `payment.amount` within bounds; `payment.groupIndex == Txn.groupIndex − 1`; `Txn.sender != creator`; `frontier.length == 32·popcount(N)`; next txn is `NoOp` `Vault.credit(app, amount)` from same sender; `leaf ≠ Z`; `fold(frontier) == root`; `N < MAX_TREE_SIZE`; `raised + amount` does not overflow. Updates `root`, `N`, `raised`.
+- **`Campaign.pledge` asserts:** top-level caller (`Global.callerApplicationId == 0`); `status == OPEN`; on or after `startsAt` (`latestTimestamp ≥ startsAt`); before deadline; `payment.receiver == vault.address`; `payment.sender == Txn.sender`; `payment.amount` within bounds; `payment.groupIndex == Txn.groupIndex − 1`; `Txn.sender != creator`; `frontier.length == 32·popcount(N)`; next txn is `NoOp` `Vault.credit(app, amount)` from same sender; `leaf ≠ Z`; `fold(frontier) == root`; `N < MAX_TREE_SIZE`; `raised + amount` does not overflow. Updates `root`, `N`, `raised`.
 - **`Vault.credit` (top-level, backer-signed) asserts:** `Global.callerApplicationId == 0`; `Txn.groupIndex == Global.groupSize − 1`; preceding txn is `NoOp` `Campaign.pledge` for `app` and `Txn.sender`; box is absent or `OPEN`; if absent, inner-call `Registry.isRegistered(app)` returns true; payment at `groupIndex − 2` pays `vault.address` from `Txn.sender` for `amount` with no `closeRemainderTo`/`rekeyTo`. Increments `paidIn += amount` (creating the box on first pledge).
 
 ### Top-level caller model
@@ -362,5 +362,5 @@ Every proof the reference rejects (stale, forged, double, wrong amount/sender/`k
 | B - Complete bounded finalization | ✓ | One 32,100 µA vault box per campaign, freed in O(1) via `notifyDelete`/`releaseClaimed` (claimed) or time-gated `finalize` (failed). |
 | C - No O(N) platform operations | ✓ | Clients compute frontiers and proofs; contracts only verify. |
 | D - Very high scalability | ✓ | Zero per-backer on-chain state; constant per-campaign storage; OpUp refunds scale to `N = 2¹⁹ − 1` (≤ 14 takes, §14). |
-| E - Minimal creator capital | ✓ | ~0.59 ALGO locked (2-page campaign + registration deposit; ~0.49 ALGO at 1 page), fully returned on `[unregister, delete]` ([`limits.md`](limits.md)). |
+| E - Minimal creator capital | ✓ | ~0.62 ALGO locked (2-page campaign + registration deposit), fully returned on `[unregister, delete]` ([`limits.md`](limits.md)). |
 | F - Zero backer action after success | ✓ | No ASA, opt-in, or local state to close or clean up. |

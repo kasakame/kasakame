@@ -574,5 +574,40 @@ describe('fetchCampaignHeader', () => {
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
     expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 0n }))
+    lookupApplicationsDoMock.mockResolvedValueOnce({
+      application: {
+        id: CAMPAIGN_ID,
+        deleted: false,
+        params: {
+          creator: 'SENDER',
+          approvalProgram: new Uint8Array(),
+          clearStateProgram: new Uint8Array(),
+          globalState: [
+            kv('title', tealBytes(new TextEncoder().encode('My first novel'))),
+            kv('metadataUri', tealBytes(new TextEncoder().encode('ipfs://QmExample'))),
+            kv('goal', tealUint(10_000_000n)),
+            kv('deadline', tealUint(2_000n)),
+            kv('startsAt', tealUint(1_500n)),
+            kv('raised', tealUint(0n)),
+            kv('status', tealUint(0n)),
+            kv('n', tealUint(0n)),
+          ],
+        },
+      },
+    })
+    const scheduled = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(scheduled.startsAtSeconds).toBe(1_500n)
+
+    lookupApplicationsDoMock.mockResolvedValueOnce({ application: deletedApplication({ createdAtRound: 10n }) })
+    lookupBlockDoMock.mockResolvedValueOnce({
+      transactions: [
+        {
+          createdApplicationIndex: CAMPAIGN_ID,
+          applicationTransaction: { applicationArgs: [...CREATION_ARGS, new Uint8Array([0, 0, 0, 0, 0, 0, 0x05, 0xdc])] },
+        },
+      ],
+    })
+    const deletedScheduled = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(deletedScheduled.startsAtSeconds).toBe(1_500n)
   })
 })

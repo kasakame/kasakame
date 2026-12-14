@@ -47,7 +47,7 @@ describe('Registry', () => {
   function campaignProgramHash(): Uint8Array {
     const vault = ctx.any.application({ applicationId: nextProbeId++ })
     const campaign = ctx.contract.create(Campaign)
-    campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE)
+    campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE, 0)
     const app = ctx.ledger.getApplicationForContract(campaign)
     return programHash(toExternalValue(app.approvalProgram), toExternalValue(app.clearStateProgram))
   }
@@ -92,7 +92,7 @@ describe('Registry', () => {
     fields?: { status: number; raised: number; goal: number; deadline: number; n?: number },
   ): Application {
     const campaign = ctx.contract.create(Campaign)
-    campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE)
+    campaign.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE, 0)
     // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(campaign.vault as unknown as { value: unknown }).value = vault.id
     if (fields !== undefined) {

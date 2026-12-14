@@ -21,6 +21,8 @@ export interface CampaignViewModel {
   raisedMicroAlgos: bigint
   /** Deadline as a UNIX timestamp (seconds). */
   deadlineSeconds: bigint
+  /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+  startsAtSeconds?: bigint
   /** Derived display status. `funded` is computed, never stored on-chain. */
   status: CampaignStatus
   /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
@@ -45,6 +47,8 @@ export interface CampaignHeader {
   goalMicroAlgos: bigint
   /** Deadline as a UNIX timestamp (seconds). */
   deadlineSeconds: bigint
+  /** Optional start time as a UNIX timestamp (seconds); 0n opens immediately. */
+  startsAtSeconds?: bigint
   /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
   raisedMicroAlgos: bigint
   /** Raw on-chain status byte (open/failed/claimed), kept for completeness. */
@@ -88,6 +92,7 @@ export function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): 
     goalMicroAlgos: header.goalMicroAlgos,
     raisedMicroAlgos: header.raisedMicroAlgos,
     deadlineSeconds: header.deadlineSeconds,
+    ...(header.startsAtSeconds === undefined ? {} : { startsAtSeconds: header.startsAtSeconds }),
     status: campaignStatus(header, nowSeconds),
     claimed: header.status === 'claimed',
     deleted: header.deleted,
@@ -119,6 +124,7 @@ export function campaignFromApplication(
     goalMicroAlgos: state.goal,
     raisedMicroAlgos: state.raised,
     deadlineSeconds: state.deadline,
+    ...(state.startsAt === 0n ? {} : { startsAtSeconds: state.startsAt }),
     status: campaignStatus(
       {
         id: app.id,
