@@ -350,14 +350,13 @@ export class ClaimsVault extends Contract {
     assert(Global.latestTimestamp >= deadlineState[0] || nState[0] >= Uint64(MAX_TREE_SIZE), 'deadline has not passed')
     assert(raisedState[0] < goalState[0], 'goal was reached')
 
-    this.campaignBox(app.id).value = this.packBox(
-      op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)),
-      op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
-      rootState[0],
-      nState[0],
-      BOX_FAILED,
-      Global.latestTimestamp,
-    )
+    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
+    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    if (paidIn === paidOut) {
+      this.campaignBox(app.id).delete()
+    } else {
+      this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, rootState[0], nState[0], BOX_FAILED, Global.latestTimestamp)
+    }
   }
 
   /**
