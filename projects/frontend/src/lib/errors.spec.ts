@@ -67,6 +67,8 @@ const FALLBACK_CODES: readonly string[] = [
   'delete-selector-mismatch',
   'disconnected',
   'expired',
+  'hard-cap-below-goal',
+  'hard-cap-too-large',
   'hash-mismatch',
   'insufficient-vault-storage-reserve',
   'invalid-array-length-header',

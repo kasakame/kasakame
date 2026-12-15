@@ -150,6 +150,15 @@ describe('fetchCampaignHeader', () => {
     expect(lookupApplicationsMock).toHaveBeenCalledWith(CAMPAIGN_ID)
   })
 
+  it('reads hardCapMicroAlgos from global state when non-zero', async () => {
+    const app = liveApplication()
+    app.params.globalState = [...app.params.globalState, kv('hardCap', tealUint(25_000_000n))]
+    lookupApplicationsDoMock.mockResolvedValue({ application: app })
+
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+    expect(header.hardCapMicroAlgos).toBe(25_000_000n)
+  })
+
   it('live campaign with missing global-state keys falls back to zero/empty', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {

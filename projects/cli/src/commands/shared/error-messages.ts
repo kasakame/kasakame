@@ -16,6 +16,7 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.refundWindowClosed]: 'The refund window has closed.',
   [CONTRACT_CODES.refundWindowStillOpen]: 'The refund window is still open.',
   [CONTRACT_CODES.campaignReachedMaximumSize]: 'The campaign is full and cannot accept more pledges.',
+  [CONTRACT_CODES.pledgeExceedsHardCap]: 'That pledge would exceed the campaign hard cap.',
   [CONTRACT_CODES.cancelWouldDropBelowGoalInTheFinalDay]: FINAL_DAY_GOAL_MESSAGE,
   [CONTRACT_CODES.campaignAlreadyRegistered]: 'The campaign is already registered.',
   [CONTRACT_CODES.campaignNotRegistered]: 'The campaign is not registered with the official registry.',

@@ -30,7 +30,9 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
           header.id.toString(),
           header.title,
           describeStatus(header, status, listed.nowSeconds),
-          `${formatAlgo(header.raisedMicroAlgos)} / ${formatAlgo(header.goalMicroAlgos)} ALGO`,
+          `${formatAlgo(header.raisedMicroAlgos)} / ${formatAlgo(header.goalMicroAlgos)} ALGO${
+            header.hardCapMicroAlgos === undefined ? '' : ` (cap ${formatAlgo(header.hardCapMicroAlgos)})`
+          }`,
           formatDeadline(header.deadlineSeconds),
         ]
         if (!readOnly) row.push(campaignAction(header, status))

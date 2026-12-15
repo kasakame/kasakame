@@ -29,7 +29,7 @@ export function decodeBoxAppId(name: Uint8Array, prefix: number): bigint | undef
 }
 
 /** The global-state key names this contract materialises. */
-const KNOWN_KEYS = ['creator', 'title', 'metadataUri', 'goal', 'deadline', 'startsAt', 'raised', 'status', 'root', 'n'] as const
+const KNOWN_KEYS = ['creator', 'title', 'metadataUri', 'goal', 'deadline', 'startsAt', 'hardCap', 'raised', 'status', 'root', 'n'] as const
 
 const utf8 = new TextDecoder()
 
@@ -73,6 +73,7 @@ export interface DecodedGlobalState {
   goal?: bigint
   deadline?: bigint
   startsAt?: bigint
+  hardCap?: bigint
   raised?: bigint
   status?: bigint
   root?: Uint8Array
@@ -130,6 +131,7 @@ export interface CampaignState {
   goal: bigint
   deadline: bigint
   startsAt: bigint
+  hardCap: bigint
   raised: bigint
   status: bigint
   root: Uint8Array
@@ -164,6 +166,7 @@ export function campaignState(app: algosdk.indexerModels.Application): CampaignS
     goal: state.goal,
     deadline: state.deadline,
     startsAt: state.startsAt ?? 0n,
+    hardCap: state.hardCap ?? 0n,
     raised: state.raised,
     status: state.status,
     root: state.root,
@@ -236,10 +239,20 @@ export function optionalStartsAt(startsAt: bigint | undefined): { startsAtSecond
 }
 
 /**
- * Decode the ARC-56 tuple args of Campaign.create (selector stripped): vault, title, metadataUri, goal, deadline, startsAt; uint64s are 8 big-endian bytes, byte[]s carry a 2-byte length prefix.
+ * Normalize an on-chain `hardCap` into an optional read-model field, omitting `0n` (uncapped).
+ *
+ * @param hardCap Raw on-chain funding cap, or undefined.
+ * @returns An object carrying `hardCapMicroAlgos` only when capped.
+ */
+export function optionalHardCap(hardCap: bigint | undefined): { hardCapMicroAlgos?: bigint } {
+  return hardCap === undefined || hardCap === 0n ? {} : { hardCapMicroAlgos: hardCap }
+}
+
+/**
+ * Decode Campaign.create ARC-56 args (selector stripped): vault, title, metadataUri, goal, deadline, startsAt, hardCap (uint64 = 8 BE bytes; byte[] = 2-byte length prefix).
  *
  * @param args Application call args with the 4-byte method selector already removed.
- * @returns The decoded title, metadata URI, goal, deadline, and startsAt, or empty values when an argument is malformed.
+ * @returns The decoded title, metadata URI, goal, deadline, startsAt, and hardCap, or empty values when an argument is malformed.
  */
 export function decodeCreateArgs(args: Uint8Array[]): {
   title: string
@@ -247,16 +260,25 @@ export function decodeCreateArgs(args: Uint8Array[]): {
   goal: bigint
   deadline: bigint
   startsAt: bigint
+  hardCap: bigint
 } {
   // args[0] = vault (uint64); not needed in the header.
-  const [, titleArg, metadataUriArg, goalArg, deadlineArg, startsAtArg] = args
+  const [, titleArg, metadataUriArg, goalArg, deadlineArg, startsAtArg, hardCapArg] = args
   const title = decodeAbiBytes(titleArg)
   const metadataUri = decodeAbiBytes(metadataUriArg)
   const goal = decodeAbiUint64(goalArg)
   const deadline = decodeAbiUint64(deadlineArg)
   const startsAt = startsAtArg === undefined ? 0n : decodeAbiUint64(startsAtArg)
-  if (title === undefined || metadataUri === undefined || goal === undefined || deadline === undefined || startsAt === undefined) {
-    return { title: '', metadataUri: '', goal: 0n, deadline: 0n, startsAt: 0n }
+  const hardCap = hardCapArg === undefined ? 0n : decodeAbiUint64(hardCapArg)
+  if (
+    title === undefined ||
+    metadataUri === undefined ||
+    goal === undefined ||
+    deadline === undefined ||
+    startsAt === undefined ||
+    hardCap === undefined
+  ) {
+    return { title: '', metadataUri: '', goal: 0n, deadline: 0n, startsAt: 0n, hardCap: 0n }
   }
-  return { title, metadataUri, goal, deadline, startsAt }
+  return { title, metadataUri, goal, deadline, startsAt, hardCap }
 }

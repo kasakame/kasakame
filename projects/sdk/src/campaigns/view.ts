@@ -23,6 +23,10 @@ export interface CampaignViewModel {
   deadlineSeconds: bigint
   /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
   startsAtSeconds?: bigint
+  /** Optional funding cap, in microAlgos; omitted when uncapped. */
+  hardCapMicroAlgos?: bigint
+  /** Remaining pledge room before hitting `hardCapMicroAlgos`, in microAlgos; omitted when uncapped. */
+  remainingCapacityMicroAlgos?: bigint
   /** Derived display status. `funded` is computed, never stored on-chain. */
   status: CampaignStatus
   /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
@@ -49,6 +53,8 @@ export interface CampaignHeader {
   deadlineSeconds: bigint
   /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
   startsAtSeconds?: bigint
+  /** Optional funding cap, in microAlgos; omitted when uncapped. */
+  hardCapMicroAlgos?: bigint
   /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
   raisedMicroAlgos: bigint
   /** Raw on-chain status byte (open/failed/claimed), kept for completeness. */
@@ -76,6 +82,17 @@ export function campaignStatus(header: CampaignHeader, nowSeconds: bigint): 'ope
   return 'open'
 }
 
+function optionalCapacity(
+  hardCap: bigint | undefined,
+  raised: bigint,
+): { hardCapMicroAlgos?: bigint; remainingCapacityMicroAlgos?: bigint } {
+  if (hardCap === undefined || hardCap === 0n) return {}
+  return {
+    hardCapMicroAlgos: hardCap,
+    remainingCapacityMicroAlgos: hardCap > raised ? hardCap - raised : 0n,
+  }
+}
+
 /**
  * Map a campaign header to a view model, deriving the display status; deleted campaigns take this path too, so every consumer renders the same recovered fields.
  *
@@ -93,6 +110,7 @@ export function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): 
     raisedMicroAlgos: header.raisedMicroAlgos,
     deadlineSeconds: header.deadlineSeconds,
     ...optionalStartsAt(header.startsAtSeconds),
+    ...optionalCapacity(header.hardCapMicroAlgos, header.raisedMicroAlgos),
     status: campaignStatus(header, nowSeconds),
     claimed: header.status === 'claimed',
     deleted: header.deleted,
@@ -125,6 +143,7 @@ export function campaignFromApplication(
     raisedMicroAlgos: state.raised,
     deadlineSeconds: state.deadline,
     ...optionalStartsAt(state.startsAt),
+    ...optionalCapacity(state.hardCap, state.raised),
     status: campaignStatus(
       {
         id: app.id,

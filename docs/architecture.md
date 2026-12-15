@@ -41,7 +41,7 @@ The vault deployer pre-reads the Registry and refuses an already-bound or mismat
 
 ## Creation flow
 
-1. Deploy a Campaign app bound to the official vault with title, metadata URI, goal, deadline, and optional start time (`startsAt`).
+1. Deploy a Campaign app bound to the official vault with title, metadata URI, goal, deadline, optional start time (`startsAt`), and optional funding cap (`hardCap`).
 2. Submit `[deposit payment (18,900 µA), Registry.register]` with `register` as the final transaction so one deposit registers one campaign whose `vault` global matches the Registry's bound vault.
 3. Share the app ID; clients discover it from the Registry.
 

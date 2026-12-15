@@ -101,6 +101,9 @@ export class Campaign extends Contract {
   /** Optional start time as a UNIX timestamp (seconds); 0 opens immediately on creation. */
   startsAt = GlobalState<uint64>({ initialValue: 0 })
 
+  /** Optional funding cap in microAlgos; 0 leaves the campaign uncapped. */
+  hardCap = GlobalState<uint64>({ initialValue: 0 })
+
   /** Live pledge total, in microAlgos (pledges minus cancellations/refunds). */
   raised = GlobalState<uint64>({ initialValue: 0 })
 
@@ -122,10 +125,11 @@ export class Campaign extends Contract {
    * @param goal Funding target in microAlgos.
    * @param deadline UNIX timestamp (seconds) after which pledging closes.
    * @param startsAt Optional UNIX timestamp (seconds) when pledging opens; 0 opens immediately.
+   * @param hardCap Optional funding cap in microAlgos; 0 leaves the campaign uncapped.
    */
   // eslint-disable-next-line max-params -- ABI create arguments are flat positional values; struct packing adds bytecode and opcode overhead.
   @abimethod({ onCreate: 'require' })
-  create(vault: Application, title: bytes, metadataUri: bytes, goal: uint64, deadline: uint64, startsAt: uint64): void {
+  create(vault: Application, title: bytes, metadataUri: bytes, goal: uint64, deadline: uint64, startsAt: uint64, hardCap: uint64): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Txn.applicationId.id === 0, 'must be called on app creation')
     assert(vault.id !== Uint64(0), 'vault required')
@@ -136,6 +140,10 @@ export class Campaign extends Contract {
     // A goal below the minimum pledge can only be met by overfunding; 10^16 µA is the total ALGO supply.
     assert(goal >= Uint64(MIN_GOAL_MICRO_ALGOS), 'goal below minimum')
     assert(goal <= Uint64(MAX_GOAL_MICRO_ALGOS), 'goal too large')
+    if (hardCap !== Uint64(0)) {
+      assert(hardCap >= goal, 'hard cap below goal')
+      assert(hardCap <= Uint64(MAX_GOAL_MICRO_ALGOS), 'hard cap too large')
+    }
     let effectiveStart: uint64 = Global.latestTimestamp
     if (startsAt !== Uint64(0)) {
       assert(startsAt > Global.latestTimestamp, 'start time must be in the future')
@@ -154,6 +162,7 @@ export class Campaign extends Contract {
     this.goal.value = goal
     this.deadline.value = deadline
     this.startsAt.value = startsAt
+    this.hardCap.value = hardCap
     this.raised.value = 0
     this.status.value = STATUS_OPEN
     this.root.value = ZERO_ROOT
@@ -183,6 +192,7 @@ export class Campaign extends Contract {
     assert(payment.amount >= Uint64(MIN_PLEDGE_MICRO_ALGOS), 'pledge below minimum')
     assert(payment.amount <= Uint64(MAX_PLEDGE_MICRO_ALGOS), 'pledge too large')
     assert(this.raised.value <= Uint64(MAX_UINT64) - payment.amount, 'raised overflow')
+    assert(this.hardCap.value === Uint64(0) || this.raised.value + payment.amount <= this.hardCap.value, 'pledge exceeds hard cap')
 
     const n = this.n.value
     // 2^19 - 1: the largest tree whose worst-case refund path fits the inner-transaction limit.

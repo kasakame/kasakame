@@ -9,7 +9,7 @@ import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_HEADER } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
-import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalStartsAt } from './decode.js'
+import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalHardCap, optionalStartsAt } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
 const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
@@ -26,9 +26,9 @@ function creatorString(rawCreator: string | algosdk.Address | undefined): string
   return typeof rawCreator === 'string' ? rawCreator : rawCreator.toString()
 }
 
-// Indexer page sizes and fixed ABI shapes.
+// Indexer page sizes and minimum create-arg count (selector + 5 legacy args; startsAt and hardCap are optional).
 const INDEXER_PAGE_LIMIT = 1000
-const CREATE_ARGS = 6
+const MIN_CREATE_ARGS = 6
 const MILLIS_PER_SECOND = 1000
 
 /**
@@ -112,6 +112,7 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
     goalMicroAlgos: state.goal ?? 0n,
     deadlineSeconds: state.deadline ?? 0n,
     ...optionalStartsAt(state.startsAt),
+    ...optionalHardCap(state.hardCap),
     raisedMicroAlgos: state.raised ?? 0n,
     status: campaignStatusFromRaw(state.status, application.id),
   }
@@ -127,17 +128,18 @@ function liveFields(application: algosdk.indexerModels.Application): HeaderField
  */
 function creationFields(
   args: Uint8Array[] | undefined,
-): Pick<HeaderFields, 'title' | 'metadataUri' | 'goalMicroAlgos' | 'deadlineSeconds' | 'startsAtSeconds'> {
-  if (args === undefined || args.length < CREATE_ARGS) {
+): Pick<HeaderFields, 'title' | 'metadataUri' | 'goalMicroAlgos' | 'deadlineSeconds' | 'startsAtSeconds' | 'hardCapMicroAlgos'> {
+  if (args === undefined || args.length < MIN_CREATE_ARGS) {
     return { title: '', metadataUri: '', goalMicroAlgos: 0n, deadlineSeconds: 0n }
   }
-  const { title, metadataUri, goal, deadline, startsAt } = decodeCreateArgs(args.slice(1))
+  const { title, metadataUri, goal, deadline, startsAt, hardCap } = decodeCreateArgs(args.slice(1))
   return {
     title,
     metadataUri,
     goalMicroAlgos: goal,
     deadlineSeconds: deadline,
     ...optionalStartsAt(startsAt),
+    ...optionalHardCap(hardCap),
   }
 }
 
