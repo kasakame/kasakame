@@ -1127,10 +1127,16 @@ describe('05 bad paths', () => {
       { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: aborted.appId },
     )
     await advanceTime(fixture, SECONDS_PER_DAY)
-    await expectSendRejected(stack, aborted.appId, () => claimCampaign(stack, aborted.appId, creator.addr.toString()), /already claimed/u, {
-      accounts: [creator.addr.toString()],
-      campaignBox: aborted.appId,
-    })
+    await expectSendRejected(
+      stack,
+      aborted.appId,
+      () => claimCampaign(stack, aborted.appId, creator.addr.toString()),
+      /campaign is not open/u,
+      {
+        accounts: [creator.addr.toString()],
+        campaignBox: aborted.appId,
+      },
+    )
   })
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {

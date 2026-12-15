@@ -519,4 +519,47 @@ describe('03 funding outcomes', () => {
       )
     },
   )
+
+  test(
+    'CON-047 settleOpen deletes a zero-liability box immediately after all pledges are cancelled',
+    { tags: ['happy', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const campaign = await deployCampaign(stack, creator.addr.toString(), { goal: 10n * MICRO_ALGOS_PER_ALGO })
+      const oracle = new ClaimTreeOracle()
+
+      const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backer.addr.toString(),
+        0,
+        2n * MICRO_ALGOS_PER_ALGO,
+        txid,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+      await advanceTime(fixture, SECONDS_PER_DAY)
+
+      const vaultBefore = await actorSnapshot(stack.algorand, [stack.vault.address])
+      await stack.vault.client.send.call({
+        method: 'settleOpen(uint64)void',
+        args: [campaign.appId],
+        sender: stranger.addr,
+        appReferences: [campaign.appId],
+        boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+        suppressLog: true,
+      })
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
+      expectActorDeltas(vaultBefore, await actorSnapshot(stack.algorand, [stack.vault.address]), {
+        [stack.vault.address]: { minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
+      })
+
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+      await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
+    },
+  )
 })

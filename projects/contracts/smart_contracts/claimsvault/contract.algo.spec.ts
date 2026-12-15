@@ -985,6 +985,27 @@ describe('ClaimsVault', () => {
       expect(box.settledAt).toStrictEqual(500n)
     })
 
+    test('deletes the box immediately when paidIn equals paidOut', () => {
+      const vault = createVault()
+      const { app, id } = foreignCampaign(vault, {
+        status: CAMPAIGN_OPEN,
+        raised: 0,
+        goal: 1000,
+        deadline: 100,
+        root: ZERO_ROOT_HEX,
+        n: 1,
+      })
+      writeBox(vault, id, { paidIn: 500, paidOut: 500, root: ZERO_ROOT_HEX, n: 0, status: OPEN, settledAt: 0 })
+      ctx.ledger.patchGlobalData({ latestTimestamp: 500 })
+      vault.settleOpen(app)
+
+      expect(vault.campaignBox(id).exists).toStrictEqual(false)
+      expect(vault.totalLiability.value).toStrictEqual(0)
+      expect(() => {
+        vault.finalize(app)
+      }).toThrow('unknown campaign')
+    })
+
     test('rejects a cap-saturated campaign that reached its goal', () => {
       const vault = createVault()
       const { app, id } = foreignCampaign(vault, {

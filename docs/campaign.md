@@ -29,7 +29,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 
 ### Vault box (per campaign, 65 bytes)
 
-Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account (guarded against borrowing backer pledges via `totalLiability`) and released by `notifyDelete`, `releaseClaimed`, `settle` (when `paidIn == paidOut`), or `finalize`.
+Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account (guarded against borrowing backer pledges via `totalLiability`) and released by `notifyDelete`, `releaseClaimed`, `settle` / `settleOpen` (when `paidIn == paidOut`), or `finalize`.
 
 ## State machine
 
@@ -64,7 +64,7 @@ Transitions:
 | `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
 | `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
-| `delete()` | creator | settled, open with `raised == 0`, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
+| `delete()` | creator | settled, open with `raised == 0`, deadline passed below goal, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
 
@@ -106,6 +106,7 @@ Per-call fees and locked MBR totals live in [`limits.md#current-transaction-fees
 7. **Creator capital:** the campaign app holds zero ALGO; the creator locks app MBR plus the Registry deposit and recovers both on `[unregister, delete]`. Current numbers and the 1-page target live in [`limits.md#current-creator-cost-create-a-campaign`](limits.md#current-creator-cost-create-a-campaign).
 8. **Immutable creation metadata:** `title` and `metadataUri` have no update method so pledges cannot be re-described; corrections ship via the off-chain [creator updates feed](https://github.com/kasakame/kasakame/issues/58).
 9. **Official vault binding:** `create` accepts any nonzero app ID, but settlement and delete read that vault's state; creating against a custom vault that is later deleted strands the campaign app MBR. The SDK always passes the Registry-bound official `ClaimsVault`.
+10. **Zero protocol fee (v1):** `claim()`, `cancelPledge()`, and `refund()` pay out 100% of pledged ALGO with no protocol fee; any future fee-bearing version ships as a separate Registry + ClaimsVault deployment bundle without affecting v1 campaigns.
 
 ## Implementation notes
 

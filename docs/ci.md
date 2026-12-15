@@ -47,7 +47,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 
 - `utils_core` covers `projects/utils/{package.json,package-lock.json,program-hash.ts,testing/**,scripts/localnet/network.ts}` (including the shared claim-tree reference and the deploy network check), triggering contract and SDK lanes; `release/`, `work-tracking/`, and the other demo/localnet scripts run only `check-utils` outside the `packaging` lane.
 - `packaging` covers `projects/utils/release/**` and `projects/contracts/scripts/packaging/**`, triggering the four `npm run test:pack` smokes without the LocalNet lanes.
-- `workspace` (unmatched root config such as `.prettierrc.json`) and `ci_support` (`.github/{actions,scripts}`) fail open to verification jobs, so the lanes exercise the composite setup actions and install script; neither triggers `compile-contracts` or LocalNet lanes. Docs images, licenses, and inert root files run no project lane.
+- `workspace` (unmatched root config such as `.prettierrc.json`) fails open to verification jobs without compiling contracts or running LocalNet; `ci_support` (`.github/{actions,scripts}`) also triggers `compile-contracts` and `build-sdk` so verification lanes exercise both setup actions and `install-local-sdk.sh` without running LocalNet. Docs images, licenses, and inert root files run no project lane.
 
 | Job | Trigger (`run_*`) | Tooling | Artifacts / key checks |
 | --- | --- | --- | --- |
@@ -55,9 +55,9 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 | `comment-lint` | Always | Node 24 | `check-comments.ts --self-test` + full repo scan (no install) |
 | `repo-lint` | `ci \|\| shell \|\| markdown` | Node, Docker (`actionlint`), `pipx` (`zizmor`), `shellcheck` | `actionlint`, `zizmor` ([`zizmor.yml`](../zizmor.yml); step-scoped `# zizmor: ignore` comments for the released-package installs), `shellcheck -x`, `markdownlint-cli2`, `lint:docs` |
 | `dependency-review` | PR + `dependencies` | — | Fails on high-severity runtime vulnerabilities |
-| `compile-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants \|\| packaging` | Node, AlgoKit | `npm run build`, `test:size`, `test:pack`; uploads `contracts-artifacts` |
+| `compile-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants \|\| packaging \|\| ci_support` | Node, AlgoKit | `npm run build`, `test:size`, `test:pack`; uploads `contracts-artifacts` |
 | `check-contracts` | `contracts \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Pure Node (no build): format, lint, types, offline `test:coverage` |
-| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants \|\| packaging` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
+| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants \|\| packaging \|\| ci_support` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
 | `check-sdk` | `contracts \|\| sdk \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Consumes `sdk-generated` (or runs codegen); format, lint, types, `spec:check`, `test:coverage`, and vector drift check |
 | `check-frontend` | `contracts \|\| sdk \|\| constants \|\| frontend \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `vite build` |
 | `check-cli` | `contracts \|\| sdk \|\| constants \|\| cli \|\| workspace \|\| packaging \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `build`, `test:pack` |
@@ -72,7 +72,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 ### SDK and contract resolution in CI
 
 - **Contracts → SDK:** `scripts/codegen.ts` reads installed `@kasakame/contracts/dist/arc56` by default, or `projects/contracts/smart_contracts/artifacts` when `SDK_SPECS=local` (used whenever `compile-contracts` ran in the same workflow).
-- **Constants & SDK → Consumers:** Unchanged lanes install published `@kasakame/constants` and `@kasakame/sdk` via `npm ci`. When `constants` or `run_build_sdk` is true, downstream lanes run `.github/scripts/install-local-sdk.sh` (`LOCAL_CONSTANTS` / `LOCAL_SDK`) to overlay `file:../constants` and/or `file:../sdk` via `npm install --no-save --install-links` (and pass matching `overrides` in `pack-smoke.ts`) without mutating lockfiles; `npm ci` restores published deps locally.
+- **Constants & SDK → Consumers:** `build-and-test` lanes always pass `LOCAL_CONSTANTS: 'true'` so `.github/scripts/install-local-sdk.sh` (and `pack-smoke.ts`) overlays the committed workspace `file:../constants` and removes any semver-mismatched nested copy under `node_modules/@kasakame/sdk/node_modules/@kasakame/constants`. When `run_build_sdk` is true, downstream lanes also pass `LOCAL_SDK: 'true'` to overlay `file:../sdk` via `npm install --no-save --install-links` without mutating lockfiles; `npm ci` restores published deps locally.
 
 ## Other workflows
 
@@ -99,7 +99,7 @@ All four manual (`workflow_dispatch`) workflows ship from `refs/heads/main` usin
 | `release-sdk.yml` | `@kasakame/sdk` | Builds against installed `@kasakame/contracts` (never builds contracts); runs LocalNet `integration` + tarball `smoke` (`SPECS_VERSION` + embedded source maps, no `.d.ts.map`). |
 | `release-cli.yml` | `@kasakame/cli` | Installs published `@kasakame/sdk` via `npm ci` (never `file:../sdk`); ships compiled JS only (no declarations or source maps) and smoke tests `kasakame --help`. |
 
-PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`, `build-sdk`, and `check-cli` using the same `projects/utils/release/packaging/` rules so PR and release packaging checks stay aligned. The `packaging` filter runs those four smokes when either packaging tree changes, without the LocalNet lanes; `check-frontend` passes `LOCAL_CONSTANTS` alongside `LOCAL_SDK` when the `constants` filter matches.
+PR lanes also run `npm run test:pack` in `check-constants`, `compile-contracts`, `build-sdk`, and `check-cli` using the same `projects/utils/release/packaging/` rules so PR and release packaging checks stay aligned. The `packaging` filter runs those four smokes when either packaging tree changes, without the LocalNet lanes.
 
 ## Caching and dependencies
 

@@ -98,3 +98,4 @@ The Registry and indexer handle campaign discovery and outcome verification with
 - **Backend-free core:** browsing, pledging, claiming, refunding, and deletion work using only the chain and indexer.
 - **Contract as source of truth:** clients derive display state from on-chain data; contract assertions decide every transition.
 - **Immutable pledge-time content:** `title` and `metadataUri` lock at `create` so a campaign cannot be re-described after pledges land ([`campaign.md#design-decisions`](campaign.md#design-decisions)).
+- **Zero protocol fee (v1):** KasaKame v1 takes 0% platform fee on claims and refunds; 100% of pledged ALGO goes to the creator on success or back to backers on cancel/refund, while users pay only Algorand network transaction fees and refundable MBR/registration deposits.
