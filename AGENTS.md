@@ -34,6 +34,7 @@ On-demand skills (`disable-model-invocation: true`): `kasakame-release` for mult
 
 - **SDK vocabulary:** consumers compare error codes, types, skip reasons, and event names through `@kasakame/sdk` exports. `projects/sdk/spec/consumer-literals.spec.ts` enforces zero raw error-code literals in the frontend and CLI.
 - **Shared packages:** repo/test helpers live in `projects/utils`; protocol constants in `projects/constants/src/index.ts` (one file of direct `export const` declarations; rebuild and commit `dist/` with `src/`). Contracts import `@kasakame/constants/source`; other packages import `@kasakame/constants`.
+- **Package READMEs:** published package READMEs omit Repository and Issues links; npmjs renders both from `package.json`.
 - **Generated vs committed artifacts:** `projects/contracts/smart_contracts/artifacts/` and `projects/sdk/src/generated/` are gitignored and rebuilt on demand. `projects/constants/dist/`, `projects/sdk/sdk-spec.yaml`, and `projects/sdk/src/claim-tree/claim-tree.vectors.ts` are committed and verified in CI.
 - **Testing unreleased SDK changes:** build `projects/sdk`, then run `npm install --no-save --install-links "file:../sdk"` in `projects/frontend` or `projects/cli`; `npm ci` restores the published package.
 - **Env files:** contracts and frontend use per-network `.env.localnet` and `.env.testnet` files from templates; `projects/backend` uses `projects/backend/.env`. Never commit secrets, mnemonics, or API keys.
