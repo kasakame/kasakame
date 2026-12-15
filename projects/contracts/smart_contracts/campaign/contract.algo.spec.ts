@@ -347,6 +347,11 @@ describe('Campaign', () => {
       }).toThrow('pledge exceeds hard cap')
 
       // Standard deadline lifecycle: cancel frees room under cap, and claim still requires deadline.
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender })]).execute(() => {
+        expect(() => {
+          contract.claim()
+        }).toThrow('deadline has not passed')
+      })
       spendAs(contract, backerA, 0, GOAL, txA, 'cancelPledge')
       pledgeAs(contract, backerB, GOAL)
       expect(contract.raised.value).toStrictEqual(cap)

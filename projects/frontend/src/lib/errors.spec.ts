@@ -108,7 +108,6 @@ const FALLBACK_CODES: readonly string[] = [
   'payment-must-immediately-precede-pledge',
   'payment-must-not-close',
   'payment-must-not-rekey',
-  'pledge-exceeds-hard-cap',
   'pledge-must-be-greater-than-zero',
   'raised-overflow',
   'rate-limited',

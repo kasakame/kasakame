@@ -152,7 +152,7 @@ describe('fetchCampaignHeader', () => {
 
   it('reads hardCapMicroAlgos from global state when non-zero', async () => {
     const app = liveApplication()
-    app.params.globalState = [...(app.params.globalState ?? []), kv('hardCap', tealUint(25_000_000n))]
+    app.params.globalState = [...app.params.globalState, kv('hardCap', tealUint(25_000_000n))]
     lookupApplicationsDoMock.mockResolvedValue({ application: app })
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
