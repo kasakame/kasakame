@@ -9,7 +9,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Contracts offline | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm test` / `npm run test:coverage` | Node only (`algorand-typescript-testing` + Vitest) |
 | Contracts size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run build && npm run test:size` | Compiled ARC-56 bytecode; pins `test/utils/contract-budgets.ts` |
 | Contracts cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | LocalNet + build; opt-in profiler against `test/utils/contract-opcodes.json` |
-| Contracts LocalNet | `test/00`–`08` (82 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
+| Contracts LocalNet | `test/00`–`08` (83 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
 | Contracts cap scale | `test/99-cap-{failed,claimed}.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); skip locally |
 | SDK offline | `src/**/*.spec.ts`, `spec/*.spec.ts` | `npm run test:coverage && npm run spec:check && npm run test:pack` | Node only; checks `sdk-spec.yaml`, vectors, consumer literals, tarball |
 | SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |

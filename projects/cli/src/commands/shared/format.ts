@@ -62,7 +62,7 @@ export function campaignAction(header: CampaignHeader, status: CampaignStatus): 
   if (header.deleted) return '-'
   if (header.status === 'claimed' || status === 'failed') return 'delete'
   if (status === 'successful') return 'claim'
-  return header.raisedMicroAlgos === 0n ? 'delete' : '-'
+  return header.raisedMicroAlgos === 0n ? 'delete' : 'abort'
 }
 
 /**

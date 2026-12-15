@@ -1,6 +1,6 @@
 # Limits, sizes, storage, and fees
 
-Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-14; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
+Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-15; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
 
 ## Hard AVM / Algorand limits
 
@@ -56,11 +56,11 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Campaign | 2,423 B | 4 B | 2,427 B | 1 (2 pages) | 4,096 B | 1,669 B |
+| Campaign | 2,375 B | 4 B | 2,379 B | 1 (2 pages) | 4,096 B | 1,717 B |
 | ClaimsVault | 3,012 B | 4 B | 3,016 B | 1 (2 pages) | 4,096 B | 1,080 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-`Campaign` sits **379 bytes over** the 1-page (2,048 B) boundary, with 1,669 B of page-2 headroom for the remaining v1 features.
+`Campaign` sits **331 bytes over** the 1-page (2,048 B) boundary, with 1,717 B of page-2 headroom for the remaining v1 features.
 
 ## Current app MBR and storage
 

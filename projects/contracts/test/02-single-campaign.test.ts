@@ -200,7 +200,9 @@ describe('02 single campaign', () => {
       await abortCampaign(stack, campaign.appId, creator.addr.toString())
 
       expect((await campaignState(campaign.appClient)).status).toStrictEqual(CAMPAIGN_STATUS_FAILED)
-      expect((await campaignBox(stack.vault.client, campaign.appId)).status).toStrictEqual(2)
+      const box = await campaignBox(stack.vault.client, campaign.appId)
+      expect(box.status).toStrictEqual(2)
+      expect(box.settledAt).toBeGreaterThan(0n)
 
       await spendVault(stack, campaign.appId, backer.addr.toString(), 0, DEFAULT_GOAL, txid, oracle)
       await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
@@ -208,6 +210,32 @@ describe('02 single campaign', () => {
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
       expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
       expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
+
+      // Aborting when all pledges were cancelled (paidIn === paidOut) deletes the vault box immediately.
+      const cancelled = await deployCampaign(stack, creator.addr.toString())
+      const cancelledOracle = new ClaimTreeOracle()
+      const cancelledTx = await pledge(
+        stack,
+        cancelled.appClient,
+        cancelled.appId,
+        backer.addr.toString(),
+        MIN_PLEDGE_MICRO_ALGOS,
+        cancelledOracle,
+      )
+      await spendCampaign(
+        stack,
+        cancelled.appClient,
+        cancelled.appId,
+        backer.addr.toString(),
+        0,
+        MIN_PLEDGE_MICRO_ALGOS,
+        cancelledTx,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        cancelledOracle,
+      )
+      await abortCampaign(stack, cancelled.appId, creator.addr.toString())
+      expect(await campaignBoxExists(stack.vault.client, cancelled.appId)).toStrictEqual(false)
+      await deleteCampaign(stack, cancelled.appId, creator.addr.toString())
     },
   )
 })

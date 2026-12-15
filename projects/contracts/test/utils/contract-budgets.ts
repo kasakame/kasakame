@@ -2,15 +2,15 @@
 export const CONTRACT_ARTIFACTS = {
   campaign: {
     contract: 'Campaign',
-    approval: 2_423,
+    approval: 2_375,
     clear: 4,
-    total: 2_427,
+    total: 2_379,
     extraPages: 1,
     pageCapacity: 4_096,
     globalBytes: 4,
     globalInts: 7,
     appMbr: 599_500,
-    programHash: '62abce0044a00b3b0ed4bb56f5efa4297c1656906123bbe61c79a876e563af7b',
+    programHash: '68562327a8deaa385a0bbcaf34b75c877112f1e0da00623ba42314222199fff7',
   },
   claimsvault: {
     contract: 'ClaimsVault',

@@ -176,7 +176,10 @@ describe('CLI creator flows (localnet)', () => {
     await pledge(live.appId, backer.wallet, MICRO_ALGOS_PER_ALGO)
     const liveSnapshot = await campaignState(live.appId, creator.address)
     const liveResult = await runCli(['delete', live.appId.toString()], options(creator))
-    expectCliError(liveResult, `Campaign ${live.appId.toString()} is still open with live pledges; cancel them or wait for the deadline`)
+    expectCliError(
+      liveResult,
+      `Campaign ${live.appId.toString()} is still open with live pledges; abort it, cancel them, or wait for the deadline`,
+    )
     expect(await campaignState(live.appId, creator.address)).toStrictEqual(liveSnapshot)
 
     const deadline = (await fetchChainTimestamp()) + DAY + 60n

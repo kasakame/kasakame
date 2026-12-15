@@ -305,19 +305,7 @@ export class Campaign extends Contract {
     assert(Global.latestTimestamp < this.deadline.value, 'deadline has passed')
 
     this.status.value = STATUS_FAILED
-
-    itxn
-      .applicationCall({
-        appId: this.vault.value,
-        appArgs: [
-          VAULT_SETTLE_SELECTOR,
-          op.itob(Global.currentApplicationId.id),
-          this.prefixedBytes(this.root.value),
-          op.itob(this.n.value),
-        ],
-        fee: Uint64(0),
-      })
-      .submit()
+    this.settleVault()
   }
 
   /**
@@ -368,18 +356,7 @@ export class Campaign extends Contract {
         .submit()
     } else {
       // Settle before deleting so the vault box moves to FAILED with this tree's root and n; a campaign without pledges has no box and no-ops.
-      itxn
-        .applicationCall({
-          appId: this.vault.value,
-          appArgs: [
-            VAULT_SETTLE_SELECTOR,
-            op.itob(Global.currentApplicationId.id),
-            this.prefixedBytes(this.root.value),
-            op.itob(this.n.value),
-          ],
-          fee: Uint64(0),
-        })
-        .submit()
+      this.settleVault()
     }
 
     itxn
@@ -387,6 +364,21 @@ export class Campaign extends Contract {
         receiver: this.creator.value,
         amount: Uint64(0),
         closeRemainderTo: this.creator.value,
+        fee: Uint64(0),
+      })
+      .submit()
+  }
+
+  private settleVault(): void {
+    itxn
+      .applicationCall({
+        appId: this.vault.value,
+        appArgs: [
+          VAULT_SETTLE_SELECTOR,
+          op.itob(Global.currentApplicationId.id),
+          this.prefixedBytes(this.root.value),
+          op.itob(this.n.value),
+        ],
         fee: Uint64(0),
       })
       .submit()

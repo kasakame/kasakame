@@ -1,22 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ClaimTree from '../claim-tree/index.js'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
 import * as transactions from './index.js'
 import * as fixtures from './test-fixtures.js'
-
-vi.mock('../claim-tree/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof ClaimTree>()
-  const { clearTreeCacheMock, loadTreeMock, frontierMock, pathBlobMock } = await import('./test-fixtures.js')
-  return {
-    ...actual,
-    clearTreeCache: (...args: unknown[]) => clearTreeCacheMock(...args),
-    loadTree: (...args: unknown[]) => loadTreeMock(...args),
-    frontierForPledge: (...args: unknown[]) => frontierMock(...args),
-    pathBlobForRefund: (...args: unknown[]) => pathBlobMock(...args),
-  }
-})
 
 beforeEach(() => {
   fixtures.resetMocks()
