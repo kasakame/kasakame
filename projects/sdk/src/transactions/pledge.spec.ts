@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as ClaimTree from '../claim-tree/index.js'
 import { SdkError } from '../errors.js'
+import { rotateIndexer } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
@@ -162,6 +163,53 @@ describe('pledge and cancel', () => {
     expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 1_000n } })
   })
 
+  it('pledgeGroup classifies and logs buildPledgeGroup failures', async () => {
+    fixtures.loadTreeMock.mockRejectedValueOnce(new Error('boom'))
+
+    const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(SdkError)
+    expect(error).toMatchObject({ type: 'unknown', operation: 'pledge', appId: 9n })
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('pledge.failed', {
+      appId: '9',
+      error: { type: 'unknown', message: 'boom', name: 'SdkError' },
+    })
+  })
+
+  it('pledgeGroup classifies and logs composer build failures', async () => {
+    fixtures.composerBuildMock.mockRejectedValueOnce(new Error('build failed'))
+
+    const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(SdkError)
+    expect(error).toMatchObject({ type: 'unknown', operation: 'pledge', appId: 9n, message: 'build failed' })
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('pledge.failed', {
+      appId: '9',
+      error: { type: 'unknown', message: 'build failed', name: 'SdkError' },
+    })
+  })
+
+  it('pledgeGroup binds the signer, clients, and composer to the rotated client after reads', async () => {
+    const { first, second } = fixtures.configureTwoClientSdk()
+    const firstSigner = vi.spyOn(first.account, 'setSigner')
+    const secondSigner = vi.spyOn(second.account, 'setSigner')
+    const firstGroup = vi.spyOn(first.send, 'newGroup')
+    const secondGroup = vi.spyOn(second.send, 'newGroup')
+    fixtures.loadTreeMock.mockImplementationOnce(() => {
+      rotateIndexer()
+      return Promise.resolve({ leaves: Array.from({ length: 4 }, () => new Uint8Array(32)), raised: 0n })
+    })
+
+    await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n)
+
+    expect(firstSigner).not.toHaveBeenCalled()
+    expect(secondSigner).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
+    expect(fixtures.campaignClientAlgorandMock).toHaveBeenCalledWith(second)
+    expect(fixtures.vaultClientAlgorandMock).toHaveBeenCalledWith(second)
+    expect(firstGroup).not.toHaveBeenCalled()
+    expect(secondGroup).toHaveBeenCalledOnce()
+  })
+
   it('rejects a pledge at the maximum tree size', async () => {
     fixtures.loadTreeMock.mockResolvedValue({ leaves: { length: Number(ClaimTree.MAX_TREE_SIZE) }, raised: 0n })
     const error = await transactions.pledgeGroup(9n, fixtures.session, 1_000_000n).catch((caught: unknown) => caught)
@@ -228,6 +276,23 @@ describe('pledge and cancel', () => {
       minFee: '1000',
       extraFee: '4000',
     })
+  })
+
+  it('cancelPledge registers the signer and client on the rotated client after reads', async () => {
+    const { first, second } = fixtures.configureTwoClientSdk()
+    const firstSigner = vi.spyOn(first.account, 'setSigner')
+    const secondSigner = vi.spyOn(second.account, 'setSigner')
+    fixtures.loadTreeMock.mockImplementationOnce(() => {
+      rotateIndexer()
+      return Promise.resolve({ leaves: Array.from({ length: 4 }, () => new Uint8Array(32)), raised: 0n })
+    })
+
+    await transactions.cancelPledge(9n, fixtures.session, { position: 2, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
+
+    expect(firstSigner).not.toHaveBeenCalled()
+    expect(secondSigner).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
+    expect(fixtures.campaignClientAlgorandMock).toHaveBeenCalledWith(second)
+    expect(fixtures.sendCancelPledgeMock).toHaveBeenCalledOnce()
   })
 
   it('cancelPledge logs and throws a final failure', async () => {

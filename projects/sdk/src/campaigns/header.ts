@@ -1,5 +1,6 @@
 import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
+import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM, selectorOf } from '../chain/selectors.js'
 import { fetchVaultBoxOrUndefined } from '../chain/vault.js'
@@ -61,6 +62,43 @@ function innerCall(
 }
 
 /**
+ * Find a campaign's claim call by scanning history between the deadline and deletion, following indexer pages until it is found or history ends.
+ *
+ * @param indexer Indexer client.
+ * @param application Deleted campaign application.
+ * @param deadlineSeconds Decoded campaign deadline.
+ * @param deletedAtRound Round at which the campaign was deleted.
+ * @returns The claim transaction, or undefined when history has none.
+ */
+async function claimCallFromHistory(
+  indexer: algosdk.Indexer,
+  application: algosdk.indexerModels.Application,
+  deadlineSeconds: bigint,
+  deletedAtRound: bigint,
+): Promise<algosdk.indexerModels.Transaction | undefined> {
+  let claimCall: algosdk.indexerModels.Transaction | undefined
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer
+        .searchForTransactions()
+        .applicationID(application.id)
+        .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
+        .maxRound(deletedAtRound)
+        .limit(INDEXER_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const response = await query.do()
+      return { items: response.transactions, nextToken: response.nextToken }
+    },
+    (transactions) => {
+      // The search also returns calls that only reference the campaign as a foreign app.
+      claimCall = transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
+      return claimCall === undefined
+    },
+  )
+  return claimCall
+}
+
+/**
  * Recover a claimed campaign's total from the transactions that deleted it; undefined when it was not claimed or history is missing.
  *
  * @param application Deleted campaign application.
@@ -80,15 +118,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE, config.vaultAppId) === undefined) return undefined
   // Without a decoded deadline the search would start at genesis; the claimed fact alone is enough then.
   if (deadlineSeconds <= 0n) return 0n
-  // A claimed campaign has only its claim and delete after the deadline, so one page covers them.
-  const response = await indexer
-    .searchForTransactions()
-    .applicationID(application.id)
-    .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
-    .limit(INDEXER_PAGE_LIMIT)
-    .do()
-  // The search also returns calls that only reference the campaign as a foreign app.
-  const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
+  const claimCall = await claimCallFromHistory(indexer, application, deadlineSeconds, deletedAtRound)
   const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM, config.vaultAppId)
   const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
   const amount = payment?.paymentTransaction?.amount

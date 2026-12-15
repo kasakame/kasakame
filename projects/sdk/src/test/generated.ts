@@ -28,6 +28,8 @@ export const paramsCampaignRefundMock = callMock()
 export const paramsVaultRefundMock = callMock()
 export const paramsUnregisterMock = callMock()
 export const campaignBoxValueMock = mock()
+export const campaignClientAlgorandMock = mock()
+export const vaultClientAlgorandMock = mock()
 export const refundWindowMock = vi.fn<() => Promise<bigint | undefined>>()
 export const sweepTargetMock = vi.fn<() => Promise<string | undefined>>()
 export const vaultRegistryMock = vi.fn<() => Promise<bigint | undefined>>()
@@ -52,6 +54,9 @@ export const appSpecMock: { name: string; byteCode?: { approval: string; clear: 
 export const campaignClientModule = {
   APP_SPEC: appSpecMock,
   CampaignClient: class {
+    constructor(params?: { algorand?: unknown }) {
+      campaignClientAlgorandMock(params?.algorand)
+    }
     appAddress = 'ESCROWADDRESS'
     params = {
       pledge: (call: Record<string, unknown>) => paramsPledgeMock(call),
@@ -75,6 +80,9 @@ export const campaignClientModule = {
 
 export const vaultClientModule = {
   ClaimsVaultClient: class {
+    constructor(params?: { algorand?: unknown }) {
+      vaultClientAlgorandMock(params?.algorand)
+    }
     appAddress = 'VAULTADDRESS'
     params = {
       credit: (...args: unknown[]) => paramsCreditMock(...args),
@@ -127,6 +135,7 @@ export const registryClientModule = {
 export function resetGeneratedMocks(): void {
   for (const entry of [
     campaignBoxValueMock,
+    campaignClientAlgorandMock,
     campaignProgramHashMock,
     paramsCampaignRefundMock,
     paramsCreditMock,
@@ -149,6 +158,7 @@ export function resetGeneratedMocks(): void {
     sendSettleOpenMock,
     sendUnregisterMock,
     sweepTargetMock,
+    vaultClientAlgorandMock,
     vaultGetAllMock,
     vaultRegistryMock,
   ]) {

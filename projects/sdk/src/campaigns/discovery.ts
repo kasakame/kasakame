@@ -70,12 +70,14 @@ interface BoxScan {
 async function scanBoxIds(appId: bigint, prefixByte: number, maxIds = Number.POSITIVE_INFINITY): Promise<BoxScan> {
   const { indexer } = getSdkConfig().algorand.client
   const scan: BoxScan = { ids: new Set<bigint>(), pages: 0, boxes: 0, decoded: 0, complete: true }
+  const bounds = { pageHasMore: false, moreIds: false }
   const { stopped } = await eachPage(
     async (nextToken) => {
       let query = indexer.searchForApplicationBoxes(appId).limit(INDEXER_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const { boxes, nextToken: token } = await query.do()
       scan.pages += 1
+      bounds.pageHasMore = Boolean(token)
       return { items: boxes, nextToken: token }
     },
     (boxes) => {
@@ -83,14 +85,17 @@ async function scanBoxIds(appId: bigint, prefixByte: number, maxIds = Number.POS
       for (const box of boxes) {
         const id = decodeBoxAppId(box.name, prefixByte)
         if (id === undefined) continue
+        if (scan.ids.size >= maxIds) {
+          bounds.moreIds = true
+          continue
+        }
         scan.ids.add(id)
         scan.decoded += 1
-        if (scan.ids.size >= maxIds) return false
       }
-      return true
+      return scan.ids.size < maxIds
     },
   )
-  scan.complete = !stopped
+  scan.complete = !stopped || (!bounds.moreIds && !bounds.pageHasMore)
   return scan
 }
 

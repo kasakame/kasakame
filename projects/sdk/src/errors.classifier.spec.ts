@@ -172,6 +172,7 @@ describe('classifyError', () => {
     expect(classifyError(new Error('Load failed')).code).toBe('unreachable')
     expect(classifyError(new Error('NetworkError when attempting to fetch resource.')).code).toBe('unreachable')
     expect(classifyError(new Error('The operation was aborted.')).code).toBe('unreachable')
+    expect(classifyError(new Error('Request aborted'))).toMatchObject({ type: 'network', code: 'unreachable' })
   })
 
   it('inspects structured HTTP statuses before text patterns', () => {
@@ -210,6 +211,7 @@ describe('classifyError', () => {
     expect(classifyError(new Error('canceled')).code).toBe('dismissed')
     expect(classifyError(Object.assign(new Error(''), { name: 'AbortError' })).code).toBe('unreachable')
     expect(classifyError(new Error('Signing aborted by user')).code).toBe('dismissed')
+    expect(classifyError(new Error('User aborted the request')).code).toBe('dismissed')
   })
 
   it('classifies a torn indexer block as state', () => {

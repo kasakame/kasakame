@@ -78,6 +78,16 @@ describe('deleteCampaign', () => {
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'state', code: 'missing-registry', appId: 2002n, message: 'vault 2002 is missing registry' })
     expect(fixtures.composerSendMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('campaign.delete.failed', {
+      appId: '9',
+      unregister: false,
+      error: {
+        type: 'state',
+        code: 'missing-registry',
+        message: 'vault 2002 is missing registry',
+        name: 'SdkError',
+      },
+    })
   })
 
   it('completes writes when confirmations carry no round', async () => {
@@ -129,6 +139,21 @@ describe('deleteCampaign', () => {
     const confirmed = fixtures.loggerMock.info.mock.calls.find(([event]) => event === 'campaign.delete.confirmed')?.[1]
     expect(confirmed).toMatchObject({ appId: '9', sender: 'ADDRESS', txIds: ['GROUP'], unregister: true })
     expect(confirmed?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('classifies and logs a delete parameter build failure', async () => {
+    fixtures.paramsUnregisterMock.mockRejectedValueOnce(new Error('boom'))
+
+    const failure = await transactions.deleteCampaign(9n, fixtures.session).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'unknown', operation: 'deleteCampaign', appId: 9n, message: 'boom' })
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('campaign.delete.failed', {
+      appId: '9',
+      unregister: true,
+      error: { type: 'unknown', message: 'boom', name: 'SdkError' },
+    })
+    expect(fixtures.composerSendMock).not.toHaveBeenCalled()
   })
 
   it('classifies a missing session config as a delete failure', async () => {
