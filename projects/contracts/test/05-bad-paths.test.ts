@@ -6,6 +6,7 @@ import {
   MICRO_ALGOS_PER_ALGO,
   MIN_PLEDGE_MICRO_ALGOS,
   MIN_REFUND_WINDOW_SECONDS,
+  PLATFORM_STORAGE_RESERVE_MICRO_ALGOS,
   REGISTER_DEPOSIT_MICRO_ALGOS,
   SECONDS_PER_DAY,
   VAULT_BOX_MBR_MICRO_ALGOS,
@@ -90,7 +91,10 @@ describe('05 bad paths', () => {
   let stack: ContractStack
 
   beforeAll(async () => {
-    stack = await deployStack(fixture)
+    // This suite leaves campaign boxes parked; fund enough reserve for every campaign it opens.
+    stack = await deployStack(fixture, {
+      fundVault: PLATFORM_STORAGE_RESERVE_MICRO_ALGOS + 10n * VAULT_BOX_MBR_MICRO_ALGOS,
+    })
   })
 
   /**
@@ -778,6 +782,7 @@ describe('05 bad paths', () => {
       const campaignA = await createBadPathCampaign(fixture, stack)
       const campaignB = await createBadPathCampaign(fixture, stack)
       const crossBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      // Campaign.pledge rejects the next call first; Vault.credit's matching guard stays defense-in-depth.
       const crossComposer = await buildPledgeGroup(
         stack,
         campaignA,

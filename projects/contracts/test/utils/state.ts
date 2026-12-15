@@ -13,7 +13,13 @@ export function asBytes(value: unknown): Uint8Array {
   return value
 }
 
-function asBigInt(value: unknown): bigint {
+/**
+ * Narrow an app-state value to uint64.
+ *
+ * @param value The state value.
+ * @returns The bigint.
+ */
+export function asBigInt(value: unknown): bigint {
   if (typeof value !== 'bigint') throw new Error('expected uint64 from app state')
   return value
 }

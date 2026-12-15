@@ -9,6 +9,7 @@ import {
   ClaimTreeOracle,
   DEFAULT_GOAL,
   abortCampaign,
+  asBigInt,
   campaignBox,
   campaignBoxExists,
   campaignState,
@@ -185,7 +186,14 @@ describe('02 single campaign', () => {
         { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
       )
 
-      await advanceTime(fixture, startOffset)
+      const latestTimestamp = async (): Promise<bigint> => {
+        const currentStatus = await stack.algorand.client.algod.status().do()
+        const currentBlock = await stack.algorand.client.algod.block(currentStatus.lastRound).headerOnly(true).do()
+        return currentBlock.block.header.timestamp
+      }
+      const startsAt = asBigInt(await campaign.appClient.state.global.getValue('startsAt'))
+      await advanceTime(fixture, Number(startsAt - (await latestTimestamp())))
+      expect(await latestTimestamp()).toStrictEqual(startsAt)
       const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle)
       await spendCampaign(
         stack,
