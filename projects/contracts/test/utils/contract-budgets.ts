@@ -14,15 +14,15 @@ export const CONTRACT_ARTIFACTS = {
   },
   claimsvault: {
     contract: 'ClaimsVault',
-    approval: 3_012,
+    approval: 3_031,
     clear: 4,
-    total: 3_016,
+    total: 3_035,
     extraPages: 1,
     pageCapacity: 4_096,
     globalBytes: 1,
     globalInts: 3,
     appMbr: 335_500,
-    programHash: 'ea4a4690732e5e2461c875faf054c458803253fd3e7aa79e298b248739971f71',
+    programHash: 'e4f5c3bb6c92c28c4a5b3c450e1c2de82cfb447aac24695700905d33a16b3628',
   },
   registry: {
     contract: 'Registry',

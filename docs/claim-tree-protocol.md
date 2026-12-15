@@ -195,9 +195,9 @@ Three paths converge on `status = FAILED` in the vault box:
 
 - **`Campaign.abort()` (creator, before deadline):** asserts `status == OPEN` and `latestTimestamp < deadline` (regardless of `raised`), sets campaign `status = FAILED`, and inner-calls `Vault.settle(app, root, N)` so backers can refund immediately through `Vault.refund`.
 - **`Campaign.delete()` (creator):** inner-calls `Vault.settle(app, root, N)` (`Txn.sender == app.address`; deletes the box immediately if `paidIn == paidOut` in either `OPEN` or `FAILED`; otherwise writes `root, N, settledAt = latestTimestamp, status = FAILED` if `OPEN`, or no-ops if already `FAILED`).
-- **`Vault.settleOpen(app)` (permissionless):** asserts box `OPEN`, reads live campaign globals, verifies `vault` matches, `root` is 32 bytes, and either deadline passed with `raised < goal` or `n == MAX_TREE_SIZE && raised < goal`, then writes `root, N, settledAt = now, status = FAILED`. After this, `payBack` rejects and refunds flow through `Vault.refund`.
+- **`Vault.settleOpen(app)` (permissionless):** asserts box `OPEN`, reads live campaign globals, verifies `vault` matches, `root` is 32 bytes, and either deadline passed with `raised < goal` or `n == MAX_TREE_SIZE && raised < goal`; deletes the box immediately if `paidIn == paidOut`, otherwise writes `root, N, settledAt = now, status = FAILED`. After this, `payBack` rejects and refunds flow through `Vault.refund`.
 
-Once `status == FAILED` and either `paidIn == paidOut` or `latestTimestamp > settledAt + refundWindow`, permissionless `Vault.finalize(app)` pays `paidIn − paidOut` to `sweepTarget` and deletes the box in O(1). When `Vault.settle(app, root, n)` runs on a campaign with `paidIn == paidOut`, it deletes the box directly without waiting for `finalize`.
+Once `status == FAILED` and either `paidIn == paidOut` or `latestTimestamp > settledAt + refundWindow`, permissionless `Vault.finalize(app)` pays `paidIn − paidOut` to `sweepTarget` and deletes the box in O(1). When `Vault.settle(app, root, n)` or `Vault.settleOpen(app)` runs on a campaign with `paidIn == paidOut`, it deletes the box directly without waiting for `finalize`.
 
 ### Cross-campaign isolation and outer resource references
 
@@ -232,7 +232,8 @@ OPEN ──credit/payBack──▶ OPEN
 OPEN ──payClaim──▶ CLAIMED ──notifyDelete/releaseClaimed──▶ absent
 OPEN ──settle (paidIn == paidOut)──▶ absent
 OPEN ──settle (paidIn > paidOut)──▶ FAILED
-OPEN ──settleOpen (permissionless)──▶ FAILED
+OPEN ──settleOpen (paidIn == paidOut)──▶ absent
+OPEN ──settleOpen (paidIn > paidOut)──▶ FAILED
 FAILED ──refund──▶ FAILED        (within window; paidOut grows)
 FAILED ──settle (paidIn == paidOut)──▶ absent
 FAILED ──finalize──▶ absent      (window closed or paidIn == paidOut; residual to sweepTarget)
