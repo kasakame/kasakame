@@ -291,7 +291,7 @@ export class Campaign extends Contract {
     assert(Txn.sender === this.creator.value, 'only the creator can claim')
     assert(Global.latestTimestamp >= this.deadline.value, 'deadline has not passed')
     assert(this.raised.value >= this.goal.value, 'goal not reached')
-    assert(this.status.value === STATUS_OPEN, 'already claimed')
+    assert(this.status.value === STATUS_OPEN, 'campaign is not open')
 
     this.status.value = STATUS_CLAIMED
 

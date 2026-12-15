@@ -29,7 +29,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 
 ### Vault box (per campaign, 65 bytes)
 
-Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account (guarded against borrowing backer pledges via `totalLiability`) and released by `notifyDelete`, `releaseClaimed`, `settle` (when `paidIn == paidOut`), or `finalize`.
+Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32) ‖ N (8) ‖ status (1) ‖ settledAt (8)`. Box MBR is **32,100 µA**, parked on the platform-funded vault account (guarded against borrowing backer pledges via `totalLiability`) and released by `notifyDelete`, `releaseClaimed`, `settle` / `settleOpen` (when `paidIn == paidOut`), or `finalize`.
 
 ## State machine
 
@@ -64,7 +64,7 @@ Transitions:
 | `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
 | `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
-| `delete()` | creator | settled, open with `raised == 0`, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
+| `delete()` | creator | settled, open with `raised == 0`, deadline passed below goal, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
 

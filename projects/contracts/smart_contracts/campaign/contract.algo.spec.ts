@@ -1111,7 +1111,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       expect(() => {
         contract.claim()
-      }).toThrow('already claimed')
+      }).toThrow('campaign is not open')
     })
 
     test('claims a funded campaign end to end', () => {
@@ -1392,7 +1392,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       expect(() => {
         contract.claim()
-      }).toThrow('already claimed')
+      }).toThrow('campaign is not open')
 
       ctx.txn
         .createScope([

@@ -58,7 +58,7 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Campaign | 2,448 B | 4 B | 2,452 B | 1 (2 pages) | 4,096 B | 1,644 B |
-| ClaimsVault | 3,012 B | 4 B | 3,016 B | 1 (2 pages) | 4,096 B | 1,080 B |
+| ClaimsVault | 3,031 B | 4 B | 3,035 B | 1 (2 pages) | 4,096 B | 1,061 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
 `Campaign` sits **404 bytes over** the 1-page (2,048 B) boundary, with 1,644 B of page-2 headroom for the remaining v1 features.
@@ -79,7 +79,7 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Item | Key | Value | MBR | Owner | Lifecycle |
 | --- | --- | --- | ---: | --- | --- |
-| Vault campaign box | `'c' + appId` (9 B) | `paidIn(8) ‖ paidOut(8) ‖ root(32) ‖ N(8) ‖ status(1) ‖ settledAt(8)` (65 B) | 32,100 µA | Vault app account (platform-funded) | Opened by first `credit`; freed by `notifyDelete`, `releaseClaimed`, `settle` (when `paidIn == paidOut`), or `finalize` |
+| Vault campaign box | `'c' + appId` (9 B) | `paidIn(8) ‖ paidOut(8) ‖ root(32) ‖ N(8) ‖ status(1) ‖ settledAt(8)` (65 B) | 32,100 µA | Vault app account (platform-funded) | Opened by first `credit`; freed by `notifyDelete`, `releaseClaimed`, `settle` / `settleOpen` (when `paidIn == paidOut`), or `finalize` |
 | Registry box | `'r' + appId` (9 B) | Creator address (32 B) | 18,900 µA | Registry app account (creator deposit) | Opened by `register`; freed by `unregister` |
 
 ## Supported tree size

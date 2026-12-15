@@ -9,7 +9,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Contracts offline | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm test` / `npm run test:coverage` | Node only (`algorand-typescript-testing` + Vitest) |
 | Contracts size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run build && npm run test:size` | Compiled ARC-56 bytecode; pins `test/utils/contract-budgets.ts` |
 | Contracts cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | LocalNet + build; opt-in profiler against `test/utils/contract-opcodes.json` |
-| Contracts LocalNet | `test/00`–`08` (84 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
+| Contracts LocalNet | `test/00`–`08` (102 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
 | Contracts cap scale | `test/99-cap-{failed,claimed}.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); skip locally |
 | SDK offline | `src/**/*.spec.ts`, `spec/*.spec.ts` | `npm run test:coverage && npm run spec:check && npm run test:pack` | Node only; checks `sdk-spec.yaml`, vectors, consumer literals, tarball |
 | SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
@@ -77,10 +77,10 @@ Each file deploys its own stack and asserts µA-exact balances/MBRs/fees, atomic
 | --- | --- | --- | --- |
 | `test/00-contract-deploy.test.ts` | `CON-001`..`CON-006` | `smoke`, `always` | Registry + Vault deploy, immutable hashes/config, ownerless layout, `bindVault`, embedded selectors, register/unregister |
 | `test/01-deploy-command.test.ts` | `CON-007` | `smoke`, `always` | `deploy:localnet` operator command end-to-end (`npm run test:deploy:localnet` runs this file alone) |
-| `test/02-single-campaign.test.ts` | `CON-010`..`CON-019` | `smoke`, `happy` | Create, pledge, cancel, delete, pristine registered/unregistered delete, minimum pledge, scheduled pre-start rejection/delete, creator early abort + vault refund + delete, capped campaign hardCap enforcement + claim |
-| `test/03-funding.test.ts` | `CON-020`..`CON-044` | `happy` | Failed refund before/after delete, residual sweep, claim, `[unregister, delete]`, `settleOpen`, `releaseClaimed` |
+| `test/02-single-campaign.test.ts` | `CON-010`..`CON-019` | `smoke`, `happy` | Create, pledge, cancel, delete, pristine registered/unregistered delete, minimum pledge, scheduled start rejection/acceptance, creator early abort + vault refund + delete before/after refund (preserving Failed box), capped campaign hardCap enforcement + claim |
+| `test/03-funding.test.ts` | `CON-020`..`CON-047` | `happy` | Failed refund before/after delete, residual sweep, claim, `[unregister, delete]`, `settleOpen` (including zero-liability immediate box delete), `releaseClaimed`, exact `settledAt + refundWindow` boundary, multi-pledge all-cancelled delete |
 | `test/04-multi-actor.test.ts` | `CON-050`..`CON-062` | `happy`, `scale` | 10 campaigns/creators, 5 backers, cross-backing, pool isolation, normal-lane random sequence |
-| `test/05-bad-paths.test.ts` | `CON-100`..`CON-135`, `CON-250`..`CON-253` | `bad`, `always` | Pledge/credit/register/unregister/delete/vault guards, close/rekey/ClearState, replay/stale/forged proofs, final-day goal protection, inner-call pollution, on-completion guards |
+| `test/05-bad-paths.test.ts` | `CON-100`..`CON-138`, `CON-250`..`CON-253` | `bad`, `always` | Pledge/credit/register/unregister/delete/vault/abort guards, unregister/delete coupling, cross-campaign credit mismatch, state-machine guards, register & pledge close/rekey/ClearState, vault `totalLiability` MBR guard, replay/stale/forged proofs, final-day goal protection, inner-call pollution, on-completion guards |
 | `test/06-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns × 4 backers isolation under load |
 | `test/07-tree-boundaries.test.ts` | `CON-200`..`CON-222` | `scale` | N=16/100 boundaries + cumulative N=15..1,024 ladder (`LADDER_TAKES` & N=1,023 prelude guard) |
 | `test/08-sequences.test.ts` | `CON-230` | `scale`, `happy` | Three heavy random pledge/cancel/refund/finalize seeds with oracle verification |
@@ -96,7 +96,7 @@ npx vitest run test --tags-filter="smoke"
 ```
 
 - **Scale overrides (`test/utils/scale.ts`):** `04`/`06` use normal/heavy presets and `08` runs heavy seeds via `sequence.ts`. Override with `KASAKAME_CREATORS`, `KASAKAME_CAMPAIGNS`, `KASAKAME_BACKERS`, `KASAKAME_PLEDGES_PER_BACKER`, `KASAKAME_MAX_N`, `KASAKAME_SEED`, and `KASAKAME_SEED_COUNT`.
-- **Boundary & offline-only cases:** second-exact deadline/window equality is tested offline (dev-mode `advanceTime` shifts whole blocks). Three unreachable-on-LocalNet guards stay offline-only: vault refund `insufficient` (patched box), `Registry.register` `closeRemainderTo` (creator holds an app so protocol rejects first; pledge close runs on LocalNet in `CON-122`), and `settleOpen` on a Claimed box with Claimed status.
+- **Boundary & offline-only cases:** second-exact deadline equality is tested offline, while exact `settledAt + refundWindow` equality runs on LocalNet in `CON-045`. Three unreachable-on-LocalNet TEAL guards stay offline-only: vault refund `insufficient` (patched box), `Registry.register` `closeRemainderTo` (`CON-127` verifies the ledger's created-app close rejection; `registry/contract.algo.spec.ts` tests the TEAL guard; pledge close runs on LocalNet in `CON-122`), and `settleOpen` on a Claimed box with Claimed status.
 - **Size & cost checks:** `npm run test:size` pins bytecode sizes, pages, schema, MBR, and program hashes (`test/utils/contract-budgets.ts`). `npm run test:measure` profiles fees, OpUp takes, and `appBudgetConsumed` against `test/utils/contract-opcodes.json` (`test:measure:update` refreshes it); see [`limits.md#check-a-contract-change`](limits.md#check-a-contract-change).
 - **LocalNet helpers & hand scripts:** `vitest.config.mts` sets `hookTimeout: 120_000` for cold LocalNet deploys; specs load `.arc56.json` via `fs.readFileSync` to avoid importing gitignored clients. Manual helpers live in `projects/utils`: `npm run localnet:fund` (`ADDRESS=... [ALGO=...]`) and `npm run localnet:advance` (`SECONDS=...`).
 

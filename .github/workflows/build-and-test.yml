@@ -41,9 +41,9 @@ jobs:
       workspace: ${{ steps.filter.outputs.workspace }}
       run_repo_lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shell == 'true' || steps.filter.outputs.markdown == 'true' }}
       run_dependency_review: ${{ github.event_name == 'pull_request' && steps.filter.outputs.dependencies == 'true' }}
-      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' }}
+      run_compile_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.contracts_deploy == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
-      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' }}
+      run_build_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_chain == 'true' || steps.filter.outputs.sdk_chain == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
@@ -382,7 +382,7 @@ jobs:
 
       - name: Install dependencies
         env:
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
 
@@ -403,7 +403,7 @@ jobs:
         run: npm run test:pack
         working-directory: projects/sdk
         env:
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
 
       - name: Upload generated clients
         uses: actions/upload-artifact@v7
@@ -442,7 +442,7 @@ jobs:
       - name: Install dependencies
         id: install
         env:
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
       - name: Download generated clients
@@ -514,7 +514,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/frontend
       - name: Check formatting
@@ -564,7 +564,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
       - name: Check formatting
@@ -594,7 +594,7 @@ jobs:
         working-directory: projects/cli
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
 
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations, tests, or the build.
   check-backend:
@@ -822,7 +822,7 @@ jobs:
 
       - name: Install SDK dependencies
         env:
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
 
@@ -877,7 +877,7 @@ jobs:
         id: install
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.run_build_sdk }}
-          LOCAL_CONSTANTS: ${{ needs.changes.outputs.constants }}
+          LOCAL_CONSTANTS: 'true'
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
 
