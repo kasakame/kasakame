@@ -372,34 +372,90 @@ describe('05 bad paths', () => {
     })
   })
 
-  test('CON-113 a live campaign cannot be unregistered', { tags: ['bad', 'always'] }, async () => {
-    const campaign = await createBadPathCampaign(fixture, stack)
-    const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
-    await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
+  test(
+    'CON-113 Registry unregister requires a matching trailing delete and rejects live campaigns',
+    { tags: ['bad', 'always'] },
+    async () => {
+      const campaign = await createBadPathCampaign(fixture, stack)
+      const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
 
-    const composer = buildUnregisterDeleteGroup(stack, campaign.appId, {
-      unregisterSender: campaign.creator,
-      deleteSender: campaign.creator,
-    })
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /campaign is still live/u, {
-      campaignBox: campaign.appId,
-    })
+      const liveGroup = buildUnregisterDeleteGroup(stack, campaign.appId, {
+        unregisterSender: campaign.creator,
+        deleteSender: campaign.creator,
+      })
+      await expectSendRejected(stack, campaign.appId, () => liveGroup.send({ suppressLog: true }), /campaign is still live/u, {
+        accounts: [campaign.creator.addr.toString(), backer.addr.toString(), stack.vault.address],
+        campaignBox: campaign.appId,
+      })
 
-    const pristine = await createBadPathCampaign(fixture, stack)
-    const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
-    const strangerGroup = buildUnregisterDeleteGroup(stack, pristine.appId, {
-      unregisterSender: stranger,
-      deleteSender: pristine.creator,
-      declareVaultBox: false,
-    })
-    await expectSendRejected(
-      stack,
-      stack.registry.appId,
-      () => strangerGroup.send({ suppressLog: true }),
-      /only the campaign creator can unregister/u,
-    )
-    expect(await isRegistered(stack.registry.client, pristine.appId, stack.ownerAddress)).toStrictEqual(true)
-  })
+      const reachedCreator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const reached = await deployCampaign(stack, reachedCreator.addr.toString(), { goal: 1n * MICRO_ALGOS_PER_ALGO })
+      const reachedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      await pledge(stack, reached.appClient, reached.appId, reachedBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, new ClaimTreeOracle())
+      await advanceTime(fixture, SECONDS_PER_DAY)
+      const reachedGroup = buildUnregisterDeleteGroup(stack, reached.appId, {
+        unregisterSender: reachedCreator,
+        deleteSender: reachedCreator,
+      })
+      await expectSendRejected(stack, reached.appId, () => reachedGroup.send({ suppressLog: true }), /campaign is still live/u, {
+        accounts: [reachedCreator.addr.toString(), reachedBacker.addr.toString(), stack.vault.address],
+        campaignBox: reached.appId,
+      })
+      expect(await isRegistered(stack.registry.client, reached.appId, stack.ownerAddress)).toStrictEqual(true)
+
+      const standalone = await createBadPathCampaign(fixture, stack)
+      await expectSendRejected(
+        stack,
+        standalone.appId,
+        () =>
+          stack.registry.client.send.call({
+            method: 'unregister(uint64)void',
+            args: [standalone.appId],
+            sender: standalone.creator.addr,
+            appReferences: [standalone.appId],
+            extraFee: microAlgos(FEE_MICRO_ALGOS),
+            suppressLog: true,
+          }),
+        /delete must follow unregister/u,
+        { accounts: [standalone.creator.addr.toString()], campaignBox: standalone.appId },
+      )
+      expect(await isRegistered(stack.registry.client, standalone.appId, stack.ownerAddress)).toStrictEqual(true)
+
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const targetA = await deployCampaign(stack, creator.addr.toString())
+      const targetB = await deployCampaign(stack, creator.addr.toString())
+      const mismatchedGroup = buildUnregisterDeleteGroup(stack, targetA.appId, {
+        unregisterSender: creator,
+        deleteSender: creator,
+        deleteAppId: targetB.appId,
+      })
+      await expectSendRejected(
+        stack,
+        targetA.appId,
+        () => mismatchedGroup.send({ suppressLog: true }),
+        /delete must target the campaign/u,
+        { accounts: [creator.addr.toString()], campaignBox: targetA.appId },
+      )
+      expect(await isRegistered(stack.registry.client, targetA.appId, stack.ownerAddress)).toStrictEqual(true)
+      expect(await isRegistered(stack.registry.client, targetB.appId, stack.ownerAddress)).toStrictEqual(true)
+
+      const pristine = await createBadPathCampaign(fixture, stack)
+      const stranger = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const strangerGroup = buildUnregisterDeleteGroup(stack, pristine.appId, {
+        unregisterSender: stranger,
+        deleteSender: pristine.creator,
+        declareVaultBox: false,
+      })
+      await expectSendRejected(
+        stack,
+        stack.registry.appId,
+        () => strangerGroup.send({ suppressLog: true }),
+        /only the campaign creator can unregister/u,
+      )
+      expect(await isRegistered(stack.registry.client, pristine.appId, stack.ownerAddress)).toStrictEqual(true)
+    },
+  )
 
   test('CON-114 credit without a preceding pledge is rejected', { tags: ['bad', 'always'] }, async () => {
     const campaign = await createBadPathCampaign(fixture, stack)
@@ -687,7 +743,7 @@ describe('05 bad paths', () => {
   })
 
   test(
-    'CON-123 credit guards reject ClearState, wrong amount/app/selector, non-final, and repeated credits',
+    'CON-123 credit guards reject ClearState, wrong amount/app/selector/cross-campaign, non-final, and repeated credits',
     { tags: ['bad', 'always'] },
     async () => {
       const cases: { credit: CreditOptions; message: RegExp }[] = [
@@ -718,6 +774,23 @@ describe('05 bad paths', () => {
           campaignBox: campaign.appId,
         })
       }
+
+      const campaignA = await createBadPathCampaign(fixture, stack)
+      const campaignB = await createBadPathCampaign(fixture, stack)
+      const crossBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const crossComposer = await buildPledgeGroup(
+        stack,
+        campaignA,
+        crossBacker.addr.toString(),
+        { amount: 1n * MICRO_ALGOS_PER_ALGO },
+        campaignA.oracle.frontier().peaks,
+        { campaignId: campaignB.appId },
+      )
+      await expectSendRejected(stack, campaignA.appId, () => crossComposer.send({ suppressLog: true }), /credit app mismatch/u, {
+        accounts: [crossBacker.addr.toString(), stack.vault.address],
+        campaignBox: campaignA.appId,
+      })
+      expect(await campaignBoxExists(stack.vault.client, campaignB.appId)).toStrictEqual(false)
     },
   )
 
@@ -1138,6 +1211,105 @@ describe('05 bad paths', () => {
       },
     )
   })
+
+  test(
+    'CON-138 state-machine guards reject claim below goal, post-deadline pledge, post-abort cancel, and non-failed finalize',
+    { tags: ['bad', 'always'] },
+    async () => {
+      const below = await createBadPathCampaign(fixture, stack, { goal: 2n * MICRO_ALGOS_PER_ALGO })
+      const belowBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      await pledge(stack, below.appClient, below.appId, belowBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, below.oracle)
+
+      const late = await createBadPathCampaign(fixture, stack)
+      const lateBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+
+      const claimed = await createBadPathCampaign(fixture, stack, { goal: 1n * MICRO_ALGOS_PER_ALGO })
+      const claimedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      await pledge(stack, claimed.appClient, claimed.appId, claimedBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, claimed.oracle)
+
+      await advanceTime(fixture, SECONDS_PER_DAY)
+
+      await expectSendRejected(
+        stack,
+        below.appId,
+        () => claimCampaign(stack, below.appId, below.creator.addr.toString()),
+        /goal not reached/u,
+        { accounts: [below.creator.addr.toString(), stack.vault.address], campaignBox: below.appId },
+      )
+
+      await expectSendRejected(
+        stack,
+        late.appId,
+        () => pledge(stack, late.appClient, late.appId, lateBacker.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, late.oracle),
+        /pledging is closed/u,
+        { accounts: [lateBacker.addr.toString(), stack.vault.address], campaignBox: late.appId },
+      )
+
+      await claimCampaign(stack, claimed.appId, claimed.creator.addr.toString())
+
+      await expectSendRejected(
+        stack,
+        stack.vault.appId,
+        () =>
+          stack.vault.client.send.call({
+            method: 'finalize(uint64)void',
+            args: [below.appId],
+            sender: belowBacker.addr,
+            boxReferences: [vaultBoxRef(stack.vault.appId, below.appId)],
+            extraFee: microAlgos(FEE_MICRO_ALGOS),
+            suppressLog: true,
+          }),
+        /campaign is not failed/u,
+        { accounts: [belowBacker.addr.toString(), stack.vault.address], campaignBox: below.appId },
+      )
+
+      await expectSendRejected(
+        stack,
+        stack.vault.appId,
+        () =>
+          stack.vault.client.send.call({
+            method: 'finalize(uint64)void',
+            args: [claimed.appId],
+            sender: claimedBacker.addr,
+            boxReferences: [vaultBoxRef(stack.vault.appId, claimed.appId)],
+            extraFee: microAlgos(FEE_MICRO_ALGOS),
+            suppressLog: true,
+          }),
+        /campaign is not failed/u,
+        { accounts: [claimedBacker.addr.toString(), stack.vault.address], campaignBox: claimed.appId },
+      )
+
+      const aborted = await createBadPathCampaign(fixture, stack, { goal: 1n * MICRO_ALGOS_PER_ALGO })
+      const abortedBacker = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const abortedTxid = await pledge(
+        stack,
+        aborted.appClient,
+        aborted.appId,
+        abortedBacker.addr.toString(),
+        1n * MICRO_ALGOS_PER_ALGO,
+        aborted.oracle,
+      )
+      await abortCampaign(stack, aborted.appId, aborted.creator.addr.toString())
+
+      await expectSendRejected(
+        stack,
+        aborted.appId,
+        () =>
+          attemptCampaignSpend(
+            stack,
+            aborted,
+            abortedBacker,
+            0,
+            1n * MICRO_ALGOS_PER_ALGO,
+            abortedTxid,
+            aborted.oracle.path(0),
+            'cancelPledge(uint64,uint64,byte[],byte[])void',
+          ),
+        /campaign is not open/u,
+        { accounts: [abortedBacker.addr.toString(), stack.vault.address], campaignBox: aborted.appId },
+      )
+    },
+  )
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {
     const creator = stack.owner.addr.toString()

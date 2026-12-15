@@ -40,6 +40,8 @@ export interface CreditOptions {
   with?: boolean
   /** Target app override. */
   appId?: bigint
+  /** Campaign app id encoded in the credit call; defaults to the pledged campaign. */
+  campaignId?: bigint
   /** Credit amount override. */
   amount?: bigint
   /** Raw selector override (used for the wrong-selector case). */
@@ -154,16 +156,17 @@ function addCredits(
 ): void {
   for (let i = 0; i < count; i++) {
     const target = options.appId ?? stack.vault.appId
+    const creditCampaign = options.campaignId ?? campaign.appId
     // Repeated credits must differ or algod rejects the group as duplicates before the vault's final-txn guard runs.
     const creditAmount = (options.amount ?? payment.amount) + (i === 0 ? 0n : 1n)
     const creditParams = {
       appId: target,
       sender: callerAddr,
       appReferences: target === stack.vault.appId ? [stack.registry.appId] : [stack.registry.appId, stack.vault.appId],
-      boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId), registrationBoxRef(stack.registry.appId, campaign.appId)],
+      boxReferences: [vaultBoxRef(stack.vault.appId, creditCampaign), registrationBoxRef(stack.registry.appId, creditCampaign)],
       ...(defaultFee ? { extraFee: microAlgos(FEE_MICRO_ALGOS) } : { staticFee: microAlgos(0n) }),
     }
-    addCreditCall(composer, creditParams, options, campaign.appId, creditAmount)
+    addCreditCall(composer, creditParams, options, creditCampaign, creditAmount)
   }
   if (options.trailingTxn === true) {
     composer.addPayment({
@@ -326,6 +329,8 @@ export function buildRawDeleteGroup(stack: ContractStack, campaign: CampaignFixt
 export interface UnregisterDeleteOptions {
   unregisterSender: Account
   deleteSender: Account
+  /** Campaign targeted by the delete call; defaults to the unregister app id. */
+  deleteAppId?: bigint
   /** Declare the vault box on the delete. Defaults to true. */
   declareVaultBox?: boolean
 }
@@ -339,6 +344,7 @@ export interface UnregisterDeleteOptions {
  * @returns The composer holding the cleanup group.
  */
 export function buildUnregisterDeleteGroup(stack: ContractStack, appId: bigint, options: UnregisterDeleteOptions): Composer {
+  const deleteAppId = options.deleteAppId ?? appId
   const composer = stack.algorand.send.newGroup()
   composer.addAppCallMethodCall({
     appId: stack.registry.appId,
@@ -349,13 +355,13 @@ export function buildUnregisterDeleteGroup(stack: ContractStack, appId: bigint, 
     extraFee: microAlgos(FEE_MICRO_ALGOS),
   })
   composer.addAppCallMethodCall({
-    appId,
+    appId: deleteAppId,
     method: ABIMethod.fromSignature('delete()void'),
     args: [],
     sender: options.deleteSender.addr,
     onComplete: OnApplicationComplete.DeleteApplicationOC,
     appReferences: [stack.vault.appId],
-    boxReferences: options.declareVaultBox === false ? [] : [vaultBoxRef(stack.vault.appId, appId)],
+    boxReferences: options.declareVaultBox === false ? [] : [vaultBoxRef(stack.vault.appId, deleteAppId)],
     extraFee: microAlgos(2n * FEE_MICRO_ALGOS),
   })
   return composer

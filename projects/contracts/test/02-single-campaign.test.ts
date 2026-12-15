@@ -254,6 +254,22 @@ describe('02 single campaign', () => {
       await abortCampaign(stack, cancelled.appId, creator.addr.toString())
       expect(await campaignBoxExists(stack.vault.client, cancelled.appId)).toStrictEqual(false)
       await deleteCampaign(stack, cancelled.appId, creator.addr.toString())
+
+      // Deleting while a pledge is still owed preserves the Failed box so the backer can refund from the vault.
+      const preserved = await deployCampaign(stack, creator.addr.toString(), { goal: DEFAULT_GOAL })
+      const preservedOracle = new ClaimTreeOracle()
+      const preservedTxid = await pledge(stack, preserved.appClient, preserved.appId, backer.addr.toString(), DEFAULT_GOAL, preservedOracle)
+      await abortCampaign(stack, preserved.appId, creator.addr.toString())
+      const boxBeforeDelete = await campaignBox(stack.vault.client, preserved.appId)
+      expect(boxBeforeDelete.status).toStrictEqual(2)
+
+      await deleteCampaign(stack, preserved.appId, creator.addr.toString())
+      await expect(stack.algorand.app.getById(preserved.appId)).rejects.toThrow()
+      expect(await isRegistered(stack.registry.client, preserved.appId, stack.ownerAddress)).toStrictEqual(false)
+      expect(await campaignBox(stack.vault.client, preserved.appId)).toStrictEqual(boxBeforeDelete)
+
+      await spendVault(stack, preserved.appId, backer.addr.toString(), 0, DEFAULT_GOAL, preservedTxid, preservedOracle)
+      expect((await campaignBox(stack.vault.client, preserved.appId)).paidOut).toStrictEqual(DEFAULT_GOAL)
     },
   )
 
