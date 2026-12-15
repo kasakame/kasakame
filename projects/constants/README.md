@@ -49,10 +49,8 @@ On-chain 64-bit amounts and caps use `bigint`; counts, byte sizes, seconds, page
 
 ## Documentation
 
-- [Repository](https://github.com/kasakame/kasakame)
 - [Protocol documentation](https://github.com/kasakame/kasakame/blob/main/docs/claim-tree-protocol.md)
 - [Limits and sizes](https://github.com/kasakame/kasakame/blob/main/docs/limits.md)
-- [Issues](https://github.com/kasakame/kasakame/issues)
 
 ## License
 
