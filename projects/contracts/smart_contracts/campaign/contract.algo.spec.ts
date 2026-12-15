@@ -70,9 +70,9 @@ describe('Campaign', () => {
     return ctx.ledger.getAccount(Bytes(algosdk.decodeAddress(algosdk.getApplicationAddress(VAULT_APP_ID).toString()).publicKey))
   }
 
-  function createCampaign(goal = GOAL, deadline = DEADLINE, startsAt = 0) {
+  function createCampaign(goal = GOAL, deadline = DEADLINE, startsAt = 0, hardCap = 0) {
     const contract = ctx.contract.create(Campaign)
-    contract.create(vaultApp(), TITLE, METADATA_URI, goal, deadline, startsAt)
+    contract.create(vaultApp(), TITLE, METADATA_URI, goal, deadline, startsAt, hardCap)
     return contract
   }
 
@@ -87,7 +87,7 @@ describe('Campaign', () => {
     // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/no-unsafe-type-assertion -- the offline ledger stores an Application-typed global; the AVM stores uint64.
     ;(vault.registry as unknown as { value: unknown }).value = registryAppId
     const contract = ctx.contract.create(Campaign)
-    contract.create(ctx.ledger.getApplicationForContract(vault), TITLE, METADATA_URI, GOAL, DEADLINE, 0)
+    contract.create(ctx.ledger.getApplicationForContract(vault), TITLE, METADATA_URI, GOAL, DEADLINE, 0, 0)
     return {
       contract,
       registryApp: ctx.any.application({ applicationId: registryAppId }),
@@ -167,6 +167,7 @@ describe('Campaign', () => {
       expect(contract.goal.value).toStrictEqual(GOAL)
       expect(contract.deadline.value).toStrictEqual(DEADLINE)
       expect(contract.startsAt.value).toStrictEqual(0)
+      expect(contract.hardCap.value).toStrictEqual(0)
       expect(contract.raised.value).toStrictEqual(0)
       expect(contract.status.value).toStrictEqual(STATUS_OPEN)
       expect(rootHex(contract)).toStrictEqual(ZERO_ROOT_HEX)
@@ -176,106 +177,106 @@ describe('Campaign', () => {
     test('rejects a zero vault', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(ctx.any.application({ applicationId: 0 }), TITLE, METADATA_URI, GOAL, DEADLINE, 0)
+        contract.create(ctx.any.application({ applicationId: 0 }), TITLE, METADATA_URI, GOAL, DEADLINE, 0, 0)
       }).toThrow('vault required')
     })
 
     test('rejects an empty title', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), Bytes(''), METADATA_URI, GOAL, DEADLINE, 0)
+        contract.create(vaultApp(), Bytes(''), METADATA_URI, GOAL, DEADLINE, 0, 0)
       }).toThrow('title must not be empty')
     })
 
     test('accepts a title at the 123-byte cap', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), Bytes(Buffer.alloc(123)), METADATA_URI, GOAL, DEADLINE, 0)
+      contract.create(vaultApp(), Bytes(Buffer.alloc(123)), METADATA_URI, GOAL, DEADLINE, 0, 0)
       expect(contract.title.value.length).toStrictEqual(123)
     })
 
     test('rejects a title over 123 bytes', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), Bytes(Buffer.alloc(124)), METADATA_URI, GOAL, DEADLINE, 0)
+        contract.create(vaultApp(), Bytes(Buffer.alloc(124)), METADATA_URI, GOAL, DEADLINE, 0, 0)
       }).toThrow('title must be 123 bytes or fewer')
     })
 
     test('accepts a metadata uri at the 117-byte cap', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), TITLE, Bytes(Buffer.alloc(117)), GOAL, DEADLINE, 0)
+      contract.create(vaultApp(), TITLE, Bytes(Buffer.alloc(117)), GOAL, DEADLINE, 0, 0)
       expect(contract.metadataUri.value.length).toStrictEqual(117)
     })
 
     test('rejects a metadata uri over 117 bytes', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, Bytes(Buffer.alloc(118)), GOAL, DEADLINE, 0)
+        contract.create(vaultApp(), TITLE, Bytes(Buffer.alloc(118)), GOAL, DEADLINE, 0, 0)
       }).toThrow('metadata uri must be 117 bytes or fewer')
     })
 
     test('rejects a goal below the minimum pledge', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, Number(MIN_GOAL_MICRO_ALGOS) - 1, DEADLINE, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, Number(MIN_GOAL_MICRO_ALGOS) - 1, DEADLINE, 0, 0)
       }).toThrow('goal below minimum')
     })
 
     test('accepts a goal exactly at the minimum pledge', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), TITLE, METADATA_URI, Number(MIN_GOAL_MICRO_ALGOS), DEADLINE, 0)
+      contract.create(vaultApp(), TITLE, METADATA_URI, Number(MIN_GOAL_MICRO_ALGOS), DEADLINE, 0, 0)
       expect(BigInt(contract.goal.value)).toStrictEqual(MIN_GOAL_MICRO_ALGOS)
     })
 
     test('accepts a goal at the total ALGO supply', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), TITLE, METADATA_URI, Uint64(MAX_GOAL_MICRO_ALGOS), DEADLINE, 0)
+      contract.create(vaultApp(), TITLE, METADATA_URI, Uint64(MAX_GOAL_MICRO_ALGOS), DEADLINE, 0, 0)
       expect(BigInt(contract.goal.value)).toStrictEqual(MAX_GOAL_MICRO_ALGOS)
     })
 
     test('rejects a goal above the total ALGO supply', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, Uint64(MAX_GOAL_MICRO_ALGOS + 1n), DEADLINE, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, Uint64(MAX_GOAL_MICRO_ALGOS + 1n), DEADLINE, 0, 0)
       }).toThrow('goal too large')
     })
 
     test('rejects a deadline in the past', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME, 0, 0)
       }).toThrow('deadline must be in the future')
     })
 
     test('rejects a deadline below the one-day minimum', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS - 1, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS - 1, 0, 0)
       }).toThrow('deadline must be at least one day out')
     })
 
     test('accepts a deadline exactly at the one-day minimum', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS, 0)
+      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS, 0, 0)
       expect(contract.deadline.value).toStrictEqual(CREATION_TIME + MIN_CAMPAIGN_DURATION_SECONDS)
     })
 
     test('accepts a deadline exactly at the maximum duration', () => {
       const contract = ctx.contract.create(Campaign)
-      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS, 0)
+      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS, 0, 0)
       expect(contract.deadline.value).toStrictEqual(CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS)
     })
 
     test('rejects a deadline beyond the maximum duration', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS + 1, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME + MAX_CAMPAIGN_DURATION_SECONDS + 1, 0, 0)
       }).toThrow('deadline too far')
     })
 
     test('rejects a scheduled start time not in the future', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, CREATION_TIME)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, CREATION_TIME, 0)
       }).toThrow('start time must be in the future')
     })
 
@@ -283,7 +284,7 @@ describe('Campaign', () => {
       const contract = ctx.contract.create(Campaign)
       const startsAt = CREATION_TIME + MAX_CAMPAIGN_LEAD_SECONDS + 1
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt, 0)
       }).toThrow('start time too far')
     })
 
@@ -291,7 +292,7 @@ describe('Campaign', () => {
       const contract = ctx.contract.create(Campaign)
       const startsAt = CREATION_TIME + MAX_CAMPAIGN_LEAD_SECONDS
       const deadline = startsAt + MAX_CAMPAIGN_DURATION_SECONDS
-      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, deadline, startsAt)
+      contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, deadline, startsAt, 0)
       expect(contract.startsAt.value).toStrictEqual(startsAt)
       expect(contract.deadline.value).toStrictEqual(deadline)
     })
@@ -300,12 +301,56 @@ describe('Campaign', () => {
       const contract = ctx.contract.create(Campaign)
       const startsAt = CREATION_TIME + 3_600
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS - 1, startsAt)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS - 1, startsAt, 0)
       }).toThrow('deadline must be at least one day out')
+    })
+
+    test('rejects a hard cap below the goal', () => {
+      const contract = ctx.contract.create(Campaign)
+      expect(() => {
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, 0, GOAL - 1)
+      }).toThrow('hard cap below goal')
+    })
+
+    test('accepts a hard cap equal to the goal and at the total ALGO supply', () => {
+      const vault = vaultApp()
+      const atGoal = ctx.contract.create(Campaign)
+      atGoal.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE, 0, GOAL)
+      expect(atGoal.hardCap.value).toStrictEqual(GOAL)
+
+      const atMax = ctx.contract.create(Campaign)
+      atMax.create(vault, TITLE, METADATA_URI, GOAL, DEADLINE, 0, Uint64(MAX_GOAL_MICRO_ALGOS))
+      expect(BigInt(atMax.hardCap.value)).toStrictEqual(MAX_GOAL_MICRO_ALGOS)
+    })
+
+    test('rejects a hard cap above the total ALGO supply', () => {
+      const contract = ctx.contract.create(Campaign)
+      expect(() => {
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, 0, Uint64(MAX_GOAL_MICRO_ALGOS + 1n))
+      }).toThrow('hard cap too large')
     })
   })
 
   describe('pledge', () => {
+    test('enforces hardCap strictly and allows pledges again after a cancel frees room', () => {
+      const cap = GOAL + 2_000_000
+      const contract = createCampaign(GOAL, CREATION_TIME + 2 * MIN_CAMPAIGN_DURATION_SECONDS, 0, cap)
+      const backerA = ctx.any.account()
+      const backerB = ctx.any.account()
+
+      const txA = pledgeAs(contract, backerA, GOAL)
+      pledgeAs(contract, backerB, 2_000_000)
+      expect(contract.raised.value).toStrictEqual(cap)
+
+      expect(() => {
+        pledgeAs(contract, backerB, Number(MIN_PLEDGE_MICRO_ALGOS))
+      }).toThrow('pledge exceeds hard cap')
+
+      // Standard deadline lifecycle: cancel frees room under cap, and claim still requires deadline.
+      spendAs(contract, backerA, 0, GOAL, txA, 'cancelPledge')
+      pledgeAs(contract, backerB, GOAL)
+      expect(contract.raised.value).toStrictEqual(cap)
+    })
     test('rejects a pledge before a scheduled startsAt and accepts at startsAt', () => {
       const startsAt = CREATION_TIME + 3_600
       const contract = createCampaign(GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt)
@@ -1360,7 +1405,7 @@ describe('Campaign', () => {
       const contract = ctx.contract.create(Campaign)
       ctx.ledger.patchGlobalData({ callerApplicationId: 42 })
       expect(() => {
-        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, 0)
+        contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, DEADLINE, 0, 0)
       }).toThrow('must be called from the top level')
     })
 

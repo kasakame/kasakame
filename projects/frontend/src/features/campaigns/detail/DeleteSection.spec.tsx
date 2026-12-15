@@ -11,7 +11,7 @@ describe('DeleteSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
     expect(onDelete).not.toHaveBeenCalled()
-    expect(screen.getByText(/~0\.62 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/~0\.65 ALGO locked/u)).toBeInTheDocument()
     expect(screen.getByText(/refund from the vault until the refund window closes/u)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
@@ -50,7 +50,7 @@ describe('DeleteSection', () => {
     render(<DeleteSection status="successful" windowInfo={null} busy={false} busyAction={null} onDelete={() => {}} />)
 
     await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
-    expect(screen.getByText(/~0\.62 ALGO locked/u)).toBeInTheDocument()
+    expect(screen.getByText(/~0\.65 ALGO locked/u)).toBeInTheDocument()
     expect(screen.queryByText(/refund from the vault/u)).not.toBeInTheDocument()
   })
 

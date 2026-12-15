@@ -10,7 +10,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 
 ## Global state and boxes
 
-### Campaign global state (4 byte-slices + 7 uints)
+### Campaign global state (4 byte-slices + 8 uints)
 
 | Key | Type | Set | Meaning |
 | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 | `goal` | uint64 | `create` | Raise target in microAlgos, 0.1 ALGO to total supply (10¹⁶ µA) |
 | `deadline` | uint64 | `create` | UNIX seconds; 1 to 180 days after effective start (`startsAt` when non-zero, otherwise creation) |
 | `startsAt` | uint64 | `create` | Optional UNIX seconds when pledging opens; `0` opens immediately, otherwise up to 90 days out |
+| `hardCap` | uint64 | `create` | Optional funding cap in microAlgos; `0` leaves the campaign uncapped, otherwise `goal` to total supply (10¹⁶ µA) |
 | `raised` | uint64 | pledges/spends | Live pledged total; rises on `pledge`, falls on `cancelPledge`/`refund` |
 | `status` | uint64 | settlement | `0 = Open`, `1 = Failed`, `2 = Claimed` |
 | `root` | bytes32 | pledges/spends | Current Merkle root |
@@ -57,8 +58,8 @@ Transitions:
 
 | Method | Who | When | Does |
 | --- | --- | --- | --- |
-| `create(vault, title, metadataUri, goal, deadline, startsAt)` | anyone | once | Stores creator/vault/title/uri/goal/deadline/startsAt; zeroes `raised`/`status`/`root`/`n` |
-| `pledge(payment, frontier)` | any backer except creator | `Open`, on/after `startsAt`, before deadline | Appends one leaf; `raised += amount`; paired with `Vault.credit` |
+| `create(vault, title, metadataUri, goal, deadline, startsAt, hardCap)` | anyone | once | Stores creator/vault/title/uri/goal/deadline/startsAt/hardCap; zeroes `raised`/`status`/`root`/`n` |
+| `pledge(payment, frontier)` | any backer except creator | `Open`, on/after `startsAt`, before deadline, within `hardCap` | Appends one leaf; `raised += amount`; paired with `Vault.credit` |
 | `cancelPledge(k, amount, txid, path)` | leaf owner (path-bound) | `Open`, before deadline, passes final-day guard | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
@@ -67,8 +68,8 @@ Transitions:
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
 
-- `create` enforces title, metadata URI, goal, optional start time, and deadline bounds.
-- `pledge` rejects pre-start, post-deadline, non-`Open`, wrong receiver/sender, creator self-pledges, out-of-range amounts, mismatched frontiers, tree-cap saturation, and `raised` overflow.
+- `create` enforces title, metadata URI, goal, optional start time, optional hard cap, and deadline bounds.
+- `pledge` rejects pre-start, post-deadline, non-`Open`, wrong receiver/sender, creator self-pledges, out-of-range amounts, pledges exceeding `hardCap`, mismatched frontiers, tree-cap saturation, and `raised` overflow. Reaching `hardCap` follows the standard deadline lifecycle (backers may cancel under normal rules; creator claims after `deadline`).
 - `refund` and `cancelPledge` reject invalid positions, bad TxIDs, wrong path lengths, and non-matching roots. Amounts are never reduced by fees.
 - **Final-day goal protection:** in the final 24 hours, `cancelPledge` rejects cancels that would drop an at-or-above-goal campaign below its goal (`raised >= goal && amount > raised - goal`). Campaigns already below goal, cancels that stay at or above goal, and post-deadline `refund` calls are unaffected. A one-day campaign sits inside this window as soon as it hits its goal (disclosed in the UI).
 - **Top-level caller:** every user-facing method requires `Global.callerApplicationId == 0` so nested inner groups cannot append leaves invisible to the SDK ([`claim-tree-protocol.md#top-level-caller-model`](claim-tree-protocol.md#top-level-caller-model)).

@@ -95,8 +95,11 @@ describe('createCampaign', () => {
     expect(completed?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('createCampaign forwards a scheduled startsAtSeconds when provided', async () => {
-    await transactions.createCampaign(fixtures.session, 'Scheduled', 'ipfs://meta', 1_000_000n, 200_000n, { startsAtSeconds: 50_000n })
+  it('createCampaign forwards startsAtSeconds and hardCapMicroAlgos when provided', async () => {
+    await transactions.createCampaign(fixtures.session, 'Scheduled', 'ipfs://meta', 1_000_000n, 200_000n, {
+      startsAtSeconds: 50_000n,
+      hardCapMicroAlgos: 5_000_000n,
+    })
     expect(fixtures.sendCreateMock).toHaveBeenCalledWith({
       args: {
         vault: 2002n,
@@ -105,6 +108,7 @@ describe('createCampaign', () => {
         goal: 1_000_000n,
         deadline: 200_000n,
         startsAt: 50_000n,
+        hardCap: 5_000_000n,
       },
       appReferences: [2002n],
     })

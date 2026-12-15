@@ -59,6 +59,8 @@ exports:
         deadlineSeconds: bigint
         /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
         startsAtSeconds?: bigint
+        /** Optional funding cap, in microAlgos; omitted when uncapped. */
+        hardCapMicroAlgos?: bigint
         /** Live pledge total; from globals for live campaigns, vault `paidIn - paidOut` once deleted. */
         raisedMicroAlgos: bigint
         /** Raw on-chain status byte (open/failed/claimed), kept for completeness. */
@@ -157,6 +159,10 @@ exports:
         deadlineSeconds: bigint
         /** Optional start time as a UNIX timestamp (seconds); omitted when the campaign opens immediately. */
         startsAtSeconds?: bigint
+        /** Optional funding cap, in microAlgos; omitted when uncapped. */
+        hardCapMicroAlgos?: bigint
+        /** Remaining pledge room before hitting `hardCapMicroAlgos`, in microAlgos; omitted when uncapped. */
+        remainingCapacityMicroAlgos?: bigint
         /** Derived display status. `funded` is computed, never stored on-chain. */
         status: CampaignStatus
         /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
@@ -570,6 +576,10 @@ exports:
           "invalid-campaign-status"
         ],
         [
+          "pledge exceeds hard cap",
+          "pledge-exceeds-hard-cap"
+        ],
+        [
           "refund window too short",
           "refund-window-too-short"
         ],
@@ -666,6 +676,10 @@ exports:
           "deadline-has-passed"
         ],
         [
+          "hard cap below goal",
+          "hard-cap-below-goal"
+        ],
+        [
           "nothing to pay back",
           "nothing-to-pay-back"
         ],
@@ -680,6 +694,10 @@ exports:
         [
           "goal below minimum",
           "goal-below-minimum"
+        ],
+        [
+          "hard cap too large",
+          "hard-cap-too-large"
         ],
         [
           "pledging is closed",
@@ -801,7 +819,7 @@ exports:
       - name: param
         text: deadlineSeconds Deadline as a UNIX timestamp (seconds).
       - name: param
-        text: options Optional creation settings (e.g. scheduled start time).
+        text: options Optional creation settings (e.g. scheduled start time, funding hard cap).
       - name: returns
         text: The new app id, escrow address, and the nested registration result.
     role: operation
@@ -811,6 +829,8 @@ exports:
       export interface CreateCampaignOptions {
         /** Optional start time as a UNIX timestamp (seconds); 0n (or omitted) opens immediately. */
         startsAtSeconds?: bigint
+        /** Optional funding cap in microAlgos; 0n (or omitted) leaves the campaign uncapped. */
+        hardCapMicroAlgos?: bigint
       }
     summary: Optional creation parameters for {@link createCampaign}.
     tags: []

@@ -21,6 +21,8 @@ export type CampaignRegistrationResult = { ok: true; txIds: string[] } | ({ ok: 
 export interface CreateCampaignOptions {
   /** Optional start time as a UNIX timestamp (seconds); 0n (or omitted) opens immediately. */
   startsAtSeconds?: bigint
+  /** Optional funding cap in microAlgos; 0n (or omitted) leaves the campaign uncapped. */
+  hardCapMicroAlgos?: bigint
 }
 
 /** Result of `createCampaign`: the campaign exists, and `registration` records the separate Registry step. */
@@ -62,7 +64,7 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
  * @param metadataUri URI of the off-chain campaign metadata.
  * @param goalMicroAlgos Funding target in microAlgos.
  * @param deadlineSeconds Deadline as a UNIX timestamp (seconds).
- * @param options Optional creation settings (e.g. scheduled start time).
+ * @param options Optional creation settings (e.g. scheduled start time, funding hard cap).
  * @returns The new app id, escrow address, and the nested registration result.
  */
 // eslint-disable-next-line max-params -- optional options keeps the 5-arg createCampaign signature backwards compatible.
@@ -75,6 +77,7 @@ export async function createCampaign(
   options: CreateCampaignOptions = {},
 ): Promise<CreateCampaignResult> {
   const startsAtSeconds = options.startsAtSeconds ?? 0n
+  const hardCapMicroAlgos = options.hardCapMicroAlgos ?? 0n
   const operationStarted = Date.now()
   const createContext = {
     creator: session.address,
@@ -82,6 +85,7 @@ export async function createCampaign(
     goalMicroAlgos: goalMicroAlgos.toString(),
     deadlineSeconds: deadlineSeconds.toString(),
     ...(startsAtSeconds === 0n ? {} : { startsAtSeconds: startsAtSeconds.toString() }),
+    ...(hardCapMicroAlgos === 0n ? {} : { hardCapMicroAlgos: hardCapMicroAlgos.toString() }),
     metadataUri,
   }
   const titleBytes = new TextEncoder().encode(title)
@@ -108,6 +112,7 @@ export async function createCampaign(
           goal: goalMicroAlgos,
           deadline: deadlineSeconds,
           startsAt: startsAtSeconds,
+          hardCap: hardCapMicroAlgos,
         },
         appReferences: [vaultAppId],
       }),

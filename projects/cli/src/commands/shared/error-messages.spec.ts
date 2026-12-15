@@ -72,6 +72,8 @@ const FALLBACK_CODES: readonly string[] = [
   'expired',
   'goal-below-minimum',
   'goal-too-large',
+  'hard-cap-below-goal',
+  'hard-cap-too-large',
   'hash-mismatch',
   'insufficient-vault-storage-reserve',
   'invalid-array-length-header',

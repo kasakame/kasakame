@@ -1,6 +1,7 @@
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
-import { CAMPAIGN_STATUS_FAILED, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { CAMPAIGN_STATUS_FAILED, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS, SECONDS_PER_DAY } from '@kasakame/constants'
+import { advanceTime } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { ContractStack } from './utils'
@@ -11,6 +12,7 @@ import {
   campaignBox,
   campaignBoxExists,
   campaignState,
+  claimCampaign,
   deleteCampaign,
   deployCampaign,
   deployStack,
@@ -236,6 +238,62 @@ describe('02 single campaign', () => {
       await abortCampaign(stack, cancelled.appId, creator.addr.toString())
       expect(await campaignBoxExists(stack.vault.client, cancelled.appId)).toStrictEqual(false)
       await deleteCampaign(stack, cancelled.appId, creator.addr.toString())
+    },
+  )
+
+  test(
+    'CON-019 a capped campaign rejects pledges above hardCap, allows cancel and re-pledge, and claims after deadline',
+    { tags: ['smoke', 'happy', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const cap = DEFAULT_GOAL + 2n * MICRO_ALGOS_PER_ALGO
+      const campaign = await deployCampaign(stack, creator.addr.toString(), {
+        goal: DEFAULT_GOAL,
+        deadlineOffset: 2 * SECONDS_PER_DAY,
+        hardCap: cap,
+      })
+      const oracle = new ClaimTreeOracle()
+
+      const txA = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), DEFAULT_GOAL, oracle)
+      await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
+      expect((await campaignState(campaign.appClient)).raised).toStrictEqual(cap)
+
+      await expectSendRejected(
+        stack,
+        campaign.appId,
+        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle),
+        /pledge exceeds hard cap/u,
+        { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
+      )
+
+      // Standard deadline lifecycle: claim before deadline still rejects; after deadline creator claims full cap.
+      await expectSendRejected(
+        stack,
+        campaign.appId,
+        () => claimCampaign(stack, campaign.appId, creator.addr.toString()),
+        /deadline has not passed/u,
+        { accounts: [creator.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
+      )
+
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backer.addr.toString(),
+        0,
+        DEFAULT_GOAL,
+        txA,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+      await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), DEFAULT_GOAL, oracle)
+      expect((await campaignState(campaign.appClient)).raised).toStrictEqual(cap)
+
+      await advanceTime(fixture, 2 * SECONDS_PER_DAY)
+      await claimCampaign(stack, campaign.appId, creator.addr.toString())
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
+      await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
     },
   )
 })

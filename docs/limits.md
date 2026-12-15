@@ -41,6 +41,7 @@ Enforced at contract method boundaries (decided in [#207](https://github.com/kas
 | Title | 1 to 123 B | `Campaign.create` | AVM 128 B global-entry cap minus 5 B key (`title`) |
 | Metadata URI | 0 to 117 B | `Campaign.create` | AVM 128 B global-entry cap minus 11 B key (`metadataUri`) |
 | Goal | 100,000 µA (0.1 ALGO) to 10¹⁶ µA (total supply) | `Campaign.create` | UX floor at min pledge; ceiling at total ALGO supply |
+| Hard cap (`hardCap`) | `0` (uncapped) or `goal` to 10¹⁶ µA (total supply) | `Campaign.create`, `Campaign.pledge` | Optional overfunding ceiling; strict reject when `raised + amount > hardCap` |
 | Start time (`startsAt`) | `0` (immediate) or future up to 90 days out | `Campaign.create` | Optional scheduled launch; caps pre-launch lifetime |
 | Deadline | 1 day to 180 days after effective start | `Campaign.create` | 1-day review window (blocks flash settle/delete); 180-day cap from start bounds vault-box lifetime with the 730-day refund window |
 | Pledge | 100,000 µA to 10¹⁶ µA | `Campaign.pledge` | ~3× box MBR and 100× min fee; blocks 1 µA dust while keeping micro-pledges refundable |
@@ -56,17 +57,17 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Campaign | 2,375 B | 4 B | 2,379 B | 1 (2 pages) | 4,096 B | 1,717 B |
+| Campaign | 2,448 B | 4 B | 2,452 B | 1 (2 pages) | 4,096 B | 1,644 B |
 | ClaimsVault | 3,012 B | 4 B | 3,016 B | 1 (2 pages) | 4,096 B | 1,080 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-`Campaign` sits **331 bytes over** the 1-page (2,048 B) boundary, with 1,717 B of page-2 headroom for the remaining v1 features.
+`Campaign` sits **404 bytes over** the 1-page (2,048 B) boundary, with 1,644 B of page-2 headroom for the remaining v1 features.
 
 ## Current app MBR and storage
 
 | Contract | Global schema | Extra pages | App MBR | Who pays | Local state |
 | --- | --- | ---: | ---: | --- | --- |
-| Campaign | 4 byte-slices + 7 uints | 1 | **599,500 µA** | Creator | None |
+| Campaign | 4 byte-slices + 8 uints | 1 | **628,000 µA** | Creator | None |
 | ClaimsVault | 1 byte-slice + 3 uints | 1 | **335,500 µA** | Platform/deployer | None |
 | Registry | 3 byte-slices + 2 uints | 0 | **307,000 µA** | Platform/deployer | None |
 
@@ -103,12 +104,12 @@ Flow: `[create app call]` then `[deposit payment, register app call]`.
 
 | Item | Amount | Capital or fee |
 | --- | ---: | --- |
-| Campaign app MBR | 599,500 µA | Locked on creator account; returned on `delete` |
+| Campaign app MBR | 628,000 µA | Locked on creator account; returned on `delete` |
 | Registration deposit | 18,900 µA | Paid to Registry; returned on `unregister` |
 | Create + deposit + register fees | 3,000 µA | Spent (3 × 1,000 µA) |
-| **Total capital locked** | **618,400 µA (~0.62 ALGO)** | Recoverable via `[unregister, delete]` |
+| **Total capital locked** | **646,900 µA (~0.65 ALGO)** | Recoverable via `[unregister, delete]` |
 
-Create followed by immediate delete spends ~8,000 µA total (`3,000` create + `5,000` cleanup) and returns the full 618,400 µA. Create never funds the campaign app or pays the vault box MBR.
+Create followed by immediate delete spends ~8,000 µA total (`3,000` create + `5,000` cleanup) and returns the full 646,900 µA. Create never funds the campaign app or pays the vault box MBR.
 
 ## Current transaction fees
 
@@ -146,7 +147,7 @@ Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `mi
 Before merging any `.algo.ts` change, run `npm run build`, `npm run test:size`, `npm run test:measure`, and `npm run test:integration` in `projects/contracts` (and let `heavy-tests` confirm cap scale). Compare before and after:
 
 1. **Footprint and pins:** approval/clear bytes, extra pages (stay within 3 extra pages), app MBR, box MBR, and program hashes (`test/utils/contract-budgets.ts` + this page updated together).
-2. **Creator capital:** call out any change to locked capital (currently ~0.62 ALGO; +100,000 µA per extra page, +50,000 µA per byte-slice slot, +28,500 µA per uint slot) in the PR and keep frontend disclosures aligned ([`frontend.md`](frontend.md)). Always distinguish refundable locked capital from spent fees.
+2. **Creator capital:** call out any change to locked capital (currently ~0.65 ALGO; +100,000 µA per extra page, +50,000 µA per byte-slice slot, +28,500 µA per uint slot) in the PR and keep frontend disclosures aligned ([`frontend.md`](frontend.md)). Always distinguish refundable locked capital from spent fees.
 3. **Fees and opcodes:** verify group fees, OpUp takes, `appBudgetConsumed` (`test/utils/contract-opcodes.json` via `test:measure:update`), 8-reference and 16-inner-txn ceilings, and `2¹⁹ − 1` cap headroom.
 4. **Deployment impact:** any Campaign or Vault program change changes the Registry program hash (`sha256(itob(approval.length) ‖ approval ‖ clear)`), requiring a new Registry + Vault bundle and SDK release ([`architecture.md#registry-binding-and-upgrades`](architecture.md#registry-binding-and-upgrades)).
 

@@ -54,7 +54,7 @@ describe('runCampaigns', () => {
       [2n, header({ id: 2n, title: 'Funded', creator: 'BACKER', raisedMicroAlgos: 10_000_000n })],
       [3n, header({ id: 3n, title: 'Failed', creator: 'BACKER', goalMicroAlgos: 5_000_000n, raisedMicroAlgos: 2_000_000n })],
       [4n, header({ id: 4n, title: 'Empty', creator: 'BACKER', raisedMicroAlgos: 0n })],
-      [5n, header({ id: 5n, title: 'Live', creator: 'BACKER', raisedMicroAlgos: 2_000_000n })],
+      [5n, header({ id: 5n, title: 'Live', creator: 'BACKER', raisedMicroAlgos: 2_000_000n, hardCapMicroAlgos: 15_000_000n })],
       [6n, header({ id: 6n, title: 'Gone', creator: 'BACKER', deleted: true })],
       [7n, header({ id: 7n, title: 'Other', creator: 'OTHER' })],
     ])
@@ -88,7 +88,9 @@ describe('runCampaigns', () => {
     )
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^3\s+Failed\s+failed\s+2 \/ 5 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^4\s+Empty\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+delete$/u))
-    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^5\s+Live\s+open\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+abort$/u))
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/^5\s+Live\s+open\s+2 \/ 10 ALGO \(cap 15\)\s+1970-01-01 00:16 UTC\s+abort$/u),
+    )
     expect(console.log).toHaveBeenCalledWith(
       expect.stringMatching(/^6\s+Gone\s+failed, deleted\s+2 \/ 10 ALGO\s+1970-01-01 00:16 UTC\s+-$/u),
     )

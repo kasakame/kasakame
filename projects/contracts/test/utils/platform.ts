@@ -174,6 +174,8 @@ export interface DeployCampaignOptions {
   deadlineOffset?: number
   /** Optional seconds from chain time to `startsAt`; defaults to 0 (immediate launch). */
   startsAtOffset?: number
+  /** Optional funding cap in microAlgos; defaults to 0 (uncapped). */
+  hardCap?: bigint
   /** Campaign title. */
   title?: string
   /** Metadata URI. */
@@ -209,7 +211,7 @@ export async function deployCampaign(
   const vaultId = options.vaultId ?? stack.vault.appId
   const registry = new AppFactory({ appSpec: stack.specs.campaign, algorand: stack.algorand, defaultSender: creatorAddr })
   const { appClient } = await registry.send.create({
-    method: 'create(uint64,byte[],byte[],uint64,uint64,uint64)void',
+    method: 'create(uint64,byte[],byte[],uint64,uint64,uint64,uint64)void',
     args: [
       vaultId,
       new TextEncoder().encode(options.title ?? 'Seed campaign'),
@@ -217,6 +219,7 @@ export async function deployCampaign(
       options.goal ?? DEFAULT_GOAL,
       deadline,
       startsAt,
+      options.hardCap ?? 0n,
     ],
     sender: creatorAddr,
     appReferences: [vaultId],

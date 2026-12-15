@@ -82,6 +82,16 @@ describe('campaignFromHeader', () => {
   it('preserves startsAtSeconds when set on the header', () => {
     expect(campaignFromHeader(header({ startsAtSeconds: 750n }), 500n).startsAtSeconds).toBe(750n)
   })
+
+  it('derives hardCapMicroAlgos and remainingCapacityMicroAlgos when capped', () => {
+    const partial = campaignFromHeader(header({ hardCapMicroAlgos: 20n, raisedMicroAlgos: 7n }), 500n)
+    expect(partial.hardCapMicroAlgos).toBe(20n)
+    expect(partial.remainingCapacityMicroAlgos).toBe(13n)
+
+    const full = campaignFromHeader(header({ hardCapMicroAlgos: 20n, raisedMicroAlgos: 20n }), 500n)
+    expect(full.hardCapMicroAlgos).toBe(20n)
+    expect(full.remainingCapacityMicroAlgos).toBe(0n)
+  })
 })
 
 describe('campaignFromApplication', () => {
@@ -99,12 +109,14 @@ describe('campaignFromApplication', () => {
     expect(vm.myPledgeMicroAlgos).toBe(250_000n)
   })
 
-  it('includes startsAtSeconds when the application has a scheduled start', () => {
-    const app = campaignApp()
-    app.params.globalState = [...(app.params.globalState ?? []), kv('startsAt', tealUint(1_500n))]
+  it('includes startsAtSeconds and hardCap capacity when set on the application', () => {
+    const app = campaignApp({ raised: 4_000_000n })
+    app.params.globalState = [...(app.params.globalState ?? []), kv('startsAt', tealUint(1_500n)), kv('hardCap', tealUint(12_000_000n))]
     const vm = campaignFromApplication(app, 1_000n)
     assert(vm !== undefined)
     expect(vm.startsAtSeconds).toBe(1_500n)
+    expect(vm.hardCapMicroAlgos).toBe(12_000_000n)
+    expect(vm.remainingCapacityMicroAlgos).toBe(8_000_000n)
   })
 
   it('returns undefined when the campaign keys are incomplete', () => {

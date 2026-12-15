@@ -535,7 +535,7 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/at least 0.63 ALGO/u)).toBeInTheDocument()
+    expect(await screen.findByText(/at least 0.66 ALGO/u)).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })

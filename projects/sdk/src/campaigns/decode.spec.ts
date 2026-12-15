@@ -61,26 +61,42 @@ describe('decodeGlobalState', () => {
 
 describe('decodeCreateArgs', () => {
   function args(
-    overrides: { title?: Uint8Array; metadataUri?: Uint8Array; goal?: Uint8Array; deadline?: Uint8Array; startsAt?: Uint8Array } = {},
+    overrides: {
+      title?: Uint8Array
+      metadataUri?: Uint8Array
+      goal?: Uint8Array
+      deadline?: Uint8Array
+      startsAt?: Uint8Array
+      hardCap?: Uint8Array
+    } = {},
   ): Uint8Array[] {
-    return [
+    const base = [
       new Uint8Array(8),
       overrides.title ?? new Uint8Array([0, 2, 0x68, 0x69]),
       overrides.metadataUri ?? new Uint8Array([0, 2, 0x69, 0x70]),
       overrides.goal ?? new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1]),
       overrides.deadline ?? new Uint8Array([0, 0, 0, 0, 0, 0, 0, 2]),
-      ...(overrides.startsAt === undefined ? [] : [overrides.startsAt]),
     ]
+    if (overrides.startsAt !== undefined || overrides.hardCap !== undefined) {
+      base.push(overrides.startsAt ?? new Uint8Array(8))
+    }
+    if (overrides.hardCap !== undefined) {
+      base.push(overrides.hardCap)
+    }
+    return base
   }
 
-  it('decodes title, metadata uri, goal, deadline, and optional startsAt', () => {
-    expect(decodeCreateArgs(args())).toStrictEqual({ title: 'hi', metadataUri: 'ip', goal: 1n, deadline: 2n, startsAt: 0n })
-    expect(decodeCreateArgs(args({ startsAt: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 3]) }))).toStrictEqual({
+  it('decodes title, metadata uri, goal, deadline, and optional startsAt and hardCap', () => {
+    expect(decodeCreateArgs(args())).toStrictEqual({ title: 'hi', metadataUri: 'ip', goal: 1n, deadline: 2n, startsAt: 0n, hardCap: 0n })
+    expect(
+      decodeCreateArgs(args({ startsAt: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 3]), hardCap: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 4]) })),
+    ).toStrictEqual({
       title: 'hi',
       metadataUri: 'ip',
       goal: 1n,
       deadline: 2n,
       startsAt: 3n,
+      hardCap: 4n,
     })
   })
 
@@ -91,6 +107,7 @@ describe('decodeCreateArgs', () => {
       goal: 0n,
       deadline: 0n,
       startsAt: 0n,
+      hardCap: 0n,
     })
   })
 
@@ -101,6 +118,7 @@ describe('decodeCreateArgs', () => {
       goal: 0n,
       deadline: 0n,
       startsAt: 0n,
+      hardCap: 0n,
     })
   })
 
@@ -111,6 +129,7 @@ describe('decodeCreateArgs', () => {
       goal: 0n,
       deadline: 0n,
       startsAt: 0n,
+      hardCap: 0n,
     })
     expect(decodeCreateArgs(args({ startsAt: new Uint8Array(7) }))).toStrictEqual({
       title: '',
@@ -118,11 +137,27 @@ describe('decodeCreateArgs', () => {
       goal: 0n,
       deadline: 0n,
       startsAt: 0n,
+      hardCap: 0n,
+    })
+    expect(decodeCreateArgs(args({ hardCap: new Uint8Array(7) }))).toStrictEqual({
+      title: '',
+      metadataUri: '',
+      goal: 0n,
+      deadline: 0n,
+      startsAt: 0n,
+      hardCap: 0n,
     })
   })
 
   it('falls back to empty values when an argument is missing', () => {
-    expect(decodeCreateArgs([new Uint8Array(8)])).toStrictEqual({ title: '', metadataUri: '', goal: 0n, deadline: 0n, startsAt: 0n })
+    expect(decodeCreateArgs([new Uint8Array(8)])).toStrictEqual({
+      title: '',
+      metadataUri: '',
+      goal: 0n,
+      deadline: 0n,
+      startsAt: 0n,
+      hardCap: 0n,
+    })
   })
 })
 
