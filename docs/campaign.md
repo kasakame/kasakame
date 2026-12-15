@@ -64,7 +64,7 @@ Transitions:
 | `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
 | `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
-| `delete()` | creator | settled, open with `raised == 0`, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
+| `delete()` | creator | settled, open with `raised == 0`, deadline passed below goal, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
 
