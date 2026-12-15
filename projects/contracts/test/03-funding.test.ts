@@ -377,6 +377,150 @@ describe('03 funding outcomes', () => {
   })
 
   test(
+    'CON-045 exact settledAt + refundWindow boundary allows refund and rejects finalize until +1s',
+    { tags: ['happy', 'bad', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backerA = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backerB = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const sweeper = await fixture.context.generateAccount({ initialFunds: (10).algo(), suppressLog: true })
+      const campaign = await deployCampaign(stack, creator.addr.toString())
+      const oracle = new ClaimTreeOracle()
+
+      const txA = await pledge(stack, campaign.appClient, campaign.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
+      const txB = await pledge(stack, campaign.appClient, campaign.appId, backerB.addr.toString(), 3n * MICRO_ALGOS_PER_ALGO, oracle)
+      await advanceTime(fixture, SECONDS_PER_DAY)
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+
+      const latestTimestamp = async (): Promise<bigint> => {
+        const currentStatus = await stack.algorand.client.algod.status().do()
+        const currentBlock = await stack.algorand.client.algod.block(currentStatus.lastRound).headerOnly(true).do()
+        return currentBlock.block.header.timestamp
+      }
+
+      const settled = await campaignBox(stack.vault.client, campaign.appId)
+      const boundary = settled.settledAt + BigInt(MIN_REFUND_WINDOW_SECONDS)
+      const delta = Number(boundary - (await latestTimestamp()))
+      await advanceTime(fixture, delta)
+      expect(await latestTimestamp()).toStrictEqual(boundary)
+
+      // At latestTimestamp === settledAt + refundWindow: finalize rejects, refund succeeds.
+      await expectSendRejected(
+        stack,
+        stack.vault.appId,
+        () =>
+          stack.vault.client.send.call({
+            method: 'finalize(uint64)void',
+            args: [campaign.appId],
+            sender: sweeper.addr,
+            boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+            extraFee: microAlgos(FEE_MICRO_ALGOS),
+            suppressLog: true,
+          }),
+        /refund window still open/u,
+        { accounts: [sweeper.addr.toString(), stack.sweeperAddress], campaignBox: campaign.appId },
+      )
+      await spendVault(stack, campaign.appId, backerA.addr.toString(), 0, 2n * MICRO_ALGOS_PER_ALGO, txA, oracle)
+
+      // At latestTimestamp === settledAt + refundWindow + 1: refund rejects, finalize sweeps residual.
+      await advanceTime(fixture, 1)
+      expect(await latestTimestamp()).toStrictEqual(boundary + 1n)
+      const pathB = oracle.path(1)
+      const blobB = concatHex([...pathB.siblings, ...(pathB.top === null ? [] : [pathB.top]), ...pathB.lower])
+      await expectSendRejected(
+        stack,
+        stack.vault.appId,
+        () =>
+          stack.vault.client.send.call({
+            method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+            args: [campaign.appId, 1n, 3n * MICRO_ALGOS_PER_ALGO, Buffer.from(txB, 'hex'), blobB],
+            sender: backerB.addr,
+            boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+            extraFee: microAlgos(spendExtraFee(pathB, 1)),
+            suppressLog: true,
+          }),
+        /refund window closed/u,
+        { accounts: [backerB.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
+      )
+
+      const beforeFinalize = await actorSnapshot(stack.algorand, [stack.sweeperAddress, stack.vault.address])
+      await stack.vault.client.send.call({
+        method: 'finalize(uint64)void',
+        args: [campaign.appId],
+        sender: sweeper.addr,
+        boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+        extraFee: microAlgos(FEE_MICRO_ALGOS),
+        suppressLog: true,
+      })
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
+      expectActorDeltas(beforeFinalize, await actorSnapshot(stack.algorand, [stack.sweeperAddress, stack.vault.address]), {
+        [stack.sweeperAddress]: { balance: 3n * MICRO_ALGOS_PER_ALGO },
+        [stack.vault.address]: { balance: -3n * MICRO_ALGOS_PER_ALGO, minBalance: -VAULT_BOX_MBR_MICRO_ALGOS },
+      })
+    },
+  )
+
+  test(
+    'CON-046 deleting a multi-pledge all-cancelled campaign releases vault box MBR directly',
+    { tags: ['happy', 'always'] },
+    async () => {
+      const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backerA = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backerB = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const campaign = await deployCampaign(stack, creator.addr.toString())
+      const oracle = new ClaimTreeOracle()
+
+      const txA = await pledge(stack, campaign.appClient, campaign.appId, backerA.addr.toString(), 2n * MICRO_ALGOS_PER_ALGO, oracle)
+      const txB = await pledge(stack, campaign.appClient, campaign.appId, backerB.addr.toString(), MICRO_ALGOS_PER_ALGO, oracle)
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backerA.addr.toString(),
+        0,
+        2n * MICRO_ALGOS_PER_ALGO,
+        txA,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backerB.addr.toString(),
+        1,
+        MICRO_ALGOS_PER_ALGO,
+        txB,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+
+      const state = await campaignState(campaign.appClient)
+      expect(state.n).toStrictEqual(2n)
+      expect(state.raised).toStrictEqual(0n)
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(true)
+
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
+      expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
+      await expectSendRejected(
+        stack,
+        stack.vault.appId,
+        () =>
+          stack.vault.client.send.call({
+            method: 'finalize(uint64)void',
+            args: [campaign.appId],
+            sender: creator.addr,
+            boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+            extraFee: microAlgos(FEE_MICRO_ALGOS),
+            suppressLog: true,
+          }),
+        /unknown campaign/u,
+        { accounts: [creator.addr.toString()] },
+      )
+    },
+  )
+
+  test(
     'CON-047 settleOpen deletes a zero-liability box immediately after all pledges are cancelled',
     { tags: ['happy', 'always'] },
     async () => {

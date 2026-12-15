@@ -9,6 +9,7 @@ import {
   ClaimTreeOracle,
   DEFAULT_GOAL,
   abortCampaign,
+  asBigInt,
   campaignBox,
   campaignBoxExists,
   campaignState,
@@ -168,22 +169,45 @@ describe('02 single campaign', () => {
   })
 
   test(
-    'CON-017 a scheduled campaign rejects pledges before start and deletes cleanly',
+    'CON-017 a scheduled campaign rejects pledges before start, accepts pledges at start, and deletes cleanly',
     { tags: ['smoke', 'happy', 'always'] },
     async () => {
       const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
-      const campaign = await deployCampaign(stack, creator.addr.toString(), { startsAtOffset: 3_600 })
+      const startOffset = 3_600
+      const campaign = await deployCampaign(stack, creator.addr.toString(), { startsAtOffset: startOffset })
+      const oracle = new ClaimTreeOracle()
 
       await expectSendRejected(
         stack,
         campaign.appId,
-        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, new ClaimTreeOracle()),
+        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle),
         /campaign has not started yet/u,
         { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
       )
 
-      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+      const latestTimestamp = async (): Promise<bigint> => {
+        const currentStatus = await stack.algorand.client.algod.status().do()
+        const currentBlock = await stack.algorand.client.algod.block(currentStatus.lastRound).headerOnly(true).do()
+        return currentBlock.block.header.timestamp
+      }
+      const startsAt = asBigInt(await campaign.appClient.state.global.getValue('startsAt'))
+      await advanceTime(fixture, Number(startsAt - (await latestTimestamp())))
+      expect(await latestTimestamp()).toStrictEqual(startsAt)
+      const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle)
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backer.addr.toString(),
+        0,
+        MIN_PLEDGE_MICRO_ALGOS,
+        txid,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
       expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
     },
@@ -238,6 +262,22 @@ describe('02 single campaign', () => {
       await abortCampaign(stack, cancelled.appId, creator.addr.toString())
       expect(await campaignBoxExists(stack.vault.client, cancelled.appId)).toStrictEqual(false)
       await deleteCampaign(stack, cancelled.appId, creator.addr.toString())
+
+      // Deleting while a pledge is still owed preserves the Failed box so the backer can refund from the vault.
+      const preserved = await deployCampaign(stack, creator.addr.toString(), { goal: DEFAULT_GOAL })
+      const preservedOracle = new ClaimTreeOracle()
+      const preservedTxid = await pledge(stack, preserved.appClient, preserved.appId, backer.addr.toString(), DEFAULT_GOAL, preservedOracle)
+      await abortCampaign(stack, preserved.appId, creator.addr.toString())
+      const boxBeforeDelete = await campaignBox(stack.vault.client, preserved.appId)
+      expect(boxBeforeDelete.status).toStrictEqual(2)
+
+      await deleteCampaign(stack, preserved.appId, creator.addr.toString())
+      await expect(stack.algorand.app.getById(preserved.appId)).rejects.toThrow()
+      expect(await isRegistered(stack.registry.client, preserved.appId, stack.ownerAddress)).toStrictEqual(false)
+      expect(await campaignBox(stack.vault.client, preserved.appId)).toStrictEqual(boxBeforeDelete)
+
+      await spendVault(stack, preserved.appId, backer.addr.toString(), 0, DEFAULT_GOAL, preservedTxid, preservedOracle)
+      expect((await campaignBox(stack.vault.client, preserved.appId)).paidOut).toStrictEqual(DEFAULT_GOAL)
     },
   )
 
