@@ -104,6 +104,7 @@ export type SdkErrorCode =
 const CREATOR_ONLY_CODE_SET: ReadonlySet<SdkErrorCode> = new Set<SdkErrorCode>([
   CONTRACT_CODES.onlyTheCampaignCreatorCanRegister,
   CONTRACT_CODES.onlyTheCampaignCreatorCanUnregister,
+  CONTRACT_CODES.onlyTheCreatorCanAbort,
   CONTRACT_CODES.onlyTheCreatorCanClaim,
   CONTRACT_CODES.onlyTheCreatorCanDelete,
 ])

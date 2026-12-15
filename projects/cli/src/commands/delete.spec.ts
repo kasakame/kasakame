@@ -107,7 +107,7 @@ describe('runDelete', () => {
     sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, creator: 'BACKER', raisedMicroAlgos: 2_000_000n })
 
     await expect(runDelete(ctx({ command: 'delete' }))).rejects.toThrow(
-      'Campaign 1 is still open with live pledges; cancel them or wait for the deadline',
+      'Campaign 1 is still open with live pledges; abort it, cancel them, or wait for the deadline',
     )
     expect(lastContext.session).not.toHaveBeenCalled()
   })

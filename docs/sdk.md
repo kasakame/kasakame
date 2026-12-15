@@ -74,6 +74,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. `pledge` resolves an unconfigured Registry from the vault and rejects with `state` (`missing-registry`) when neither configures one. |
 | `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |
 | `claim` | `WriteConfirmation` | Pays creator `paidIn - paidOut`. |
+| `abortCampaign` | `WriteConfirmation` | Creator-only early abort while `Open` before `deadline`; marks the campaign `Failed` and settles the vault box so backers can refund immediately. |
 | `deleteCampaign` | `WriteConfirmation` | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if unconfigured; `unregister` no-ops if unregistered). |
 | `settleOpen` | `WriteConfirmation` | Permissionless settlement for a failed/cap-saturated live campaign whose creator is gone. |
 | `releaseClaimed` | `WriteConfirmation` | Permissionless release of a claimed vault box (missing box is a contract no-op). |
@@ -116,6 +117,7 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 | `cancelPledge` | write | contract | `Campaign.cancelPledge` |
 | `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
 | `claim` | write | contract | `Campaign.claim` |
+| `abortCampaign` | write | contract | `Campaign.abort` |
 | `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete` |
 | `settleOpen` | write | contract | `ClaimsVault.settleOpen` |
 | `releaseClaimed` | write | contract | `ClaimsVault.releaseClaimed` |

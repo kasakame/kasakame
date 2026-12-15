@@ -161,6 +161,7 @@ function isCommand(value: string | undefined): value is CommandName {
     value === 'refund' ||
     value === 'withdraw' ||
     value === 'claim' ||
+    value === 'abort' ||
     value === 'delete' ||
     value === 'settle-open' ||
     value === 'finalize' ||
@@ -170,11 +171,12 @@ function isCommand(value: string | undefined): value is CommandName {
 
 function isTransactionCommand(
   command: CommandName,
-): command is 'refund' | 'withdraw' | 'claim' | 'delete' | 'settle-open' | 'finalize' | 'release-claimed' {
+): command is 'refund' | 'withdraw' | 'claim' | 'abort' | 'delete' | 'settle-open' | 'finalize' | 'release-claimed' {
   return (
     command === 'refund' ||
     command === 'withdraw' ||
     command === 'claim' ||
+    command === 'abort' ||
     command === 'delete' ||
     command === 'settle-open' ||
     command === 'finalize' ||

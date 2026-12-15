@@ -8,6 +8,7 @@ const openCliSessionMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknow
 const runRefundMock = vi.hoisted(() => vi.fn<(context: CommandContext) => Promise<number>>())
 const runWithdrawMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const runClaimMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+const runAbortMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const runDeleteMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const runPledgesMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
 const runCampaignsMock = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
@@ -24,6 +25,7 @@ vi.mock('../commands/index.js', () => ({
   runRefund: runRefundMock,
   runWithdraw: runWithdrawMock,
   runClaim: runClaimMock,
+  runAbort: runAbortMock,
   runDelete: runDeleteMock,
   runPledges: runPledgesMock,
   runCampaigns: runCampaignsMock,
@@ -136,6 +138,14 @@ describe('run', () => {
       }),
     )
     expect(runClaimMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 5n, dryRun: true } })
+  })
+
+  it('configures the chain and runs abort', async () => {
+    runAbortMock.mockResolvedValue(0)
+
+    expect(await run(['abort', '123'])).toBe(0)
+    expect(configureNetworkMock).toHaveBeenCalledWith(expect.objectContaining({ command: 'abort', appId: 123n }))
+    expect(runAbortMock.mock.calls[0]?.[0]).toMatchObject({ options: { appId: 123n } })
   })
 
   it('configures the chain and runs delete', async () => {

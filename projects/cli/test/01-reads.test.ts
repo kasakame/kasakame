@@ -132,7 +132,7 @@ describe('CLI reads (localnet)', () => {
     expect(result.stdout).toContain(`Campaigns created by ${creator.address} on localnet:`)
     expect(result.stdout).toContain('raised / goal')
     expect(result.stdout).toContain('action')
-    expect(result.stdout).toMatch(new RegExp(`^${openId.toString()}\\s+CLI open campaign\\s+open\\s+3 / 10 ALGO\\s+.*\\s+-$`, 'mu'))
+    expect(result.stdout).toMatch(new RegExp(`^${openId.toString()}\\s+CLI open campaign\\s+open\\s+3 / 10 ALGO\\s+.*\\s+abort$`, 'mu'))
     expect(result.stdout).toMatch(
       new RegExp(`^${pristineId.toString()}\\s+CLI pristine campaign\\s+open\\s+0 / 10 ALGO\\s+.*\\s+delete$`, 'mu'),
     )

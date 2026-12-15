@@ -14,7 +14,7 @@ The campaign escrow holds zero ALGO; every pledge pays the vault and appends one
 
 | Key | Type | Set | Meaning |
 | --- | --- | --- | --- |
-| `creator` | Account | `create` | Receives `claim()`; authorizes `delete()` |
+| `creator` | Account | `create` | Receives `claim()`; authorizes `abort()` and `delete()` |
 | `vault` | Application | `create` | ClaimsVault app; receives pledge payments |
 | `title` | bytes | `create` | Short on-chain title, max 123 bytes |
 | `metadataUri` | bytes | `create` | Off-chain metadata pointer (ARC-3-style JSON), max 117 bytes |
@@ -37,6 +37,7 @@ Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32)
 ```mermaid
 stateDiagram-v2
     Open --> Claimed: claim() - vault pays the creator, settlement recorded
+    Open --> Failed: abort() - creator aborts before deadline, settles vault box
     Open --> Failed: refund() - first refund flips the status, vault pays back
     Failed --> Failed: refund() - while the campaign app exists
     Open --> Deleted: delete() on open-but-unfunded state, or failed-in-fact (settle then close)
@@ -47,6 +48,7 @@ stateDiagram-v2
 Transitions:
 
 - `claim()` writes `Claimed` and pays `paidIn - paidOut` from the vault to the creator (creator only, after deadline, `raised >= goal`, `status == Open`).
+- `abort()` (creator only, while `status == Open` and before `deadline`, regardless of `raised`) writes `Failed` and inner-calls `Vault.settle(app, root, n)` so backers can refund immediately from the vault (or deletes an empty box if `paidIn == paidOut`). Once `deadline` passes, `abort()` rejects so successful campaigns remain creator-claim-only.
 - The first `refund()` flips campaign `status` to `Failed`. The vault box stays `Open` until `delete()` settles or `settleOpen` runs, pushing `root`/`N`/`settledAt` into the vault box so post-delete refunds never read a deleted app. `cancelPledge` runs only while `Open`.
 - `delete()` (creator only) settles non-`Claimed` campaigns through the vault, notifies the vault on `Claimed` campaigns, pays any leftover balance to the creator, and deletes the app. It rejects live campaigns with live pledges, allowing `Open` with `raised == 0` and failed-in-fact campaigns (deadline passed with `raised < goal`, or tree full at `MAX_TREE_SIZE` with `raised < goal`).
 - When the campaign's vault has a Registry binding, `delete()` requires `Registry.unregister` (a `NoOp` call) immediately before it, and `unregister` requires `delete()` immediately after, making delisting and deletion one atomic group (`[Registry.unregister, Campaign.delete]`). An unregistered campaign's `unregister` is a no-op, so the same group cleans up failed registrations.
@@ -60,6 +62,7 @@ Transitions:
 | `cancelPledge(k, amount, txid, path)` | leaf owner (path-bound) | `Open`, before deadline, passes final-day guard | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
+| `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
 | `delete()` | creator | settled, open with `raised == 0`, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
@@ -86,7 +89,7 @@ Double-spending a leaf or submitting a stale proof fails the root check with sta
 ## Vault interaction
 
 - `pledge` pairs with top-level `Vault.credit(app, amount)` in `[Payment, Campaign.pledge, Vault.credit]` (both `NoOp`; `credit` final in group). First-touch `credit` checks `Registry.isRegistered(app)`. Full group-position invariants live in [`claim-tree-protocol.md#9-exact-transaction-protocol`](claim-tree-protocol.md#9-exact-transaction-protocol).
-- `cancelPledge` and `refund` inner-call `Vault.payBack`; `claim` inner-calls `Vault.payClaim` for `paidIn - paidOut`; `delete` inner-calls `Vault.settle` or `Vault.notifyDelete` (a no-op if `Vault.releaseClaimed` already freed the box).
+- `cancelPledge` and `refund` inner-call `Vault.payBack`; `claim` inner-calls `Vault.payClaim` for `paidIn - paidOut`; `abort` inner-calls `Vault.settle`; `delete` inner-calls `Vault.settle` or `Vault.notifyDelete` (a no-op if `Vault.releaseClaimed` already freed the box).
 - Inner vault methods authenticate `Txn.sender == app.address` and reject top-level calls. Outer transactions must declare the vault campaign box reference.
 
 Per-call fees and locked MBR totals live in [`limits.md#current-transaction-fees`](limits.md#current-transaction-fees).

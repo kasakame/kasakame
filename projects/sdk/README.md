@@ -62,11 +62,11 @@ and skips campaigns whose creator is listed in `hiddenCreators`. It returns
 ### Campaign lifecycle
 
 The write helpers cover the full campaign flow: `createCampaign`,
-`registerCampaign`, `pledge`, `cancelPledge`, `refund`, `claim`, and
-`deleteCampaign`. The permissionless helpers `settleOpen`, `releaseClaimed`,
-and `finalize` clean up campaigns and recover vault boxes when the creator is
-gone. `pledgeGroup` and `refundGroup` return the unsigned groups when an
-external composer needs to add transactions before sending.
+`registerCampaign`, `pledge`, `cancelPledge`, `refund`, `claim`,
+`abortCampaign`, and `deleteCampaign`. The permissionless helpers `settleOpen`,
+`releaseClaimed`, and `finalize` clean up campaigns and recover vault boxes when
+the creator is gone. `pledgeGroup` and `refundGroup` return the unsigned groups
+when an external composer needs to add transactions before sending.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before

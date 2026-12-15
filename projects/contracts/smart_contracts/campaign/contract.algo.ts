@@ -295,6 +295,20 @@ export class Campaign extends Contract {
   }
 
   /**
+   * Cancel an open campaign before its deadline (creator only): marks it Failed and settles the vault box so backers can refund immediately via the vault.
+   */
+  @abimethod()
+  abort(): void {
+    assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
+    assert(Txn.sender === this.creator.value, 'only the creator can abort')
+    assert(this.status.value === STATUS_OPEN, 'campaign is not open')
+    assert(Global.latestTimestamp < this.deadline.value, 'deadline has passed')
+
+    this.status.value = STATUS_FAILED
+    this.settleVault()
+  }
+
+  /**
    * Delete the campaign and close its account to the creator: O(1) on every path, and the vault keeps paying refunds after deletion (see docs/claim-tree-protocol.md).
    */
   @abimethod({ allowActions: 'DeleteApplication' })
@@ -342,18 +356,7 @@ export class Campaign extends Contract {
         .submit()
     } else {
       // Settle before deleting so the vault box moves to FAILED with this tree's root and n; a campaign without pledges has no box and no-ops.
-      itxn
-        .applicationCall({
-          appId: this.vault.value,
-          appArgs: [
-            VAULT_SETTLE_SELECTOR,
-            op.itob(Global.currentApplicationId.id),
-            this.prefixedBytes(this.root.value),
-            op.itob(this.n.value),
-          ],
-          fee: Uint64(0),
-        })
-        .submit()
+      this.settleVault()
     }
 
     itxn
@@ -361,6 +364,21 @@ export class Campaign extends Contract {
         receiver: this.creator.value,
         amount: Uint64(0),
         closeRemainderTo: this.creator.value,
+        fee: Uint64(0),
+      })
+      .submit()
+  }
+
+  private settleVault(): void {
+    itxn
+      .applicationCall({
+        appId: this.vault.value,
+        appArgs: [
+          VAULT_SETTLE_SELECTOR,
+          op.itob(Global.currentApplicationId.id),
+          this.prefixedBytes(this.root.value),
+          op.itob(this.n.value),
+        ],
         fee: Uint64(0),
       })
       .submit()

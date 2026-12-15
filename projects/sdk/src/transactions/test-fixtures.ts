@@ -30,6 +30,7 @@ export {
   registryClientModule,
   registryGetAllMock,
   registryVaultMock,
+  sendAbortMock,
   sendCancelPledgeMock,
   sendClaimMock,
   sendCreateMock,

@@ -1,7 +1,9 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import type { AppClient } from '@algorandfoundation/algokit-utils/types/app-client'
 import {
+  ABORT_FEE_MICRO_ALGOS,
   CLAIM_FEE_MICRO_ALGOS,
+  FEE_ABORT_EXTRA_MICRO_ALGOS,
   FEE_MICRO_ALGOS,
   MICRO_ALGOS_PER_ALGO,
   OPUP_AVAILABLE_BUDGET,
@@ -339,6 +341,31 @@ export async function claimCampaign(stack: ContractStack, appId: bigint, creator
   if (measureEnabled()) {
     const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
     recordMeasurement('claim', simulation.simulateResponse, { takes: 0, appCalls: 2, feeMicroAlgos: CLAIM_FEE_MICRO_ALGOS })
+  }
+  await composer.send({ suppressLog: true })
+}
+
+/**
+ * Abort an open campaign early as its creator (inner `settle` app call on the vault).
+ *
+ * @param stack The deployed stack.
+ * @param appId The campaign app id.
+ * @param creatorAddr The campaign creator.
+ */
+export async function abortCampaign(stack: ContractStack, appId: bigint, creatorAddr: string): Promise<void> {
+  const composer = stack.algorand.send.newGroup()
+  composer.addAppCallMethodCall({
+    appId,
+    method: ABIMethod.fromSignature('abort()void'),
+    args: [],
+    sender: creatorAddr,
+    appReferences: [stack.vault.appId],
+    boxReferences: [vaultBoxRef(stack.vault.appId, appId)],
+    extraFee: microAlgos(FEE_ABORT_EXTRA_MICRO_ALGOS),
+  })
+  if (measureEnabled()) {
+    const simulation = await composer.simulate({ allowUnnamedResources: true, skipSignatures: true })
+    recordMeasurement('abort', simulation.simulateResponse, { takes: 0, appCalls: 2, feeMicroAlgos: ABORT_FEE_MICRO_ALGOS })
   }
   await composer.send({ suppressLog: true })
 }

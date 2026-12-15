@@ -21,7 +21,7 @@ export async function runDelete(context: CommandContext): Promise<number> {
     throw new Error(`Campaign ${appId.toString()} reached its goal; claim it before deleting`)
   }
   if (status === 'open' && header.raisedMicroAlgos > 0n) {
-    throw new Error(`Campaign ${appId.toString()} is still open with live pledges; cancel them or wait for the deadline`)
+    throw new Error(`Campaign ${appId.toString()} is still open with live pledges; abort it, cancel them, or wait for the deadline`)
   }
 
   const { wallet } = await context.session()

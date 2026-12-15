@@ -4,6 +4,18 @@ package:
   name: '@kasakame/sdk'
   version: 0.5.0
 exports:
+  - name: abortCampaign
+    kind: function
+    signature: 'export async function abortCampaign(appId: bigint, session: WalletSession): Promise<WriteConfirmation>'
+    summary: Abort an open campaign before its deadline (creator only). Marks the campaign Failed and settles the vault box so backers can refund immediately via the vault.
+    tags:
+      - name: param
+        text: appId Campaign application id.
+      - name: param
+        text: session Wallet session holding the signer and address.
+      - name: returns
+        text: The confirmed transaction ids and round.
+    role: operation
   - name: BackerLeaf
     kind: interface
     signature: |-
@@ -494,6 +506,10 @@ exports:
           "credit-pledge-app-mismatch"
         ],
         [
+          "only the creator can abort",
+          "only-the-creator-can-abort"
+        ],
+        [
           "only the creator can claim",
           "only-the-creator-can-claim"
         ],
@@ -644,6 +660,10 @@ exports:
         [
           "credit app mismatch",
           "credit-app-mismatch"
+        ],
+        [
+          "deadline has passed",
+          "deadline-has-passed"
         ],
         [
           "nothing to pay back",
@@ -1824,6 +1844,26 @@ operations:
     contract:
       - contract: Campaign
         method: claim
+  - name: abortCampaign
+    kind: write
+    implementation: abortCampaign
+    events:
+      request:
+        name: campaign.abort.requested
+        level: debug
+        kind: lifecycle
+      success:
+        name: campaign.abort.confirmed
+        level: info
+        kind: lifecycle
+      failure:
+        name: campaign.abort.failed
+        level: by-error-type
+        kind: lifecycle
+    errors: {}
+    contract:
+      - contract: Campaign
+        method: abort
   - name: deleteCampaign
     kind: write
     implementation: deleteCampaign
@@ -2150,6 +2190,18 @@ operations:
     errors: {}
     contract: []
 events:
+  - key: campaignAbortConfirmed
+    name: campaign.abort.confirmed
+    level: info
+    kind: lifecycle
+  - key: campaignAbortFailed
+    name: campaign.abort.failed
+    level: by-error-type
+    kind: lifecycle
+  - key: campaignAbortRequested
+    name: campaign.abort.requested
+    level: debug
+    kind: lifecycle
   - key: campaignCreateCompleted
     name: campaign.create.completed
     level: info

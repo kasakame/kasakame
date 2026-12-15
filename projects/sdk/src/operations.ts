@@ -95,6 +95,17 @@ export const REFUND = {
   },
 } as const satisfies OperationEvent
 
+/** Operation abortCampaign. */
+export const ABORT_CAMPAIGN = {
+  name: 'abortCampaign',
+  kind: 'write',
+  events: {
+    request: EVENTS.campaignAbortRequested,
+    success: EVENTS.campaignAbortConfirmed,
+    failure: EVENTS.campaignAbortFailed,
+  },
+} as const satisfies OperationEvent
+
 /** Operation claim. */
 export const CLAIM = {
   name: 'claim',
@@ -303,6 +314,7 @@ export const OPERATIONS = {
   cancelPledge: CANCEL_PLEDGE,
   refund: REFUND,
   claim: CLAIM,
+  abortCampaign: ABORT_CAMPAIGN,
   deleteCampaign: DELETE_CAMPAIGN,
   settleOpen: SETTLE_OPEN,
   releaseClaimed: RELEASE_CLAIMED,

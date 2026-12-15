@@ -15,6 +15,7 @@ function callMock(): CallMock {
 export const sendCreateMock = mock()
 export const sendRegisterMock = mock()
 export const sendUnregisterMock = mock()
+export const sendAbortMock = callMock()
 export const sendClaimMock = callMock()
 export const sendCancelPledgeMock = callMock()
 export const sendDeleteMock = mock()
@@ -56,10 +57,12 @@ export const campaignClientModule = {
       pledge: (call: Record<string, unknown>) => paramsPledgeMock(call),
       cancelPledge: (call: Record<string, unknown>) => paramsPledgeMock(call),
       refund: (call: Record<string, unknown>) => paramsCampaignRefundMock(call),
+      abort: (call: Record<string, unknown>) => paramsPledgeMock(call),
       claim: (call: Record<string, unknown>) => paramsPledgeMock(call),
       delete: { delete: (call: Record<string, unknown>) => paramsPledgeMock(call) },
     }
     send = {
+      abort: sendAbortMock,
       claim: sendClaimMock,
       cancelPledge: sendCancelPledgeMock,
       delete: { delete: sendDeleteMock },
@@ -135,6 +138,7 @@ export function resetGeneratedMocks(): void {
     registryClientIdMock,
     registryGetAllMock,
     registryVaultMock,
+    sendAbortMock,
     sendCancelPledgeMock,
     sendClaimMock,
     sendCreateMock,
@@ -181,6 +185,7 @@ export function resetGeneratedMocks(): void {
   for (const sendMock of [
     sendRegisterMock,
     sendUnregisterMock,
+    sendAbortMock,
     sendClaimMock,
     sendCancelPledgeMock,
     sendDeleteMock,

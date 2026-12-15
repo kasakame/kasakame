@@ -35,6 +35,7 @@ const WRITE_CASES: readonly WriteCase[] = [
   { operation: 'cancelPledge', event: 'pledge.cancel.failed', appId: 9n, call: (session) => transactions.cancelPledge(9n, session, LEAF) },
   { operation: 'refund', event: 'refund.failed', appId: 9n, call: (session) => transactions.refund(9n, session, LEAF) },
   { operation: 'claim', event: 'claim.failed', appId: 9n, call: (session) => transactions.claim(9n, session) },
+  { operation: 'abortCampaign', event: 'campaign.abort.failed', appId: 9n, call: (session) => transactions.abortCampaign(9n, session) },
   { operation: 'deleteCampaign', event: 'campaign.delete.failed', appId: 9n, call: (session) => transactions.deleteCampaign(9n, session) },
   { operation: 'settleOpen', event: 'vault.settle-open.failed', appId: 9n, call: (session) => transactions.settleOpen(9n, session) },
   {

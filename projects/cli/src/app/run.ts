@@ -1,5 +1,6 @@
 import { createCommandContext } from '../commands/context.js'
 import {
+  runAbort,
   runCampaigns,
   runClaim,
   runDelete,
@@ -43,6 +44,9 @@ function dispatch(options: CliOptions, context: ReturnType<typeof createCommandC
     case 'claim':
       configureNetwork(options)
       return runClaim(context)
+    case 'abort':
+      configureNetwork(options)
+      return runAbort(context)
     case 'delete':
       configureNetwork(options)
       return runDelete(context)

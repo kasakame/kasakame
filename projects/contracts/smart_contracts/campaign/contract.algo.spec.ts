@@ -1279,6 +1279,82 @@ describe('Campaign', () => {
     })
   })
 
+  describe('abort', () => {
+    test('rejects a non-creator caller', () => {
+      const contract = createCampaign()
+      const stranger = ctx.any.account()
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: stranger })]).execute(() => {
+        expect(() => {
+          contract.abort()
+        }).toThrow('only the creator can abort')
+      })
+    })
+
+    test('rejects an abort at or after the deadline', () => {
+      const contract = createCampaign()
+      ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
+      expect(() => {
+        contract.abort()
+      }).toThrow('deadline has passed')
+    })
+
+    test('rejects an abort on a non-open campaign', () => {
+      const contract = createCampaign()
+      contract.abort()
+      expect(() => {
+        contract.abort()
+      }).toThrow('campaign is not open')
+    })
+
+    test('aborts a scheduled campaign before its start time', () => {
+      const startsAt = CREATION_TIME + 3_600
+      const contract = createCampaign(GOAL, startsAt + MIN_CAMPAIGN_DURATION_SECONDS, startsAt)
+
+      contract.abort()
+
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+      expect(firstInnerSelector()).toStrictEqual('09200848')
+    })
+
+    test('aborts an open campaign before deadline even when funded, settles vault, and allows delete', () => {
+      const contract = createCampaign()
+      const backer = ctx.any.account()
+      pledgeAs(contract, backer, GOAL)
+      expect(contract.raised.value).toStrictEqual(GOAL)
+
+      contract.abort()
+
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+      expect(firstInnerSelector()).toStrictEqual('09200848')
+
+      // Post-abort: repeat abort, pledge, cancelPledge, and claim all reject; delete succeeds immediately.
+      expect(() => {
+        contract.abort()
+      }).toThrow('campaign is not open')
+      expect(() => {
+        pledgeAs(contract, backer, GOAL)
+      }).toThrow('campaign is not open')
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
+        expect(() => {
+          contract.cancelPledge(0, GOAL, Bytes(Buffer.alloc(32)), Bytes())
+        }).toThrow('campaign is not open')
+      })
+      ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
+      expect(() => {
+        contract.claim()
+      }).toThrow('already claimed')
+
+      ctx.txn
+        .createScope([
+          ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender, onCompletion: OnCompleteAction.DeleteApplication }),
+        ])
+        .execute(() => {
+          contract.delete()
+        })
+      expect(contract.status.value).toStrictEqual(STATUS_FAILED)
+    })
+  })
+
   describe('top-level only', () => {
     test('rejects an inner create', () => {
       const contract = ctx.contract.create(Campaign)
@@ -1324,6 +1400,16 @@ describe('Campaign', () => {
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
           contract.claim()
+        }).toThrow('must be called from the top level')
+      })
+    })
+
+    test('rejects an inner abort', () => {
+      const contract = createCampaign()
+      ctx.ledger.patchGlobalData({ callerApplicationId: 42 })
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender })]).execute(() => {
+        expect(() => {
+          contract.abort()
         }).toThrow('must be called from the top level')
       })
     })

@@ -28,8 +28,8 @@
     "feeMicroAlgos": "5000"
   },
   "cleanup": {
-    "budgets": [163, 338],
-    "total": 501,
+    "budgets": [163, 340],
+    "total": 503,
     "takes": 0,
     "appCalls": 0,
     "feeMicroAlgos": "5000"
@@ -47,5 +47,12 @@
     "takes": 0,
     "appCalls": 2,
     "feeMicroAlgos": "3000"
+  },
+  "abort": {
+    "budgets": [267],
+    "total": 267,
+    "takes": 0,
+    "appCalls": 2,
+    "feeMicroAlgos": "2000"
   }
 }

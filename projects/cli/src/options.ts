@@ -9,6 +9,7 @@ export type CommandName =
   | 'refund'
   | 'withdraw'
   | 'claim'
+  | 'abort'
   | 'delete'
   | 'settle-open'
   | 'finalize'

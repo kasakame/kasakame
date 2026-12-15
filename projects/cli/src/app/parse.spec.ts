@@ -66,7 +66,20 @@ describe('parseCliOptions', () => {
 
   it('rejects pledge selection outside refund and withdraw', () => {
     expect(() => parseCliOptions(['claim', '1', '--pledge', '0'])).toThrow('--pledge is only valid with refund or withdraw')
+    expect(() => parseCliOptions(['abort', '1', '--pledge', '0'])).toThrow('--pledge is only valid with refund or withdraw')
     expect(() => parseCliOptions(['delete', '1', '--all'])).toThrow('--all is only valid with refund or withdraw')
+  })
+
+  it('parses abort with --dry-run', () => {
+    expect(parseCliOptions(['abort', '7', '--dry-run'])).toStrictEqual({
+      command: 'abort',
+      appId: 7n,
+      network: 'testnet',
+      signer: 'wallet',
+      vaultAppId: 778736545n,
+      registryAppId: 778736539n,
+      dryRun: true,
+    })
   })
 
   it('rejects an invalid pledge', () => {
