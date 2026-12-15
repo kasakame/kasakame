@@ -403,6 +403,7 @@ export interface RegisterAttemptOptions {
   paymentSender?: Account
   amount?: bigint
   receiver?: string
+  closeRemainderTo?: string
   rekeyTo?: string
   trailing?: boolean
 }
@@ -422,6 +423,7 @@ export async function buildRegisterGroup(stack: ContractStack, appId: bigint, op
     sender: paySender,
     receiver: options.receiver ?? stack.registry.address,
     amount: microAlgos(options.amount ?? REGISTER_DEPOSIT_MICRO_ALGOS),
+    ...(options.closeRemainderTo === undefined ? {} : { closeRemainderTo: options.closeRemainderTo }),
     ...(options.rekeyTo === undefined ? {} : { rekeyTo: options.rekeyTo }),
   })
   const composer = stack.algorand.send.newGroup()

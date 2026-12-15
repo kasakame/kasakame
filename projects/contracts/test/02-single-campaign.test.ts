@@ -168,22 +168,38 @@ describe('02 single campaign', () => {
   })
 
   test(
-    'CON-017 a scheduled campaign rejects pledges before start and deletes cleanly',
+    'CON-017 a scheduled campaign rejects pledges before start, accepts pledges at start, and deletes cleanly',
     { tags: ['smoke', 'happy', 'always'] },
     async () => {
       const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
       const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
-      const campaign = await deployCampaign(stack, creator.addr.toString(), { startsAtOffset: 3_600 })
+      const startOffset = 3_600
+      const campaign = await deployCampaign(stack, creator.addr.toString(), { startsAtOffset: startOffset })
+      const oracle = new ClaimTreeOracle()
 
       await expectSendRejected(
         stack,
         campaign.appId,
-        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, new ClaimTreeOracle()),
+        () => pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle),
         /campaign has not started yet/u,
         { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
       )
 
-      await deleteCampaign(stack, campaign.appId, creator.addr.toString())
+      await advanceTime(fixture, startOffset)
+      const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle)
+      await spendCampaign(
+        stack,
+        campaign.appClient,
+        campaign.appId,
+        backer.addr.toString(),
+        0,
+        MIN_PLEDGE_MICRO_ALGOS,
+        txid,
+        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        oracle,
+      )
+
+      await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
       await expect(stack.algorand.app.getById(campaign.appId)).rejects.toThrow()
       expect(await isRegistered(stack.registry.client, campaign.appId, stack.ownerAddress)).toStrictEqual(false)
     },

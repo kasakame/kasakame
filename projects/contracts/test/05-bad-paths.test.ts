@@ -1,11 +1,14 @@
 import { microAlgos } from '@algorandfoundation/algokit-utils'
 import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import {
+  ACCOUNT_BASE_MICRO_ALGOS,
   FEE_MICRO_ALGOS,
   MICRO_ALGOS_PER_ALGO,
+  MIN_PLEDGE_MICRO_ALGOS,
   MIN_REFUND_WINDOW_SECONDS,
   REGISTER_DEPOSIT_MICRO_ALGOS,
   SECONDS_PER_DAY,
+  VAULT_BOX_MBR_MICRO_ALGOS,
 } from '@kasakame/constants'
 import { advanceTime, appIdBytes, concatHex, vaultBoxRef } from '@kasakame/utils/testing'
 import type { Account } from 'algosdk'
@@ -15,6 +18,7 @@ import type { CampaignFixture, ContractStack, CreditOptions, RegisterAttemptOpti
 /* eslint-disable vitest/no-conditional-in-test -- the forged path follows the tree's popcount shape. */
 import {
   ClaimTreeOracle,
+  abortCampaign,
   asBytes,
   attemptCampaignSpend,
   buildCreditGroup,
@@ -1037,9 +1041,96 @@ describe('05 bad paths', () => {
     await expectRegisterRejected({ receiver: creator }, /payment must be made to the registry/u)
     await expectRegisterRejected({ sender: campaign.creator, paymentSender: stranger }, /payment must come from the caller/u)
     await expectRegisterRejected({ trailing: true }, /register must be the final transaction in the group/u)
+    // Creator owns the campaign app, so the ledger rejects close before TEAL runs; registry/contract.algo.spec.ts covers the TEAL guard.
+    await expectRegisterRejected({ closeRemainderTo: stranger.addr.toString() }, /cannot close/u)
     await expectRegisterRejected({ rekeyTo: creator }, /payment must not rekey/u)
     expect((await campaignState(campaign.appClient)).n).toStrictEqual(0n)
     expect(await campaignBoxExists(stack.vault.client, campaign.appId)).toStrictEqual(false)
+  })
+
+  test(
+    'CON-136 vault totalLiability MBR guard rejects a new box when storage reserve is exhausted and recovers after top-up',
+    { tags: ['bad', 'always'] },
+    async () => {
+      const tightFixture = algorandFixture()
+      const tightStack = await deployStack(tightFixture, { fundVault: ACCOUNT_BASE_MICRO_ALGOS + VAULT_BOX_MBR_MICRO_ALGOS })
+      const creator = await tightFixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+      const backer = await tightFixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+
+      const first = await deployCampaign(tightStack, creator.addr.toString())
+      await pledge(tightStack, first.appClient, first.appId, backer.addr.toString(), 10n * MICRO_ALGOS_PER_ALGO, new ClaimTreeOracle())
+
+      // Vault holds 10 ALGO of escrowed funds from campaign 1, but zero free storage reserve for a second box.
+      const second = await deployCampaign(tightStack, creator.addr.toString())
+      await expectSendRejected(
+        tightStack,
+        second.appId,
+        () => pledge(tightStack, second.appClient, second.appId, backer.addr.toString(), MICRO_ALGOS_PER_ALGO, new ClaimTreeOracle()),
+        /insufficient vault storage reserve/u,
+        { accounts: [backer.addr.toString(), tightStack.vault.address] },
+      )
+      expect(await campaignBoxExists(tightStack.vault.client, second.appId)).toStrictEqual(false)
+
+      // Topping up the vault with one box MBR unblocks campaign 2 without touching escrowed funds.
+      await tightStack.algorand.send.payment({
+        sender: tightStack.owner.addr,
+        receiver: tightStack.vault.address,
+        amount: microAlgos(VAULT_BOX_MBR_MICRO_ALGOS),
+        suppressLog: true,
+      })
+      await pledge(tightStack, second.appClient, second.appId, backer.addr.toString(), MICRO_ALGOS_PER_ALGO, new ClaimTreeOracle())
+      expect(await campaignBoxExists(tightStack.vault.client, second.appId)).toStrictEqual(true)
+    },
+  )
+
+  test('CON-137 Campaign.abort rejects non-creator, post-deadline calls, and post-abort actions', { tags: ['bad', 'always'] }, async () => {
+    const creator = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+    const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+
+    const funded = await deployCampaign(stack, creator.addr.toString(), { goal: MICRO_ALGOS_PER_ALGO })
+    await pledge(stack, funded.appClient, funded.appId, backer.addr.toString(), MICRO_ALGOS_PER_ALGO, new ClaimTreeOracle())
+
+    await expectSendRejected(
+      stack,
+      funded.appId,
+      () => abortCampaign(stack, funded.appId, backer.addr.toString()),
+      /only the creator can abort/u,
+      { accounts: [backer.addr.toString()], campaignBox: funded.appId },
+    )
+
+    await advanceTime(fixture, SECONDS_PER_DAY)
+    await expectSendRejected(
+      stack,
+      funded.appId,
+      () => abortCampaign(stack, funded.appId, creator.addr.toString()),
+      /deadline has passed/u,
+      { accounts: [creator.addr.toString()], campaignBox: funded.appId },
+    )
+
+    const aborted = await deployCampaign(stack, creator.addr.toString(), { goal: MICRO_ALGOS_PER_ALGO })
+    const oracle = new ClaimTreeOracle()
+    await pledge(stack, aborted.appClient, aborted.appId, backer.addr.toString(), MICRO_ALGOS_PER_ALGO, oracle)
+    await abortCampaign(stack, aborted.appId, creator.addr.toString())
+
+    await expectSendRejected(
+      stack,
+      aborted.appId,
+      () => abortCampaign(stack, aborted.appId, creator.addr.toString()),
+      /campaign is not open/u,
+      { accounts: [creator.addr.toString()], campaignBox: aborted.appId },
+    )
+    await expectSendRejected(
+      stack,
+      aborted.appId,
+      () => pledge(stack, aborted.appClient, aborted.appId, backer.addr.toString(), MIN_PLEDGE_MICRO_ALGOS, oracle),
+      /campaign is not open/u,
+      { accounts: [backer.addr.toString(), stack.vault.address], campaignBox: aborted.appId },
+    )
+    await advanceTime(fixture, SECONDS_PER_DAY)
+    await expectSendRejected(stack, aborted.appId, () => claimCampaign(stack, aborted.appId, creator.addr.toString()), /already claimed/u, {
+      accounts: [creator.addr.toString()],
+      campaignBox: aborted.appId,
+    })
   })
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {
