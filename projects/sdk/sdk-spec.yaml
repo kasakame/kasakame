@@ -288,10 +288,6 @@ exports:
           "metadata-uri-must-be-117-bytes-or-fewer"
         ],
         [
-          "payment must immediately precede pledge",
-          "payment-must-immediately-precede-pledge"
-        ],
-        [
           "campaign program hash must be 32 bytes",
           "campaign-program-hash-must-be-32-bytes"
         ],
@@ -410,10 +406,6 @@ exports:
         [
           "delete must target the campaign",
           "delete-must-target-the-campaign"
-        ],
-        [
-          "deadline must be in the future",
-          "deadline-must-be-in-the-future"
         ],
         [
           "must be called on app creation",
@@ -712,10 +704,6 @@ exports:
           "registry-required"
         ],
         [
-          "bad peaks length",
-          "bad-peaks-length"
-        ],
-        [
           "deadline too far",
           "deadline-too-far"
         ],
@@ -782,10 +770,6 @@ exports:
         [
           "vault required",
           "vault-required"
-        ],
-        [
-          "no peaks",
-          "no-peaks"
         ]
       ] as const
     summary: Contract assert text and its stable code, longest text first.

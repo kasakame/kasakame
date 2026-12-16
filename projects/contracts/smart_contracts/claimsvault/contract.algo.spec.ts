@@ -451,8 +451,9 @@ describe('ClaimsVault', () => {
         )
         .execute(() => {
           expect(() => {
+            // The offline emulator reports the typed gtxn cast rejection directly; compiled TEAL asserts transaction type is pay.
             vault.credit(app, 500)
-          }).toThrow('matching payment not found in group')
+          }).toThrow('Invalid transaction type: 6')
         })
     })
 
