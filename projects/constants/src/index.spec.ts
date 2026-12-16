@@ -7,6 +7,7 @@ const PINNED = {
   MICRO_ALGOS_PER_ALGO: 1_000_000n,
   MAX_UINT64: 18_446_744_073_709_551_615n,
   MAX_TREE_SIZE: 524_287n,
+  MAX_PATH_ELEMENTS: 36,
   ZERO_ROOT_HEX: '0000000000000000000000000000000000000000000000000000000000000000',
   LEAF_DOMAIN_HEX: '01',
   // Campaign bounds and durations.
@@ -112,6 +113,11 @@ describe('constants', () => {
 })
 
 describe('derived values', () => {
+  it('derives the spend path cap from the tree size', () => {
+    const maxDepth = constants.MAX_TREE_SIZE.toString(2).length
+    expect(constants.MAX_PATH_ELEMENTS).toBe(2 * (maxDepth - 1))
+  })
+
   it('sizes the title and URI caps from the state entry cap', () => {
     expect(constants.MAX_TITLE_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'title'.length)
     expect(constants.MAX_METADATA_URI_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'metadataUri'.length)

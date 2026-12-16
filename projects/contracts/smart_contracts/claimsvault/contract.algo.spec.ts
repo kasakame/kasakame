@@ -5,6 +5,7 @@ import {
   CAMPAIGN_STATUS_CLAIMED,
   CAMPAIGN_STATUS_FAILED,
   CAMPAIGN_STATUS_OPEN,
+  MAX_PATH_ELEMENTS,
   MAX_REFUND_WINDOW_SECONDS,
   MAX_TREE_SIZE,
   MAX_UINT64,
@@ -1211,6 +1212,18 @@ describe('ClaimsVault', () => {
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
         expect(() => {
           vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        }).toThrow('bad path length')
+      })
+    })
+
+    test('rejects an oversized path', () => {
+      const vault = createVault()
+      failedBoxWithTree(vault, 100)
+      ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
+      const caller = ctx.defaultSender
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
+        expect(() => {
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32)), Bytes(Buffer.alloc((MAX_PATH_ELEMENTS + 1) * 32)))
         }).toThrow('bad path length')
       })
     })

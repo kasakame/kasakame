@@ -1,6 +1,6 @@
 # Limits, sizes, storage, and fees
 
-Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-15; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
+Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-16; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
 
 ## Hard AVM / Algorand limits
 
@@ -57,11 +57,11 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Campaign | 2,448 B | 4 B | 2,452 B | 1 (2 pages) | 4,096 B | 1,644 B |
-| ClaimsVault | 3,031 B | 4 B | 3,035 B | 1 (2 pages) | 4,096 B | 1,061 B |
+| Campaign | 2,456 B | 4 B | 2,460 B | 1 (2 pages) | 4,096 B | 1,636 B |
+| ClaimsVault | 3,039 B | 4 B | 3,043 B | 1 (2 pages) | 4,096 B | 1,053 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-`Campaign` sits **404 bytes over** the 1-page (2,048 B) boundary, with 1,644 B of page-2 headroom for the remaining v1 features.
+`Campaign` sits **412 bytes over** the 1-page (2,048 B) boundary, with 1,636 B of page-2 headroom for the remaining v1 features.
 
 ## Current app MBR and storage
 
@@ -84,7 +84,7 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 ## Supported tree size
 
-`Campaign.pledge` caps `N` at **524,287** (`2¹⁹ − 1`, counting all appended positions including cancelled leaves). At that size, leaf 0 has `r = c = 18` (36 path elements), requiring 14 OpUp takes: `14 + payBack + payment = 16` inner transactions (`MaxInnerTransactions`). The SDK's zero-headroom fee bound funds **15** takes so a group never underfunds while the contract requests at most 14. The `06-scale` N=1,023 rung (`h = 18`, 7 takes) guards prelude headroom before the cap breaks; `heavy-tests` (`99-cap-failed` and `99-cap-claimed`) exercise the full `2¹⁹ − 1` tree on LocalNet.
+`Campaign.pledge` caps `N` at **524,287** (`2¹⁹ − 1`, counting all appended positions including cancelled leaves). At that size, leaf 0 has `r = c = 18` (36 path elements), requiring 14 OpUp takes: `14 + payBack + payment = 16` inner transactions (`MaxInnerTransactions`). Oversized malformed paths clamp the budget request to the same 36-element maximum before failing the path-length check, so they stay within the 16-inner-transaction limit. The SDK's zero-headroom fee bound funds **15** takes so a group never underfunds while the contract requests at most 14. The `07-tree-boundaries` N=1,023 rung (`CON-221`, `h = 18`, 7 takes) guards prelude headroom before the cap breaks; `heavy-tests` (`99-cap-failed` and `99-cap-claimed`) exercise the full `2¹⁹ − 1` tree on LocalNet.
 
 **Cap saturation:** once `n == MAX_TREE_SIZE && raised < goal`, the campaign can never succeed. `Vault.settleOpen`, `Campaign.delete`, and `Registry.unregister` treat it as failed-in-fact so the creator recovers MBR and backers refund immediately (#229 harm-reduction escape; #208 accepts the underlying fill cost).
 
@@ -113,7 +113,7 @@ Create followed by immediate delete spends ~8,000 µA total (`3,000` create + `5
 
 ## Current transaction fees
 
-Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `minFee`, +700 ops, ~25 ops loop overhead), and the SDK sizes pledge takes on the conservative net 670. The SDK reads `SuggestedParams.minFee` at build time and mirrors the contract's formulas (`240 × popcount(N) + 400` for pledge; `250 × ⌊path.length/32⌋ + 700` for spends — see [`claim-tree-protocol.md`](claim-tree-protocol.md) §14).
+Each `ensureBudget` OpUp take adds one inner app call (1,000 µA at LocalNet `minFee`, +700 ops, ~25 ops loop overhead), and the SDK sizes pledge takes on the conservative net 670. The SDK reads `SuggestedParams.minFee` at build time and mirrors the contract's fee formulas (`240 × popcount(N) + 400` for pledge; `250 × h + 700` for spends from the valid path shape `h ≤ 36` — see [`claim-tree-protocol.md`](claim-tree-protocol.md) §14).
 
 | Action | Transactions | SDK total (at 1,000 µA `minFee`) | Notes |
 | --- | --- | ---: | --- |
