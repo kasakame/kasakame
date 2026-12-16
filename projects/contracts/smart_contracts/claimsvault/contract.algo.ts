@@ -153,8 +153,8 @@ export class ClaimsVault extends Contract {
     assert(payment.closeRemainderTo === Global.zeroAddress, 'payment must not close')
     assert(payment.rekeyTo === Global.zeroAddress, 'payment must not rekey')
 
-    assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
     if (existing.length === Uint64(0)) {
+      assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
       this.checkRegistration(app)
       /* v8 ignore next - see checkRegistration; covered on LocalNet. */
       this.createBox(app.id, amount)
@@ -163,6 +163,7 @@ export class ClaimsVault extends Contract {
         op.extract(existing, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)),
       )
       assert(paidIn <= Uint64(MAX_UINT64) - amount, 'paidIn overflow')
+      assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
       this.totalLiability.value = this.totalLiability.value + amount
       this.campaignBox(app.id).value = this.packBox(
         paidIn + amount,
@@ -218,10 +219,9 @@ export class ClaimsVault extends Contract {
    */
   @abimethod()
   payBack(app: Application, backer: Account, amount: uint64): void {
+    const box = this.readBox(app.id)
     this.assertCampaignCaller(app)
     assert(amount > Uint64(0), 'nothing to pay back')
-
-    const box = this.readBox(app.id)
     assert(
       op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
       'campaign is not open',
@@ -256,9 +256,8 @@ export class ClaimsVault extends Contract {
    */
   @abimethod()
   payClaim(app: Application): void {
-    this.assertCampaignCaller(app)
-
     const box = this.readBox(app.id)
+    this.assertCampaignCaller(app)
     assert(
       op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
       'campaign is not open',
@@ -334,7 +333,6 @@ export class ClaimsVault extends Contract {
     )
 
     // The campaign app still exists here, so its global state is readable (this is never attempted after deletion).
-    /* v8 ignore start - every created campaign writes all seven globals, so these missing-key branches are defensive only; the guards run offline and the whole path on LocalNet. */
     const status = this.readAppUint(app, Bytes('status'))
     const raised = this.readAppUint(app, Bytes('raised'))
     const goal = this.readAppUint(app, Bytes('goal'))
@@ -342,7 +340,6 @@ export class ClaimsVault extends Contract {
     const root = this.readAppBytes(app, Bytes('root'))
     const n = this.readAppUint(app, Bytes('n'))
     const vault = this.readAppUint(app, Bytes('vault'))
-    /* v8 ignore stop */
     assert(vault === Global.currentApplicationId.id, 'campaign vault mismatch')
     assert(root.length === Uint64(HASH_BYTES), 'bad root length')
     assert(status <= Uint64(CAMPAIGN_STATUS_CLAIMED), 'invalid campaign status')
@@ -639,6 +636,16 @@ export class ClaimsVault extends Contract {
     return r
   }
 
+  /**
+   * Recombine a leaf value along its path into the root: within-peak siblings by direction bit, then H(top ‖ acc), then lower peaks descending.
+   *
+   * @param start The leaf value (genuine leaf to verify, Z to null).
+   * @param k Leaf position.
+   * @param path One blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
+   * @param r Within-peak sibling count.
+   * @param hasTop Whether the top hash is present.
+   * @returns The recombined root.
+   */
   private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
     const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
     const topOffset: uint64 = r * Uint64(HASH_BYTES)

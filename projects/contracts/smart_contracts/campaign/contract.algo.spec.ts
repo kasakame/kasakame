@@ -465,15 +465,16 @@ describe('Campaign', () => {
           sender: backer,
           appArgs: [VAULT_CREDIT_SELECTOR, toU64(campaignId), toU64(Number(MIN_PLEDGE_MICRO_ALGOS))],
         }),
-        ctx.any.txn.applicationCall({ appId: contract, sender: backer }),
       ]
       ctx.txn.createScope(group, 1).execute(() => {
         contract.pledge(pay, Bytes(new Uint8Array()))
       })
       const frontier = contract.root.value
-      ctx.txn.createScope(group, 3).execute(() => {
+      const secondPay = ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(), amount: Uint64(MIN_PLEDGE_MICRO_ALGOS) })
+      const secondGroup = [secondPay, ctx.any.txn.applicationCall({ appId: contract, sender: backer })]
+      ctx.txn.createScope(secondGroup, 1).execute(() => {
         expect(() => {
-          contract.pledge(pay, frontier)
+          contract.pledge(secondPay, frontier)
         }).toThrow('credit must follow pledge')
       })
 

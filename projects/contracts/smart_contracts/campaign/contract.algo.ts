@@ -541,6 +541,16 @@ export class Campaign extends Contract {
     return acc
   }
 
+  /**
+   * Recombine a leaf value along its path into the root: within-peak siblings by direction bit, then H(top ‖ acc), then lower peaks descending.
+   *
+   * @param start The leaf value (genuine leaf to verify, Z to null).
+   * @param k Leaf position.
+   * @param path One blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
+   * @param r Within-peak sibling count.
+   * @param hasTop Whether the top hash is present.
+   * @returns The recombined root.
+   */
   private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
     const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
     const topOffset: uint64 = r * Uint64(HASH_BYTES)

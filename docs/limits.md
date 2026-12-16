@@ -58,10 +58,10 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Campaign | 2,037 B | 4 B | 2,041 B | 0 (1 page) | 2,048 B | 7 B |
-| ClaimsVault | 2,035 B | 4 B | 2,039 B | 0 (1 page) | 2,048 B | 9 B |
+| ClaimsVault | 2,039 B | 4 B | 2,043 B | 0 (1 page) | 2,048 B | 5 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-All three programs fit within the base 2,048 B page; `Campaign` has 7 B and `ClaimsVault` 9 B of headroom.
+All three programs fit within the base 2,048 B page; `Campaign` has 7 B and `ClaimsVault` 5 B of headroom.
 
 ## Current app MBR and storage
 

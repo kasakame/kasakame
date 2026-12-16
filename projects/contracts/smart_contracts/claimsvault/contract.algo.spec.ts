@@ -62,13 +62,9 @@ describe('ClaimsVault', () => {
     return ctx.any.application({ applicationId: CAMPAIGN_APP_ID, creator })
   }
 
-  /**
-   * An account whose address is the campaign app's account (to act as the inner-call sender).
-   *
-   * @param appId The campaign app id; defaults to the primary test campaign.
-   */
-  function campaignAppAccount(appId = CAMPAIGN_APP_ID) {
-    return ctx.ledger.getAccount(Bytes(algosdk.decodeAddress(algosdk.getApplicationAddress(appId).toString()).publicKey))
+  /** An account whose address is the campaign app's account (to act as the inner-call sender). */
+  function campaignAppAccount() {
+    return ctx.ledger.getAccount(Bytes(algosdk.decodeAddress(algosdk.getApplicationAddress(CAMPAIGN_APP_ID).toString()).publicKey))
   }
 
   /**
@@ -639,7 +635,6 @@ describe('ClaimsVault', () => {
       const vault = createVault()
       const paidIn = MAX_UINT64 - 500n
       writeBox(vault, CAMPAIGN_APP_ID, { paidIn, paidOut: 0, root: ZERO_ROOT_HEX, n: 1, status: OPEN, settledAt: 0 })
-      vault.totalLiability.value = Uint64(0)
       const caller = ctx.any.account()
       const app = campaignApp()
       ctx.txn
@@ -675,7 +670,7 @@ describe('ClaimsVault', () => {
 
     test('rejects an unknown campaign', () => {
       const vault = createVault()
-      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount(999) })]).execute(() => {
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
         expect(() => {
           vault.payBack(ctx.any.application({ applicationId: 999 }), ctx.defaultSender, 100)
         }).toThrow('unknown campaign')
@@ -743,7 +738,7 @@ describe('ClaimsVault', () => {
 
     test('rejects an unknown campaign', () => {
       const vault = createVault()
-      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount(999) })]).execute(() => {
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: campaignAppAccount() })]).execute(() => {
         expect(() => {
           vault.payClaim(ctx.any.application({ applicationId: 999 }))
         }).toThrow('unknown campaign')

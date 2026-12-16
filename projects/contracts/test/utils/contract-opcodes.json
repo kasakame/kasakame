@@ -1,14 +1,14 @@
 {
   "pledge-first": {
-    "budgets": [0, 296, 242],
-    "total": 538,
+    "budgets": [0, 296, 236],
+    "total": 532,
     "takes": 0,
     "appCalls": 3,
     "feeMicroAlgos": "4000"
   },
   "pledge-later": {
-    "budgets": [0, 473, 201],
-    "total": 674,
+    "budgets": [0, 473, 193],
+    "total": 666,
     "takes": 0,
     "appCalls": 2,
     "feeMicroAlgos": "4000"
