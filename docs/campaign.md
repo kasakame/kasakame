@@ -110,7 +110,7 @@ Per-call fees and locked MBR totals live in [`limits.md#current-transaction-fees
 
 ## Implementation notes
 
-1. **OpUp sizing:** each `ensureBudget` iteration submits one ephemeral create-and-delete inner app call (1,000 µA, ~700 ops). `pledge` requests `240 × popcount(N) + 400`; `cancelPledge`, `refund`, and `Vault.refund` request `250 × ⌊path.length/32⌋ + 700` ([`limits.md#current-transaction-fees`](limits.md#current-transaction-fees)).
+1. **OpUp sizing:** each `ensureBudget` iteration submits one ephemeral create-and-delete inner app call (1,000 µA, ~700 ops). `pledge` requests `240 × popcount(N) + 400`; `cancelPledge`, `refund`, and `Vault.refund` request `250 × min(⌊path.length/32⌋, 36) + 700` ([`limits.md#current-transaction-fees`](limits.md#current-transaction-fees)). Oversized paths clamp the request to 36 elements before failing the path-length check.
 2. **Raw inner `appArgs` encoding:** ABI-encode dynamic types (the settle `root` carries its uint16 length prefix); pass static `uint64`/`address` args raw.
 3. **Delete path:** invoke `delete()` through `send.delete` (or a composer group with `DeleteApplicationOC`); `send.call` with an `onComplete` override mis-encodes the call.
 4. **No deploy-time template flags:** omit `updatable`/`deletable` on `send.create`; the TEAL contains no template placeholders for them.

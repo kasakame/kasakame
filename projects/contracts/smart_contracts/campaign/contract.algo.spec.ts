@@ -8,6 +8,7 @@ import {
   MAX_CAMPAIGN_DURATION_SECONDS,
   MAX_CAMPAIGN_LEAD_SECONDS,
   MAX_GOAL_MICRO_ALGOS,
+  MAX_PATH_ELEMENTS,
   MAX_PLEDGE_MICRO_ALGOS,
   MAX_TREE_SIZE,
   MAX_UINT64,
@@ -993,6 +994,11 @@ describe('Campaign', () => {
       scope().execute(() => {
         expect(() => {
           contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(Buffer.alloc(31)))
+        }).toThrow('bad path length')
+      })
+      scope().execute(() => {
+        expect(() => {
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(Buffer.alloc((MAX_PATH_ELEMENTS + 1) * 32)))
         }).toThrow('bad path length')
       })
     })

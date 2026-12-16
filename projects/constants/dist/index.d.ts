@@ -4,6 +4,8 @@ export declare const MICRO_ALGOS_PER_ALGO = 1000000n;
 export declare const MAX_UINT64 = 18446744073709551615n;
 /** Maximum claim-tree positions: 2^19 - 1. */
 export declare const MAX_TREE_SIZE = 524287n;
+/** Maximum spend auth path length in 32-byte hash elements: 2 × (19 − 1) at `MAX_TREE_SIZE`. */
+export declare const MAX_PATH_ELEMENTS = 36;
 /** The empty-tree root and consumed-leaf marker. */
 export declare const ZERO_ROOT_HEX = "0000000000000000000000000000000000000000000000000000000000000000";
 /** Domain prefix for leaves: `H(0x01 ‖ backer ‖ amount-be64 ‖ txid)`. */

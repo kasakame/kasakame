@@ -3,6 +3,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import {
   ACCOUNT_BASE_MICRO_ALGOS,
   FEE_MICRO_ALGOS,
+  MAX_PATH_ELEMENTS,
   MICRO_ALGOS_PER_ALGO,
   MIN_PLEDGE_MICRO_ALGOS,
   MIN_REFUND_WINDOW_SECONDS,
@@ -1315,6 +1316,51 @@ describe('05 bad paths', () => {
       )
     },
   )
+
+  test('CON-139 oversized spend paths clamp OpUp budget and fail on path length', { tags: ['bad', 'always'] }, async () => {
+    // 61 elements exceeds the 36-element protocol cap while staying within the 2,048-byte app-args limit.
+    const oversizedPath = Buffer.alloc(61 * 32)
+    const halfPath = Array<string>(MAX_PATH_ELEMENTS / 2).fill('00')
+    const clampedPath = { siblings: halfPath, top: null, lower: halfPath }
+
+    const campaign = await createBadPathCampaign(fixture, stack)
+    const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+    const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
+    await expectSendRejected(
+      stack,
+      campaign.appId,
+      () =>
+        campaign.appClient.send.call({
+          method: 'cancelPledge(uint64,uint64,byte[],byte[])void',
+          args: [0n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(txid, 'hex'), oversizedPath],
+          sender: backer.addr,
+          appReferences: [stack.vault.appId],
+          boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+          extraFee: microAlgos(spendExtraFee(clampedPath, 2)),
+          suppressLog: true,
+        }),
+      /bad path length/u,
+      { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
+    )
+
+    const failed = await failedBadPathCampaign(fixture, stack)
+    await deleteCampaign(stack, failed.campaign.appId, failed.campaign.creator.addr.toString())
+    await expectSendRejected(
+      stack,
+      stack.vault.appId,
+      () =>
+        stack.vault.client.send.call({
+          method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+          args: [failed.campaign.appId, 0n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(failed.txid, 'hex'), oversizedPath],
+          sender: failed.backer.addr,
+          boxReferences: [vaultBoxRef(stack.vault.appId, failed.campaign.appId)],
+          extraFee: microAlgos(spendExtraFee(clampedPath, 1)),
+          suppressLog: true,
+        }),
+      /bad path length/u,
+      { accounts: [failed.backer.addr.toString()], campaignBox: failed.campaign.appId },
+    )
+  })
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {
     const creator = stack.owner.addr.toString()

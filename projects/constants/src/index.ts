@@ -9,6 +9,9 @@ export const MAX_UINT64 = 18_446_744_073_709_551_615n
 /** Maximum claim-tree positions: 2^19 - 1. */
 export const MAX_TREE_SIZE = 524_287n
 
+/** Maximum spend auth path length in 32-byte hash elements: 2 × (19 − 1) at `MAX_TREE_SIZE`. */
+export const MAX_PATH_ELEMENTS = 36
+
 /** The empty-tree root and consumed-leaf marker. */
 export const ZERO_ROOT_HEX = '0000000000000000000000000000000000000000000000000000000000000000'
 

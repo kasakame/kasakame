@@ -21,6 +21,7 @@ import {
 import {
   CAMPAIGN_STATUS_CLAIMED,
   LEAF_DOMAIN_HEX,
+  MAX_PATH_ELEMENTS,
   MAX_REFUND_WINDOW_SECONDS,
   MAX_TREE_SIZE,
   MAX_UINT64,
@@ -383,9 +384,10 @@ export class ClaimsVault extends Contract {
     assert(Global.latestTimestamp <= settledAt + this.refundWindow.value, 'refund window closed')
     assert(k < n, 'unknown position')
 
-    // Reserve the whole refund from the blob length before pathLen/popcount can exhaust the 700-op base budget; the length is validated below.
+    // Reserve the whole refund before pathLen/popcount can exhaust the 700-op base budget, capped at the 36-element protocol maximum so oversized paths reach the length check.
+    const elements: uint64 = op.shr(path.length, Uint64(TREE_NODE_LOG2))
     ensureBudget(
-      op.shr(path.length, Uint64(TREE_NODE_LOG2)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
+      (elements > Uint64(MAX_PATH_ELEMENTS) ? Uint64(MAX_PATH_ELEMENTS) : elements) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
       OpUpFeeSource.GroupCredit,
     )
 
