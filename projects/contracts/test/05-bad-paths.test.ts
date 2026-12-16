@@ -151,7 +151,7 @@ describe('05 bad paths', () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 0n }, [])
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge must be greater than zero/u)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge below minimum/u)
   })
 
   test('CON-104 pledge below the minimum is rejected', { tags: ['bad', 'always'] }, async () => {

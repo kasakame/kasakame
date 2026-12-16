@@ -245,7 +245,7 @@ describe('Campaign', () => {
       const contract = ctx.contract.create(Campaign)
       expect(() => {
         contract.create(vaultApp(), TITLE, METADATA_URI, GOAL, CREATION_TIME, 0, 0)
-      }).toThrow('deadline must be in the future')
+      }).toThrow('deadline must be at least one day out')
     })
 
     test('rejects a deadline below the one-day minimum', () => {
@@ -452,7 +452,7 @@ describe('Campaign', () => {
       })
     })
 
-    test('rejects reusing one payment for a second pledge', () => {
+    test('rejects a second pledge without its own trailing credit', () => {
       const contract = createCampaign()
       const backer = ctx.any.account()
       const campaignId = toExternalValue(ctx.ledger.getApplicationForContract(contract).id)
@@ -474,7 +474,7 @@ describe('Campaign', () => {
       ctx.txn.createScope(group, 3).execute(() => {
         expect(() => {
           contract.pledge(pay, frontier)
-        }).toThrow('payment must immediately precede pledge')
+        }).toThrow('credit must follow pledge')
       })
 
       expect(contract.n.value).toStrictEqual(1)
@@ -505,7 +505,8 @@ describe('Campaign', () => {
             pledgeCall,
             ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(), amount: Uint64(MIN_PLEDGE_MICRO_ALGOS) }),
           ],
-          expected: 'credit must follow pledge',
+          // The offline emulator reports the typed gtxn cast rejection directly; compiled TEAL asserts transaction type is appl.
+          expected: 'Invalid transaction type: 1',
         },
         { group: [pay, pledgeCall, credit({ appId: otherApp })], expected: 'credit must call the vault' },
         { group: [pay, pledgeCall, credit({ sender: other })], expected: 'credit must come from the pledger' },
@@ -662,7 +663,7 @@ describe('Campaign', () => {
         .execute(() => {
           expect(() => {
             contract.pledge(ctx.any.txn.payment({ sender: backer, receiver: vaultAccount(), amount: 0 }), Bytes(new Uint8Array()))
-          }).toThrow('pledge must be greater than zero')
+          }).toThrow('pledge below minimum')
         })
     })
 

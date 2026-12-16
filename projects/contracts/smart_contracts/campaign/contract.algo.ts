@@ -6,7 +6,6 @@ import {
   GlobalState,
   OnCompleteAction,
   OpUpFeeSource,
-  TransactionType,
   Txn,
   Uint64,
   abimethod,
@@ -39,7 +38,6 @@ import {
   PLEDGE_PEAK_COST,
   SPEND_BASE_COST,
   SPEND_ELEMENT_COST,
-  ZERO_ROOT_HEX,
 } from '@kasakame/constants/source'
 
 /**
@@ -66,7 +64,7 @@ const VAULT_CREDIT_ARG_COUNT = 3
 const VAULT_CREDIT_AMOUNT_ARG = 2
 
 // `Z`, the consumed-leaf marker and the empty-tree root.
-const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
+const ZERO_ROOT = op.bzero(Uint64(HASH_BYTES))
 
 // ARC-4 selectors for the ClaimsVault inner calls this contract makes, computed from the emitted ARC-56 (see claimsvault/contract.algo.ts; synced by the integration tests).
 const VAULT_PAY_BACK_SELECTOR = Bytes.fromHex('b0e0eedf') // payBack(uint64,address,uint64)void
@@ -100,22 +98,22 @@ export class Campaign extends Contract {
   deadline = GlobalState<uint64>()
 
   /** Optional start time as a UNIX timestamp (seconds); 0 opens immediately on creation. */
-  startsAt = GlobalState<uint64>({ initialValue: 0 })
+  startsAt = GlobalState<uint64>()
 
   /** Optional funding cap in microAlgos; 0 leaves the campaign uncapped. */
-  hardCap = GlobalState<uint64>({ initialValue: 0 })
+  hardCap = GlobalState<uint64>()
 
   /** Live pledge total, in microAlgos (pledges minus cancellations/refunds). */
-  raised = GlobalState<uint64>({ initialValue: 0 })
+  raised = GlobalState<uint64>()
 
   /** Current status: 0 Open, 1 Failed, 2 Claimed. */
-  status = GlobalState<uint64>({ initialValue: STATUS_OPEN })
+  status = GlobalState<uint64>()
 
   /** The single stored tree root: fold of the frontier peaks, or Z while N == 0. */
   root = GlobalState<bytes>()
 
   /** N: number of positions ever appended; never decremented. */
-  n = GlobalState<uint64>({ initialValue: 0 })
+  n = GlobalState<uint64>()
 
   /**
    * Deploy the campaign (nothing to fund: pledges go to the vault, and the creator's account sponsors the global state).
@@ -132,7 +130,6 @@ export class Campaign extends Contract {
   @abimethod({ onCreate: 'require' })
   create(vault: Application, title: bytes, metadataUri: bytes, goal: uint64, deadline: uint64, startsAt: uint64, hardCap: uint64): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
-    assert(Txn.applicationId.id === 0, 'must be called on app creation')
     assert(vault.id !== Uint64(0), 'vault required')
     // The AVM caps a state entry at 128 bytes including the 5-byte `title` and 11-byte `metadataUri` keys.
     assert(title.length > 0, 'title must not be empty')
@@ -145,14 +142,14 @@ export class Campaign extends Contract {
       assert(hardCap >= goal, 'hard cap below goal')
       assert(hardCap <= Uint64(MAX_GOAL_MICRO_ALGOS), 'hard cap too large')
     }
-    let effectiveStart: uint64 = Global.latestTimestamp
+    const now: uint64 = Global.latestTimestamp
+    let effectiveStart: uint64 = now
     if (startsAt !== Uint64(0)) {
-      assert(startsAt > Global.latestTimestamp, 'start time must be in the future')
-      assert(startsAt <= Global.latestTimestamp + Uint64(MAX_CAMPAIGN_LEAD_SECONDS), 'start time too far')
+      assert(startsAt > now, 'start time must be in the future')
+      assert(startsAt <= now + Uint64(MAX_CAMPAIGN_LEAD_SECONDS), 'start time too far')
       effectiveStart = startsAt
     }
     // At least one day of review; at most 180 days from start so the failed-campaign box cannot be pinned indefinitely.
-    assert(deadline > effectiveStart, 'deadline must be in the future')
     assert(deadline >= effectiveStart + Uint64(MIN_CAMPAIGN_DURATION_SECONDS), 'deadline must be at least one day out')
     assert(deadline <= effectiveStart + Uint64(MAX_CAMPAIGN_DURATION_SECONDS), 'deadline too far')
 
@@ -178,22 +175,22 @@ export class Campaign extends Contract {
    */
   @abimethod()
   pledge(payment: gtxn.PaymentTxn, frontier: bytes): void {
+    // Puya binds the ABI transaction argument to groupIndex - 1 and type-checks it as a payment before the method body.
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Global.latestTimestamp >= this.startsAt.value, 'campaign has not started yet')
     assert(Global.latestTimestamp < this.deadline.value, 'pledging is closed')
     assert(this.status.value === STATUS_OPEN, 'campaign is not open')
     assert(payment.receiver === this.vault.value.address, 'payment must be made to the vault')
     assert(payment.sender === Txn.sender, 'payment must come from the caller')
-    assert(payment.amount > Uint64(0), 'pledge must be greater than zero')
-    assert(payment.groupIndex === Txn.groupIndex - Uint64(1), 'payment must immediately precede pledge')
     assert(payment.closeRemainderTo === Global.zeroAddress, 'payment must not close')
     assert(payment.rekeyTo === Global.zeroAddress, 'payment must not rekey')
     assert(Txn.sender !== this.creator.value, 'creator cannot pledge to their own campaign')
     // ~3x the vault box MBR and 100x the minimum fee; a pledge cannot exceed the total ALGO supply either.
-    assert(payment.amount >= Uint64(MIN_PLEDGE_MICRO_ALGOS), 'pledge below minimum')
-    assert(payment.amount <= Uint64(MAX_PLEDGE_MICRO_ALGOS), 'pledge too large')
-    assert(this.raised.value <= Uint64(MAX_UINT64) - payment.amount, 'raised overflow')
-    assert(this.hardCap.value === Uint64(0) || this.raised.value + payment.amount <= this.hardCap.value, 'pledge exceeds hard cap')
+    const { amount } = payment
+    assert(amount >= Uint64(MIN_PLEDGE_MICRO_ALGOS), 'pledge below minimum')
+    assert(amount <= Uint64(MAX_PLEDGE_MICRO_ALGOS), 'pledge too large')
+    assert(this.raised.value <= Uint64(MAX_UINT64) - amount, 'raised overflow')
+    assert(this.hardCap.value === Uint64(0) || this.raised.value + amount <= this.hardCap.value, 'pledge exceeds hard cap')
 
     const n = this.n.value
     // 2^19 - 1: the largest tree whose worst-case refund path fits the inner-transaction limit.
@@ -203,7 +200,7 @@ export class Campaign extends Contract {
     // 240 per peak covers the hash plus the fold-loop overhead; 400 covers the rest and the vault credit sharing the group budget.
     ensureBudget(p * Uint64(PLEDGE_PEAK_COST) + Uint64(PLEDGE_BASE_COST), OpUpFeeSource.GroupCredit)
 
-    const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(payment.amount)).concat(payment.txnId))
+    const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(payment.txnId))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
     assert(leaf !== ZERO_ROOT, 'leaf must not be zero')
 
@@ -213,15 +210,14 @@ export class Campaign extends Contract {
       const t = this.trailingOnes(n)
       let g: bytes = leaf
       for (const i of urange(t)) {
-        g = this.hashPair(frontier.slice(i * Uint64(HASH_BYTES), (i + Uint64(1)) * Uint64(HASH_BYTES)), g)
+        g = this.hashPair(op.extract(frontier, i * Uint64(HASH_BYTES), Uint64(HASH_BYTES)), g)
       }
-      newRoot = this.foldPeaks(g.concat(frontier.slice(t * Uint64(HASH_BYTES))))
+      newRoot = this.foldPeaks(g.concat(op.extract(frontier, t * Uint64(HASH_BYTES))))
     }
 
     // The vault credit must be the very next transaction: a leaf cannot exist without the vault recording the same payment.
     const creditIndex: uint64 = Txn.groupIndex + Uint64(1)
     assert(creditIndex < Global.groupSize, 'credit must follow pledge')
-    assert(gtxn.Transaction(creditIndex).type === TransactionType.ApplicationCall, 'credit must follow pledge')
     const creditCall = gtxn.ApplicationCallTxn(creditIndex)
     assert(creditCall.appId === this.vault.value, 'credit must call the vault')
     assert(creditCall.sender === Txn.sender, 'credit must come from the pledger')
@@ -229,11 +225,11 @@ export class Campaign extends Contract {
     assert(creditCall.numAppArgs === Uint64(VAULT_CREDIT_ARG_COUNT), 'credit args mismatch')
     assert(creditCall.appArgs(Uint64(0)) === VAULT_CREDIT_SELECTOR, 'credit selector mismatch')
     assert(creditCall.appArgs(Uint64(1)) === op.itob(Global.currentApplicationId.id), 'credit app mismatch')
-    assert(creditCall.appArgs(Uint64(VAULT_CREDIT_AMOUNT_ARG)) === op.itob(payment.amount), 'credit amount mismatch')
+    assert(creditCall.appArgs(Uint64(VAULT_CREDIT_AMOUNT_ARG)) === op.itob(amount), 'credit amount mismatch')
 
     this.root.value = newRoot
     this.n.value = n + Uint64(1)
-    this.raised.value = this.raised.value + payment.amount
+    this.raised.value = this.raised.value + amount
   }
 
   /**
@@ -332,7 +328,6 @@ export class Campaign extends Contract {
     if (vaultRegistry[1]) {
       assert(Txn.groupIndex > Uint64(0), 'unregister must precede delete')
       const unregisterIndex: uint64 = Txn.groupIndex - Uint64(1)
-      assert(gtxn.Transaction(unregisterIndex).type === TransactionType.ApplicationCall, 'unregister must precede delete')
       const unregisterCall = gtxn.ApplicationCallTxn(unregisterIndex)
       assert(unregisterCall.appId.id === vaultRegistry[0], 'unregister must call the Registry')
       assert(unregisterCall.sender === Txn.sender, 'unregister must come from the creator')
@@ -420,10 +415,7 @@ export class Campaign extends Contract {
     const r = this.pathLen(n, k)
     const c = this.popcount(n - op.shl(op.shr(n, r), r))
     const hasTop = op.shr(n, r + Uint64(1)) > Uint64(0)
-    let h: uint64 = r + c
-    if (hasTop) {
-      h = h + Uint64(1)
-    }
+    const h: uint64 = r + c + (hasTop ? Uint64(1) : Uint64(0))
     assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
@@ -450,10 +442,7 @@ export class Campaign extends Contract {
    * @returns The length-prefixed encoding.
    */
   private prefixedBytes(value: bytes): bytes {
-    return op
-      .itob(value.length)
-      .slice(UINT64_BYTES - UINT16_BYTES, UINT64_BYTES)
-      .concat(value)
+    return op.extract(op.itob(value.length), Uint64(UINT64_BYTES - UINT16_BYTES), Uint64(UINT16_BYTES)).concat(value)
   }
 
   /**
@@ -484,17 +473,14 @@ export class Campaign extends Contract {
    * @returns The popcount.
    */
   private popcount(n: uint64): uint64 {
+    let rest: uint64 = n
     let count: uint64 = Uint64(0)
-    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
-      const rest: uint64 = op.shr(n, i)
-      if (rest === Uint64(0)) {
-        return count
-      }
+    while (rest > Uint64(0)) {
       if (this.isOdd(rest)) {
         count = count + Uint64(1)
       }
+      rest = op.shr(rest, Uint64(1))
     }
-    /* v8 ignore next - reachable only for N = 2^64 − 1 (no early exit in 64 iterations); defensive cap. */
     return count
   }
 
@@ -505,15 +491,12 @@ export class Campaign extends Contract {
    * @returns The trailing-ones count.
    */
   private trailingOnes(n: uint64): uint64 {
+    let rest: uint64 = n
     let t: uint64 = Uint64(0)
-    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
-      if (this.isOdd(op.shr(n, i))) {
-        t = t + Uint64(1)
-      } else {
-        return t
-      }
+    while (this.isOdd(rest)) {
+      t = t + Uint64(1)
+      rest = op.shr(rest, Uint64(1))
     }
-    /* v8 ignore next - reachable only for N = 2^64 − 1 (all bits set); defensive cap. */
     return t
   }
 
@@ -550,33 +533,21 @@ export class Campaign extends Contract {
    */
   private foldPeaks(peaks: bytes): bytes {
     const count = op.shr(peaks.length, Uint64(TREE_NODE_LOG2))
-    assert(count > Uint64(0), 'no peaks')
-    assert(peaks.length === op.shl(count, Uint64(TREE_NODE_LOG2)), 'bad peaks length')
-    let acc: bytes = peaks.slice((count - Uint64(1)) * Uint64(HASH_BYTES), count * Uint64(HASH_BYTES))
+    let acc: bytes = op.extract(peaks, (count - Uint64(1)) * Uint64(HASH_BYTES), Uint64(HASH_BYTES))
     for (const j of urange(count - Uint64(1))) {
       const idx: uint64 = count - Uint64(TREE_FOLD_GAP) - j
-      acc = this.hashPair(acc, peaks.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
+      acc = this.hashPair(acc, op.extract(peaks, idx * Uint64(HASH_BYTES), Uint64(HASH_BYTES)))
     }
     return acc
   }
 
-  /**
-   * Recombine a leaf value along its path into the root: within-peak siblings by direction bit, then H(top ‖ acc), then lower peaks descending.
-   *
-   * @param start The leaf value (genuine leaf to verify, Z to null).
-   * @param k Leaf position.
-   * @param siblings Within-peak sibling hashes, ascending level.
-   * @param top Fold of higher peaks (empty when none).
-   * @param lower Lower peaks, ascending level.
-   * @returns The recombined root.
-   */
-  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes): bytes {
-    const r: uint64 = siblings.length / Uint64(HASH_BYTES)
-    const c: uint64 = lower.length / Uint64(HASH_BYTES)
-    const hasTop = top.length > Uint64(0)
+  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
+    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+    const topOffset: uint64 = r * Uint64(HASH_BYTES)
+    const lowerOffset: uint64 = topOffset + topLen
     let acc: bytes = start
     for (const l of urange(r)) {
-      const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
+      const sib = op.extract(path, l * Uint64(HASH_BYTES), Uint64(HASH_BYTES))
       if (this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(sib, acc)
       } else {
@@ -584,28 +555,13 @@ export class Campaign extends Contract {
       }
     }
     if (hasTop) {
-      acc = this.hashPair(top, acc)
+      acc = this.hashPair(op.extract(path, topOffset, Uint64(HASH_BYTES)), acc)
     }
+    const c: uint64 = (path.length - lowerOffset) / Uint64(HASH_BYTES)
     for (const j of urange(c)) {
       const idx: uint64 = c - Uint64(1) - j
-      acc = this.hashPair(acc, lower.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
+      acc = this.hashPair(acc, op.extract(path, lowerOffset + idx * Uint64(HASH_BYTES), Uint64(HASH_BYTES)))
     }
     return acc
-  }
-
-  /**
-   * Recombine along a single-blob path (`siblings ‖ top ‖ lower`), split at the derived cut points.
-   *
-   * @param start The leaf value (genuine leaf to verify, Z to null).
-   * @param k Leaf position.
-   * @param path The auth path blob.
-   * @param r Within-peak path length.
-   * @param hasTop Whether a higher-peak fold is present.
-   * @returns The recombined root.
-   */
-  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
-    const cut1: uint64 = r * Uint64(HASH_BYTES)
-    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
-    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }
