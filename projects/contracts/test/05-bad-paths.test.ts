@@ -1318,8 +1318,8 @@ describe('05 bad paths', () => {
   )
 
   test('CON-139 oversized spend paths clamp OpUp budget and fail on path length', { tags: ['bad', 'always'] }, async () => {
-    // 61 elements exceeds the 36-element protocol cap while staying within the 2,048-byte app-args limit.
-    const oversizedPath = Buffer.alloc(61 * 32)
+    // 1.5x the protocol cap exceeds the 16-inner-transaction budget while fitting the 2,048-byte app-args limit.
+    const oversizedPath = Buffer.alloc(((MAX_PATH_ELEMENTS * 3) / 2) * 32)
     const halfPath = Array<string>(MAX_PATH_ELEMENTS / 2).fill('00')
     const clampedPath = { siblings: halfPath, top: null, lower: halfPath }
 
