@@ -29,7 +29,7 @@ Deployment setup order:
 
 On TestNet/MainNet, set `SWEEP_TARGET` explicitly; LocalNet defaults the residual sweep to the deployer.
 
-The vault deployer pre-reads the Registry and refuses an already-bound or mismatched Registry before creating anything, so a retried deploy cannot burn another vault MBR.
+The vault deployer pre-reads the Registry and refuses an already-bound Registry, or one whose committed Campaign or ClaimsVault program hash, sweep target, or refund window does not match the local build, before creating anything, so a retried deploy cannot burn another vault MBR.
 
 ### Registry binding and upgrades
 

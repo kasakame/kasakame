@@ -30,7 +30,18 @@ function sameAddress(field: AppState[string] | undefined, address: string): bool
 }
 
 /**
- * Reject a Registry that is already bound or configured differently, before any vault MBR is spent.
+ * Whether a Registry byte field holds the expected program hash.
+ *
+ * @param field The Registry global-state field.
+ * @param expected The expected program hash.
+ * @returns True when the raw bytes match.
+ */
+function sameProgramHash(field: AppState[string] | undefined, expected: Uint8Array): boolean {
+  return field !== undefined && 'valueRaw' in field && Buffer.compare(Buffer.from(field.valueRaw), Buffer.from(expected)) === 0
+}
+
+/**
+ * Reject a Registry that is already bound, configured differently, or built from different program hashes, before any vault MBR is spent.
  *
  * @param algorand Algorand client.
  * @param deployment The Registry id and vault config to deploy.
@@ -51,6 +62,16 @@ export async function assertUnboundRegistry(algorand: AlgorandClient, deployment
   if (state.expectedRefundWindow?.value !== deployment.refundWindow) {
     throw new Error(
       `Registry ${deployment.registryId.toString()} was created with a different refund window; match REFUND_WINDOW_SECONDS or deploy a new Registry.`,
+    )
+  }
+  if (!sameProgramHash(state.campaignProgramHash, artifactProgramHash('campaign/Campaign.arc56.json', 'Campaign.arc56.json'))) {
+    throw new Error(
+      `Registry ${deployment.registryId.toString()} was created with a different Campaign program hash; deploy matching build artifacts or a new Registry.`,
+    )
+  }
+  if (!sameProgramHash(state.vaultProgramHash, artifactProgramHash('claimsvault/ClaimsVault.arc56.json', 'ClaimsVault.arc56.json'))) {
+    throw new Error(
+      `Registry ${deployment.registryId.toString()} was created with a different ClaimsVault program hash; deploy matching build artifacts or a new Registry.`,
     )
   }
 }
