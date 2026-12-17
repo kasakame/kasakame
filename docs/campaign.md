@@ -39,8 +39,8 @@ Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32)
 stateDiagram-v2
     Open --> Claimed: claim() - vault pays the creator, settlement recorded
     Open --> Failed: abort() - creator aborts before deadline, settles vault box
-    Open --> Failed: refund() - first refund flips the status, vault pays back
-    Failed --> Failed: refund() - while the campaign app exists
+    Open --> Failed: Campaign.refund() - first refund while vault box Open, vault pays back
+    Failed --> Failed: Campaign.refund() - while campaign app exists and vault box Open
     Open --> Deleted: delete() on open-but-unfunded state, or failed-in-fact (settle then close)
     Failed --> Deleted: delete() - settle then close, vault path continues
     Claimed --> Deleted: delete() - notify then close
@@ -49,8 +49,8 @@ stateDiagram-v2
 Transitions:
 
 - `claim()` writes `Claimed` and pays `paidIn - paidOut` from the vault to the creator (creator only, after deadline, `raised >= goal`, `status == Open`).
-- `abort()` (creator only, while `status == Open` and before `deadline`, regardless of `raised`) writes `Failed` and inner-calls `Vault.settle(app, root, n)` so backers can refund immediately from the vault (or deletes an empty box if `paidIn == paidOut`). Once `deadline` passes, `abort()` rejects so successful campaigns remain creator-claim-only.
-- The first `refund()` flips campaign `status` to `Failed`. The vault box stays `Open` until `delete()` settles or `settleOpen` runs, pushing `root`/`N`/`settledAt` into the vault box so post-delete refunds never read a deleted app. `cancelPledge` runs only while `Open`.
+- `abort()` (creator only, while `status == Open` and before `deadline`, regardless of `raised`) writes `Failed` and inner-calls `Vault.settle(app, root, n)` so backers can refund immediately through `Vault.refund` (settlement deletes the box when `paidIn == paidOut`). Once `deadline` passes, `abort()` rejects so successful campaigns remain creator-claim-only.
+- `Campaign.refund()` works while the campaign app exists and its vault box stays `Open`; the first refund flips campaign `status` to `Failed`. On the failed path, the vault box stays `Open` until `abort()`, `delete()` on a non-`Claimed` campaign, or `settleOpen()` settles it, pushing `root`/`N`/`settledAt` into the box when it moves to `Failed` (or deleting it when `paidIn == paidOut`) so post-delete refunds never read a deleted app. Once settled, `Vault.payBack` rejects and refunds route through `Vault.refund`, which operates on the box without changing campaign `status`; `cancelPledge` runs only while `Open`.
 - `delete()` (creator only) settles non-`Claimed` campaigns through the vault, notifies the vault on `Claimed` campaigns, pays any leftover balance to the creator, and deletes the app. It rejects live campaigns with live pledges, allowing `Open` with `raised == 0` and failed-in-fact campaigns (deadline passed with `raised < goal`, or tree full at `MAX_TREE_SIZE` with `raised < goal`).
 - When the campaign's vault has a Registry binding, `delete()` requires `Registry.unregister` (a `NoOp` call) immediately before it, and `unregister` requires `delete()` immediately after, making delisting and deletion one atomic group (`[Registry.unregister, Campaign.delete]`). An unregistered campaign's `unregister` is a no-op, so the same group cleans up failed registrations.
 
@@ -61,9 +61,9 @@ Transitions:
 | `create(vault, title, metadataUri, goal, deadline, startsAt, hardCap)` | anyone | once | Stores creator/vault/title/uri/goal/deadline/startsAt/hardCap; zeroes `raised`/`status`/`root`/`n` |
 | `pledge(payment, frontier)` | any backer except creator | `Open`, on/after `startsAt`, before deadline, within `hardCap` | Appends one leaf; `raised += amount`; paired with `Vault.credit` |
 | `cancelPledge(k, amount, txid, path)` | leaf owner (path-bound) | `Open`, before deadline, passes final-day guard | Nulls leaf `k`; `raised -= amount`; vault pays backer |
-| `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
+| `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed; campaign status `Open`/`Failed`, vault box `Open` | Nulls leaf `k`; `raised -= amount`; flips `Open` to `Failed` on first refund; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
-| `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
+| `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately via `Vault.refund` |
 | `delete()` | creator | settled, open with `raised == 0`, deadline passed below goal, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):

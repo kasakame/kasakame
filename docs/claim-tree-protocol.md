@@ -161,7 +161,7 @@ Position guards ensure one payment backs exactly one pledge and one credit, prev
 
 User-facing methods assert `Global.callerApplicationId == 0`:
 
-- **Campaign:** `create`, `pledge`, `cancelPledge`, `refund`, `claim`, `delete`.
+- **Campaign:** `create`, `pledge`, `cancelPledge`, `refund`, `claim`, `abort`, `delete`.
 - **ClaimsVault:** `create`, `credit`, `refund`, `settleOpen`, `finalize`, `releaseClaimed`.
 - **Registry:** `create`, `bindVault`, `register`, `unregister`.
 
@@ -175,9 +175,9 @@ Clients reconstruct each campaign tree from **top-level** block transactions; in
 
 `Vault.payBack` asserts `Txn.sender == app.address`, box `OPEN`, and `amount ≤ paidIn − paidOut`; increments `paidOut += amount` and pays `backer`.
 
-### Refund, campaign alive (post-deadline, pre-delete)
+### Refund, campaign alive (post-deadline, vault box `OPEN`)
 
-`[Campaign.refund(k, amount, txid, path)]` asserts deadline passed and `raised < goal`, flips `OPEN → FAILED` on first refund, verifies and nulls `k`, decrements `raised`, and inner-calls `Vault.payBack`. Works indefinitely while the campaign app exists, with no creator involvement.
+`[Campaign.refund(k, amount, txid, path)]` asserts deadline passed and `raised < goal`, flips `OPEN → FAILED` on first refund, verifies and nulls `k`, decrements `raised`, and inner-calls `Vault.payBack`, which requires the vault box to be `OPEN`. It works with no creator involvement while the campaign app exists and its vault box remains `OPEN`. After `abort()` or `settleOpen()` settles the box to `FAILED`, `Vault.payBack` rejects and refunds route through `Vault.refund` even while the campaign app exists; after `delete()`, only `Vault.refund` can run. Settlement deletes the box immediately when `paidIn == paidOut`, leaving nothing to refund.
 
 ### Refund, after settlement (campaign may be deleted)
 
