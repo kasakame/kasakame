@@ -10,6 +10,14 @@ gh project view 1 --owner kasakame --format json --jq .readme
 
 Create an issue for any change that needs a pull request. Edit project views, fields, and descriptions directly in the project UI.
 
+### Components and parent epics
+
+`Component` is a single-select field derived from the parent epic (`Component → Epic → Ticket`). Pick the owning `Component` by the area of the repository the PR edits, then select an existing epic under that Component or create a focused epic under it:
+
+- **Product packages:** `contracts` (`projects/contracts` and protocol `projects/constants`), `sdk` (`projects/sdk`), `cli` (`projects/cli`), `frontend` (`projects/frontend`), `backend` (`projects/backend`).
+- **CI and ops:** `ci` (GitHub Actions workflows, CI scripts, release automation tooling), `infra` (hosting, domain, and live network deployments).
+- **Maintenance:** `maintenance` (`projects/utils`, linting, guides under #64, consumer dependency bumps under #65, and package release PRs under #953).
+
 ### Acceptance criteria
 
 The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its changes bullets name the files that satisfy each criterion and end with the docs updated. Decisions live on the issue; the PR links to them.
