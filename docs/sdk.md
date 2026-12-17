@@ -17,8 +17,8 @@ import { configureSdk } from '@kasakame/sdk'
 
 configureSdk({
   network: 'testnet',
-  registryAppId: 778736539n,
-  vaultAppId: 778736545n,
+  registryAppId: 781649237n,
+  vaultAppId: 781649248n,
 })
 ```
 
@@ -29,8 +29,8 @@ configureSdk({
   algod: { server: 'https://testnet-api.algonode.cloud' },
   indexer: { server: 'https://testnet-idx.algonode.cloud' },
   indexerFallbacks: [{ server: 'https://testnet-idx.4160.nodely.dev' }],
-  registryAppId: 778736539n,
-  vaultAppId: 778736545n,
+  registryAppId: 781649237n,
+  vaultAppId: 781649248n,
 })
 ```
 
