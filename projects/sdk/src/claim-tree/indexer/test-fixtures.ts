@@ -34,10 +34,10 @@ export function uniqueTxid(prefix: string, index: number): string {
 
 export const SELECTOR = {
   pledge: 'a4030bd2',
-  cancel: '457e292e',
-  refund: '4b1a1d96',
+  cancel: '75eeee52',
+  refund: 'c5254a4a',
   claim: 'f1577726',
-  vaultRefund: '0fe03dd2',
+  vaultRefund: '283adcab',
   credit: 'deadbeef',
 } as const
 

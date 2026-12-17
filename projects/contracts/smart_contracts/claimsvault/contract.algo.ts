@@ -72,6 +72,9 @@ const CAMPAIGN_PLEDGE_SELECTOR = Bytes.fromHex('a4030bd2')
 // `Z`, the consumed-leaf marker and the empty-tree root.
 const ZERO_ROOT = op.bzero(Uint64(HASH_BYTES))
 
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- TxIDs are fixed 32-byte values.
+type TxId = bytes<32>
+
 export class ClaimsVault extends Contract {
   /**
    * The Registry app id, stored in the `registry` key; its `registered` boxes are the canonical campaign records.
@@ -368,10 +371,9 @@ export class ClaimsVault extends Contract {
    * @param path The auth path as one blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
    */
   @abimethod()
-  refund(app: Application, k: uint64, amount: uint64, txid: bytes, path: bytes): void {
+  refund(app: Application, k: uint64, amount: uint64, txid: TxId, path: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(amount > Uint64(0), 'refund must be greater than zero')
-    assert(txid.length === Uint64(HASH_BYTES), 'bad txid length')
 
     const box = this.readBox(app.id)
     assert(

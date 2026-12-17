@@ -70,7 +70,7 @@ Validation summary (exact numeric bounds live in [`limits.md#product-input-bound
 
 - `create` enforces title, metadata URI, goal, optional start time, optional hard cap, and deadline bounds.
 - `pledge` rejects pre-start, post-deadline, non-`Open`, wrong receiver/sender, creator self-pledges, out-of-range amounts, pledges exceeding `hardCap`, mismatched frontiers, tree-cap saturation, and `raised` overflow. Reaching `hardCap` follows the standard deadline lifecycle (backers may cancel under normal rules; creator claims after `deadline`).
-- `refund` and `cancelPledge` reject invalid positions, bad TxIDs, wrong path lengths, and non-matching roots. Amounts are never reduced by fees.
+- `refund` and `cancelPledge` reject invalid positions, wrong path lengths, and non-matching roots; malformed TxIDs reject at the fixed 32-byte ABI boundary. Amounts are never reduced by fees.
 - **Final-day goal protection:** in the final 24 hours, `cancelPledge` rejects cancels that would drop an at-or-above-goal campaign below its goal (`raised >= goal && amount > raised - goal`). Campaigns already below goal, cancels that stay at or above goal, and post-deadline `refund` calls are unaffected. A one-day campaign sits inside this window as soon as it hits its goal (disclosed in the UI).
 - **Top-level caller:** every user-facing method requires `Global.callerApplicationId == 0` so nested inner groups cannot append leaves invisible to the SDK ([`claim-tree-protocol.md#top-level-caller-model`](claim-tree-protocol.md#top-level-caller-model)).
 

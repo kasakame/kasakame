@@ -47,7 +47,7 @@ describe.skipIf(!measureEnabled())('contract cost report', { tags: ['chain'] }, 
       1,
       1n * MICRO_ALGOS_PER_ALGO,
       txB,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       oracle,
     )
     await advanceTime(fixture, SECONDS_PER_DAY)
@@ -59,7 +59,7 @@ describe.skipIf(!measureEnabled())('contract cost report', { tags: ['chain'] }, 
       0,
       2n * MICRO_ALGOS_PER_ALGO,
       txA,
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       oracle,
     )
     await deleteCampaign(stack, failed.appId, creator.addr.toString())

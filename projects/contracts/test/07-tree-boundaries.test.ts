@@ -79,7 +79,7 @@ describe('07 tree boundaries', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       at(txids, 0),
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
       { expectedTakes: 2 },
     )
@@ -110,7 +110,7 @@ describe('07 tree boundaries', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       at(txids, 0),
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
       { expectedTakes: 4 },
     )
@@ -122,7 +122,7 @@ describe('07 tree boundaries', () => {
       50,
       1n * MICRO_ALGOS_PER_ALGO,
       at(txids, 50),
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
       { expectedTakes: 4 },
     )
@@ -204,7 +204,7 @@ describe('07 tree boundaries', () => {
         index,
         1n * MICRO_ALGOS_PER_ALGO,
         at(txids, index),
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         campaign.oracle,
         { expectedTakes },
       )
@@ -245,7 +245,7 @@ describe('07 tree boundaries', () => {
             refundIndex,
             1n * MICRO_ALGOS_PER_ALGO,
             at(txids, refundIndex),
-            'refund(uint64,uint64,byte[],byte[])void',
+            'refund(uint64,uint64,byte[32],byte[])void',
             campaign.oracle,
             { expectedTakes: 4 },
           )

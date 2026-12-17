@@ -69,7 +69,7 @@ async function tryCancel(
     index,
     1n * MICRO_ALGOS_PER_ALGO,
     leaf.txid,
-    'cancelPledge(uint64,uint64,byte[],byte[])void',
+    'cancelPledge(uint64,uint64,byte[32],byte[])void',
     oracle,
   )
   leaf.spent = true
@@ -118,7 +118,7 @@ export async function runSequence(fixture: AlgorandFixture, stack: ContractStack
         index,
         1n * MICRO_ALGOS_PER_ALGO,
         leaf.txid,
-        'refund(uint64,uint64,byte[],byte[])void',
+        'refund(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
       leaf.spent = true

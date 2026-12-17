@@ -157,7 +157,7 @@ describe('04 multiple actors and campaigns', () => {
           i,
           1n * MICRO_ALGOS_PER_ALGO,
           at(campaign0Txids, i),
-          'refund(uint64,uint64,byte[],byte[])void',
+          'refund(uint64,uint64,byte[32],byte[])void',
           at(oracles, 0),
         )
       }
@@ -224,7 +224,7 @@ describe('04 multiple actors and campaigns', () => {
       0,
       2n * MICRO_ALGOS_PER_ALGO,
       txid,
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       oracleA,
     )
 

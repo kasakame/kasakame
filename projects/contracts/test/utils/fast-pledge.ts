@@ -306,7 +306,7 @@ export async function fastSpend(
   stack: ContractStack,
   appId: bigint,
   backer: string,
-  method: 'cancelPledge(uint64,uint64,byte[],byte[])void' | 'refund(uint64,uint64,byte[],byte[])void',
+  method: 'cancelPledge(uint64,uint64,byte[32],byte[])void' | 'refund(uint64,uint64,byte[32],byte[])void',
   tree: FastTree,
   k: number,
   amount: bigint,
@@ -367,7 +367,7 @@ export async function fastVaultSpend(
   const composer = stack.algorand.send.newGroup()
   composer.addAppCallMethodCall({
     appId: stack.vault.appId,
-    method: ABIMethod.fromSignature('refund(uint64,uint64,uint64,byte[],byte[])void'),
+    method: ABIMethod.fromSignature('refund(uint64,uint64,uint64,byte[32],byte[])void'),
     args: [appId, BigInt(k), amount, Buffer.from(txid, 'hex'), tree.pathBlob(k)],
     sender: backer,
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],

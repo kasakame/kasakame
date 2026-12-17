@@ -1,6 +1,6 @@
 # Limits, sizes, storage, and fees
 
-Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-16; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
+Canonical reference for Algorand/AVM limits, contract input bounds, compiled footprints, MBR, and transaction fees. Constants live in [`projects/constants/src/index.ts`](../projects/constants/src/index.ts). Footprint values reflect `npm run build` bytecode (`.arc56.json`) as of 2026-12-17; update this page in the same PR whenever a contract change alters size, storage, group shape, or fees.
 
 ## Hard AVM / Algorand limits
 
@@ -45,6 +45,7 @@ Enforced at contract method boundaries (decided in [#207](https://github.com/kas
 | Start time (`startsAt`) | `0` (immediate) or future up to 90 days out | `Campaign.create` | Optional scheduled launch; caps pre-launch lifetime |
 | Deadline | 1 day to 180 days after effective start | `Campaign.create` | 1-day review window (blocks flash settle/delete); 180-day cap from start bounds vault-box lifetime with the 730-day refund window |
 | Pledge | 100,000 µA to 10¹⁶ µA | `Campaign.pledge` | ~3× box MBR and 100× min fee; blocks 1 µA dust while keeping micro-pledges refundable |
+| Pledge TxID (`txid`) | Fixed 32 bytes | ABI `byte[32]` on `Campaign.cancelPledge`, `Campaign.refund`, `ClaimsVault.refund` | Pledge payment TxID committed in the leaf; malformed lengths reject at the ABI boundary |
 | `raised` / `paidIn` | Explicit uint64 overflow guard | `Campaign.pledge`, `Vault.credit` | Safety bound with no lower cumulative cap (cheaper to grief than uint64 overflow; #208) |
 | Refund window | 30 days to 10 years | `Vault.create`, `Registry.create` | Prevents 1-second windows and `settledAt + refundWindow` overflow |
 | Registration deposit | Exactly 18,900 µA | `Registry.register` | Covers Registry registration box MBR |
@@ -57,11 +58,11 @@ Measured from `smart_contracts/artifacts/*/*.arc56.json` (`byteCode.approval` + 
 
 | Contract | Approval | Clear | Total | Extra pages | Page capacity | Headroom to next page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Campaign | 2,037 B | 4 B | 2,041 B | 0 (1 page) | 2,048 B | 7 B |
-| ClaimsVault | 2,039 B | 4 B | 2,043 B | 0 (1 page) | 2,048 B | 5 B |
+| Campaign | 2,016 B | 4 B | 2,020 B | 0 (1 page) | 2,048 B | 28 B |
+| ClaimsVault | 2,024 B | 4 B | 2,028 B | 0 (1 page) | 2,048 B | 20 B |
 | Registry | 961 B | 4 B | 965 B | 0 (1 page) | 2,048 B | 1,083 B |
 
-All three programs fit within the base 2,048 B page; `Campaign` has 7 B and `ClaimsVault` 5 B of headroom.
+All three programs fit within the base 2,048 B page; `Campaign` has 28 B and `ClaimsVault` 20 B of headroom.
 
 ## Current app MBR and storage
 
