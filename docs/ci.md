@@ -57,7 +57,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 | `dependency-review` | PR + `dependencies` | — | Fails on high-severity runtime vulnerabilities |
 | `compile-contracts` | `contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants \|\| packaging \|\| ci_support` | Node, AlgoKit | `npm run build`, `test:size`, `test:pack`; uploads `contracts-artifacts` |
 | `check-contracts` | `contracts \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Pure Node (no build): format, lint, types, offline `test:coverage` |
-| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| utils_core \|\| constants \|\| packaging \|\| ci_support` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
+| `build-sdk` | `sdk_chain \|\| contracts_chain \|\| contracts_deploy \|\| utils_core \|\| constants \|\| packaging \|\| ci_support` | Node | Downloads `contracts-artifacts` if built (`SDK_SPECS=local`), runs `build` + `test:pack`; uploads `sdk-generated` + `sdk-dist` |
 | `check-sdk` | `contracts \|\| sdk \|\| utils_core \|\| constants \|\| workspace \|\| ci_support` | Node | Consumes `sdk-generated` (or runs codegen); format, lint, types, `spec:check`, `test:coverage`, and vector drift check |
 | `check-frontend` | `contracts \|\| sdk \|\| constants \|\| frontend \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `vite build` |
 | `check-cli` | `contracts \|\| sdk \|\| constants \|\| cli \|\| workspace \|\| packaging \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist`; checks, coverage, `build`, `test:pack` |

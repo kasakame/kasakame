@@ -1,5 +1,6 @@
 import type * as AlgokitUtils from '@algorandfoundation/algokit-utils'
 import { PLATFORM_STORAGE_RESERVE_MICRO_ALGOS } from '@kasakame/constants'
+import { specProgramHash } from '@kasakame/utils'
 import algosdk from 'algosdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deploy } from './claimsvault'
@@ -57,12 +58,14 @@ interface CompiledSpec {
   byteCode: { approval: string; clear: string }
 }
 
-function compiledSpec(name: string): CompiledSpec {
-  return { name, byteCode: { approval: 'AAEC', clear: 'AQ==' } }
+function compiledSpec(name: string, approval = 'AAEC', clear = 'AQ=='): CompiledSpec {
+  return { name, byteCode: { approval, clear } }
 }
 
 const REGISTRY_SPEC = compiledSpec('Registry')
-const VAULT_SPEC = compiledSpec('ClaimsVault')
+const CAMPAIGN_SPEC = compiledSpec('Campaign')
+// Distinct bytecode makes the Campaign and ClaimsVault hashes differ in preflight tests.
+const VAULT_SPEC = compiledSpec('ClaimsVault', 'AwQF', 'Bgc=')
 
 const ENV_KEYS = ['ALGOD_SERVER', 'REGISTRY_APP_ID', 'SWEEP_TARGET', 'REFUND_WINDOW_SECONDS'] as const
 
@@ -81,18 +84,31 @@ function firstCallOrder(mock: { mock: { invocationCallOrder: readonly number[] }
 }
 
 function registryState(
-  overrides: { vault?: bigint; sweepTarget?: Uint8Array; refundWindow?: bigint; includeSweep?: boolean } = {},
+  overrides: {
+    vault?: bigint
+    sweepTarget?: Uint8Array
+    refundWindow?: bigint
+    includeSweep?: boolean
+    includeCampaignHash?: boolean
+    campaignProgramHash?: Uint8Array
+    vaultProgramHash?: Uint8Array
+  } = {},
 ): Record<string, { value?: unknown; valueRaw?: Uint8Array }> {
   const {
     vault = 0n,
     sweepTarget = algosdk.decodeAddress(DEPLOYER_ADDRESS).publicKey,
     refundWindow = DEFAULT_REFUND_WINDOW_SECONDS,
     includeSweep = true,
+    includeCampaignHash = true,
+    campaignProgramHash = specProgramHash(CAMPAIGN_SPEC, 'Campaign.arc56.json'),
+    vaultProgramHash = specProgramHash(VAULT_SPEC, 'ClaimsVault.arc56.json'),
   } = overrides
   return {
     vault: { value: vault },
     ...(includeSweep ? { expectedSweepTarget: { valueRaw: sweepTarget } } : {}),
     expectedRefundWindow: { value: refundWindow },
+    ...(includeCampaignHash ? { campaignProgramHash: { valueRaw: campaignProgramHash } } : {}),
+    vaultProgramHash: { valueRaw: vaultProgramHash },
   }
 }
 
@@ -101,6 +117,7 @@ beforeEach(() => {
   for (const key of ENV_KEYS) vi.stubEnv(key, undefined)
   vi.stubEnv('REGISTRY_APP_ID', REGISTRY_ID.toString())
   mocks.readFileSync.mockImplementation((file) => {
+    if (file.endsWith('campaign/Campaign.arc56.json')) return JSON.stringify(CAMPAIGN_SPEC)
     if (file.endsWith('claimsvault/ClaimsVault.arc56.json')) return JSON.stringify(VAULT_SPEC)
     if (file.endsWith('registry/Registry.arc56.json')) return JSON.stringify(REGISTRY_SPEC)
     throw new Error(`unexpected read: ${file}`)
@@ -206,6 +223,40 @@ describe('deploy ClaimsVault', () => {
     mocks.getGlobalState.mockResolvedValue(registryState({ refundWindow: 1n }))
 
     await expect(deploy()).rejects.toThrow('different refund window')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a different Campaign program hash', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ campaignProgramHash: new Uint8Array(32).fill(1) }))
+
+    await expect(deploy()).rejects.toThrow('different Campaign program hash')
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.bindVault).not.toHaveBeenCalled()
+    expect(mocks.payment).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a different ClaimsVault program hash', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ vaultProgramHash: new Uint8Array(32).fill(2) }))
+
+    await expect(deploy()).rejects.toThrow('different ClaimsVault program hash')
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.bindVault).not.toHaveBeenCalled()
+    expect(mocks.payment).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a missing Campaign program hash', async () => {
+    mocks.getGlobalState.mockResolvedValue(registryState({ includeCampaignHash: false }))
+
+    await expect(deploy()).rejects.toThrow('different Campaign program hash')
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Registry with a malformed ClaimsVault program hash', async () => {
+    const state = registryState()
+    state.vaultProgramHash = { value: 0n }
+    mocks.getGlobalState.mockResolvedValue(state)
+
+    await expect(deploy()).rejects.toThrow('different ClaimsVault program hash')
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
