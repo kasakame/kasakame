@@ -31,7 +31,6 @@ const FALLBACK_CODES: readonly string[] = [
   'bad-frontier-length',
   'bad-path-length',
   'bad-root-length',
-  'bad-txid-length',
   'box-must-have-value',
   'campaign-has-not-started-yet',
   'campaign-is-not-failed',

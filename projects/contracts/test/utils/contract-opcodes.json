@@ -14,15 +14,15 @@
     "feeMicroAlgos": "4000"
   },
   "campaign-cancel": {
-    "budgets": [874],
-    "total": 874,
+    "budgets": [864],
+    "total": 864,
     "takes": 1,
     "appCalls": 2,
     "feeMicroAlgos": "5000"
   },
   "campaign-refund": {
-    "budgets": [877],
-    "total": 877,
+    "budgets": [867],
+    "total": 867,
     "takes": 1,
     "appCalls": 2,
     "feeMicroAlgos": "5000"
@@ -35,8 +35,8 @@
     "feeMicroAlgos": "5000"
   },
   "vault-refund": {
-    "budgets": [545],
-    "total": 545,
+    "budgets": [534],
+    "total": 534,
     "takes": 1,
     "appCalls": 1,
     "feeMicroAlgos": "4000"

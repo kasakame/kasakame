@@ -66,6 +66,9 @@ const VAULT_CREDIT_AMOUNT_ARG = 2
 // `Z`, the consumed-leaf marker and the empty-tree root.
 const ZERO_ROOT = op.bzero(Uint64(HASH_BYTES))
 
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- TxIDs are fixed 32-byte values.
+type TxId = bytes<32>
+
 // ARC-4 selectors for the ClaimsVault inner calls this contract makes, computed from the emitted ARC-56 (see claimsvault/contract.algo.ts; synced by the integration tests).
 const VAULT_PAY_BACK_SELECTOR = Bytes.fromHex('b0e0eedf') // payBack(uint64,address,uint64)void
 const VAULT_PAY_CLAIM_SELECTOR = Bytes.fromHex('f8c4e0cb') // payClaim(uint64)void
@@ -241,7 +244,7 @@ export class Campaign extends Contract {
    * @param path The auth path as one blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
    */
   @abimethod()
-  cancelPledge(k: uint64, amount: uint64, txid: bytes, path: bytes): void {
+  cancelPledge(k: uint64, amount: uint64, txid: TxId, path: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Global.latestTimestamp < this.deadline.value, 'pledging is closed')
     assert(this.status.value === STATUS_OPEN, 'campaign is not open')
@@ -266,7 +269,7 @@ export class Campaign extends Contract {
    * @param path The auth path as one blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
    */
   @abimethod()
-  refund(k: uint64, amount: uint64, txid: bytes, path: bytes): void {
+  refund(k: uint64, amount: uint64, txid: TxId, path: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(Global.latestTimestamp >= this.deadline.value, 'deadline has not passed')
     assert(this.raised.value < this.goal.value, 'goal was reached, no refunds')
@@ -398,9 +401,8 @@ export class Campaign extends Contract {
    * @param txid The pledge payment's transaction ID, committed in the leaf at pledge time.
    * @param path The auth path as one blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
    */
-  private spendLeaf(k: uint64, amount: uint64, txid: bytes, path: bytes): void {
+  private spendLeaf(k: uint64, amount: uint64, txid: TxId, path: bytes): void {
     assert(amount > Uint64(0), 'amount must be greater than zero')
-    assert(txid.length === Uint64(HASH_BYTES), 'bad txid length')
     const n = this.n.value
     assert(k < n, 'unknown position')
 

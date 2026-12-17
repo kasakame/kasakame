@@ -69,7 +69,7 @@ The highest peak is always the left child of every combine, matching the natural
 
 ## 5. Nullification (refund)
 
-A spend proof carries `(k, amount, paymentTxId, path)`. The contract:
+A spend proof carries `(k, amount, paymentTxId, path)`, with `paymentTxId` a fixed 32-byte ABI value (`byte[32]`), so malformed lengths reject before the method body. The contract:
 
 1. Recomputes `leaf_k = H(0x01 ‖ Txn.sender ‖ amount ‖ paymentTxId)`.
 2. Reconstructs the root from `leaf_k` along `path` and asserts equality with `storedRoot`.

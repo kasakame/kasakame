@@ -90,7 +90,7 @@ describe('06 many actors and campaigns', () => {
           leaf,
           1n * MICRO_ALGOS_PER_ALGO,
           at(at(txids, 0), leaf),
-          'refund(uint64,uint64,byte[],byte[])void',
+          'refund(uint64,uint64,byte[32],byte[])void',
           at(campaigns, 0).oracle,
         )
       }

@@ -744,10 +744,6 @@ exports:
           "bad-root-length"
         ],
         [
-          "bad txid length",
-          "bad-txid-length"
-        ],
-        [
           "n above maximum",
           "n-above-maximum"
         ],

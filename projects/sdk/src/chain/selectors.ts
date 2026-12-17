@@ -19,17 +19,17 @@ export function selectorOf(args: Uint8Array[] | undefined): string | undefined {
 /** Campaign `pledge(pay,byte[])void` selector. */
 export const SELECTOR_PLEDGE = 'a4030bd2'
 
-/** Campaign `cancelPledge(uint64,uint64,byte[],byte[])void` selector. */
-export const SELECTOR_CANCEL = '457e292e'
+/** Campaign `cancelPledge(uint64,uint64,byte[32],byte[])void` selector. */
+export const SELECTOR_CANCEL = '75eeee52'
 
-/** Campaign `refund(uint64,uint64,byte[],byte[])void` selector. */
-export const SELECTOR_REFUND = '4b1a1d96'
+/** Campaign `refund(uint64,uint64,byte[32],byte[])void` selector. */
+export const SELECTOR_REFUND = 'c5254a4a'
 
 /** Campaign `claim()void` selector. */
 export const SELECTOR_CAMPAIGN_CLAIM = 'f1577726'
 
-/** ClaimsVault `refund(uint64,uint64,uint64,byte[],byte[])void` selector. */
-export const SELECTOR_VAULT_REFUND = '0fe03dd2'
+/** ClaimsVault `refund(uint64,uint64,uint64,byte[32],byte[])void` selector. */
+export const SELECTOR_VAULT_REFUND = '283adcab'
 
 /** ClaimsVault `payClaim(uint64)void` selector. */
 export const SELECTOR_VAULT_PAY_CLAIM = 'f8c4e0cb'

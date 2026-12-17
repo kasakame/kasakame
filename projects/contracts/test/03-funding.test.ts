@@ -99,7 +99,7 @@ describe('03 funding outcomes', () => {
         0,
         3n * MICRO_ALGOS_PER_ALGO,
         txA,
-        'refund(uint64,uint64,byte[],byte[])void',
+        'refund(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
       expect((await campaignState(campaign.appClient)).raised).toStrictEqual(3n * MICRO_ALGOS_PER_ALGO)
@@ -223,7 +223,7 @@ describe('03 funding outcomes', () => {
       0,
       2n * MICRO_ALGOS_PER_ALGO,
       txA,
-      'refund(uint64,uint64,byte[],byte[])void',
+      'refund(uint64,uint64,byte[32],byte[])void',
       oracle,
     )
     await deleteCampaign(stack, campaign.appId, creator.addr.toString())
@@ -286,7 +286,7 @@ describe('03 funding outcomes', () => {
       stack.vault.appId,
       () =>
         stack.vault.client.send.call({
-          method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+          method: 'refund(uint64,uint64,uint64,byte[32],byte[])void',
           args: [campaign.appId, 0n, 2n * MICRO_ALGOS_PER_ALGO, Buffer.from(txid, 'hex'), blob],
           sender: backer.addr,
           boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
@@ -333,7 +333,7 @@ describe('03 funding outcomes', () => {
       campaign.appId,
       () =>
         campaign.appClient.send.call({
-          method: 'refund(uint64,uint64,byte[],byte[])void',
+          method: 'refund(uint64,uint64,byte[32],byte[])void',
           args: [0n, 2n * MICRO_ALGOS_PER_ALGO, Buffer.from(txid, 'hex'), blob],
           sender: backer.addr,
           appReferences: [stack.vault.appId],
@@ -432,7 +432,7 @@ describe('03 funding outcomes', () => {
         stack.vault.appId,
         () =>
           stack.vault.client.send.call({
-            method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+            method: 'refund(uint64,uint64,uint64,byte[32],byte[])void',
             args: [campaign.appId, 1n, 3n * MICRO_ALGOS_PER_ALGO, Buffer.from(txB, 'hex'), blobB],
             sender: backerB.addr,
             boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
@@ -480,7 +480,7 @@ describe('03 funding outcomes', () => {
         0,
         2n * MICRO_ALGOS_PER_ALGO,
         txA,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
       await spendCampaign(
@@ -491,7 +491,7 @@ describe('03 funding outcomes', () => {
         1,
         MICRO_ALGOS_PER_ALGO,
         txB,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
 
@@ -539,7 +539,7 @@ describe('03 funding outcomes', () => {
         0,
         2n * MICRO_ALGOS_PER_ALGO,
         txid,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
       await advanceTime(fixture, SECONDS_PER_DAY)

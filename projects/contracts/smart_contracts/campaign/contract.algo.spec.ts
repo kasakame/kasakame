@@ -855,7 +855,7 @@ describe('Campaign', () => {
       const contract = createCampaign()
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       expect(() => {
-        contract.cancelPledge(0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        contract.cancelPledge(0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
       }).toThrow('pledging is closed')
     })
 
@@ -863,7 +863,7 @@ describe('Campaign', () => {
       const contract = createCampaign()
       contract.status.value = STATUS_FAILED
       expect(() => {
-        contract.cancelPledge(0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        contract.cancelPledge(0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
       }).toThrow('campaign is not open')
     })
 
@@ -882,7 +882,7 @@ describe('Campaign', () => {
       const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('proof does not match root')
       })
       expect(contract.raised.value).toStrictEqual(2_000_000)
@@ -899,7 +899,7 @@ describe('Campaign', () => {
       const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
       expect(contract.raised.value).toStrictEqual(2_000_000)
@@ -914,7 +914,7 @@ describe('Campaign', () => {
       const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
       expect(contract.raised.value).toStrictEqual(1_000_000)
@@ -965,7 +965,7 @@ describe('Campaign', () => {
       const blob = oracle.pathBlob(0)
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backerA })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex')), Bytes(blob))
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txidA, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('cancel would drop below goal in the final day')
       })
       expect(contract.raised.value).toStrictEqual(2_000_000)
@@ -980,27 +980,27 @@ describe('Campaign', () => {
 
       scope().execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 0, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+          contract.cancelPledge(0, 0, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('amount must be greater than zero')
       })
       scope().execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.alloc(16)), Bytes(blob))
-        }).toThrow('bad txid length')
-      })
-      scope().execute(() => {
-        expect(() => {
-          contract.cancelPledge(7, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+          contract.cancelPledge(7, 1_000_000, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
         }).toThrow('unknown position')
       })
       scope().execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(Buffer.alloc(31)))
+          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(Buffer.alloc(31)))
         }).toThrow('bad path length')
       })
       scope().execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1_000_000, Bytes(Buffer.from(txid, 'hex')), Bytes(Buffer.alloc((MAX_PATH_ELEMENTS + 1) * 32)))
+          contract.cancelPledge(
+            0,
+            1_000_000,
+            Bytes(Buffer.from(txid, 'hex'), { length: 32 }),
+            Bytes(Buffer.alloc((MAX_PATH_ELEMENTS + 1) * 32)),
+          )
         }).toThrow('bad path length')
       })
     })
@@ -1010,7 +1010,7 @@ describe('Campaign', () => {
     test('rejects a refund before the deadline', () => {
       const contract = createCampaign()
       expect(() => {
-        contract.refund(0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        contract.refund(0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
       }).toThrow('deadline has not passed')
     })
 
@@ -1019,7 +1019,7 @@ describe('Campaign', () => {
       contract.raised.value = Uint64(MIN_GOAL_MICRO_ALGOS)
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       expect(() => {
-        contract.refund(0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        contract.refund(0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
       }).toThrow('goal was reached, no refunds')
     })
 
@@ -1028,7 +1028,7 @@ describe('Campaign', () => {
       contract.status.value = STATUS_CLAIMED
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
       expect(() => {
-        contract.refund(0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+        contract.refund(0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
       }).toThrow('campaign is not refundable')
     })
 
@@ -1069,7 +1069,7 @@ describe('Campaign', () => {
       ...bulkPath.lower.map((s) => Buffer.from(s, 'hex')),
     ])
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
-      contract.refund(0, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+      contract.refund(0, amount, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
     })
 
     // The offline emulator does not enforce the 700-op base budget; the SDK's zero-headroom bound funds 15 takes, so the contract requests 14 (plus payBack and payment = 16).
@@ -1394,7 +1394,7 @@ describe('Campaign', () => {
       }).toThrow('campaign is not open')
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, GOAL, Bytes(Buffer.alloc(32)), Bytes())
+          contract.cancelPledge(0, GOAL, Bytes(Buffer.alloc(32), { length: 32 }), Bytes())
         }).toThrow('campaign is not open')
       })
       ctx.ledger.patchGlobalData({ latestTimestamp: DEADLINE })
@@ -1437,7 +1437,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ callerApplicationId: 42 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          contract.cancelPledge(0, 1, Bytes(Buffer.alloc(32)), Bytes())
+          contract.cancelPledge(0, 1, Bytes(Buffer.alloc(32), { length: 32 }), Bytes())
         }).toThrow('must be called from the top level')
       })
     })
@@ -1447,7 +1447,7 @@ describe('Campaign', () => {
       ctx.ledger.patchGlobalData({ callerApplicationId: 42 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          contract.refund(0, 1, Bytes(Buffer.alloc(32)), Bytes())
+          contract.refund(0, 1, Bytes(Buffer.alloc(32), { length: 32 }), Bytes())
         }).toThrow('must be called from the top level')
       })
     })
@@ -1502,9 +1502,9 @@ describe('Campaign', () => {
     const blob = oracle.pathBlob(k)
     ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: contract, sender: backer })]).execute(() => {
       if (method === 'cancelPledge') {
-        contract.cancelPledge(k, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+        contract.cancelPledge(k, amount, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
       } else {
-        contract.refund(k, amount, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+        contract.refund(k, amount, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
       }
     })
     const expected = oracle.spend(k, BigInt(amount))
