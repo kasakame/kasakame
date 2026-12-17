@@ -24,16 +24,16 @@ import { configureSdk } from '@kasakame/sdk'
 // Named network preset ('testnet' | 'localnet' | 'mainnet'):
 configureSdk({
   network: 'testnet',
-  registryAppId: 778736539n,
-  vaultAppId: 778736545n,
+  registryAppId: 781649237n,
+  vaultAppId: 781649248n,
 })
 
 // Or custom algod + indexer endpoints:
 configureSdk({
   algod: { server: 'https://testnet-api.algonode.cloud', port: 443, token: '' },
   indexer: { server: 'https://testnet-idx.algonode.cloud', port: 443, token: '' },
-  registryAppId: 778736539n,
-  vaultAppId: 778736545n,
+  registryAppId: 781649237n,
+  vaultAppId: 781649248n,
 })
 ```
 
