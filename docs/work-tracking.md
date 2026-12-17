@@ -79,6 +79,12 @@ Link one issue per PR using `gh issue develop <N> --name type/N-slug --checkout`
 gh issue view <number> --repo kasakame/kasakame --json issueType,parent,projectItems
 ```
 
+### Slicing and sizing
+
+- **One concern per issue and PR:** group work by shared behavior, subsystem, or invariant rather than by package or audit pass alone. Structural moves, docs/process updates, and behavior changes stay on separate branches.
+- **Reviewable size:** aim for roughly 50–400 added lines of hand-written code and tests per PR (excluding lockfiles, generated artifacts, and pure file moves). For larger features or review follow-ups, propose the issue split upfront before creating tickets. A few genuinely tiny, low-risk, same-package fixes may share one ticket only when the combined PR stays small and easy to review.
+- **Release-first and source compatibility:** follow the package order in [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph). Prefer additive upstream changes; when a breaking upstream change requires direct-dependent source updates so the affected local chain stays buildable and tested, include only the minimal compatibility updates in that PR and leave downstream feature work for a follow-up PR after the upstream release and consumer bump. Use small focused or stacked issues and PRs for compatibility and release sequencing.
+
 ## Maintenance
 
 - Promote a ticket to an epic when it splits into independent deliverables, moving remaining work into child tickets.

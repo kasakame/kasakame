@@ -4,7 +4,7 @@ Disclosed reference for [`kasakame-workflow`](SKILL.md).
 
 ## Create an issue
 
-Always use `create-issue.ts` (never raw `gh issue create`). It sets the type, parent, native fields, and Project #1 membership, then verifies the result:
+Before creating tickets for a large feature, audit, or review follow-up, slice the work by concern into focused issues ([`docs/work-tracking.md#slicing-and-sizing`](../../../docs/work-tracking.md#slicing-and-sizing)) and propose the breakdown upfront. Always use `create-issue.ts` (never raw `gh issue create`). It sets the type, parent, native fields, and Project #1 membership, then verifies the result:
 
 ```bash
 node projects/utils/work-tracking/create-issue.ts \
