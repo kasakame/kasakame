@@ -55,7 +55,7 @@ gh issue develop <N> --repo kasakame/kasakame --base main --name <type>/<N>-<slu
 - **PR title:** `<type>(<scope>): <summary>` (or `<type>: <summary>` across areas), at most 72 characters.
 - **PR body:** fill `.github/pull_request_template.md` (`Summary`, `Changes`, `Testing`, `Checklist`, `Related issue`). Link `#N` (add `Closes #N` only if the branch was not linked via `gh issue develop`). Write file links as full GitHub URLs with the path as anchor text.
 - One issue per PR; wait for explicit approval before committing, pushing, or merging.
-- **One concern per branch:** structural moves, process/docs changes, and behavior changes do not share a branch.
+- **Slicing, sizing, and release-first:** default to one concern per issue and PR (~50–400 added lines of hand-written code and tests, excluding lockfiles, generated files, and pure moves); propose the split upfront for larger features or review follow-ups. Structural moves, process/docs changes, and behavior changes stay on separate branches. Downstream feature PRs consume published upstream packages; upstream breaking changes include only minimal direct-dependent compatibility updates ([`docs/work-tracking.md#slicing-and-sizing`](../../../docs/work-tracking.md#slicing-and-sizing)).
 
 ## Local gate
 

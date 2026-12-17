@@ -90,7 +90,7 @@ All four manual (`workflow_dispatch`) workflows ship from `refs/heads/main` usin
 - **Job bounds:** every `prep`, `smoke`, and `publish` job sets `timeout-minutes` (prep/smoke 15, publish 20), so a stuck install or registry poll cannot hang a release; SDK LocalNet `integration` keeps 45 and the contracts GitHub release 10.
 - **Artifact integrity:** `prep` packs and verifies the tarball (`verify-tarball.ts` reads `package/package.json` from the packed artifact), uploads it, `smoke` installs that exact tarball in a clean consumer (`pack-smoke.ts`), and `publish` ships the same bytes via `publish.ts --tarball <path> --ignore-scripts` (which runs `npm publish <tarball> --provenance`) then polls npm for up to 10 minutes; `verify-published.ts` succeeds only when `npm view` prints the exact version, so an empty or mismatched result never confirms a publish.
 - **OIDC trusted publishing:** configure each package on npmjs.com (**Settings → Trusted Publisher**: owner `kasakame`, repo `kasakame`, matching workflow file, no environment, **Allow npm publish** enabled; **Allow npm dist-tag** off; Publishing access set to require 2FA and disallow tokens). Unused trusted-publisher configs expire after 2 days.
-- **Release order:** `@kasakame/contracts` → `@kasakame/constants` → `@kasakame/sdk` → consumer bump PR (`cli` + `frontend`) → `@kasakame/cli`. Frontend and backend deploy outside npm.
+- **Release order:** follows [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph); frontend and backend deploy outside npm.
 
 | Workflow | Package / outputs | Extra gates & notes |
 | --- | --- | --- |
