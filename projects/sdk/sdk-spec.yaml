@@ -1512,7 +1512,7 @@ exports:
     tags: []
   - name: SPECS_VERSION
     kind: const
-    signature: export const SPECS_VERSION = "0.3.0"
+    signature: export const SPECS_VERSION = "0.4.0"
     summary: Contracts package version these clients were generated from.
     tags: []
   - name: SpendEvent
