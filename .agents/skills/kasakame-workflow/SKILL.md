@@ -27,15 +27,14 @@ Use `git-workflow` for generic git/PR steps. This skill holds KasaKame project I
 
 ## Issue hierarchy
 
-`Component → Epic → Ticket (Task | Bug | Feature)`. Every ticket sits under an epic; every epic sits under a component.
+`Component → Epic → Ticket (Task | Bug | Feature)`. Every ticket sits under an epic; every epic sits under a component. Choose the owning Component by the repo area the PR edits, then pick or create a focused epic under it (see [`issues.md`](issues.md)).
 
 | Component | Issue | Component | Issue |
 | --- | --- | --- | --- |
 | contracts | #37 | backend | #41 |
 | frontend | #38 | ci | #42 |
 | sdk | #39 | infra | #43 |
-| cli | #40 | docs | #44 |
-| | | maintenance | #45 |
+| cli | #40 | maintenance | #45 |
 
 Update project status to `In Progress` when work starts and `Done` after merge:
 
