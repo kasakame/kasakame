@@ -276,6 +276,34 @@ describe('mnemonicSession', () => {
     await expect(mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, 'ADDRESS')).rejects.toThrow('Invalid address: ADDRESS')
   })
 
+  it('zeroes the BIP-39 seed after deriving the root key', async () => {
+    const original = fromSeedMock.getMockImplementation()
+    assert(original !== undefined)
+    let seed: Buffer | undefined
+    fromSeedMock.mockImplementationOnce((input: Buffer) => {
+      seed = input
+      return original(input)
+    })
+
+    const { wallet, close } = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)
+    expect(wallet.address).toBe(UNIVERSAL_ADDRESS)
+    assert(seed !== undefined)
+    expect(isZeroed(seed)).toBe(true)
+    await close()
+  })
+
+  it('zeroes the BIP-39 seed when deriving the root key fails', async () => {
+    let seed: Buffer | undefined
+    fromSeedMock.mockImplementationOnce((input: Buffer) => {
+      seed = input
+      throw new Error('root key failed')
+    })
+
+    await expect(mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)).rejects.toThrow('root key failed')
+    assert(seed !== undefined)
+    expect(isZeroed(seed)).toBe(true)
+  })
+
   it('derives and signs for the ARC-52 reference vector', async () => {
     const { wallet, close } = await mnemonicSession(undefined, { KASAKAME_MNEMONIC: UNIVERSAL_WORDS }, UNIVERSAL_ADDRESS)
     const rootKey = lastRootKey()
