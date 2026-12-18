@@ -1,3 +1,4 @@
+import type { IWalletConnectSession } from '@perawallet/walletconnect'
 import qrcode from 'qrcode-terminal'
 import { resolveBridge } from './bridge.js'
 import { ALGORAND_CHAIN_ID, createConnector, createSigner, describeSession, withTimeout } from './client.js'
@@ -6,6 +7,15 @@ import type { LoginResult, WalletConnectOptions, WalletConnection, WalletSession
 
 const APPROVAL_TIMEOUT_MS = 300_000
 const KILL_TIMEOUT_MS = 10_000
+
+function describeStoredSession(session: IWalletConnectSession | null): WalletSessionInfo | undefined {
+  if (!session?.connected) return undefined
+  try {
+    return describeSession(session)
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * Open the stored wallet session as the SDK's `WalletSession`.
@@ -45,7 +55,10 @@ export async function openWalletConnection(options: WalletConnectOptions = {}): 
  */
 export async function login(options: WalletConnectOptions = {}): Promise<LoginResult> {
   const bridge = await resolveBridge(options)
-  const client = createConnector(bridge, new FileSessionStorage(resolveSessionStoragePath(options.storagePath)))
+  const storage = new FileSessionStorage(resolveSessionStoragePath(options.storagePath))
+  // Clear an unusable stored session before creating the connector so WalletConnect starts a fresh pairing.
+  if (describeStoredSession(storage.getSession()) === undefined) storage.removeSession()
+  const client = createConnector(bridge, storage)
   try {
     if (client.connected) {
       return { session: describeSession(client.session), reused: true }
@@ -91,13 +104,7 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
  * @returns The stored session, or undefined when none is stored.
  */
 export function whoami(options: Pick<WalletConnectOptions, 'storagePath'> = {}): WalletSessionInfo | undefined {
-  const session = new FileSessionStorage(resolveSessionStoragePath(options.storagePath)).getSession()
-  if (!session?.connected) return undefined
-  try {
-    return describeSession(session)
-  } catch {
-    return undefined
-  }
+  return describeStoredSession(new FileSessionStorage(resolveSessionStoragePath(options.storagePath)).getSession())
 }
 
 /**
