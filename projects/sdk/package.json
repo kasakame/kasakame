@@ -1,6 +1,6 @@
 {
   "name": "@kasakame/sdk",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": {
     "name": "Alessio Di Domenico",
     "email": "alessio.661@hotmail.it"
@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "@algorandfoundation/algokit-utils": "^9.0.0",
-    "@kasakame/constants": "^0.2.0",
+    "@kasakame/constants": "^0.4.0",
     "@noble/hashes": "^2.4.0",
     "algosdk": "^3.9.0"
   },

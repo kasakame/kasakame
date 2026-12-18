@@ -4,6 +4,8 @@ export declare const MICRO_ALGOS_PER_ALGO = 1000000n;
 export declare const MAX_UINT64 = 18446744073709551615n;
 /** Maximum claim-tree positions: 2^19 - 1. */
 export declare const MAX_TREE_SIZE = 524287n;
+/** Maximum spend auth path length in 32-byte hash elements: 2 × (19 − 1) at `MAX_TREE_SIZE`. */
+export declare const MAX_PATH_ELEMENTS = 36;
 /** The empty-tree root and consumed-leaf marker. */
 export declare const ZERO_ROOT_HEX = "0000000000000000000000000000000000000000000000000000000000000000";
 /** Domain prefix for leaves: `H(0x01 ‖ backer ‖ amount-be64 ‖ txid)`. */
@@ -46,12 +48,12 @@ export declare const REGISTER_DEPOSIT_MICRO_ALGOS = 18900n;
 export declare const VAULT_BOX_MBR_MICRO_ALGOS = 32100n;
 /** Platform storage reserve funded to each deployed app account, in microAlgos. */
 export declare const PLATFORM_STORAGE_RESERVE_MICRO_ALGOS = 1000000n;
-/** Campaign app MBR, in microAlgos: 4 byte-slices + 8 uints + 1 extra page. */
-export declare const CAMPAIGN_APP_MBR_MICRO_ALGOS = 628000n;
+/** Campaign app MBR, in microAlgos: 4 byte-slices + 8 uints. */
+export declare const CAMPAIGN_APP_MBR_MICRO_ALGOS = 528000n;
 /** Capital a creator locks on create + register, in microAlgos: app MBR + Registry deposit. */
 export declare const CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS: bigint;
 /** Conservative create-balance floor for wallet pre-checks: locked capital plus fees, in microAlgos. */
-export declare const CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS = 660000n;
+export declare const CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS = 560000n;
 /** Minimum transaction fee, in microAlgos. */
 export declare const FEE_MICRO_ALGOS = 1000n;
 /** Conservative pledge fee for wallet pre-checks, in microAlgos: group fee plus OpUp takes. */

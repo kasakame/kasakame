@@ -19,7 +19,7 @@ import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { registrationBox } from './register.js'
-import { retryOnStaleProof, send } from './submit.js'
+import { retryOnStaleProof, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -35,16 +35,14 @@ async function buildPledgeGroup(
   session: WalletSession,
   amountMicroAlgos: bigint,
 ): Promise<{ composer: TransactionComposer; position: number; minFee: bigint; extraFee: bigint }> {
-  const { algorand, registryAppId, vaultAppId } = getSdkConfig()
-  const registry = registryAppId > 0n ? registryAppId : (await fetchVaultConfig()).registryAppId
+  const initial = getSdkConfig()
+  const registry = initial.registryAppId > 0n ? initial.registryAppId : (await fetchVaultConfig()).registryAppId
   if (registry === 0n) {
     throw SdkError.fromCode(STATE_CODES.missingRegistry, 'vault has no Registry configured', { operation: PLEDGE.name, appId })
   }
-  const minFee = await fetchMinimumFee(algorand)
-  // The manual composer resolves signers by sender address - register the wallet signer for this address first.
-  algorand.account.setSigner(session.address, session.signer)
+  const minFee = await fetchMinimumFee(initial.algorand)
   await waitForIndexerCatchUp()
-  const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
+  const tree = await loadTree(appId, initial.vaultAppId, vaultAddress(), { vaultFallback: false })
   const n = BigInt(tree.leaves.length)
   if (n >= MAX_TREE_SIZE) {
     throw SdkError.fromCode(CONTRACT_CODES.campaignReachedMaximumSize, 'campaign reached maximum size', {
@@ -52,8 +50,11 @@ async function buildPledgeGroup(
       appId,
     })
   }
-  const campaignClient = campaignClientFor(appId, session)
-  const vaultClient = vaultClientFor(session)
+  const { algorand } = getSdkConfig()
+  // The manual composer resolves signers by sender address - register the wallet signer on the post-read client first.
+  algorand.account.setSigner(session.address, session.signer)
+  const campaignClient = campaignClientFor(appId, session, algorand)
+  const vaultClient = vaultClientFor(session, algorand)
   const composer = algorand.send.newGroup()
   const opUpFee = BigInt(pledgeOpUpIterations(n)) * minFee
   const creditFee = CREDIT_EXTRA_INNERS * minFee
@@ -93,11 +94,16 @@ async function buildPledgeGroup(
  * @returns The unsigned group.
  */
 export async function pledgeGroup(appId: bigint, session: WalletSession, amountMicroAlgos: bigint): Promise<TransactionWithSigner[]> {
-  const outcome = await send(PLEDGE, () => buildPledgeGroup(appId, session, amountMicroAlgos), appId)
-  if ('error' in outcome) throw outcome.error
-  const { composer } = outcome.value
-  const { transactions } = await composer.build()
-  logWritePrepared(EVENTS.pledgePrepared, appId, transactions.length)
+  const transactions = await submit(
+    PLEDGE,
+    async () => {
+      const { composer } = await buildPledgeGroup(appId, session, amountMicroAlgos)
+      const built = await composer.build()
+      logWritePrepared(EVENTS.pledgePrepared, appId, built.transactions.length)
+      return built.transactions
+    },
+    appId,
+  )
   return withoutGroupId(transactions)
 }
 
@@ -139,13 +145,14 @@ export async function pledge(appId: bigint, session: WalletSession, amountMicroA
 export async function cancelPledge(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<WriteConfirmation> {
   const started = Date.now()
   const attempt = async (): Promise<WriteConfirmation> => {
+    const initial = getSdkConfig()
+    const minFee = await fetchMinimumFee(initial.algorand)
+    await waitForIndexerCatchUp()
+    const tree = await loadTree(appId, initial.vaultAppId, vaultAddress(), { vaultFallback: false })
     const { algorand, vaultAppId } = getSdkConfig()
     // The AppClient drops defaultSigner when sender is passed explicitly (string vs Address identity check), so register globally like pledge/delete.
     algorand.account.setSigner(session.address, session.signer)
-    const minFee = await fetchMinimumFee(algorand)
-    await waitForIndexerCatchUp()
-    const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: false })
-    const client = campaignClientFor(appId, session)
+    const client = campaignClientFor(appId, session, algorand)
     const extraFee = spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)
     logWriteAttempt(CANCEL_PLEDGE, {
       appId,

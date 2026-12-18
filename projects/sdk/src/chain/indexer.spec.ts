@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SdkError } from '../errors.js'
 import { getSdkConfig, setSdkSession } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks, fakeAlgorand, resetChainMocks } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import { waitForIndexerCatchUp, waitForIndexerCatchUpBestEffort, waitForIndexerRound } from './indexer.js'
 
 describe('indexer waiters', () => {
@@ -20,6 +21,22 @@ describe('indexer waiters', () => {
     chainMocks.algodStatus.mockResolvedValue({ lastRound: 5n })
     chainMocks.indexerHealth.mockResolvedValue({ round: 10n })
     await expect(waitForIndexerCatchUp(10_000, 250)).resolves.toBeUndefined()
+  })
+
+  it('classifies algod status failures in waitForIndexerCatchUp as SdkError', async () => {
+    chainMocks.algodStatus.mockRejectedValueOnce(new Error('fetch failed'))
+
+    const failure = await waitForIndexerCatchUp().catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'network', code: 'unreachable', message: 'fetch failed' })
+  })
+
+  it('rejects waitForIndexerCatchUp with sdk-not-configured when unconfigured', async () => {
+    resetTestSdk()
+
+    const failure = await waitForIndexerCatchUp().catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured' })
   })
 
   it('swallows a post-write catch-up failure', async () => {
@@ -53,6 +70,15 @@ describe('waitForIndexerRound', () => {
     vi.useRealTimers()
   })
 
+  it('fails fast with sdk-not-configured when the SDK is unconfigured', async () => {
+    resetTestSdk()
+
+    const failure = await waitForIndexerRound(5n).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({ type: 'validation', code: 'sdk-not-configured' })
+    expect(chainMocks.indexerHealth).not.toHaveBeenCalled()
+  })
+
   it('resolves immediately when the indexer is already past the round', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
@@ -72,6 +98,22 @@ describe('waitForIndexerRound', () => {
     })
     setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
     chainMocks.indexerHealth.mockRejectedValueOnce(Object.assign(new Error('service unavailable'), { status: 503 }))
+
+    const waiting = waitForIndexerRound(5n, 10_000, 250)
+    await vi.advanceTimersByTimeAsync(250)
+    await expect(waiting).resolves.toBeUndefined()
+
+    expect(getSdkConfig().algorand).toBe(second)
+  })
+
+  it('rotates when a health check fails with a plain request abort', async () => {
+    const first = fakeAlgorand({
+      indexer: { makeHealthCheck: () => ({ do: () => Promise.reject(new Error('Request aborted')) }) },
+    })
+    const second = fakeAlgorand({
+      indexer: { makeHealthCheck: () => ({ do: () => Promise.resolve({ round: 10n }) }) },
+    })
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
 
     const waiting = waitForIndexerRound(5n, 10_000, 250)
     await vi.advanceTimersByTimeAsync(250)

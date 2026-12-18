@@ -3,7 +3,6 @@ import { RegistryClient } from '../chain/clients.js'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { LOOKUP_CODES } from '../codes.js'
-import { classifyError, isMissingBoxFailure } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_IDS, FETCH_REGISTERED_CAMPAIGN_IDS, IS_REGISTERED } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -70,12 +69,14 @@ interface BoxScan {
 async function scanBoxIds(appId: bigint, prefixByte: number, maxIds = Number.POSITIVE_INFINITY): Promise<BoxScan> {
   const { indexer } = getSdkConfig().algorand.client
   const scan: BoxScan = { ids: new Set<bigint>(), pages: 0, boxes: 0, decoded: 0, complete: true }
+  const bounds = { pageHasMore: false, moreIds: false }
   const { stopped } = await eachPage(
     async (nextToken) => {
       let query = indexer.searchForApplicationBoxes(appId).limit(INDEXER_PAGE_LIMIT)
       if (nextToken !== undefined) query = query.nextToken(nextToken)
       const { boxes, nextToken: token } = await query.do()
       scan.pages += 1
+      bounds.pageHasMore = Boolean(token)
       return { items: boxes, nextToken: token }
     },
     (boxes) => {
@@ -83,14 +84,17 @@ async function scanBoxIds(appId: bigint, prefixByte: number, maxIds = Number.POS
       for (const box of boxes) {
         const id = decodeBoxAppId(box.name, prefixByte)
         if (id === undefined) continue
+        if (scan.ids.size >= maxIds) {
+          bounds.moreIds = true
+          continue
+        }
         scan.ids.add(id)
         scan.decoded += 1
-        if (scan.ids.size >= maxIds) return false
       }
-      return true
+      return scan.ids.size < maxIds
     },
   )
-  scan.complete = !stopped
+  scan.complete = !stopped || (!bounds.moreIds && !bounds.pageHasMore)
   return scan
 }
 
@@ -113,28 +117,21 @@ async function loadRegisteredCampaignIds(registryId: bigint, maxIds = Number.POS
  * @returns True when the Registry's registration box exists for the app; false when it does not, or when no Registry is configured.
  */
 export async function isRegistered(appId: bigint): Promise<boolean> {
-  const { algorand, registryAppId } = getSdkConfig()
   const readLog = startRead(IS_REGISTERED, { appId })
-  if (registryAppId <= 0n) {
-    readLog.success({ registered: false })
-    return false
-  }
-  const registryClient = new RegistryClient({ algorand, appId: registryAppId })
-  // A deleted campaign has no registration box; algod reports that as a 404. Treat both shapes as the single skip log below.
-  const registrant = await read({ operation: IS_REGISTERED, appId, source: 'algod' }, async () => {
-    try {
-      return await registryClient.state.box.registered.value(appId)
-    } catch (error) {
-      if (isMissingBoxFailure(classifyError(error, { operation: IS_REGISTERED.name, appId }))) return
-      throw error
+  const registered = await read({ operation: IS_REGISTERED, appId, skip: LOOKUP_CODES.vaultBoxMissing, source: 'algod' }, async () => {
+    const { algorand, registryAppId } = getSdkConfig()
+    if (registryAppId <= 0n) return false
+    const registryClient = new RegistryClient({ algorand, appId: registryAppId })
+    const registrant = await registryClient.state.box.registered.value(appId)
+    if (registrant === undefined) {
+      readLog.skip(LOOKUP_CODES.vaultBoxMissing)
+      return
     }
+    return true
   })
-  if (registrant === undefined) {
-    readLog.skip(LOOKUP_CODES.vaultBoxMissing)
-    return false
-  }
-  readLog.success({ registered: true })
-  return true
+  if (registered === undefined) return false
+  readLog.success({ registered })
+  return registered
 }
 
 /**

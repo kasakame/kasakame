@@ -52,7 +52,7 @@ When a mnemonic is configured, `--address` must be controlled by it. Clear `KASA
 
 ## Networks
 
-TestNet embeds Registry `778736539` and ClaimsVault `778736545` (override with `--registry`/`--vault`):
+TestNet embeds Registry `781649237` and ClaimsVault `781649248` (override with `--registry`/`--vault`):
 
 | Network | Endpoints | Deployment IDs |
 | --- | --- | --- |

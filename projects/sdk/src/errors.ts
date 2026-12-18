@@ -207,7 +207,8 @@ export function isMissingBoxFailure(error: SdkError): boolean {
 }
 
 const WALLET_DISMISSAL_PATTERN = /dismissed|cancell?ed by user|aborted by user|closed by user|modal_closed/iu
-const WALLET_CANCELLATION_PATTERN = /\b(?:cancelled|canceled|aborted)\b/iu
+const WALLET_CANCELLATION_PATTERN = /\b(?:cancelled|canceled)\b/iu
+const WALLET_ABORT_PATTERN = /\baborted\b/iu
 const WALLET_REQUEST_PATTERN = /\brequest\b/iu
 const BARE_WALLET_DISMISSAL_PATTERN = /^(?:cancelled|canceled)$/iu
 const WALLET_REJECTION_PATTERN = /\b(?:rejected|denied)\b/iu
@@ -393,7 +394,8 @@ function classifyWalletOrSession(text: string): ClassifiedText | undefined {
   if (
     WALLET_DISMISSAL_PATTERN.test(text) ||
     BARE_WALLET_DISMISSAL_PATTERN.test(text) ||
-    (WALLET_CANCELLATION_PATTERN.test(text) && (WALLET_CONTEXT_PATTERN.test(text) || WALLET_REQUEST_PATTERN.test(text)))
+    (WALLET_CANCELLATION_PATTERN.test(text) && (WALLET_CONTEXT_PATTERN.test(text) || WALLET_REQUEST_PATTERN.test(text))) ||
+    (WALLET_ABORT_PATTERN.test(text) && WALLET_CONTEXT_PATTERN.test(text))
   ) {
     return { type: 'wallet', code: WALLET_CODES.dismissed }
   }
@@ -486,6 +488,18 @@ function mergeOptions(error: SdkError, context: SdkErrorContext): SdkErrorOption
 }
 
 /**
+ * Extract a message from an `Error`, a plain object carrying a non-empty string `message`, or any other thrown value.
+ *
+ * @param error The caught failure.
+ * @returns The extracted message text.
+ */
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (isRecord(error) && typeof error.message === 'string' && error.message.length > 0) return error.message
+  return String(error)
+}
+
+/**
  * Classify a failure, preserving the original message.
  *
  * @param error The caught failure: a LogicError, a simulate error, or anything else.
@@ -496,10 +510,10 @@ export function classifyError(error: unknown, context: SdkErrorContext = {}): Sd
   if (error instanceof SdkError) {
     return needsContext(error, context) ? new SdkError(error.type, error.message, mergeOptions(error, context)) : error
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const led = logicDetails(error)
   const text = led?.message ?? message
-  const name = error instanceof Error ? error.name : ''
+  const name = isRecord(error) && typeof error.name === 'string' ? error.name : ''
   const classified = classifyText(text, contractErrorCodeFor(text), httpStatus(error), name)
   const txId = context.txId ?? led?.txId
   const options = classifyOptions(context, txId, led, error)

@@ -3,8 +3,8 @@ import type { SdkLogLevel } from '@kasakame/sdk'
 import { parseArgs } from 'node:util'
 import type { CliOptions, CommandName, NetworkName, SignerName } from '../options.js'
 
-const TESTNET_VAULT_APP_ID = 778736545n
-const TESTNET_REGISTRY_APP_ID = 778736539n
+const TESTNET_VAULT_APP_ID = 781649248n
+const TESTNET_REGISTRY_APP_ID = 781649237n
 
 // A transaction command takes the command plus one app id.
 const TRANSACTION_POSITIONALS = 2

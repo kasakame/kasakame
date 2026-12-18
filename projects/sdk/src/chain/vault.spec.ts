@@ -1,9 +1,9 @@
-import { VAULT_BOX_PREFIX, VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
+import { VAULT_BOX_PREFIX } from '@kasakame/constants'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import {
   VAULT_APP_ADDRESS,
   campaignBoxValueMock,
@@ -13,7 +13,15 @@ import {
   vaultGetAllMock,
   vaultRegistryMock,
 } from '../transactions/test-fixtures.js'
-import { fetchVaultBox, fetchVaultBoxOrUndefined, fetchVaultConfig, refundWindowEndsAt, vaultAddress, vaultBoxRef } from './vault.js'
+import {
+  VAULT_BOX_STATUS,
+  fetchVaultBox,
+  fetchVaultBoxOrUndefined,
+  fetchVaultConfig,
+  refundWindowEndsAt,
+  vaultAddress,
+  vaultBoxRef,
+} from './vault.js'
 
 beforeEach(() => {
   resetMocks()
@@ -39,17 +47,21 @@ describe('vault helpers', () => {
     ])
   })
 
+  it('exposes the numeric vault box status bytes', () => {
+    expect(VAULT_BOX_STATUS).toStrictEqual({ open: 1, failed: 2, claimed: 3 })
+  })
+
   it('fetchVaultBox unpacks and logs the 65-byte box', async () => {
     const debug = captureDebug()
     const box = new Uint8Array(65)
-    box[56] = 2
+    box[56] = VAULT_BOX_STATUS.failed
     campaignBoxValueMock.mockResolvedValue(box)
 
-    await expect(fetchVaultBox(9n)).resolves.toMatchObject({ status: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16) })
+    await expect(fetchVaultBox(9n)).resolves.toMatchObject({ status: VAULT_BOX_STATUS.failed })
     const event = debug.mock.calls.find(([name]) => name === 'vault.box')?.[1]
     expect(event).toMatchObject({
       appId: '9',
-      boxStatus: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16),
+      boxStatus: VAULT_BOX_STATUS.failed,
       paidIn: '0',
       paidOut: '0',
       settledAt: '0',
@@ -152,6 +164,33 @@ describe('vault helpers', () => {
       appId: 2002n,
       message: 'vault 2002 is missing sweepTarget',
     })
+  })
+
+  it('fetchVaultConfig classifies algod read failures with the vault app id', async () => {
+    setSdkLogger(loggerMock)
+    vaultGetAllMock.mockRejectedValueOnce(new Error('fetch failed'))
+
+    await expect(fetchVaultConfig()).rejects.toMatchObject({
+      type: 'network',
+      code: 'unreachable',
+      operation: 'fetchVaultConfig',
+      appId: 2002n,
+    })
+    expect(loggerMock.error).toHaveBeenCalledWith('vault.config.failed', expect.objectContaining({ appId: '2002' }))
+  })
+
+  it('fetchVaultConfig rejects asynchronously with SdkError when unconfigured', async () => {
+    resetTestSdk()
+    setSdkLogger(loggerMock)
+
+    const promise = fetchVaultConfig()
+    await expect(promise).rejects.toMatchObject({
+      type: 'validation',
+      code: 'sdk-not-configured',
+      operation: 'fetchVaultConfig',
+    })
+    const logged = loggerMock.warn.mock.calls.find(([event]) => event === 'vault.config.failed')?.[1]
+    expect(logged).toMatchObject({ error: { type: 'validation', code: 'sdk-not-configured', name: 'SdkError' } })
   })
 
   it('refundWindowEndsAt is settlement plus the configured window', () => {

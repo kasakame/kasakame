@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lastVerified": "2026-11-26",
+  "lastVerified": "2026-12-17",
   "org": "kasakame",
   "repo": "kasakame/kasakame",
   "project": {
@@ -28,7 +28,6 @@
         "backend": "IFSSO_kgDOBUS7Uw",
         "ci": "IFSSO_kgDOBUS7VA",
         "infra": "IFSSO_kgDOBUS7VQ",
-        "docs": "IFSSO_kgDOBUS7Vg",
         "maintenance": "IFSSO_kgDOBUS7Vw"
       }
     },
@@ -57,7 +56,6 @@
     "backend": 41,
     "ci": 42,
     "infra": 43,
-    "docs": 44,
     "maintenance": 45
   }
 }

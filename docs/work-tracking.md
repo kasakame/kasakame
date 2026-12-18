@@ -10,6 +10,14 @@ gh project view 1 --owner kasakame --format json --jq .readme
 
 Create an issue for any change that needs a pull request. Edit project views, fields, and descriptions directly in the project UI.
 
+### Components and parent epics
+
+`Component` is a single-select field derived from the parent epic (`Component → Epic → Ticket`). Pick the owning `Component` by the area of the repository the PR edits, then select an existing epic under that Component or create a focused epic under it:
+
+- **Product packages:** `contracts` (`projects/contracts` and protocol `projects/constants`), `sdk` (`projects/sdk`), `cli` (`projects/cli`), `frontend` (`projects/frontend`), `backend` (`projects/backend`).
+- **CI and ops:** `ci` (GitHub Actions workflows, CI scripts, release automation tooling), `infra` (hosting, domain, and live network deployments).
+- **Maintenance:** `maintenance` (`projects/utils`, linting, guides under #64, consumer dependency bumps under #65, and package release PRs under #953).
+
 ### Acceptance criteria
 
 The issue owns the behavior: one observable outcome per line, without file or test names. The PR owns the proof: its changes bullets name the files that satisfy each criterion and end with the docs updated. Decisions live on the issue; the PR links to them.
@@ -70,6 +78,12 @@ Link one issue per PR using `gh issue develop <N> --name type/N-slug --checkout`
 ```bash
 gh issue view <number> --repo kasakame/kasakame --json issueType,parent,projectItems
 ```
+
+### Slicing and sizing
+
+- **One concern per issue and PR:** group work by shared behavior, subsystem, or invariant rather than by package or audit pass alone. Structural moves, docs/process updates, and behavior changes stay on separate branches.
+- **Reviewable size:** aim for roughly 50–400 added lines of hand-written code and tests per PR (excluding lockfiles, generated artifacts, and pure file moves). For larger features or review follow-ups, propose the issue split upfront before creating tickets. A few genuinely tiny, low-risk, same-package fixes may share one ticket only when the combined PR stays small and easy to review.
+- **Release-first and source compatibility:** follow the package order in [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph). Prefer additive upstream changes; when a breaking upstream change requires direct-dependent source updates so the affected local chain stays buildable and tested, include only the minimal compatibility updates in that PR and leave downstream feature work for a follow-up PR after the upstream release and consumer bump. Use small focused or stacked issues and PRs for compatibility and release sequencing.
 
 ## Maintenance
 

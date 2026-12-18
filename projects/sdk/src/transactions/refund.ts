@@ -6,10 +6,12 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clie
 import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
-import { VAULT_BOX_STATUS_FAILED, fetchVaultBoxOrUndefined, vaultAddress, vaultBoxRef } from '../chain/vault.js'
+import { VAULT_BOX_STATUS, fetchVaultBoxOrUndefined, vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
+import { CONTRACT_CODES } from '../codes.js'
+import type { SdkError } from '../errors.js'
 import { isReroutable } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { REFUND } from '../operations.js'
@@ -17,7 +19,7 @@ import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
-import { retryOnStaleProof, send } from './submit.js'
+import { retryOnStaleProof, submit } from './submit.js'
 import { logWriteAttempt, logWriteConfirmed, logWritePrepared } from './write-log.js'
 
 /**
@@ -33,21 +35,22 @@ async function buildRefundGroup(
   session: WalletSession,
   leaf: BackerLeaf,
 ): Promise<{ composer: TransactionComposer; route: 'campaign' | 'vault'; minFee: bigint; extraFee: bigint }> {
-  const { algorand, vaultAppId } = getSdkConfig()
-  // Same signer registration as cancelPledge (see above): without it both the campaign and vault paths fail.
-  algorand.account.setSigner(session.address, session.signer)
-  const minFee = await fetchMinimumFee(algorand)
+  const initial = getSdkConfig()
+  const minFee = await fetchMinimumFee(initial.algorand)
   await waitForIndexerCatchUp()
   const box = await fetchVaultBoxOrUndefined(appId)
-  const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
-  const tree = await loadTree(appId, vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
+  const vaultRoute = box?.status === VAULT_BOX_STATUS.failed
+  const tree = await loadTree(appId, initial.vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
   const path = pathBlobForRefund(tree, leaf.position)
   const txid = hexToBytes(leaf.txidHex)
+  const { algorand, vaultAppId } = getSdkConfig()
+  // Same post-read signer registration as cancelPledge: without it both the campaign and vault paths fail after rotation.
+  algorand.account.setSigner(session.address, session.signer)
   const composer = algorand.send.newGroup()
   let extraFee: bigint
   if (vaultRoute) {
     extraFee = spendExtraFee(tree, leaf.position, 1, minFee)
-    const vaultClient = vaultClientFor(session)
+    const vaultClient = vaultClientFor(session, algorand)
     composer.addAppCallMethodCall(
       await vaultClient.params.refund({
         args: { app: appId, k: leaf.position, amount: leaf.amount, txid, path },
@@ -59,7 +62,7 @@ async function buildRefundGroup(
     )
   } else {
     extraFee = spendExtraFee(tree, leaf.position, PAYOUT_INNERS, minFee)
-    const client = campaignClientFor(appId, session)
+    const client = campaignClientFor(appId, session, algorand)
     composer.addAppCallMethodCall(
       await client.params.refund({
         args: { k: leaf.position, amount: leaf.amount, txid, path },
@@ -82,12 +85,25 @@ async function buildRefundGroup(
  * @returns The unsigned group.
  */
 export async function refundGroup(appId: bigint, session: WalletSession, leaf: BackerLeaf): Promise<TransactionWithSigner[]> {
-  const outcome = await send(REFUND, () => buildRefundGroup(appId, session, leaf), appId)
-  if ('error' in outcome) throw outcome.error
-  const { composer, route } = outcome.value
-  const { transactions } = await composer.build()
-  logWritePrepared(EVENTS.refundPrepared, appId, transactions.length, { route })
+  const transactions = await submit(
+    REFUND,
+    async () => {
+      const { composer, route } = await buildRefundGroup(appId, session, leaf)
+      const built = await composer.build()
+      logWritePrepared(EVENTS.refundPrepared, appId, built.transactions.length, { route })
+      return built.transactions
+    },
+    appId,
+  )
   return withoutGroupId(transactions)
+}
+
+async function canRerouteRefund(appId: bigint, error: SdkError): Promise<boolean> {
+  if (isReroutable(error)) return true
+  if (error.code !== CONTRACT_CODES.deadlineHasNotPassed) return false
+  // Creator abort() settles the vault box to Failed before the deadline, turning a campaign-route refund into a vault-route refund.
+  const box = await fetchVaultBoxOrUndefined(appId).catch(() => undefined)
+  return box?.status === VAULT_BOX_STATUS.failed
 }
 
 /**
@@ -119,7 +135,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   let confirmation: WriteConfirmation
   if ('error' in outcome) {
     const classified = outcome.error
-    if (!isReroutable(classified)) fail(REFUND, classified)
+    if (!(await canRerouteRefund(appId, classified))) fail(REFUND, classified)
     logEvent(EVENTS.refundReroute, {
       appId: appId.toString(),
       type: classified.type,

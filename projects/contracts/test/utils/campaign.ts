@@ -43,9 +43,9 @@ export const SELECTORS = {
   notifyDelete: selectorOf('notifyDelete(uint64)void'),
   credit: selectorOf('credit(uint64,uint64)void'),
   pledge: selectorOf('pledge(pay,byte[])void'),
-  cancelPledge: selectorOf('cancelPledge(uint64,uint64,byte[],byte[])void'),
-  refund: selectorOf('refund(uint64,uint64,byte[],byte[])void'),
-  vaultRefund: selectorOf('refund(uint64,uint64,uint64,byte[],byte[])void'),
+  cancelPledge: selectorOf('cancelPledge(uint64,uint64,byte[32],byte[])void'),
+  refund: selectorOf('refund(uint64,uint64,byte[32],byte[])void'),
+  vaultRefund: selectorOf('refund(uint64,uint64,uint64,byte[32],byte[])void'),
   delete: selectorOf('delete()void'),
   isRegistered: selectorOf('isRegistered(uint64)bool'),
 } as const
@@ -169,7 +169,7 @@ export async function pledge(
 }
 
 /** The campaign spend entry points. */
-export type SpendMethod = 'cancelPledge(uint64,uint64,byte[],byte[])void' | 'refund(uint64,uint64,byte[],byte[])void'
+export type SpendMethod = 'cancelPledge(uint64,uint64,byte[32],byte[])void' | 'refund(uint64,uint64,byte[32],byte[])void'
 
 /** Options for the spend helpers. */
 export interface SpendOptions {
@@ -297,7 +297,7 @@ export async function spendVault(
   const composer = stack.algorand.newGroup()
   composer.addAppCallMethodCall({
     appId: stack.vault.appId,
-    method: ABIMethod.fromSignature('refund(uint64,uint64,uint64,byte[],byte[])void'),
+    method: ABIMethod.fromSignature('refund(uint64,uint64,uint64,byte[32],byte[])void'),
     args: [appId, BigInt(k), amount, Buffer.from(txidHex, 'hex'), blob],
     sender: backerAddr,
     boxReferences: [vaultBoxRef(stack.vault.appId, appId)],

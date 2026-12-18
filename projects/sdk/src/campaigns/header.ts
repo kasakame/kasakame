@@ -1,8 +1,9 @@
-import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
+import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
+import { retryTransient } from '../chain/retry.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM, selectorOf } from '../chain/selectors.js'
-import { fetchVaultBoxOrUndefined } from '../chain/vault.js'
+import { VAULT_BOX_STATUS, fetchVaultBoxOrUndefined } from '../chain/vault.js'
 import { LOOKUP_CODES } from '../codes.js'
 import { lookupError } from '../errors.js'
 import { EVENTS } from '../events.js'
@@ -12,12 +13,9 @@ import { logEvent } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalHardCap, optionalStartsAt } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
-const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
-const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
-
 function vaultStatus(status: number): CampaignHeader['status'] {
-  if (status === VAULT_BOX_STATUS_OPEN) return 'open'
-  if (status === VAULT_BOX_STATUS_FAILED) return 'failed'
+  if (status === VAULT_BOX_STATUS.open) return 'open'
+  if (status === VAULT_BOX_STATUS.failed) return 'failed'
   return 'claimed'
 }
 
@@ -61,6 +59,43 @@ function innerCall(
 }
 
 /**
+ * Find a campaign's claim call by scanning history between the deadline and deletion, following indexer pages until it is found or history ends.
+ *
+ * @param indexer Indexer client.
+ * @param application Deleted campaign application.
+ * @param deadlineSeconds Decoded campaign deadline.
+ * @param deletedAtRound Round at which the campaign was deleted.
+ * @returns The claim transaction, or undefined when history has none.
+ */
+async function claimCallFromHistory(
+  indexer: algosdk.Indexer,
+  application: algosdk.indexerModels.Application,
+  deadlineSeconds: bigint,
+  deletedAtRound: bigint,
+): Promise<algosdk.indexerModels.Transaction | undefined> {
+  let claimCall: algosdk.indexerModels.Transaction | undefined
+  await eachPage(
+    async (nextToken) => {
+      let query = indexer
+        .searchForTransactions()
+        .applicationID(application.id)
+        .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
+        .maxRound(deletedAtRound)
+        .limit(INDEXER_PAGE_LIMIT)
+      if (nextToken !== undefined) query = query.nextToken(nextToken)
+      const response = await query.do()
+      return { items: response.transactions, nextToken: response.nextToken }
+    },
+    (transactions) => {
+      // The search also returns calls that only reference the campaign as a foreign app.
+      claimCall = transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
+      return claimCall === undefined
+    },
+  )
+  return claimCall
+}
+
+/**
  * Recover a claimed campaign's total from the transactions that deleted it; undefined when it was not claimed or history is missing.
  *
  * @param application Deleted campaign application.
@@ -72,7 +107,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   const { indexer } = config.algorand.client
   const { deletedAtRound } = application
   if (deletedAtRound === undefined) return undefined
-  const block = await indexer.lookupBlock(deletedAtRound).do()
+  const block = await retryTransient(() => indexer.lookupBlock(deletedAtRound).do())
   const deleteCall = (block.transactions ?? []).find(
     (transaction) =>
       transaction.applicationTransaction?.applicationId === application.id && transaction.applicationTransaction.onCompletion === 'delete',
@@ -80,15 +115,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE, config.vaultAppId) === undefined) return undefined
   // Without a decoded deadline the search would start at genesis; the claimed fact alone is enough then.
   if (deadlineSeconds <= 0n) return 0n
-  // A claimed campaign has only its claim and delete after the deadline, so one page covers them.
-  const response = await indexer
-    .searchForTransactions()
-    .applicationID(application.id)
-    .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
-    .limit(INDEXER_PAGE_LIMIT)
-    .do()
-  // The search also returns calls that only reference the campaign as a foreign app.
-  const claimCall = response.transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
+  const claimCall = await claimCallFromHistory(indexer, application, deadlineSeconds, deletedAtRound)
   const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM, config.vaultAppId)
   const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
   const amount = payment?.paymentTransaction?.amount
@@ -155,7 +182,9 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   const creation =
     createdAtRound === undefined
       ? undefined
-      : (await indexer.lookupBlock(createdAtRound).do()).transactions?.find((tx) => tx.createdApplicationIndex === application.id)
+      : (await retryTransient(() => indexer.lookupBlock(createdAtRound).do())).transactions?.find(
+          (tx) => tx.createdApplicationIndex === application.id,
+        )
   const fields = creationFields(creation?.applicationTransaction?.applicationArgs)
   const box = await fetchVaultBoxOrUndefined(application.id)
   if (box !== undefined) {
@@ -179,15 +208,14 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     })
     return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
   }
-  // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
-  const status = fields.goalMicroAlgos === 0n ? 'failed' : 'open'
+  // A deleted campaign with no vault box and no claim history can never be open; default to failed.
   logEvent(EVENTS.campaignRecovered, {
     appId: application.id.toString(),
     source: 'fallback',
-    status,
+    status: 'failed',
     raisedMicroAlgos: '0',
   })
-  return { ...fields, raisedMicroAlgos: 0n, status }
+  return { ...fields, raisedMicroAlgos: 0n, status: 'failed' }
 }
 
 /**

@@ -102,7 +102,10 @@ export const OPERATION_SPECS = {
   },
   cancelPledge: {
     errors: {},
-    contract: [['Campaign', 'cancelPledge']],
+    contract: [
+      ['Campaign', 'cancelPledge'],
+      ['ClaimsVault', 'payBack'],
+    ],
   },
   refund: {
     errors: {
@@ -110,16 +113,23 @@ export const OPERATION_SPECS = {
     },
     contract: [
       ['Campaign', 'refund'],
+      ['ClaimsVault', 'payBack'],
       ['ClaimsVault', 'refund'],
     ],
   },
   claim: {
     errors: {},
-    contract: [['Campaign', 'claim']],
+    contract: [
+      ['Campaign', 'claim'],
+      ['ClaimsVault', 'payClaim'],
+    ],
   },
   abortCampaign: {
     errors: {},
-    contract: [['Campaign', 'abort']],
+    contract: [
+      ['Campaign', 'abort'],
+      ['ClaimsVault', 'settle'],
+    ],
   },
   deleteCampaign: {
     errors: {
@@ -128,6 +138,8 @@ export const OPERATION_SPECS = {
     contract: [
       ['Registry', 'unregister'],
       ['Campaign', 'delete'],
+      ['ClaimsVault', 'settle'],
+      ['ClaimsVault', 'notifyDelete'],
     ],
   },
   settleOpen: {

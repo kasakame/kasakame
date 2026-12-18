@@ -3,6 +3,7 @@ import { algorandFixture } from '@algorandfoundation/algokit-utils/testing'
 import {
   ACCOUNT_BASE_MICRO_ALGOS,
   FEE_MICRO_ALGOS,
+  MAX_PATH_ELEMENTS,
   MICRO_ALGOS_PER_ALGO,
   MIN_PLEDGE_MICRO_ALGOS,
   MIN_REFUND_WINDOW_SECONDS,
@@ -19,6 +20,7 @@ import type { CampaignFixture, ContractStack, CreditOptions, RegisterAttemptOpti
 /* eslint-disable vitest/no-conditional-in-test -- the forged path follows the tree's popcount shape. */
 import {
   ClaimTreeOracle,
+  SELECTORS,
   abortCampaign,
   asBytes,
   attemptCampaignSpend,
@@ -150,7 +152,7 @@ describe('05 bad paths', () => {
     const campaign = await createBadPathCampaign(fixture, stack)
     const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
     const composer = await buildPledgeGroup(stack, campaign, backer.addr.toString(), { amount: 0n }, [])
-    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge must be greater than zero/u)
+    await expectSendRejected(stack, campaign.appId, () => composer.send({ suppressLog: true }), /pledge below minimum/u)
   })
 
   test('CON-104 pledge below the minimum is rejected', { tags: ['bad', 'always'] }, async () => {
@@ -208,7 +210,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO,
           txid,
           path,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /pledging is closed/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
@@ -243,7 +245,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO,
           txidA,
           path,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /cancel would drop below goal in the final day/u,
       { accounts: [backerA.addr.toString()], campaignBox: campaign.appId },
@@ -274,7 +276,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txidA,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
     expect((await campaignState(campaign.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
@@ -302,7 +304,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txidA,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
     expect((await campaignState(campaign.appClient)).raised).toStrictEqual(1n * MICRO_ALGOS_PER_ALGO)
@@ -318,7 +320,16 @@ describe('05 bad paths', () => {
       stack,
       campaign.appId,
       () =>
-        attemptCampaignSpend(stack, campaign, backer, 0, 1n * MICRO_ALGOS_PER_ALGO, txid, path, 'refund(uint64,uint64,byte[],byte[])void'),
+        attemptCampaignSpend(
+          stack,
+          campaign,
+          backer,
+          0,
+          1n * MICRO_ALGOS_PER_ALGO,
+          txid,
+          path,
+          'refund(uint64,uint64,byte[32],byte[])void',
+        ),
       /deadline has not passed/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
@@ -335,7 +346,16 @@ describe('05 bad paths', () => {
       stack,
       campaign.appId,
       () =>
-        attemptCampaignSpend(stack, campaign, backer, 0, 2n * MICRO_ALGOS_PER_ALGO, txid, path, 'refund(uint64,uint64,byte[],byte[])void'),
+        attemptCampaignSpend(
+          stack,
+          campaign,
+          backer,
+          0,
+          2n * MICRO_ALGOS_PER_ALGO,
+          txid,
+          path,
+          'refund(uint64,uint64,byte[32],byte[])void',
+        ),
       /goal was reached, no refunds/u,
       { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
     )
@@ -629,7 +649,7 @@ describe('05 bad paths', () => {
         stack.vault.appId,
         () =>
           stack.vault.client.send.call({
-            method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+            method: 'refund(uint64,uint64,uint64,byte[32],byte[])void',
             args: [unknown.campaign.appId, 1n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(unknown.txid, 'hex'), new Uint8Array()],
             sender: unknown.backer.addr,
             boxReferences: [vaultBoxRef(stack.vault.appId, unknown.campaign.appId)],
@@ -842,7 +862,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txidA,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
     const state = await campaignState(campaign.appClient)
@@ -851,7 +871,7 @@ describe('05 bad paths', () => {
     const use = async (backer: Account, k: number, txid: string, path: typeof oldPathA): Promise<void> => {
       const blob = concatHex([...path.siblings, ...(path.top === null ? [] : [path.top]), ...path.lower])
       await campaign.appClient.send.call({
-        method: 'cancelPledge(uint64,uint64,byte[],byte[])void',
+        method: 'cancelPledge(uint64,uint64,byte[32],byte[])void',
         args: [BigInt(k), 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(txid, 'hex'), blob],
         sender: backer.addr,
         appReferences: [stack.vault.appId],
@@ -872,7 +892,7 @@ describe('05 bad paths', () => {
     for (let i = 0; i < 2; i++) {
       doubleGroup.addAppCallMethodCall({
         appId: campaign.appId,
-        method: ABIMethod.fromSignature('cancelPledge(uint64,uint64,byte[],byte[])void'),
+        method: ABIMethod.fromSignature('cancelPledge(uint64,uint64,byte[32],byte[])void'),
         args: [1n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(txidB, 'hex'), currentBlob],
         sender: backerB.addr,
         note: new TextEncoder().encode(`double-spend-${i.toString()}`),
@@ -905,7 +925,7 @@ describe('05 bad paths', () => {
       1,
       1n * MICRO_ALGOS_PER_ALGO,
       txidB,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
   })
@@ -929,7 +949,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO,
           txid,
           path,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /proof does not match root/u,
       { accounts: [victim.addr.toString(), stack.vault.address], campaignBox: campaign.appId },
@@ -943,7 +963,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txid,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
   })
@@ -982,7 +1002,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO,
           txidA,
           pathA,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaignB.appId },
@@ -996,7 +1016,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txidB,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaignB.oracle,
     )
   })
@@ -1028,7 +1048,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO + 1n,
           txidA,
           pathA,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaign.appId },
@@ -1046,7 +1066,7 @@ describe('05 bad paths', () => {
           1n * MICRO_ALGOS_PER_ALGO,
           txidA,
           pathA,
-          'cancelPledge(uint64,uint64,byte[],byte[])void',
+          'cancelPledge(uint64,uint64,byte[32],byte[])void',
         ),
       /proof does not match root/u,
       { accounts: [stack.vault.address], campaignBox: campaign.appId },
@@ -1060,7 +1080,7 @@ describe('05 bad paths', () => {
       0,
       1n * MICRO_ALGOS_PER_ALGO,
       txidA,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       campaign.oracle,
     )
   })
@@ -1308,13 +1328,128 @@ describe('05 bad paths', () => {
             1n * MICRO_ALGOS_PER_ALGO,
             abortedTxid,
             aborted.oracle.path(0),
-            'cancelPledge(uint64,uint64,byte[],byte[])void',
+            'cancelPledge(uint64,uint64,byte[32],byte[])void',
           ),
         /campaign is not open/u,
         { accounts: [abortedBacker.addr.toString(), stack.vault.address], campaignBox: aborted.appId },
       )
     },
   )
+
+  test('CON-139 oversized spend paths clamp OpUp budget and fail on path length', { tags: ['bad', 'always'] }, async () => {
+    // 1.5x the protocol cap exceeds the 16-inner-transaction budget while fitting the 2,048-byte app-args limit.
+    const oversizedPath = Buffer.alloc(((MAX_PATH_ELEMENTS * 3) / 2) * 32)
+    const halfPath = Array<string>(MAX_PATH_ELEMENTS / 2).fill('00')
+    const clampedPath = { siblings: halfPath, top: null, lower: halfPath }
+
+    const campaign = await createBadPathCampaign(fixture, stack)
+    const backer = await fixture.context.generateAccount({ initialFunds: (100).algo(), suppressLog: true })
+    const txid = await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), 1n * MICRO_ALGOS_PER_ALGO, campaign.oracle)
+    await expectSendRejected(
+      stack,
+      campaign.appId,
+      () =>
+        campaign.appClient.send.call({
+          method: 'cancelPledge(uint64,uint64,byte[32],byte[])void',
+          args: [0n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(txid, 'hex'), oversizedPath],
+          sender: backer.addr,
+          appReferences: [stack.vault.appId],
+          boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],
+          extraFee: microAlgos(spendExtraFee(clampedPath, 2)),
+          suppressLog: true,
+        }),
+      /bad path length/u,
+      { accounts: [backer.addr.toString()], campaignBox: campaign.appId },
+    )
+
+    const failed = await failedBadPathCampaign(fixture, stack)
+    await deleteCampaign(stack, failed.campaign.appId, failed.campaign.creator.addr.toString())
+    await expectSendRejected(
+      stack,
+      stack.vault.appId,
+      () =>
+        stack.vault.client.send.call({
+          method: 'refund(uint64,uint64,uint64,byte[32],byte[])void',
+          args: [failed.campaign.appId, 0n, 1n * MICRO_ALGOS_PER_ALGO, Buffer.from(failed.txid, 'hex'), oversizedPath],
+          sender: failed.backer.addr,
+          boxReferences: [vaultBoxRef(stack.vault.appId, failed.campaign.appId)],
+          extraFee: microAlgos(spendExtraFee(clampedPath, 1)),
+          suppressLog: true,
+        }),
+      /bad path length/u,
+      { accounts: [failed.backer.addr.toString()], campaignBox: failed.campaign.appId },
+    )
+  })
+
+  test('CON-140 malformed fixed-width txids reject at the ABI boundary', { tags: ['bad', 'always'] }, async () => {
+    const campaign = await createBadPathCampaign(fixture, stack)
+    const malformedTxid = new Uint8Array(16)
+    const abiLengthError = /invalid number of bytes for arc4.static_array<arc4.uint8, 32>/u
+    await expectSendRejected(
+      stack,
+      campaign.appId,
+      () => {
+        const composer = stack.algorand.send.newGroup()
+        composer.addAppCall({
+          appId: campaign.appId,
+          sender: campaign.creator.addr.toString(),
+          args: [
+            Buffer.from(SELECTORS.cancelPledge, 'hex'),
+            appIdBytes(0n),
+            appIdBytes(1n * MICRO_ALGOS_PER_ALGO),
+            malformedTxid,
+            Buffer.from([0, 0]),
+          ],
+        })
+        return composer.send({ suppressLog: true })
+      },
+      abiLengthError,
+      { accounts: [campaign.creator.addr.toString()], campaignBox: campaign.appId },
+    )
+    await expectSendRejected(
+      stack,
+      campaign.appId,
+      () => {
+        const composer = stack.algorand.send.newGroup()
+        composer.addAppCall({
+          appId: campaign.appId,
+          sender: campaign.creator.addr.toString(),
+          args: [
+            Buffer.from(SELECTORS.refund, 'hex'),
+            appIdBytes(0n),
+            appIdBytes(1n * MICRO_ALGOS_PER_ALGO),
+            malformedTxid,
+            Buffer.from([0, 0]),
+          ],
+        })
+        return composer.send({ suppressLog: true })
+      },
+      abiLengthError,
+      { accounts: [campaign.creator.addr.toString()], campaignBox: campaign.appId },
+    )
+    await expectSendRejected(
+      stack,
+      stack.vault.appId,
+      () => {
+        const composer = stack.algorand.send.newGroup()
+        composer.addAppCall({
+          appId: stack.vault.appId,
+          sender: stack.ownerAddress,
+          args: [
+            Buffer.from(SELECTORS.vaultRefund, 'hex'),
+            appIdBytes(campaign.appId),
+            appIdBytes(0n),
+            appIdBytes(1n * MICRO_ALGOS_PER_ALGO),
+            malformedTxid,
+            Buffer.from([0, 0]),
+          ],
+        })
+        return composer.send({ suppressLog: true })
+      },
+      abiLengthError,
+      { accounts: [stack.ownerAddress] },
+    )
+  })
 
   test('CON-128 create accepts 123/117 byte metadata and rejects 124/118', { tags: ['bad', 'always'] }, async () => {
     const creator = stack.owner.addr.toString()

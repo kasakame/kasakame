@@ -64,7 +64,7 @@ describe('SDK group builders (localnet)', () => {
     const malformed = await pledgeGroup(appId, backer, secondAmount)
     const malformedComposer = sdkAlgorand.send.newGroup()
     for (const transaction of malformed.slice(0, 2)) malformedComposer.addTransaction(transaction.txn, transaction.signer)
-    // A fee-funded non-credit third transaction reaches the contract's group-shape guard.
+    // A fee-funded non-credit third transaction fails the typed credit-call guard.
     const filler = await sdkAlgorand.createTransaction.payment({
       sender: backer.address,
       receiver: backer.address,
@@ -75,7 +75,7 @@ describe('SDK group builders (localnet)', () => {
     await assertRejectedUnchanged(
       () => malformedComposer.send(),
       () => campaignSnapshot(appId, backer.address),
-      /credit must follow pledge/u,
+      /transaction type is appl/u,
     )
 
     await submitGroup(stack.algorand, await pledgeGroup(appId, backer, secondAmount))

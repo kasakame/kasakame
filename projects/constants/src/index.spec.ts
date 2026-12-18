@@ -7,6 +7,7 @@ const PINNED = {
   MICRO_ALGOS_PER_ALGO: 1_000_000n,
   MAX_UINT64: 18_446_744_073_709_551_615n,
   MAX_TREE_SIZE: 524_287n,
+  MAX_PATH_ELEMENTS: 36,
   ZERO_ROOT_HEX: '0000000000000000000000000000000000000000000000000000000000000000',
   LEAF_DOMAIN_HEX: '01',
   // Campaign bounds and durations.
@@ -30,9 +31,9 @@ const PINNED = {
   REGISTER_DEPOSIT_MICRO_ALGOS: 18_900n,
   VAULT_BOX_MBR_MICRO_ALGOS: 32_100n,
   PLATFORM_STORAGE_RESERVE_MICRO_ALGOS: 1_000_000n,
-  CAMPAIGN_APP_MBR_MICRO_ALGOS: 628_000n,
-  CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS: 646_900n,
-  CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS: 660_000n,
+  CAMPAIGN_APP_MBR_MICRO_ALGOS: 528_000n,
+  CAMPAIGN_CREATE_CAPITAL_MICRO_ALGOS: 546_900n,
+  CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS: 560_000n,
   // Fees and group totals.
   FEE_MICRO_ALGOS: 1_000n,
   PLEDGE_FEE_HEADROOM_MICRO_ALGOS: 10_000n,
@@ -112,6 +113,11 @@ describe('constants', () => {
 })
 
 describe('derived values', () => {
+  it('derives the spend path cap from the tree size', () => {
+    const maxDepth = constants.MAX_TREE_SIZE.toString(2).length
+    expect(constants.MAX_PATH_ELEMENTS).toBe(2 * (maxDepth - 1))
+  })
+
   it('sizes the title and URI caps from the state entry cap', () => {
     expect(constants.MAX_TITLE_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'title'.length)
     expect(constants.MAX_METADATA_URI_BYTES).toBe(constants.MAX_STATE_ENTRY_BYTES - 'metadataUri'.length)

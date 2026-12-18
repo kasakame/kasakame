@@ -17,6 +17,10 @@ export interface TestCampaignOptions {
   uri?: string
   /** Absolute deadline; defaults to chain time plus {@link TEST_DEADLINE_SECONDS}. */
   deadline?: bigint
+  /** Optional start time as a UNIX timestamp (seconds). */
+  startsAtSeconds?: bigint
+  /** Optional funding cap, in microAlgos. */
+  hardCapMicroAlgos?: bigint
 }
 
 /**
@@ -33,7 +37,11 @@ export async function createTestCampaign(
   options: TestCampaignOptions = {},
 ): Promise<Awaited<ReturnType<typeof createCampaign>>> {
   const deadline = options.deadline ?? (await fetchChainTimestamp()) + TEST_DEADLINE_SECONDS
-  return createCampaign(session, options.title ?? DEFAULT_TITLE, options.uri ?? DEFAULT_URI, goalMicroAlgos, deadline)
+  const createOptions = {
+    ...(options.startsAtSeconds === undefined ? {} : { startsAtSeconds: options.startsAtSeconds }),
+    ...(options.hardCapMicroAlgos === undefined ? {} : { hardCapMicroAlgos: options.hardCapMicroAlgos }),
+  }
+  return createCampaign(session, options.title ?? DEFAULT_TITLE, options.uri ?? DEFAULT_URI, goalMicroAlgos, deadline, createOptions)
 }
 
 /**

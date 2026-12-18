@@ -93,7 +93,7 @@ export async function attemptCampaignSpend(
   amount: bigint,
   txidHex: string,
   path: OraclePath,
-  method: 'cancelPledge(uint64,uint64,byte[],byte[])void' | 'refund(uint64,uint64,byte[],byte[])void',
+  method: 'cancelPledge(uint64,uint64,byte[32],byte[])void' | 'refund(uint64,uint64,byte[32],byte[])void',
 ): Promise<unknown> {
   const blob = concatHex([...path.siblings, ...(path.top === null ? [] : [path.top]), ...path.lower])
   return campaign.appClient.send.call({
@@ -276,7 +276,7 @@ export async function refundFromVault(
 ): Promise<void> {
   const blob = concatHex([...path.siblings, ...(path.top === null ? [] : [path.top]), ...path.lower])
   await stack.vault.client.send.call({
-    method: 'refund(uint64,uint64,uint64,byte[],byte[])void',
+    method: 'refund(uint64,uint64,uint64,byte[32],byte[])void',
     args: [campaign.appId, BigInt(k), amount, Buffer.from(txid, 'hex'), blob],
     sender: backer.addr,
     boxReferences: [vaultBoxRef(stack.vault.appId, campaign.appId)],

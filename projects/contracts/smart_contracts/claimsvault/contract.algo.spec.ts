@@ -5,6 +5,7 @@ import {
   CAMPAIGN_STATUS_CLAIMED,
   CAMPAIGN_STATUS_FAILED,
   CAMPAIGN_STATUS_OPEN,
+  MAX_PATH_ELEMENTS,
   MAX_REFUND_WINDOW_SECONDS,
   MAX_TREE_SIZE,
   MAX_UINT64,
@@ -450,8 +451,9 @@ describe('ClaimsVault', () => {
         )
         .execute(() => {
           expect(() => {
+            // The offline emulator reports the typed gtxn cast rejection directly; compiled TEAL asserts transaction type is pay.
             vault.credit(app, 500)
-          }).toThrow('matching payment not found in group')
+          }).toThrow('Invalid transaction type: 6')
         })
     })
 
@@ -1140,7 +1142,13 @@ describe('ClaimsVault', () => {
       const vault = createVault()
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          vault.refund(ctx.any.application({ applicationId: 999 }), 0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+          vault.refund(
+            ctx.any.application({ applicationId: 999 }),
+            0,
+            100,
+            Bytes(Buffer.alloc(32), { length: 32 }),
+            Bytes(new Uint8Array()),
+          )
         }).toThrow('unknown campaign')
       })
     })
@@ -1150,7 +1158,7 @@ describe('ClaimsVault', () => {
       writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 0, root: ZERO_ROOT_HEX, n: 1, status: OPEN, settledAt: 0 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+          vault.refund(campaignApp(), 0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
         }).toThrow('campaign is not refundable')
       })
     })
@@ -1162,7 +1170,7 @@ describe('ClaimsVault', () => {
       const backer = backers[0] ?? ctx.defaultSender
       ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
-        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
+        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(oracle.pathBlob(0)))
       })
 
       const box = readBox(vault, CAMPAIGN_APP_ID)
@@ -1176,7 +1184,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 100 + MIN_REFUND_WINDOW_SECONDS + 1 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+          vault.refund(campaignApp(), 0, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
         }).toThrow('refund window closed')
       })
     })
@@ -1187,19 +1195,8 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 7, 100, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+          vault.refund(campaignApp(), 7, 100, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
         }).toThrow('unknown position')
-      })
-    })
-
-    test('rejects a malformed txid', () => {
-      const vault = createVault()
-      writeBox(vault, CAMPAIGN_APP_ID, { paidIn: 1000, paidOut: 0, root: ZERO_ROOT_HEX, n: 1, status: FAILED, settledAt: 100 })
-      ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
-      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
-        expect(() => {
-          vault.refund(campaignApp(), 0, 100, Bytes(Buffer.alloc(16)), Bytes(new Uint8Array()))
-        }).toThrow('bad txid length')
       })
     })
 
@@ -1210,7 +1207,19 @@ describe('ClaimsVault', () => {
       const caller = ctx.defaultSender
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32)), Bytes(new Uint8Array()))
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(new Uint8Array()))
+        }).toThrow('bad path length')
+      })
+    })
+
+    test('rejects an oversized path', () => {
+      const vault = createVault()
+      failedBoxWithTree(vault, 100)
+      ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
+      const caller = ctx.defaultSender
+      ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
+        expect(() => {
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(Buffer.alloc((MAX_PATH_ELEMENTS + 1) * 32)))
         }).toThrow('bad path length')
       })
     })
@@ -1225,7 +1234,7 @@ describe('ClaimsVault', () => {
       blob[0] = blob[0] === 0 ? 1 : 0
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32)), Bytes(blob))
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.alloc(32), { length: 32 }), Bytes(blob))
         }).toThrow('proof does not match root')
       })
     })
@@ -1248,7 +1257,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
+          vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(oracle.pathBlob(0)))
         }).toThrow('insufficient campaign balance')
       })
     })
@@ -1265,7 +1274,7 @@ describe('ClaimsVault', () => {
         const backer = backers[k] ?? ctx.defaultSender
         // eslint-disable-next-line @typescript-eslint/no-loop-func -- the scope executes synchronously before the oracle advances.
         ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
-          vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(k)))
+          vault.refund(app, k, AMOUNT, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(oracle.pathBlob(k)))
         })
 
         const expected = oracle.spend(k, BigInt(AMOUNT))
@@ -1287,7 +1296,7 @@ describe('ClaimsVault', () => {
       const backer = backers[0] ?? ctx.defaultSender
       ctx.ledger.patchGlobalData({ latestTimestamp: 200 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: backer })]).execute(() => {
-        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(oracle.pathBlob(0)))
+        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(oracle.pathBlob(0)))
       })
 
       const expected = oracle.spend(0, BigInt(AMOUNT))
@@ -1317,7 +1326,7 @@ describe('ClaimsVault', () => {
         ...bulkPath.lower.map((s) => Buffer.from(s, 'hex')),
       ])
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: caller })]).execute(() => {
-        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex')), Bytes(blob))
+        vault.refund(campaignApp(), 0, AMOUNT, Bytes(Buffer.from(txid, 'hex'), { length: 32 }), Bytes(blob))
       })
 
       // The SDK's zero-headroom bound funds 15 takes; the N=1,023 LocalNet rung proves the prelude leaves at least 487 ops, so the vault requests 14 + its payment inner = 15.
@@ -1529,7 +1538,7 @@ describe('ClaimsVault', () => {
       ctx.ledger.patchGlobalData({ callerApplicationId: 42 })
       ctx.txn.createScope([ctx.any.txn.applicationCall({ appId: vault, sender: ctx.defaultSender })]).execute(() => {
         expect(() => {
-          vault.refund(campaignApp(), 0, 1, Bytes(Buffer.alloc(32)), Bytes())
+          vault.refund(campaignApp(), 0, 1, Bytes(Buffer.alloc(32), { length: 32 }), Bytes())
         }).toThrow('must be called from the top level')
       })
     })

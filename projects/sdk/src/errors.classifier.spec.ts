@@ -172,6 +172,7 @@ describe('classifyError', () => {
     expect(classifyError(new Error('Load failed')).code).toBe('unreachable')
     expect(classifyError(new Error('NetworkError when attempting to fetch resource.')).code).toBe('unreachable')
     expect(classifyError(new Error('The operation was aborted.')).code).toBe('unreachable')
+    expect(classifyError(new Error('Request aborted'))).toMatchObject({ type: 'network', code: 'unreachable' })
   })
 
   it('inspects structured HTTP statuses before text patterns', () => {
@@ -210,6 +211,7 @@ describe('classifyError', () => {
     expect(classifyError(new Error('canceled')).code).toBe('dismissed')
     expect(classifyError(Object.assign(new Error(''), { name: 'AbortError' })).code).toBe('unreachable')
     expect(classifyError(new Error('Signing aborted by user')).code).toBe('dismissed')
+    expect(classifyError(new Error('User aborted the request')).code).toBe('dismissed')
   })
 
   it('classifies a torn indexer block as state', () => {
@@ -250,6 +252,31 @@ describe('classifyError', () => {
     const unknown = classifyError(new Error('boom'))
     expect(unknown.type).toBe('unknown')
     expect(unknown.code).toBeUndefined()
+  })
+
+  it('extracts string messages from plain objects for wallet rejections and dismissals', () => {
+    const rejected = { code: 4001, message: 'User rejected the request' }
+    expect(classifyError(rejected)).toMatchObject({
+      type: 'wallet',
+      code: 'rejected',
+      message: 'User rejected the request',
+      cause: rejected,
+      details: rejected,
+    })
+    expect(classifyError({ code: -32000, message: 'modal_closed' })).toMatchObject({
+      type: 'wallet',
+      code: 'dismissed',
+      message: 'modal_closed',
+    })
+    expect(classifyError({ name: 'AbortError', message: 'The user aborted a request.' })).toMatchObject({
+      type: 'network',
+      code: 'unreachable',
+      message: 'The user aborted a request.',
+    })
+    expect(classifyError({ name: 'AbortError' })).toMatchObject({ type: 'network', code: 'unreachable', message: '[object Object]' })
+    expect(classifyError({ code: 4001 })).toMatchObject({ type: 'unknown', message: '[object Object]' })
+    expect(classifyError({ message: '' })).toMatchObject({ type: 'unknown', message: '[object Object]' })
+    expect(classifyError({ message: 42 })).toMatchObject({ type: 'unknown', message: '[object Object]' })
   })
 
   it('keeps the consumer-facing codes stable', () => {

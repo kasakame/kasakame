@@ -88,7 +88,7 @@ describe('02 single campaign', () => {
         0,
         2n * MICRO_ALGOS_PER_ALGO,
         txid,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
 
@@ -134,7 +134,7 @@ describe('02 single campaign', () => {
       0,
       2n * MICRO_ALGOS_PER_ALGO,
       txid,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       oracle,
     )
     await deleteCampaign(stack, campaign.appId, creator.addr.toString(), { vaultBoxRelease: true })
@@ -160,7 +160,7 @@ describe('02 single campaign', () => {
       0,
       MIN_PLEDGE_MICRO_ALGOS,
       txid,
-      'cancelPledge(uint64,uint64,byte[],byte[])void',
+      'cancelPledge(uint64,uint64,byte[32],byte[])void',
       oracle,
     )
     expect((await campaignState(campaign.appClient)).raised).toStrictEqual(0n)
@@ -203,7 +203,7 @@ describe('02 single campaign', () => {
         0,
         MIN_PLEDGE_MICRO_ALGOS,
         txid,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
 
@@ -256,7 +256,7 @@ describe('02 single campaign', () => {
         0,
         MIN_PLEDGE_MICRO_ALGOS,
         cancelledTx,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         cancelledOracle,
       )
       await abortCampaign(stack, cancelled.appId, creator.addr.toString())
@@ -324,7 +324,7 @@ describe('02 single campaign', () => {
         0,
         DEFAULT_GOAL,
         txA,
-        'cancelPledge(uint64,uint64,byte[],byte[])void',
+        'cancelPledge(uint64,uint64,byte[32],byte[])void',
         oracle,
       )
       await pledge(stack, campaign.appClient, campaign.appId, backer.addr.toString(), DEFAULT_GOAL, oracle)

@@ -28,7 +28,7 @@ import { MAX_TREE_SIZE } from '@kasakame/constants/source'
 
 Exports grouped by domain (full list in [src/index.ts](https://github.com/kasakame/kasakame/blob/main/projects/constants/src/index.ts)):
 
-- **Units and claim tree:** microAlgos per ALGO, `MAX_UINT64`, `MAX_TREE_SIZE`, zero root, leaf domain.
+- **Units and claim tree:** microAlgos per ALGO, `MAX_UINT64`, `MAX_TREE_SIZE`, `MAX_PATH_ELEMENTS`, zero root, leaf domain.
 - **Campaign bounds and durations:** goal, pledge, title, metadata URI, start time and lead bound, duration, refund window.
 - **Storage costs:** box MBR inputs, registration deposit, campaign box MBR, platform storage reserve.
 - **Fees and group totals:** base fee, inner-transaction counts, extra fees, call and group totals.

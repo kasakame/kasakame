@@ -1,10 +1,11 @@
+import type { AlgorandClient } from '@algorandfoundation/algokit-utils'
 import { VAULT_BOX_SETTLED_AT_OFFSET } from '@kasakame/constants'
 import type { TransactionSigner } from 'algosdk'
 import algosdk from 'algosdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
 import { setSdkLogger } from '../runtime/log.js'
-import { chainMocks, resetChainMocks } from '../test/chain.js'
+import { chainMocks, fakeAlgorand, resetChainMocks } from '../test/chain.js'
 import { resetGeneratedMocks } from '../test/generated.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -18,6 +19,7 @@ export { loggerMock }
 export {
   appSpecMock,
   campaignBoxValueMock,
+  campaignClientAlgorandMock,
   campaignClientModule,
   campaignProgramHashMock,
   paramsCampaignRefundMock,
@@ -41,6 +43,7 @@ export {
   sendSettleOpenMock,
   sendUnregisterMock,
   sweepTargetMock,
+  vaultClientAlgorandMock,
   vaultClientModule,
   vaultGetAllMock,
   vaultRegistryMock,
@@ -62,6 +65,19 @@ export const pathBlobMock = mock()
 export function configureNoRegistry(): void {
   configureTestSdk({ registryAppId: 0n })
   setSdkLogger(loggerMock)
+}
+
+/**
+ * Configure the SDK with two indexer clients so a test can rotate between them.
+ *
+ * @returns The first and fallback fake clients.
+ */
+export function configureTwoClientSdk(): { first: AlgorandClient; second: AlgorandClient } {
+  const first = fakeAlgorand()
+  const second = fakeAlgorand()
+  configureTestSdk({ algorand: first, indexerClients: [first, second] })
+  setSdkLogger(loggerMock)
+  return { first, second }
 }
 
 export const session = {
