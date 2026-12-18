@@ -3,7 +3,6 @@ import { RegistryClient } from '../chain/clients.js'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { LOOKUP_CODES } from '../codes.js'
-import { classifyError, isMissingBoxFailure } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_IDS, FETCH_REGISTERED_CAMPAIGN_IDS, IS_REGISTERED } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
@@ -118,28 +117,21 @@ async function loadRegisteredCampaignIds(registryId: bigint, maxIds = Number.POS
  * @returns True when the Registry's registration box exists for the app; false when it does not, or when no Registry is configured.
  */
 export async function isRegistered(appId: bigint): Promise<boolean> {
-  const { algorand, registryAppId } = getSdkConfig()
   const readLog = startRead(IS_REGISTERED, { appId })
-  if (registryAppId <= 0n) {
-    readLog.success({ registered: false })
-    return false
-  }
-  const registryClient = new RegistryClient({ algorand, appId: registryAppId })
-  // A deleted campaign has no registration box; algod reports that as a 404. Treat both shapes as the single skip log below.
-  const registrant = await read({ operation: IS_REGISTERED, appId, source: 'algod' }, async () => {
-    try {
-      return await registryClient.state.box.registered.value(appId)
-    } catch (error) {
-      if (isMissingBoxFailure(classifyError(error, { operation: IS_REGISTERED.name, appId }))) return
-      throw error
+  const registered = await read({ operation: IS_REGISTERED, appId, skip: LOOKUP_CODES.vaultBoxMissing, source: 'algod' }, async () => {
+    const { algorand, registryAppId } = getSdkConfig()
+    if (registryAppId <= 0n) return false
+    const registryClient = new RegistryClient({ algorand, appId: registryAppId })
+    const registrant = await registryClient.state.box.registered.value(appId)
+    if (registrant === undefined) {
+      readLog.skip(LOOKUP_CODES.vaultBoxMissing)
+      return
     }
+    return true
   })
-  if (registrant === undefined) {
-    readLog.skip(LOOKUP_CODES.vaultBoxMissing)
-    return false
-  }
-  readLog.success({ registered: true })
-  return true
+  if (registered === undefined) return false
+  readLog.success({ registered })
+  return registered
 }
 
 /**

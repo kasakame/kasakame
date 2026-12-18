@@ -4,7 +4,7 @@ import { setSdkLogger } from '../runtime/log.js'
 import { fakeAlgorand } from '../test/chain.js'
 import { registeredValueMock } from '../test/generated.js'
 import { loggerMock } from '../test/logger.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import { fetchRegisteredCampaignIdsUpTo } from './discovery.js'
 import { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
@@ -351,5 +351,20 @@ describe('isRegistered', () => {
     await expect(isRegistered(OTHER_CAMPAIGN_ID)).resolves.toBe(false)
     expect(registeredValueMock).not.toHaveBeenCalled()
     expect(debug).toHaveBeenCalledWith('registry.is-registered', expect.objectContaining({ appId: '42', registered: false }))
+  })
+
+  it('rejects asynchronously with SdkError when unconfigured', async () => {
+    resetTestSdk()
+    setSdkLogger(loggerMock)
+
+    const promise = isRegistered(OTHER_CAMPAIGN_ID)
+    await expect(promise).rejects.toMatchObject({
+      type: 'validation',
+      code: 'sdk-not-configured',
+      operation: 'isRegistered',
+      appId: OTHER_CAMPAIGN_ID,
+    })
+    const logged = loggerMock.warn.mock.calls.find(([event]) => event === 'registry.is-registered.failed')?.[1]
+    expect(logged).toMatchObject({ appId: '42', error: { type: 'validation', code: 'sdk-not-configured', name: 'SdkError' } })
   })
 })

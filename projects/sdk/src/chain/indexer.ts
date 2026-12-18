@@ -12,8 +12,8 @@ async function indexerHealth(): Promise<{ round: bigint } | { error: string; net
   try {
     return await getSdkConfig().algorand.client.indexer.makeHealthCheck().do()
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return { error: message, network: classifyError(error).type === 'network' }
+    const classified = classifyError(error)
+    return { error: classified.message, network: classified.type === 'network' }
   }
 }
 
@@ -45,6 +45,8 @@ function recordHealthFailure(health: { error: string; network: boolean }, attemp
  * @returns A promise that resolves once the indexer has caught up, or after the timeout.
  */
 export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pollMs = 250): Promise<void> {
+  // Fail fast when unconfigured instead of catching sdk-not-configured on every poll until timeout.
+  getSdkConfig()
   const started = Date.now()
   const deadline = started + timeoutMs
   let attempts = 0
@@ -90,7 +92,12 @@ export async function waitForIndexerRound(round: bigint, timeoutMs = 10_000, pol
  * @returns A promise that resolves once the indexer has caught up, or after the timeout.
  */
 export async function waitForIndexerCatchUp(timeoutMs = 10_000, pollMs = 250): Promise<void> {
-  const status = await getSdkConfig().algorand.client.algod.status().do()
+  let status: { lastRound: bigint }
+  try {
+    status = await getSdkConfig().algorand.client.algod.status().do()
+  } catch (error) {
+    throw classifyError(error)
+  }
   await waitForIndexerRound(status.lastRound, timeoutMs, pollMs)
 }
 
@@ -105,6 +112,6 @@ export async function waitForIndexerCatchUpBestEffort(timeoutMs = 10_000, pollMs
     await waitForIndexerCatchUp(timeoutMs, pollMs)
   } catch (error) {
     // The write is confirmed; the next read retries.
-    logEvent(EVENTS.indexerWaitFailed, { message: error instanceof Error ? error.message : String(error) })
+    logEvent(EVENTS.indexerWaitFailed, { message: classifyError(error).message })
   }
 }
