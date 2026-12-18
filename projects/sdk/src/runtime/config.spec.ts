@@ -89,10 +89,30 @@ describe('configureSdk', () => {
     expect(getSdkConfig().algorand).toBe(primary)
   })
 
-  it('does not rotate a single-endpoint session', () => {
+  it('does not rotate a single-endpoint session or clear its caches', async () => {
     configureTestSdk()
+    await loadOnce(appCallCache, 1n, () => Promise.resolve([]), 'calls')
 
     expect(rotateIndexer()).toBe(false)
+    expect(appCallCache.size).toBe(1)
+  })
+
+  it('clears session caches when rotating to a fallback indexer', async () => {
+    const algod = { server: 'http://localhost', port: 4001, token: 'a'.repeat(64) }
+    const indexer = { server: 'https://primary.example', token: '' }
+    const fallback = { server: 'https://fallback.example', token: '' }
+    configureSdk({ algod, indexer, indexerFallbacks: [fallback], registryAppId: 1n, vaultAppId: 2n }, loggerMock)
+
+    await loadOnce(appCallCache, 1n, () => Promise.resolve([]), 'calls')
+    await loadOnce(pledgeCache, '2:vault', () => Promise.resolve([]), 'pledges')
+    await loadOnce(blockCache, 2n, () => Promise.resolve({}), 'block')
+    setCachedCampaigns({ campaigns: [], nowSeconds: 1n })
+
+    expect(rotateIndexer()).toBe(true)
+    expect(appCallCache.size).toBe(0)
+    expect(pledgeCache.size).toBe(0)
+    expect(blockCache.size).toBe(0)
+    expect(getCachedCampaigns()).toBeUndefined()
   })
 
   it('stores the session and logs the configuration', () => {

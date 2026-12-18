@@ -69,6 +69,8 @@ export { createLevelLogger } from './runtime/log.js'
 export type { SdkLogLevel, SdkLogger } from './runtime/log.js'
 export { SPECS_VERSION } from './runtime/specs-version.js'
 export {
+  REGISTRATION_SKIP_REASONS,
+  VAULT_BOX_STATUS,
   abortCampaign,
   cancelPledge,
   claim,
