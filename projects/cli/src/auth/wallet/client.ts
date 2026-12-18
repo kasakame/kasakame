@@ -11,7 +11,7 @@ const SIGN_TIMEOUT_MS = 120_000
 
 const METADATA: IClientMeta = {
   name: 'kasakame CLI',
-  description: 'Refund, withdraw, claim, and delete kasakame pledges and campaigns',
+  description: 'Refund, withdraw, claim, abort, and delete kasakame pledges and campaigns',
   url: 'https://kasakame.com',
   icons: [],
 }

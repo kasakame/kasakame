@@ -1,4 +1,5 @@
 import type * as Sdk from '@kasakame/sdk'
+import { VAULT_BOX_STATUS } from '@kasakame/sdk'
 import type { Mock } from 'vitest'
 import { vi } from 'vitest'
 import type { CliOptions } from '../options.js'
@@ -77,9 +78,9 @@ export function leaf(position: number, amount: bigint) {
   return { position, amount, txidHex: 'aa' }
 }
 
-export const VAULT_OPEN = 1
-export const VAULT_FAILED = 2
-export const VAULT_CLAIMED = 3
+export const VAULT_OPEN = VAULT_BOX_STATUS.open
+export const VAULT_FAILED = VAULT_BOX_STATUS.failed
+export const VAULT_CLAIMED = VAULT_BOX_STATUS.claimed
 
 /**
  * A vault box fixture.

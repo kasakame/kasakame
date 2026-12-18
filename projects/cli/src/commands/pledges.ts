@@ -1,5 +1,5 @@
 import type { BackerLeaf, CampaignHeader, CampaignStatus } from '@kasakame/sdk'
-import { fetchMyLeaves, fetchVaultConfig } from '@kasakame/sdk'
+import { fetchMyLeaves, fetchVaultConfig, SdkError } from '@kasakame/sdk'
 import { logCli } from '../log.js'
 import type { CommandContext } from './context.js'
 import { cliErrorMessage } from './shared/error-messages.js'
@@ -30,6 +30,7 @@ export async function runPledges(context: CommandContext): Promise<number> {
     failedCount = listed.failedCount + result.failed
     allCampaignReadsFailed = listed.entries.length > 0 && result.failed === listed.entries.length
   } catch (error) {
+    if (error instanceof SdkError) throw error
     throw Object.assign(new Error(`Could not read pledges from the indexer: ${cliErrorMessage(error, 'pledges')}`), { cause: error })
   }
 
@@ -61,8 +62,10 @@ async function pledgeRows(
   const rows: string[][] = []
   let multiple = false
   let failed = 0
+  let windowPromise: Promise<bigint> | undefined
+  const getWindow = (): Promise<bigint> => (windowPromise ??= fetchVaultConfig().then((config) => config.window))
   for (const entry of entries) {
-    const context = await readPledgeContext(entry, address, readOnly, nowSeconds)
+    const context = await readPledgeContext(entry, address, readOnly, nowSeconds, getWindow)
     if (context === undefined) {
       failed += 1
       continue
@@ -95,6 +98,7 @@ async function readPledgeContext(
   address: string,
   readOnly: boolean,
   nowSeconds: bigint,
+  getWindow: () => Promise<bigint>,
 ): Promise<PledgeContext | undefined> {
   let leaves: BackerLeaf[]
   try {
@@ -106,8 +110,10 @@ async function readPledgeContext(
   if (leaves.length === 0) return { leaves, refund: 'available' }
   if (readOnly || entry.status !== 'failed') return { leaves, refund: 'available' }
   try {
-    const { window } = await fetchVaultConfig()
-    return { leaves, refund: await readRefundState(entry.header.id, nowSeconds, window) }
+    return {
+      leaves,
+      refund: await readRefundState(entry.header.id, nowSeconds, entry.header.deadlineSeconds, getWindow),
+    }
   } catch (error) {
     logCampaignReadFailure(entry.header.id, error)
     return undefined

@@ -1,13 +1,8 @@
-import { VAULT_BOX_STATUS_CLAIMED_HEX, VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type { VaultBoxView, WalletSession, WriteConfirmation } from '@kasakame/sdk'
-import { fetchVaultBoxOrUndefined, refundWindowEndsAt } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, refundWindowEndsAt, VAULT_BOX_STATUS } from '@kasakame/sdk'
 import type { CommandContext } from '../context.js'
 import type { RefundState } from './format.js'
 import { announceSubmit, printConfirmation } from './format.js'
-
-export const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
-export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
-export const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16)
 
 /**
  * The refund window end when it has already passed, or undefined while refunds remain open.
@@ -18,7 +13,7 @@ export const VAULT_BOX_STATUS_CLAIMED = Number.parseInt(VAULT_BOX_STATUS_CLAIMED
  * @returns The window end when expired, otherwise undefined.
  */
 export function expiredRefundEndsAt(box: VaultBoxView, nowSeconds: bigint, window: bigint): bigint | undefined {
-  if (box.status !== VAULT_BOX_STATUS_FAILED) return undefined
+  if (box.status !== VAULT_BOX_STATUS.failed) return undefined
   const endsAt = refundWindowEndsAt(box.settledAt, window)
   return nowSeconds > endsAt ? endsAt : undefined
 }
@@ -28,13 +23,21 @@ export function expiredRefundEndsAt(box: VaultBoxView, nowSeconds: bigint, windo
  *
  * @param appId Campaign application id.
  * @param nowSeconds Current chain timestamp.
- * @param window The vault's configured refund window in seconds.
+ * @param deadlineSeconds Campaign deadline timestamp.
+ * @param getWindow Lazy loader for the vault's configured refund window in seconds.
  * @returns The refund availability.
  */
-export async function readRefundState(appId: bigint, nowSeconds: bigint, window: bigint): Promise<RefundState> {
+export async function readRefundState(
+  appId: bigint,
+  nowSeconds: bigint,
+  deadlineSeconds: bigint,
+  getWindow: () => Promise<bigint>,
+): Promise<RefundState> {
   const box = await fetchVaultBoxOrUndefined(appId)
   if (box === undefined) return 'missing'
-  return expiredRefundEndsAt(box, nowSeconds, window) === undefined ? 'available' : 'window-closed'
+  if (box.status === VAULT_BOX_STATUS.open && nowSeconds < deadlineSeconds) return 'settle-open'
+  if (box.status !== VAULT_BOX_STATUS.failed) return 'available'
+  return expiredRefundEndsAt(box, nowSeconds, await getWindow()) === undefined ? 'available' : 'window-closed'
 }
 
 export interface VaultWrite {

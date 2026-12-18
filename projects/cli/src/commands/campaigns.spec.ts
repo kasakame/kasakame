@@ -142,7 +142,7 @@ describe('runCampaigns', () => {
     expect(await runCampaigns(commandContext({ command: 'campaigns', address: VALID_ADDRESS, signer: 'wallet' }))).toBe(0)
 
     expect(mnemonicAddressMock).not.toHaveBeenCalled()
-    expect(console.log).toHaveBeenCalledWith("Read-only view; claim and delete need the creator's wallet.")
+    expect(console.log).toHaveBeenCalledWith("Read-only view; claim, abort, and delete need the creator's wallet.")
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^app id\s+title\s+status\s+raised \/ goal\s+deadline$/u))
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+open\s+0 \/ 10 ALGO\s+1970-01-01 00:16 UTC$/u))
     expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/\sdelete$/u))
@@ -222,6 +222,13 @@ describe('runCampaigns', () => {
     await expect(runCampaigns(commandContext({ command: 'campaigns' }))).rejects.toThrow(
       'Could not read campaigns from the indexer: gateway timeout',
     )
+  })
+
+  it('preserves SDK errors without double-prefixing', async () => {
+    const error = new SdkError('network', 'fetch failed', { code: 'unreachable', operation: 'fetchCampaignIds' })
+    sdkMocks.fetchCampaignHeader.mockRejectedValue(error)
+
+    await expect(runCampaigns(commandContext({ command: 'campaigns' }))).rejects.toBe(error)
   })
 
   it('does not open the write signer', async () => {

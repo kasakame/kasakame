@@ -1,5 +1,5 @@
 import type { SdkErrorCode } from '@kasakame/sdk'
-import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, SdkError, WALLET_CODES } from '@kasakame/sdk'
+import { classifyError, CONTRACT_CODES, isCreatorOnlyErrorCode, SdkError, SESSION_CODES, STATE_CODES, WALLET_CODES } from '@kasakame/sdk'
 import type { CliOptions, CommandName } from '../../options.js'
 
 export const FINAL_DAY_GOAL_MESSAGE = 'That withdrawal would drop the campaign below its goal in the final day.'
@@ -23,6 +23,10 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.notAnOfficialKasakameCampaign]: 'The campaign is not registered with the official registry.',
   [CONTRACT_CODES.campaignIsStillLive]: 'The campaign is still live.',
   [CONTRACT_CODES.alreadyClaimed]: 'The campaign has already been claimed.',
+  [CONTRACT_CODES.campaignAlreadyClaimed]: 'The campaign has already been claimed.',
+  [CONTRACT_CODES.checkGlobalstateExists]: 'The campaign no longer exists.',
+  [CONTRACT_CODES.unknownPosition]: 'That pledge is no longer part of the campaign.',
+  [CONTRACT_CODES.cannotDeleteACampaignWithLivePledges]: 'The campaign still has live pledges, so it cannot be deleted.',
   [CONTRACT_CODES.campaignNotClaimed]: 'The campaign vault box is not claimed.',
   [CONTRACT_CODES.campaignBalanceOutstanding]: 'The campaign balance is still outstanding.',
   [CONTRACT_CODES.campaignIsNotFailed]: 'The campaign is not settled as failed.',
@@ -31,8 +35,13 @@ const CODE_MESSAGES: Readonly<Partial<Record<SdkErrorCode, string>>> = {
   [CONTRACT_CODES.insufficientCampaignBalance]: 'The campaign balance is too low for that action.',
   [CONTRACT_CODES.staleOrForgedFrontier]: 'Another pledge or refund landed first. Retry the command.',
   [CONTRACT_CODES.proofDoesNotMatchRoot]: 'Another pledge or refund landed first. Retry the command.',
+  [STATE_CODES.missingRegistry]: 'The vault has no registry configured.',
+  [STATE_CODES.missingRefundWindow]: 'The vault has no refund window configured.',
+  [STATE_CODES.missingSweepTarget]: 'The vault has no sweep target configured.',
+  [STATE_CODES.invalidBox]: 'The campaign vault box data is invalid.',
   [WALLET_CODES.rejected]: 'Transaction rejected in the wallet.',
   [WALLET_CODES.dismissed]: 'Transaction cancelled.',
+  [SESSION_CODES.disconnected]: 'The wallet disconnected. Run `kasakame login` again.',
 }
 
 const CHAIN_DETAIL_PATTERN = /logic eval error|TransactionPool|ApprovalProgram|pc=|trace/iu

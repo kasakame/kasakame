@@ -10,7 +10,7 @@ const ISO_MINUTE_END = 16
 const ALGO_DECIMALS = 6
 
 /** Refund availability for a failed campaign. */
-export type RefundState = 'available' | 'missing' | 'window-closed'
+export type RefundState = 'available' | 'missing' | 'settle-open' | 'window-closed'
 
 /**
  * Status label for a campaign table row.
@@ -47,6 +47,7 @@ export function pledgeAction(header: CampaignHeader, status: CampaignStatus, ref
   if (header.deleted && status === 'open') return 'window closed'
   if (status === 'open') return 'withdraw'
   if (refund === 'missing') return 'no vault box'
+  if (refund === 'settle-open') return 'settle-open'
   if (refund === 'window-closed') return 'window closed'
   return 'refund'
 }

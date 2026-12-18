@@ -20,7 +20,7 @@ Vault cleanup (permissionless):
 Options:
   --network <testnet|localnet|custom>  Network (default: testnet)
   --vault <appId>                      ClaimsVault app id (default: 781649248 on testnet)
-  --registry <appId>                    Registry app id (default: 781649237 on testnet)
+  --registry <appId>                   Registry app id (default: 781649237 on testnet)
   --signer <wallet|mnemonic>           Signer (default: wallet on testnet, mnemonic otherwise)
   --mnemonic-file <path>               Algo25 (25-word) or Pera Universal Wallet (24-word) phrase file (or KASAKAME_MNEMONIC)
   --address <address>                  Inspect this address, or the account a 24-word mnemonic signs for

@@ -37,7 +37,7 @@ beforeEach(() => {
   sdkMocks.fetchChainTimestamp.mockResolvedValue(2_000n)
   sdkMocks.campaignStatus.mockReturnValue('failed')
   sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 1_500_000n), leaf(1, 1n)])
-  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
+  sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED))
   sdkMocks.fetchVaultConfig.mockResolvedValue({ window: 86_400n, registryAppId: 1n, sweepTarget: 'SWEEP' })
   sdkMocks.refund.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
 })
@@ -161,6 +161,25 @@ describe('runRefund', () => {
     await expect(runRefund(ctx())).rejects.toThrow('Campaign 1 has no vault box; there is nothing to refund')
     expect(lastContext.session).not.toHaveBeenCalled()
     expect(sdkMocks.refund).not.toHaveBeenCalled()
+  })
+
+  it('rejects a live cap-saturated campaign with an open vault box before opening the wallet', async () => {
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, deadlineSeconds: 10_000n })
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
+
+    await expect(runRefund(ctx())).rejects.toThrow(
+      'Campaign 1 is not settled as failed yet; run `kasakame settle-open 1` first so backers can refund',
+    )
+    expect(lastContext.session).not.toHaveBeenCalled()
+    expect(sdkMocks.refund).not.toHaveBeenCalled()
+  })
+
+  it('refunds a failed campaign with an open vault box after the deadline', async () => {
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_OPEN))
+
+    expect(await runRefund(ctx({ all: true }))).toBe(0)
+
+    expect(sdkMocks.refund).toHaveBeenCalledTimes(2)
   })
 
   it('rejects an expired refund window before opening the wallet', async () => {
