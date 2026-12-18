@@ -65,7 +65,7 @@ function makeClient(storage: ISessionStorage): FakeClient {
   const stored = storage.getSession()
   const listeners = new Map<string, (error: Error | null, payload: unknown) => void>()
   const client: FakeClient = {
-    connected: stored !== null,
+    connected: stored?.connected ?? false,
     accounts: stored?.accounts ?? [],
     session: stored ?? makeSession({ connected: false, accounts: [] }),
     uri: 'wc:test-uri',
@@ -223,6 +223,9 @@ describe('describeSession', () => {
 
   it('falls back to a generic wallet name', () => {
     expect(describeSession(makeSession({ peerMeta: null })).walletName).toBe('WalletConnect wallet')
+    expect(describeSession(makeSession({ peerMeta: { name: '   ', description: '', url: '', icons: [] } })).walletName).toBe(
+      'WalletConnect wallet',
+    )
   })
 
   it('rejects a session without accounts', () => {
@@ -248,6 +251,31 @@ describe('login', () => {
     expect(result.session.address).toBe(ADDRESS)
     expect(lastClient().createSession).not.toHaveBeenCalled()
     expect(lastClient().transportClose).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['corrupt', 'not json'],
+    ['disconnected', JSON.stringify(makeSession({ connected: false }))],
+    ['wrong-chain', JSON.stringify(makeSession({ chainId: 1 }))],
+    ['empty-account', JSON.stringify(makeSession({ accounts: [] }))],
+    ['invalid-account', JSON.stringify(makeSession({ accounts: ['not-an-address'] }))],
+  ])('replaces a %s stored session and starts a fresh pairing', async (_label, contents) => {
+    writeFileSync(sessionPath, contents)
+
+    const pending = login({ bridge: 'https://bridge', storagePath: sessionPath })
+    await vi.waitFor(() => {
+      expect(lastClient().on).toHaveBeenCalled()
+    })
+
+    expect(existsSync(sessionPath)).toBe(false)
+    const client = lastClient()
+    client.emit('connect', null, { params: [{ accounts: [ADDRESS] }] })
+    const result = await pending
+
+    expect(result.reused).toBe(false)
+    expect(result.session.address).toBe(ADDRESS)
+    expect(client.createSession).toHaveBeenCalledWith({ chainId: 4160 })
+    expect(whoami({ storagePath: sessionPath })?.address).toBe(ADDRESS)
   })
 
   it('pairs a new session and prints the QR with algorand=true', async () => {
@@ -435,8 +463,15 @@ describe('whoami', () => {
     expect(whoami({ storagePath: sessionPath })).toBeUndefined()
   })
 
-  it('accepts a session with null metadata', () => {
+  it('accepts a session with null metadata or a non-string peer name', () => {
     writeFileSync(sessionPath, JSON.stringify(makeSession({ clientMeta: null, peerMeta: null })))
+
+    expect(whoami({ storagePath: sessionPath })).toStrictEqual({
+      address: ADDRESS,
+      walletName: 'WalletConnect wallet',
+    })
+
+    writeFileSync(sessionPath, JSON.stringify({ ...makeSession(), peerMeta: { name: 123 } }))
 
     expect(whoami({ storagePath: sessionPath })).toStrictEqual({
       address: ADDRESS,

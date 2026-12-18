@@ -63,7 +63,10 @@ export function describeSession(session: IWalletConnectSession): WalletSessionIn
   if (address === undefined || !isValidAddress(address)) {
     throw new Error('Wallet session has no valid Algorand account')
   }
-  return { address, walletName: session.peerMeta?.name ?? 'WalletConnect wallet' }
+  const peerName: unknown = session.peerMeta?.name
+  const trimmed = typeof peerName === 'string' ? peerName.trim() : ''
+  const walletName = trimmed.length > 0 ? trimmed : 'WalletConnect wallet'
+  return { address, walletName }
 }
 
 function decodeSignature(value: unknown): Uint8Array {
