@@ -115,11 +115,11 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 | `registerCampaign` | write | contract | `Registry.register` |
 | `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch, vault-mismatch | - |
 | `pledge` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Campaign.pledge`, `ClaimsVault.credit` |
-| `cancelPledge` | write | contract | `Campaign.cancelPledge` |
-| `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
-| `claim` | write | contract | `Campaign.claim` |
-| `abortCampaign` | write | contract | `Campaign.abort` |
-| `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete` |
+| `cancelPledge` | write | contract | `Campaign.cancelPledge`, `ClaimsVault.payBack` |
+| `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.payBack`, `ClaimsVault.refund` |
+| `claim` | write | contract | `Campaign.claim`, `ClaimsVault.payClaim` |
+| `abortCampaign` | write | contract | `Campaign.abort`, `ClaimsVault.settle` |
+| `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete`, `ClaimsVault.settle`, `ClaimsVault.notifyDelete` |
 | `settleOpen` | write | contract | `ClaimsVault.settleOpen` |
 | `releaseClaimed` | write | contract | `ClaimsVault.releaseClaimed` |
 | `finalize` | write | contract; state: invalid-box | `ClaimsVault.finalize` |

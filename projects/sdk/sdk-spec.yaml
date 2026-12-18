@@ -1796,6 +1796,8 @@ operations:
     contract:
       - contract: Campaign
         method: cancelPledge
+      - contract: ClaimsVault
+        method: payBack
   - name: refund
     kind: write
     implementation: refund
@@ -1823,6 +1825,8 @@ operations:
       - contract: Campaign
         method: refund
       - contract: ClaimsVault
+        method: payBack
+      - contract: ClaimsVault
         method: refund
   - name: claim
     kind: write
@@ -1844,6 +1848,8 @@ operations:
     contract:
       - contract: Campaign
         method: claim
+      - contract: ClaimsVault
+        method: payClaim
   - name: abortCampaign
     kind: write
     implementation: abortCampaign
@@ -1864,6 +1870,8 @@ operations:
     contract:
       - contract: Campaign
         method: abort
+      - contract: ClaimsVault
+        method: settle
   - name: deleteCampaign
     kind: write
     implementation: deleteCampaign
@@ -1890,6 +1898,10 @@ operations:
         method: unregister
       - contract: Campaign
         method: delete
+      - contract: ClaimsVault
+        method: settle
+      - contract: ClaimsVault
+        method: notifyDelete
   - name: settleOpen
     kind: write
     implementation: settleOpen
