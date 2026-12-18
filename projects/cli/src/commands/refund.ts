@@ -1,9 +1,9 @@
-import { fetchVaultBoxOrUndefined, fetchVaultConfig, refund } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, fetchVaultConfig, refund, VAULT_BOX_STATUS } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatDeadline } from './shared/format.js'
 import { spendLeaves } from './shared/leaves.js'
 import { readCampaign, requireAppId } from './shared/lookup.js'
-import { expiredRefundEndsAt, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
+import { expiredRefundEndsAt } from './shared/vault.js'
 
 /**
  * Refund every live pledge from a failed campaign, one wallet approval per pledge; every failed refund is reported and the rest still run.
@@ -14,7 +14,7 @@ import { expiredRefundEndsAt, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
 export async function runRefund(context: CommandContext): Promise<number> {
   const { options } = context
   const appId = requireAppId(options, 'refund')
-  const { status, nowSeconds } = await readCampaign(appId, options.network)
+  const { header, status, nowSeconds } = await readCampaign(appId, options.network)
   if (status === 'open') {
     throw new Error(`Campaign ${appId.toString()} is still open; use \`kasakame withdraw\` before the deadline`)
   }
@@ -26,7 +26,12 @@ export async function runRefund(context: CommandContext): Promise<number> {
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; there is nothing to refund`)
   }
-  if (box.status === VAULT_BOX_STATUS_FAILED) {
+  if (box.status === VAULT_BOX_STATUS.open && nowSeconds < header.deadlineSeconds) {
+    throw new Error(
+      `Campaign ${appId.toString()} is not settled as failed yet; run \`kasakame settle-open ${appId.toString()}\` first so backers can refund`,
+    )
+  }
+  if (box.status === VAULT_BOX_STATUS.failed) {
     const { window } = await fetchVaultConfig()
     const endsAt = expiredRefundEndsAt(box, nowSeconds, window)
     if (endsAt !== undefined) {

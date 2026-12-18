@@ -1,7 +1,7 @@
-import { fetchVaultBoxOrUndefined, releaseClaimed } from '@kasakame/sdk'
+import { fetchVaultBoxOrUndefined, releaseClaimed, VAULT_BOX_STATUS } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { requireAppId } from './shared/lookup.js'
-import { runVaultWrite, VAULT_BOX_STATUS_CLAIMED } from './shared/vault.js'
+import { runVaultWrite } from './shared/vault.js'
 
 /**
  * Release a claimed campaign's vault box permissionlessly, recovering its minimum balance to the vault; a missing box is a no-op.
@@ -16,7 +16,7 @@ export async function runReleaseClaimed(context: CommandContext): Promise<number
     console.log(`Campaign ${appId.toString()} has no vault box; there is nothing to release.`)
     return 0
   }
-  if (box.status !== VAULT_BOX_STATUS_CLAIMED) {
+  if (box.status !== VAULT_BOX_STATUS.claimed) {
     throw new Error(`Campaign ${appId.toString()} is not claimed; only a claimed campaign's vault box can be released`)
   }
 

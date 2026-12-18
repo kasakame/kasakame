@@ -33,15 +33,12 @@ const FALLBACK_CODES: readonly string[] = [
   'bad-path-length',
   'bad-root-length',
   'box-must-have-value',
-  'campaign-already-claimed',
   'campaign-has-not-started-yet',
   'campaign-not-found',
   'campaign-not-indexed',
   'campaign-program-hash-must-be-32-bytes',
   'campaign-state-missing',
   'campaign-vault-is-not-the-official-vault',
-  'cannot-delete-a-campaign-with-live-pledges',
-  'check-globalstate-exists',
   'creator-cannot-pledge-to-their-own-campaign',
   'credit-amount-mismatch',
   'credit-app-mismatch',
@@ -65,7 +62,6 @@ const FALLBACK_CODES: readonly string[] = [
   'delete-must-follow-unregister',
   'delete-must-target-the-campaign',
   'delete-selector-mismatch',
-  'disconnected',
   'expired',
   'goal-below-minimum',
   'goal-too-large',
@@ -74,7 +70,6 @@ const FALLBACK_CODES: readonly string[] = [
   'hash-mismatch',
   'insufficient-vault-storage-reserve',
   'invalid-array-length-header',
-  'invalid-box',
   'invalid-campaign-status',
   'invalid-number-of-bytes-for-arc4-dynamic-array-arc4-uint8',
   'invalid-number-of-bytes-for-arc4-static-array-arc4-uint8-32',
@@ -83,9 +78,6 @@ const FALLBACK_CODES: readonly string[] = [
   'matching-payment-not-found-in-group',
   'metadata-uri-must-be-117-bytes-or-fewer',
   'missing-bytecode',
-  'missing-refund-window',
-  'missing-registry',
-  'missing-sweep-target',
   'must-be-called-from-the-top-level',
   'must-be-called-on-app-creation',
   'n-above-maximum',
@@ -133,7 +125,6 @@ const FALLBACK_CODES: readonly string[] = [
   'totalliability-overflow',
   'transaction-type-is-appl',
   'transaction-type-is-pay',
-  'unknown-position',
   'unreachable',
   'unregister-app-mismatch',
   'unregister-args-mismatch',
@@ -185,7 +176,28 @@ describe('cliErrorMessage', () => {
       'Only the campaign creator can do that.',
     )
     expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'campaign-already-claimed' }), 'claim')).toBe(
-      'Could not claim the campaign. Please try again.',
+      'The campaign has already been claimed.',
+    )
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'cannot-delete-a-campaign-with-live-pledges' }), 'delete')).toBe(
+      'The campaign still has live pledges, so it cannot be deleted.',
+    )
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'check-globalstate-exists' }), 'claim')).toBe(
+      'The campaign no longer exists.',
+    )
+    expect(cliErrorMessage(new SdkError('contract', 'x', { code: 'unknown-position' }), 'refund')).toBe(
+      'That pledge is no longer part of the campaign.',
+    )
+    expect(cliErrorMessage(new SdkError('state', 'x', { code: STATE_CODES.missingRegistry }), 'delete')).toBe(
+      'The vault has no registry configured.',
+    )
+    expect(cliErrorMessage(new SdkError('state', 'x', { code: STATE_CODES.missingRefundWindow }), 'refund')).toBe(
+      'The vault has no refund window configured.',
+    )
+    expect(cliErrorMessage(new SdkError('state', 'x', { code: STATE_CODES.missingSweepTarget }), 'finalize')).toBe(
+      'The vault has no sweep target configured.',
+    )
+    expect(cliErrorMessage(new SdkError('state', 'x', { code: STATE_CODES.invalidBox }), 'refund')).toBe(
+      'The campaign vault box data is invalid.',
     )
   })
 
@@ -254,6 +266,12 @@ describe('cliErrorMessage', () => {
     )
     expect(cliErrorMessage(new SdkError('wallet', 'x'), 'refund')).toBe('Transaction rejected in the wallet.')
     expect(cliErrorMessage(new SdkError('session', 'x'), 'refund')).toBe('Wallet session expired. Run `kasakame login` again.')
+    expect(cliErrorMessage(new Error('The wallet disconnected. Run `kasakame login` again.'), 'login')).toBe(
+      'The wallet disconnected. Run `kasakame login` again.',
+    )
+    expect(cliErrorMessage(new SdkError('session', 'x', { code: SESSION_CODES.disconnected }), 'login')).toBe(
+      'The wallet disconnected. Run `kasakame login` again.',
+    )
   })
 })
 

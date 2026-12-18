@@ -1,8 +1,15 @@
-import { fetchChainTimestamp, fetchVaultBoxOrUndefined, fetchVaultConfig, finalize, refundWindowEndsAt } from '@kasakame/sdk'
+import {
+  fetchChainTimestamp,
+  fetchVaultBoxOrUndefined,
+  fetchVaultConfig,
+  finalize,
+  refundWindowEndsAt,
+  VAULT_BOX_STATUS,
+} from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { formatAlgo, formatDeadline } from './shared/format.js'
 import { requireAppId } from './shared/lookup.js'
-import { runVaultWrite, VAULT_BOX_STATUS_FAILED } from './shared/vault.js'
+import { runVaultWrite } from './shared/vault.js'
 
 /**
  * Finalize a settled-failed campaign permissionlessly: sweep the residual to the vault's sweep target and release the box once the refund window closes or the box is fully paid out.
@@ -17,7 +24,7 @@ export async function runFinalize(context: CommandContext): Promise<number> {
   if (box === undefined) {
     throw new Error(`Campaign ${appId.toString()} has no vault box; it was already finalized or never funded`)
   }
-  if (box.status !== VAULT_BOX_STATUS_FAILED) {
+  if (box.status !== VAULT_BOX_STATUS.failed) {
     throw new Error(`Campaign ${appId.toString()} is not settled as failed; there is nothing to finalize`)
   }
 
@@ -25,7 +32,7 @@ export async function runFinalize(context: CommandContext): Promise<number> {
   if (residual > 0n) {
     const window = await fetchVaultConfig()
     const refundWindowEnd = refundWindowEndsAt(box.settledAt, window.window)
-    if ((await fetchChainTimestamp()) < refundWindowEnd) {
+    if ((await fetchChainTimestamp()) <= refundWindowEnd) {
       throw new Error(
         `The refund window for campaign ${appId.toString()} is open until ${formatDeadline(refundWindowEnd)}; backers can still refund`,
       )

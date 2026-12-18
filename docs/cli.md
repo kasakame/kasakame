@@ -19,9 +19,9 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 
 | Command | Role | Key rules |
 | --- | --- | --- |
-| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands for the active signer; `--address` is read-only unless a mnemonic signer is configured, where it selects the account. Keeps readable campaigns when individual pledge reads fail and notes skipped counts (exits non-zero if all reads fail). |
+| `pledges` | Read | Lists live pledges across Registry + vault boxes. Shows actionable commands for the active signer (`settle-open` for a live cap-saturated campaign whose vault box is still open); `--address` is read-only unless a mnemonic signer is configured, where it selects the account. Keeps readable campaigns when individual pledge reads fail and notes skipped counts (exits non-zero if all reads fail). |
 | `campaigns` | Read | Lists campaigns created by the signer (or `--address`; read-only unless a mnemonic signer is configured, where it selects the account). Keeps readable campaigns when individual reads fail and notes skipped counts (exits non-zero if all reads fail). |
-| `refund <appId>` | Backer write | Refunds live pledges from a failed campaign (before or after delete). Rejects a missing vault box or closed refund window before opening the wallet. Requires `--pledge <k>` or `--all` if > 1 live pledge; reports partial failures and continues remaining pledges. |
+| `refund <appId>` | Backer write | Refunds live pledges from a failed campaign (before or after delete). Rejects a missing vault box, closed refund window, or live cap-saturated campaign with an open vault box (directs to `settle-open`) before opening the wallet. Requires `--pledge <k>` or `--all` if > 1 live pledge; reports partial failures and continues remaining pledges. |
 | `withdraw <appId>` | Backer write | Cancels live pledges while open before deadline (subject to final-day goal protection, checked before signing). Same `--pledge`/`--all` and partial-failure rules as `refund`. |
 | `claim <appId>` | Creator write | Claims `paidIn - paidOut` after deadline on a funded campaign (creator only, once). |
 | `abort <appId>` | Creator write | Aborts an open campaign before its deadline so backers can refund immediately via the vault (creator only). |

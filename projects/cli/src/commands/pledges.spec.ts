@@ -80,6 +80,31 @@ describe('runPledges', () => {
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u))
   })
 
+  it('marks a live cap-saturated failed pledge for settle-open', async () => {
+    sdkMocks.campaignStatus.mockReturnValue('failed')
+    sdkMocks.fetchCampaignHeader.mockResolvedValue({ ...HEADER, deadlineSeconds: 10_000n })
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 02:46 UTC\s+0\s+1\.5 ALGO\s+settle-open$/u),
+    )
+    expect(sdkMocks.fetchVaultConfig).not.toHaveBeenCalled()
+  })
+
+  it('fetches the vault config once across failed campaigns', async () => {
+    sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id }))
+    sdkMocks.campaignStatus.mockReturnValue('failed')
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED))
+
+    expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
+
+    expect(sdkMocks.fetchVaultConfig).toHaveBeenCalledTimes(1)
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^1\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u))
+    expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^2\s+Title\s+failed\s+1970-01-01 00:16 UTC\s+0\s+1\.5 ALGO\s+refund$/u))
+  })
+
   it('marks each refundable pledge when several are live', async () => {
     sdkMocks.campaignStatus.mockReturnValue('failed')
     sdkMocks.fetchMyLeaves.mockResolvedValue([leaf(0, 500_000n), leaf(3, 1_000_000n)])
@@ -187,6 +212,7 @@ describe('runPledges', () => {
     sdkMocks.fetchCampaignIds.mockResolvedValue(new Set([1n, 2n]))
     sdkMocks.fetchCampaignHeader.mockImplementation((id) => Promise.resolve({ ...HEADER, id, status: id === 2n ? 'failed' : 'open' }))
     sdkMocks.campaignStatus.mockImplementation((header) => (header.status === 'failed' ? 'failed' : 'open'))
+    sdkMocks.fetchVaultBoxOrUndefined.mockImplementation((id) => Promise.resolve(id === 2n ? vaultBox(VAULT_FAILED) : vaultBox(VAULT_OPEN)))
     sdkMocks.fetchVaultConfig.mockRejectedValue(new Error('vault config down'))
 
     expect(await runPledges(commandContext({ command: 'pledges' }))).toBe(0)
@@ -334,6 +360,13 @@ describe('runPledges', () => {
     await expect(runPledges(commandContext({ command: 'pledges' }))).rejects.toThrow(
       'Could not read pledges from the indexer: indexer down',
     )
+  })
+
+  it('preserves SDK errors without double-prefixing', async () => {
+    const error = new SdkError('network', 'fetch failed', { code: 'unreachable', operation: 'fetchCampaignIds' })
+    sdkMocks.fetchCampaignIds.mockRejectedValue(error)
+
+    await expect(runPledges(commandContext({ command: 'pledges' }))).rejects.toBe(error)
   })
 
   it('wraps indexer failures', async () => {

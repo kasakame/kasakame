@@ -84,6 +84,15 @@ describe('runFinalize', () => {
     expect(lastContext.session).not.toHaveBeenCalled()
   })
 
+  it('rejects at the exact refund window end', async () => {
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(vaultBox(VAULT_FAILED, { paidOut: 1_000_000n, settledAt: 1_900n }))
+
+    await expect(runFinalize(ctx({ command: 'finalize' }))).rejects.toThrow(
+      'The refund window for campaign 1 is open until 1970-01-01 00:33 UTC; backers can still refund',
+    )
+    expect(lastContext.session).not.toHaveBeenCalled()
+  })
+
   it('rejects a campaign without a vault box', async () => {
     sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValue(undefined)
 

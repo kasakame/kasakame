@@ -1,3 +1,4 @@
+import { SdkError } from '@kasakame/sdk'
 import type { CommandContext } from './context.js'
 import { cliErrorMessage } from './shared/error-messages.js'
 import { campaignAction, describeStatus, formatAlgo, formatDeadline, printTable, progress } from './shared/format.js'
@@ -39,6 +40,7 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
         return row
       })
   } catch (error) {
+    if (error instanceof SdkError) throw error
     throw Object.assign(new Error(`Could not read campaigns from the indexer: ${cliErrorMessage(error, 'campaigns')}`), { cause: error })
   }
 
@@ -47,7 +49,7 @@ export async function runCampaigns(context: CommandContext): Promise<number> {
     `No campaigns created by ${address} on ${options.network}.`,
     headers,
     rows,
-    readOnly ? "Read-only view; claim and delete need the creator's wallet." : undefined,
+    readOnly ? "Read-only view; claim, abort, and delete need the creator's wallet." : undefined,
   )
   printSkippedCampaignsNote(failedCount)
   return 0
