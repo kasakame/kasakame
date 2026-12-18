@@ -163,7 +163,7 @@ exports:
         hardCapMicroAlgos?: bigint
         /** Remaining pledge room before hitting `hardCapMicroAlgos`, in microAlgos; omitted when uncapped. */
         remainingCapacityMicroAlgos?: bigint
-        /** Derived display status. `funded` is computed, never stored on-chain. */
+        /** Derived display status. `successful` is computed, never stored on-chain. */
         status: CampaignStatus
         /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
         claimed: boolean

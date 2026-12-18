@@ -209,15 +209,14 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     })
     return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
   }
-  // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
-  const status = fields.goalMicroAlgos === 0n ? 'failed' : 'open'
+  // A deleted campaign with no vault box and no claim history can never be open; default to failed.
   logEvent(EVENTS.campaignRecovered, {
     appId: application.id.toString(),
     source: 'fallback',
-    status,
+    status: 'failed',
     raisedMicroAlgos: '0',
   })
-  return { ...fields, raisedMicroAlgos: 0n, status }
+  return { ...fields, raisedMicroAlgos: 0n, status: 'failed' }
 }
 
 /**

@@ -27,7 +27,7 @@ export interface CampaignViewModel {
   hardCapMicroAlgos?: bigint
   /** Remaining pledge room before hitting `hardCapMicroAlgos`, in microAlgos; omitted when uncapped. */
   remainingCapacityMicroAlgos?: bigint
-  /** Derived display status. `funded` is computed, never stored on-chain. */
+  /** Derived display status. `successful` is computed, never stored on-chain. */
   status: CampaignStatus
   /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
   claimed: boolean
@@ -74,7 +74,7 @@ export interface CampaignHeader {
  */
 export function campaignStatus(header: CampaignHeader, nowSeconds: bigint): 'open' | 'successful' | 'failed' {
   if (header.status === 'claimed') return 'successful'
-  if (header.status === 'failed') return 'failed'
+  if (header.status === 'failed' || header.deleted) return 'failed'
   if ((header.n ?? 0n) >= MAX_TREE_SIZE && header.raisedMicroAlgos < header.goalMicroAlgos) return 'failed'
   if (header.deadlineSeconds <= nowSeconds) {
     return header.raisedMicroAlgos >= header.goalMicroAlgos ? 'successful' : 'failed'

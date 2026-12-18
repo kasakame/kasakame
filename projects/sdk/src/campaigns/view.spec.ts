@@ -57,6 +57,10 @@ describe('campaignStatus', () => {
   it('returns failed for a deleted failed campaign before the deadline', () => {
     expect(campaignStatus(header({ status: 'failed', deleted: true }), 500n)).toBe('failed')
   })
+
+  it('returns failed for a deleted campaign with open raw status before the deadline', () => {
+    expect(campaignStatus(header({ status: 'open', deleted: true }), 500n)).toBe('failed')
+  })
 })
 
 describe('campaignFromHeader', () => {

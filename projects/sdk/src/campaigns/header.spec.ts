@@ -290,7 +290,7 @@ describe('fetchCampaignHeader', () => {
     })
   })
 
-  it('returns a deleted campaign with no vault box as open with zero raised', async () => {
+  it('returns a deleted campaign with no vault box as failed with zero raised', async () => {
     lookupApplicationsDoMock.mockResolvedValue({
       application: {
         id: CAMPAIGN_ID,
@@ -336,7 +336,7 @@ describe('fetchCampaignHeader', () => {
       goalMicroAlgos: 10_000_000n,
       deadlineSeconds: 2_000n,
       raisedMicroAlgos: 0n,
-      status: 'open',
+      status: 'failed',
       deleted: true,
     })
   })
@@ -576,7 +576,7 @@ describe('fetchCampaignHeader', () => {
     expect(search.nextToken).toStrictEqual(['page-2'])
   })
 
-  it('keeps the open fallback when the delete transaction is not a claimed delete', async () => {
+  it('keeps the failed fallback when the delete transaction is not a claimed delete', async () => {
     mockDeletedCampaign({
       createdAtRound: 100n,
       deletedAtRound: 200n,
@@ -584,15 +584,15 @@ describe('fetchCampaignHeader', () => {
     })
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
-    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'failed', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
-  it('keeps the open fallback when the deletion block has no delete transaction', async () => {
+  it('keeps the failed fallback when the deletion block has no delete transaction', async () => {
     mockDeletedCampaign({ createdAtRound: 100n, deletedAtRound: 200n, deletion: {} })
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
-    expect(header).toStrictEqual(expect.objectContaining({ status: 'open', raisedMicroAlgos: 0n }))
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'failed', raisedMicroAlgos: 0n }))
     expect(searchForTransactionsMock).not.toHaveBeenCalled()
   })
 
