@@ -397,14 +397,8 @@ jobs:
       - name: Install dependencies
         env:
           LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+          RELEASE_CONTRACTS: ${{ needs.changes.outputs.use_local_contracts != 'true' }}
         run: bash ../../.github/scripts/install-local-sdk.sh
-        working-directory: projects/sdk
-
-      - name: Install the released contracts package
-        if: needs.changes.outputs.use_local_contracts != 'true'
-        run: | # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
-          contracts_version=$(node -p "require('../contracts/package.json').version")
-          npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
         working-directory: projects/sdk
 
       - name: Build SDK package (codegen + tsc)
@@ -457,6 +451,7 @@ jobs:
         id: install
         env:
           LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+          RELEASE_CONTRACTS: ${{ needs.build-sdk.result == 'skipped' }}
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/sdk
       - name: Download generated clients
@@ -466,11 +461,8 @@ jobs:
           name: sdk-generated
           path: projects/sdk/src/generated
       - name: Regenerate clients (no producer run)
-        if: needs.build-sdk.result == 'skipped'
-        run: | # zizmor: ignore[adhoc-packages] -- the released contracts package has no lockfile entry
-          contracts_version=$(node -p "require('../contracts/package.json').version")
-          npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
-          npm run codegen
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.build-sdk.result == 'skipped' }}
+        run: npm run codegen
         working-directory: projects/sdk
         env:
           SDK_SPECS: release
@@ -901,25 +893,18 @@ jobs:
         env:
           LOCAL_SDK: ${{ needs.changes.outputs.use_local_sdk }}
           LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+          RELEASE_CONTRACTS: ${{ needs.changes.outputs.use_local_sdk == 'true' && needs.changes.outputs.use_local_contracts != 'true' }}
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
 
-      - name: Install the released contracts package matching local SDK
-        id: install_contracts
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.use_local_sdk == 'true' && needs.changes.outputs.use_local_contracts != 'true' }}
-        run: | # zizmor: ignore[adhoc-packages] -- aligns CLI LocalNet specs with the released contracts version used by build-sdk
-          contracts_version=$(node -p "require('../contracts/package.json').version")
-          npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
-        working-directory: projects/cli
-
       - name: Set up AlgoKit
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.install_contracts.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: ./.github/actions/setup-algokit
         with:
           start-localnet: 'true'
 
       - name: Run CLI LocalNet integration tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.install_contracts.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:integration
         working-directory: projects/cli
         env:

@@ -82,7 +82,7 @@ Producer job triggers (`run_compile_contracts`, `run_build_sdk`) are separated f
 | `use_local_sdk` | `workflow_dispatch \|\| sdk_source \|\| contracts_artifacts \|\| constants \|\| ci_support` | Downloads `sdk-dist` and sets `LOCAL_SDK=true` for `install-local-sdk.sh` (and `test:pack` in `check-cli`) in `check-frontend`, `check-cli`, `check-utils`, and `integration-test-cli`; when `use_local_contracts` is false, `integration-test-cli` also installs the released `@kasakame/contracts` version matching `build-sdk`. Otherwise consumers install published `@kasakame/sdk` via `npm ci`. |
 
 - **Frontend constants boundary:** `projects/frontend` verifies the published `@kasakame/sdk` when `use_local_sdk` is false, while intentionally consuming workspace constants through `"@kasakame/constants": "file:../constants"` in `projects/frontend/package.json` (like `contracts` and `utils`; see [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph)).
-- **Local verification:** `.github/scripts/install-local-sdk.sh` overlays local packages with `npm install --no-save --install-links` without mutating lockfiles; `npm ci` restores published dependencies locally.
+- **Unified atomic installer:** `.github/scripts/install-local-sdk.sh` handles all overlay flags (`LOCAL_CONSTANTS`, `LOCAL_SDK`, and `RELEASE_CONTRACTS`, which installs `@kasakame/contracts` at `projects/contracts/package.json`'s version) in a single `npm install --no-save --install-links` call (or `npm ci` when all flags are false), so no second `npm install` can reconcile away an earlier `--no-save` overlay. `npm ci` restores published dependencies locally.
 
 ## Other workflows
 
