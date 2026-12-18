@@ -34,12 +34,25 @@ function selectorArg(selector: string, appId: bigint = VAULT_APP_ID): { applicat
   return { applicationId: appId, applicationArgs: [hexBytes(selector)] }
 }
 
-function transactionSearch(getTransactions: () => unknown[]): unknown {
+interface TransactionPage {
+  transactions: unknown[]
+  nextToken?: string
+}
+
+function transactionSearch(getPage: () => TransactionPage, seen?: { maxRound: unknown[]; nextToken: unknown[] }): unknown {
   const builder = {
     applicationID: () => builder,
     afterTime: () => builder,
+    maxRound: (round: unknown) => {
+      seen?.maxRound.push(round)
+      return builder
+    },
     limit: () => builder,
-    do: () => Promise.resolve({ transactions: getTransactions() }),
+    nextToken: (token: unknown) => {
+      seen?.nextToken.push(token)
+      return builder
+    },
+    do: () => Promise.resolve(getPage()),
   }
   return builder
 }
@@ -115,7 +128,7 @@ describe('fetchCampaignHeader', () => {
     const lookupBlockChain = { do: lookupBlockDoMock }
     lookupApplicationsMock.mockImplementation(() => lookupApplicationChain)
     lookupBlockMock.mockImplementation(() => lookupBlockChain)
-    searchForTransactionsMock.mockImplementation(() => transactionSearch(() => []))
+    searchForTransactionsMock.mockImplementation(() => transactionSearch(() => ({ transactions: [] })))
     configureTestSdk({
       algorand: fakeAlgorand({
         indexer: {
@@ -473,24 +486,30 @@ describe('fetchCampaignHeader', () => {
         ],
       },
     })
+    const search = { maxRound: [] as unknown[], nextToken: [] as unknown[] }
     searchForTransactionsMock.mockImplementation(() =>
-      transactionSearch(() => [
-        // A call that only references the campaign as a foreign app cannot pass for its claim.
-        { applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, 999n) },
-        {
-          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
-          innerTxns: [
+      transactionSearch(
+        () => ({
+          transactions: [
+            // A call that only references the campaign as a foreign app cannot pass for its claim.
+            { applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, 999n) },
             {
-              applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM, 999n),
-              innerTxns: [{ paymentTransaction: { amount: 1n } }],
-            },
-            {
-              applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM),
-              innerTxns: [{ paymentTransaction: { amount: 7_000_000n } }],
+              applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
+              innerTxns: [
+                {
+                  applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM, 999n),
+                  innerTxns: [{ paymentTransaction: { amount: 1n } }],
+                },
+                {
+                  applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM),
+                  innerTxns: [{ paymentTransaction: { amount: 7_000_000n } }],
+                },
+              ],
             },
           ],
-        },
-      ]),
+        }),
+        search,
+      ),
     )
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
@@ -506,12 +525,55 @@ describe('fetchCampaignHeader', () => {
       deleted: true,
     })
     expect(searchForTransactionsMock).toHaveBeenCalledOnce()
+    expect(search.maxRound).toStrictEqual([200n])
     expect(debug).toHaveBeenCalledWith('campaign.recovered', {
       appId: '42',
       source: 'claim-history',
       status: 'claimed',
       raisedMicroAlgos: '7000000',
     })
+  })
+
+  it('bounds claim history by the delete round and pages until the claim call is found', async () => {
+    mockDeletedCampaign({
+      createdAtRound: 100n,
+      deletedAtRound: 200n,
+      deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
+    })
+    const search = { maxRound: [] as unknown[], nextToken: [] as unknown[] }
+    let page = 0
+    searchForTransactionsMock.mockImplementation(() =>
+      transactionSearch(() => {
+        page += 1
+        if (page === 1) {
+          return {
+            transactions: [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, 999n) }],
+            nextToken: 'page-2',
+          }
+        }
+        return {
+          transactions: [
+            {
+              applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
+              innerTxns: [
+                {
+                  applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM),
+                  innerTxns: [{ paymentTransaction: { amount: 7_000_000n } }],
+                },
+              ],
+            },
+          ],
+          nextToken: 'page-3',
+        }
+      }, search),
+    )
+
+    const header = await fetchCampaignHeader(CAMPAIGN_ID)
+
+    expect(header).toStrictEqual(expect.objectContaining({ status: 'claimed', raisedMicroAlgos: 7_000_000n }))
+    expect(page).toBe(2)
+    expect(search.maxRound).toStrictEqual([200n, 200n])
+    expect(search.nextToken).toStrictEqual(['page-2'])
   })
 
   it('keeps the open fallback when the delete transaction is not a claimed delete', async () => {
@@ -563,7 +625,7 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
     })
     searchForTransactionsMock.mockImplementation(() =>
-      transactionSearch(() => [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID) }]),
+      transactionSearch(() => ({ transactions: [{ applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID) }] })),
     )
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)
@@ -577,12 +639,14 @@ describe('fetchCampaignHeader', () => {
       deletion: deletionBlock([{ applicationTransaction: selectorArg(SELECTOR_VAULT_NOTIFY_DELETE) }]),
     })
     searchForTransactionsMock.mockImplementation(() =>
-      transactionSearch(() => [
-        {
-          applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
-          innerTxns: [{ applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM) }],
-        },
-      ]),
+      transactionSearch(() => ({
+        transactions: [
+          {
+            applicationTransaction: selectorArg(SELECTOR_CAMPAIGN_CLAIM, CAMPAIGN_ID),
+            innerTxns: [{ applicationTransaction: selectorArg(SELECTOR_VAULT_PAY_CLAIM) }],
+          },
+        ],
+      })),
     )
 
     const header = await fetchCampaignHeader(CAMPAIGN_ID)

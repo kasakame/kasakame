@@ -72,26 +72,37 @@ export async function deleteCampaign(appId: bigint, session: WalletSession): Pro
   const started = Date.now()
   const { config, minFee } = await prepareWrite(DELETE_CAMPAIGN, appId)
   const { algorand, registryAppId, vaultAppId } = config
-  // The manual composer resolves signers by sender address - register the wallet signer for this address first.
-  algorand.account.setSigner(session.address, session.signer)
-  const composer = algorand.send.newGroup()
-  const effectiveRegistryId = registryAppId > 0n ? registryAppId : (await fetchVaultConfig()).registryAppId
-  const hasUnregister = effectiveRegistryId > 0n
-  const unregisterExtra = hasUnregister ? UNREGISTER_EXTRA_INNERS * minFee : 0n
-  const unregister = await buildUnregister(appId, session, effectiveRegistryId, unregisterExtra)
-  if (unregister !== undefined) composer.addAppCallMethodCall(unregister)
-  composer.addAppCallMethodCall(await buildDelete(appId, session, vaultAppId, DELETE_EXTRA_INNERS * minFee))
-  logWriteAttempt(
+  let effectiveRegistryId = registryAppId
+  let hasUnregister = registryAppId > 0n
+  const failureExtra: Record<string, unknown> = { appId: appId.toString(), unregister: hasUnregister }
+  const result = await submit(
     DELETE_CAMPAIGN,
-    {
-      appId,
-      sender: session.address,
-      minFee,
-      extraFee: unregisterExtra + DELETE_EXTRA_INNERS * minFee,
+    async () => {
+      // The manual composer resolves signers by sender address - register the wallet signer for this address first.
+      algorand.account.setSigner(session.address, session.signer)
+      const composer = algorand.send.newGroup()
+      effectiveRegistryId = registryAppId > 0n ? registryAppId : (await fetchVaultConfig()).registryAppId
+      hasUnregister = effectiveRegistryId > 0n
+      failureExtra.unregister = hasUnregister
+      const unregisterExtra = hasUnregister ? UNREGISTER_EXTRA_INNERS * minFee : 0n
+      const unregister = await buildUnregister(appId, session, effectiveRegistryId, unregisterExtra)
+      if (unregister !== undefined) composer.addAppCallMethodCall(unregister)
+      composer.addAppCallMethodCall(await buildDelete(appId, session, vaultAppId, DELETE_EXTRA_INNERS * minFee))
+      logWriteAttempt(
+        DELETE_CAMPAIGN,
+        {
+          appId,
+          sender: session.address,
+          minFee,
+          extraFee: unregisterExtra + DELETE_EXTRA_INNERS * minFee,
+        },
+        { unregister: hasUnregister },
+      )
+      return await composer.send()
     },
-    { unregister: hasUnregister },
+    appId,
+    failureExtra,
   )
-  const result = await submit(DELETE_CAMPAIGN, () => composer.send(), appId, { unregister: hasUnregister })
   await waitForIndexerCatchUpBestEffort()
   const confirmation = confirmationFromResult(result, { appId })
   const durationMs = Date.now() - started
