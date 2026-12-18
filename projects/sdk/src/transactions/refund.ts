@@ -6,10 +6,12 @@ import { campaignClientFor, vaultClientFor, withoutGroupId } from '../chain/clie
 import { fail } from '../chain/failure-log.js'
 import { fetchMinimumFee } from '../chain/fees.js'
 import { waitForIndexerCatchUp, waitForIndexerRound } from '../chain/indexer.js'
-import { VAULT_BOX_STATUS_FAILED, fetchVaultBoxOrUndefined, vaultAddress, vaultBoxRef } from '../chain/vault.js'
+import { VAULT_BOX_STATUS, fetchVaultBoxOrUndefined, vaultAddress, vaultBoxRef } from '../chain/vault.js'
 import { PAYOUT_INNERS, spendExtraFee } from '../claim-tree/fees.js'
 import type { BackerLeaf } from '../claim-tree/index.js'
 import { clearTreeCache, loadTree, pathBlobForRefund } from '../claim-tree/index.js'
+import { CONTRACT_CODES } from '../codes.js'
+import type { SdkError } from '../errors.js'
 import { isReroutable } from '../errors.js'
 import { EVENTS } from '../events.js'
 import { REFUND } from '../operations.js'
@@ -37,7 +39,7 @@ async function buildRefundGroup(
   const minFee = await fetchMinimumFee(initial.algorand)
   await waitForIndexerCatchUp()
   const box = await fetchVaultBoxOrUndefined(appId)
-  const vaultRoute = box?.status === VAULT_BOX_STATUS_FAILED
+  const vaultRoute = box?.status === VAULT_BOX_STATUS.failed
   const tree = await loadTree(appId, initial.vaultAppId, vaultAddress(), { vaultFallback: vaultRoute })
   const path = pathBlobForRefund(tree, leaf.position)
   const txid = hexToBytes(leaf.txidHex)
@@ -96,6 +98,14 @@ export async function refundGroup(appId: bigint, session: WalletSession, leaf: B
   return withoutGroupId(transactions)
 }
 
+async function canRerouteRefund(appId: bigint, error: SdkError): Promise<boolean> {
+  if (isReroutable(error)) return true
+  if (error.code !== CONTRACT_CODES.deadlineHasNotPassed) return false
+  // Creator abort() settles the vault box to Failed before the deadline, turning a campaign-route refund into a vault-route refund.
+  const box = await fetchVaultBoxOrUndefined(appId).catch(() => undefined)
+  return box?.status === VAULT_BOX_STATUS.failed
+}
+
 /**
  * Refund one pledge after a failed campaign: build the group with `refundGroup` and send it, retrying once when a concurrent spend moved the root.
  *
@@ -125,7 +135,7 @@ export async function refund(appId: bigint, session: WalletSession, leaf: Backer
   let confirmation: WriteConfirmation
   if ('error' in outcome) {
     const classified = outcome.error
-    if (!isReroutable(classified)) fail(REFUND, classified)
+    if (!(await canRerouteRefund(appId, classified))) fail(REFUND, classified)
     logEvent(EVENTS.refundReroute, {
       appId: appId.toString(),
       type: classified.type,

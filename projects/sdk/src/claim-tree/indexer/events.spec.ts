@@ -1,5 +1,5 @@
 import { hexToBytes } from 'algosdk'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSdkLogger } from '../../runtime/log.js'
 import { loggerMock } from '../../test/logger.js'
 import { fetchPledges, fetchSpends } from '../index.js'
@@ -285,6 +285,34 @@ describe('fetchPledges', () => {
     }))
 
     await expect(fetchPledges(CAMPAIGN, VAULT)).rejects.toThrow(/not found in its round block/u)
+  })
+
+  it('retries transient block lookup failures during pledge replay', async () => {
+    vi.useFakeTimers()
+    try {
+      const group = hexToBytes('a1')
+      const pay = payment('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', BACKER_A, VAULT, 3_000_000n, group)
+      const call = pledgeCall('MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM', BACKER_A, 100n, { group })
+      indexerMock.searchForTransactions.mockImplementation(searchMock(new Map([[CAMPAIGN, [[call]]]])))
+      let attempts = 0
+      indexerMock.lookupBlock.mockImplementation(() => ({
+        do: () => {
+          attempts += 1
+          if (attempts === 1) return Promise.reject(Object.assign(new Error('service unavailable'), { status: 503 }))
+          return Promise.resolve({ transactions: [pay, call] })
+        },
+      }))
+
+      const promise = fetchPledges(CAMPAIGN, VAULT)
+      await vi.runAllTimersAsync()
+      const pledges = await promise
+
+      expect(attempts).toBe(2)
+      expect(pledges).toHaveLength(1)
+      expect(pledges[0]?.amount).toBe(3_000_000n)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

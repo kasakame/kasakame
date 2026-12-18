@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaimTree from '../claim-tree/index.js'
 import { SdkError } from '../errors.js'
+import { rotateIndexer } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { chainMocks } from '../test/chain.js'
 import { configureTestSdk } from '../test/sdk.js'
@@ -96,14 +97,34 @@ describe('permissionless cleanup', () => {
     expect(call).toMatchObject({ extraFee: { amountInMicroAlgo: 0n } })
   })
 
-  it('finalize propagates a non-404 box read error', async () => {
+  it('finalize binds the signer and vault client to the rotated client after the box lookup', async () => {
+    const { first, second } = fixtures.configureTwoClientSdk()
+    const firstSigner = vi.spyOn(first.account, 'setSigner')
+    const secondSigner = vi.spyOn(second.account, 'setSigner')
+    fixtures.campaignBoxValueMock.mockImplementationOnce(() => {
+      rotateIndexer()
+      return Promise.resolve(fixtures.vaultBox(500n, 200n))
+    })
+
+    await transactions.finalize(9n, fixtures.session)
+
+    expect(firstSigner).not.toHaveBeenCalled()
+    expect(secondSigner).toHaveBeenCalledWith('ADDRESS', fixtures.session.signer)
+    expect(fixtures.vaultClientAlgorandMock).toHaveBeenLastCalledWith(second)
+  })
+
+  it('finalize propagates a non-404 box read error and logs the write failure', async () => {
     fixtures.campaignBoxValueMock.mockRejectedValue(new Error('timeout'))
 
     await expect(transactions.finalize(9n, fixtures.session)).rejects.toThrow('timeout')
     expect(fixtures.sendFinalizeMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('vault.finalize.failed', {
+      appId: '9',
+      error: { type: 'network', code: 'timeout', message: 'timeout', name: 'SdkError' },
+    })
   })
 
-  it('finalize rejects a malformed box without sending', async () => {
+  it('finalize rejects a malformed box without sending and logs the write failure', async () => {
     fixtures.campaignBoxValueMock.mockResolvedValue(new Uint8Array(3))
 
     const failure = await transactions.finalize(9n, fixtures.session).catch((error: unknown) => error)
@@ -111,6 +132,15 @@ describe('permissionless cleanup', () => {
     expect(failure).toBeInstanceOf(SdkError)
     expect(failure).toMatchObject({ type: 'state', code: 'invalid-box', operation: 'fetchVaultBox', appId: 9n })
     expect(fixtures.sendFinalizeMock).not.toHaveBeenCalled()
+    expect(fixtures.loggerMock.error).toHaveBeenCalledWith('vault.finalize.failed', {
+      appId: '9',
+      error: {
+        type: 'state',
+        code: 'invalid-box',
+        message: 'vault box for campaign 9 has 3 bytes, expected 65',
+        name: 'SdkError',
+      },
+    })
   })
 
   it('surfaces a cleanup rejection without waiting for the indexer', async () => {

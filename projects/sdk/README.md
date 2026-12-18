@@ -1,8 +1,8 @@
 # @kasakame/sdk
 
 Chain layer for kasakame: claim-tree proofs, campaign reads, and transaction
-assembly for Algorand. The SDK builds unsigned transactions and transaction
-groups; the wallet or CLI signer keeps the keys. It never holds keys or funds.
+assembly for Algorand. The SDK builds unsigned transactions and groups for a
+caller-supplied `WalletSession` and never holds keys or funds.
 
 The package ships the generated typed clients, so consumers do not need the contract artifacts.
 
@@ -38,10 +38,12 @@ configureSdk({
 ```
 
 Pass `indexerFallbacks` to try extra indexer hosts; when a read fails with a
-network error, the SDK rotates to the next endpoint and retries once.
+network error, the SDK rotates to the next endpoint, clears session caches, and
+retries once.
 
-Every read and write uses that session. Reads go through the indexer; writes
-build transaction groups for the caller's `WalletSession`.
+Every read and write uses that session. Reads query the indexer (and algod for
+live vault, registration, and clock state); writes build transaction groups for
+the caller's `WalletSession`.
 
 ### Read and write
 
@@ -57,35 +59,40 @@ await pledge(appId, { address, signer }, amountMicroAlgos)
 
 `listCampaigns` pages with `offset`/`limit` (1-50), filters by display `status`,
 and skips campaigns whose creator is listed in `hiddenCreators`. It returns
-`nextOffset` when another page exists.
+`nextOffset` when another page exists. Campaign views include optional
+`startsAtSeconds`, `hardCapMicroAlgos`, and derived `remainingCapacityMicroAlgos`
+when scheduled or capped.
 
 ### Campaign lifecycle
 
-The write helpers cover the full campaign flow: `createCampaign`,
-`registerCampaign`, `pledge`, `cancelPledge`, `refund`, `claim`,
-`abortCampaign`, and `deleteCampaign`. The permissionless helpers `settleOpen`,
-`releaseClaimed`, and `finalize` clean up campaigns and recover vault boxes when
-the creator is gone. `pledgeGroup` and `refundGroup` return the unsigned groups
-when an external composer needs to add transactions before sending.
+Write helpers: `createCampaign`, `registerCampaign`, `pledge`, `cancelPledge`,
+`refund`, `claim`, `abortCampaign`, and `deleteCampaign`. The permissionless
+helpers `settleOpen`, `releaseClaimed`, and `finalize` clean up campaigns and
+recover vault boxes when the creator is gone. `pledgeGroup` and `refundGroup`
+return the unsigned groups when an external composer needs to add transactions
+before sending.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before
-a wallet approval. When the follow-up registration fails, the result carries the
-classified failure in `registration.error` (type, code, tx id, and message); the
-SDK logs one `campaign.register.failed` for that step. A landed registration is
-`{ ok: true, txIds }`; a skipped one is `{ ok: true, skipped: true, reason }`.
+a wallet approval. Pass optional `{ startsAtSeconds, hardCapMicroAlgos }` to
+schedule a delayed launch or enforce a funding cap (`0n` or omitted opens
+immediately and leaves the campaign uncapped). Follow-up registration returns
+`{ ok: true, txIds }`, `{ ok: true, skipped: true, reason }`
+(`REGISTRATION_SKIP_REASONS`), or `{ ok: false, error }` without throwing,
+logging one `campaign.register.failed` on failure.
 
 ### Results, errors, and logs
 
-Every write resolves with a `WriteConfirmation` that carries the transaction
-ids, the confirmed round, and the operation's app id, position, or amount.
-Failures reject with `SdkError`, which preserves the original message and adds
-a stable `type`, `code`, `operation`, and `appId`; `code` is the typed
-`SdkErrorCode` union and `classifyError` applies the same classification to
-an arbitrary failure. Each operation declares the error families and codes it
-can produce; contract codes come from the generated per-method map.
-Missing campaign and vault-box reads reject with `type: 'lookup'` and a code
-from `LOOKUP_CODES`; expected lookups are logged as skips.
+Every write resolves with a `WriteConfirmation` carrying the transaction ids,
+the confirmed round, and the operation's app id, position, or amount. Failures
+reject with `SdkError` (`type`, typed `code`, `operation`, `appId`, and the
+original message), and `classifyError` applies the same classification to any
+thrown error or plain object carrying a non-empty string `message` or `name`.
+Compare error codes and vault-box status bytes through the exported maps
+(`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`,
+`REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, and
+`VAULT_BOX_STATUS`); missing campaign and vault-box reads reject with
+`type: 'lookup'` and log skips.
 
 Pass a logger to `configureSdk` to receive structured events, and wrap a sink
 with `createLevelLogger` to filter by severity. The event names, levels, context
@@ -95,8 +102,6 @@ Logs never include keys or mnemonics.
 ## Documentation
 
 - [SDK documentation](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)
-- [Repository](https://github.com/kasakame/kasakame)
-- [Issues](https://github.com/kasakame/kasakame/issues)
 
 ## License
 

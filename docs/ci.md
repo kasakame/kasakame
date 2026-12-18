@@ -67,7 +67,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 | `check-utils` | `utils \|\| contracts_artifacts \|\| sdk_source \|\| constants \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist` (`use_local_sdk`); format, lint, types, `test:coverage`, work-tracking `--help` smoke |
 | `check-constants` | `constants \|\| workspace \|\| packaging \|\| ci_support` | Node | `build` + `git status --porcelain -- projects/constants/dist`, checks, `test:coverage`, `test:pack` |
 | `integration-test-contracts` | `contracts_artifacts \|\| contracts_test \|\| contracts_deploy \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `contracts-artifacts`; runs `00`–`08` (or `01` alone on deploy-only changes) even if `check-contracts` failed |
-| `integration-test-sdk` | `sdk_source \|\| sdk_test \|\| contracts_artifacts \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-generated`; runs SDK LocalNet `00`–`11` |
+| `integration-test-sdk` | `sdk_source \|\| sdk_test \|\| contracts_artifacts \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-generated`; runs SDK LocalNet `00`–`12` |
 | `integration-test-cli` | `cli_chain \|\| sdk_source \|\| contracts_artifacts \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `sdk-dist` (`use_local_sdk`) and `contracts-artifacts` (`CLI_SPECS=local` when `use_local_contracts` is true, else `release`); runs CLI LocalNet `00`–`04` |
 | `gate` | Always | Runner | Passes when every job is `success` or `skipped` |
 

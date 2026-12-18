@@ -7,7 +7,7 @@ Full export signatures, parameters, return types, event definitions, and error m
 ## Package and setup
 
 - **Package:** `@kasakame/sdk` (public npm, ESM, Node.js ≥ 24, `dist/` + embedded source maps, no `.d.ts.map`). Zero peer dependencies (`npm install @kasakame/sdk`).
-- **Direct deps:** `@algorandfoundation/algokit-utils`, `@kasakame/constants`, `@noble/hashes` (SHA-512/256), and `algosdk`.
+- **Direct deps:** `@algorandfoundation/algokit-utils`, `@kasakame/constants`, `@noble/hashes` (SHA-512/256 and SHA-256), and `algosdk`.
 - **Generated clients:** `scripts/codegen.ts` generates `src/generated/*` (gitignored, tagged `// @ts-nocheck`) from installed `@kasakame/contracts/dist/arc56` (or `projects/contracts/smart_contracts/artifacts` with `SDK_SPECS=local`), exporting `SPECS_VERSION` and `src/generated/contract-errors.ts`.
 
 Configure once at startup with a named network preset (`'testnet' | 'localnet' | 'mainnet'`) or custom `algod` and `indexer` endpoints:
@@ -22,7 +22,7 @@ configureSdk({
 })
 ```
 
-Custom endpoints can list indexer fallbacks; when a read fails with a `network` error, the SDK rotates to the next endpoint, retries the read once, and emits `indexer.rotated`. The indexer round waiter also polls the next endpoint after a network health-check failure; the algod status read in `waitForIndexerCatchUp` is not retried. Writes that read through the indexer before building bind the signer, app clients, and composer to the current rotated endpoint. Presets use their single built-in endpoint.
+Custom endpoints can list indexer fallbacks; when a read fails with a `network` error, the SDK rotates to the next endpoint, clears session caches so a lagging fallback does not replay rounds cached from the previous host, retries the read once, and emits `indexer.rotated`. The indexer round waiter also polls the next endpoint after a network health-check failure; the algod status read in `waitForIndexerCatchUp` is not retried. Writes that read through the indexer before building bind the signer, app clients, and composer to the current rotated endpoint. Presets use their single built-in endpoint.
 
 ```ts
 configureSdk({
@@ -59,11 +59,11 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 - `campaignStatus(header, nowSeconds)` derives display status (`open`, `successful`, `failed`) including pre-deadline cap saturation (`n == MAX_TREE_SIZE && raised < goal`). `CampaignViewModel.claimed` distinguishes claimed vs awaiting-claim campaigns (`status` is `successful` for both).
 - `CampaignHeader` and `CampaignViewModel` expose optional `startsAtSeconds` (omitted for immediate launches) and `hardCapMicroAlgos` (omitted when uncapped); `CampaignViewModel` also derives `remainingCapacityMicroAlgos` when capped.
-- Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` if creation args are missing); claim-history searches stop at `deletedAtRound` and page until the claim call is found or history ends.
+- Deleted campaigns recover fields from the creation transaction's ARC-56 tuple, the vault box (`paidIn - paidOut`), or — once the box is freed — inner `notifyDelete` and `payClaim` records (defaulting to `failed` whenever no vault box or claim history exists); claim-history searches stop at `deletedAtRound` and page until the claim call is found or history ends.
 - `fetchVaultBoxOrUndefined(appId)` is the helper form of `fetchVaultBox`: it returns `undefined` for a missing box and rethrows any other failure.
 - The cached base list is viewer-free and refreshed only by the default unfiltered first page (offset 0, no status or hidden-creator filter, no limit or the 24-campaign browse page size); `setCachedCampaigns` strips `myPledgeMicroAlgos`, so another wallet's first paint never shows the previous viewer's pledge.
 - **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
-- **List bounds:** registered campaigns are read 16 at a time with jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. A paged call fetches only the registry ids it can reach (`offset + limit × 4`) and reads at most that many, so a filter or a flooded registry cannot turn one view into a registry-wide scan; omitting `limit` lists every match from the offset. A page can return fewer than `limit` campaigns with `nextOffset` set when the scan cap is reached. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
+- **List bounds and retries:** registered campaigns are read 16 at a time, and application lookups, paginated indexer scans, pledge-replay block lookups, and deleted-campaign block lookups use jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. A paged call fetches only the registry ids it can reach (`offset + limit × 4`) and reads at most that many, so a filter or a flooded registry cannot turn one view into a registry-wide scan; omitting `limit` lists every match from the offset. A page can return fewer than `limit` campaigns with `nextOffset` set when the scan cap is reached. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
 
 ### Writes
 
@@ -72,7 +72,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `createCampaign` | `CreateCampaignResult` | Runs `verifyDeployment` first, submits `create`, then registers in a second group. Accepts optional `{ startsAtSeconds, hardCapMicroAlgos }` (`0n` or omitted opens immediately / leaves uncapped). Registration failure returns `{ ok: false, error }` inside `registration` without throwing; skipped registration returns `{ ok: true, skipped: true, reason }`. |
 | `registerCampaign` | `RegisterCampaignResult` | Retries registration for an existing app; returns `SkippedResult` (`no-registry` or `already-registered`) when no work is needed. |
 | `pledge` / `cancelPledge` | `WriteConfirmation` | Builds fresh frontier/proof, retries once on stale proof (`retryOnStaleProof`), clears tree cache. `pledge` resolves an unconfigured Registry from the vault and rejects with `state` (`missing-registry`) when neither configures one. |
-| `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof or box transition (`isReroutable`); torn block replay gaps surface as codeless `state`. |
+| `refund` | `WriteConfirmation` | Routes by fresh algod vault box (`Open` → campaign, `Failed` → `Vault.refund` declaring campaign as foreign app); retries once on stale proof, `isReroutable`, or a pre-deadline `abort()` race (`deadline-has-not-passed` when the vault box is now `Failed`); torn block replay gaps surface as codeless `state`. |
 | `claim` | `WriteConfirmation` | Pays creator `paidIn - paidOut`. |
 | `abortCampaign` | `WriteConfirmation` | Creator-only early abort while `Open` before `deadline`; marks the campaign `Failed` and settles the vault box so backers can refund immediately. |
 | `deleteCampaign` | `WriteConfirmation` | Sends atomic `[Registry.unregister, Campaign.delete]` (resolves Registry from vault if unconfigured; `unregister` no-ops if unregistered). |
@@ -81,15 +81,15 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `finalize` | `WriteConfirmation` | Permissionless residual sweep and box delete after the refund window (or immediately when `paidIn == paidOut`). |
 
 - `pledgeGroup` and `refundGroup` are public `build` helpers that return the unsigned group for external composition; `pledge` and `refund` are their build-and-send wrappers.
-- Write preparation errors in `deleteCampaign`, `pledgeGroup`, and `refundGroup`, including parameter builds and unsigned group builds, surface as classified `SdkError` failures logged on the write operation.
+- Write preparation errors in `deleteCampaign`, `finalize`, `pledgeGroup`, and `refundGroup`, including parameter builds and unsigned group builds, surface as classified `SdkError` failures logged on the write operation.
 - Every write resolves with `WriteConfirmation` (`txIds`, `confirmedRound?`, and operation-specific `appId`, `position`, or `amount`). Post-write indexer waits are best-effort so confirmed writes never report as failed; pre-write waits fail loudly.
 - The SDK forwards caller input values unchanged; consumers validate bounds before calling, while contracts remain the source of truth.
 
 ## Errors and vocabulary
 
-Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
+Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`, `src/chain/vault.ts`, `src/transactions/confirmation.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `VAULT_BOX_STATUS`, `REGISTRATION_SKIP_REASONS`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
 
-`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from structured HTTP statuses and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
+`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from `Error` instances, plain objects carrying a non-empty string `message` or `name`, structured HTTP statuses, and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
 
 | `SdkErrorType` | Meaning | Log level |
 | --- | --- | --- |
@@ -115,11 +115,11 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 | `registerCampaign` | write | contract | `Registry.register` |
 | `verifyDeployment` | deployment | validation: missing-bytecode; registry: hash-mismatch, vault-mismatch | - |
 | `pledge` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Campaign.pledge`, `ClaimsVault.credit` |
-| `cancelPledge` | write | contract | `Campaign.cancelPledge` |
-| `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.refund` |
-| `claim` | write | contract | `Campaign.claim` |
-| `abortCampaign` | write | contract | `Campaign.abort` |
-| `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete` |
+| `cancelPledge` | write | contract | `Campaign.cancelPledge`, `ClaimsVault.payBack` |
+| `refund` | write | contract; state: invalid-box | `Campaign.refund`, `ClaimsVault.payBack`, `ClaimsVault.refund` |
+| `claim` | write | contract | `Campaign.claim`, `ClaimsVault.payClaim` |
+| `abortCampaign` | write | contract | `Campaign.abort`, `ClaimsVault.settle` |
+| `deleteCampaign` | write | contract; state: missing-registry, missing-refund-window, missing-sweep-target | `Registry.unregister`, `Campaign.delete`, `ClaimsVault.settle`, `ClaimsVault.notifyDelete` |
 | `settleOpen` | write | contract | `ClaimsVault.settleOpen` |
 | `releaseClaimed` | write | contract | `ClaimsVault.releaseClaimed` |
 | `finalize` | write | contract; state: invalid-box | `ClaimsVault.finalize` |

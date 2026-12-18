@@ -3,8 +3,26 @@ import { MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { assertRejectedUnchanged } from '@kasakame/utils/testing'
 import assert from 'node:assert/strict'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { cancelPledge, fetchMyLeaves, fetchVaultBox, pledge, refund, SdkError } from '../src/index.js'
-import { advancePastDeadline, campaignSnapshot, createTestCampaign, leafAt, session, setupSdkStack } from './utils/index.js'
+import {
+  abortCampaign,
+  cancelPledge,
+  CONTRACT_CODES,
+  fetchChainTimestamp,
+  fetchMyLeaves,
+  fetchVaultBox,
+  pledge,
+  refund,
+  SdkError,
+} from '../src/index.js'
+import {
+  advancePastDeadline,
+  campaignSnapshot,
+  createTestCampaign,
+  leafAt,
+  session,
+  setupSdkStack,
+  TEST_DEADLINE_SECONDS,
+} from './utils/index.js'
 
 describe('SDK bad-path smoke (localnet)', () => {
   const fixture = algorandFixture()
@@ -105,5 +123,93 @@ describe('SDK bad-path smoke (localnet)', () => {
     assert(error instanceof SdkError)
     expect(['stale-or-forged-frontier', 'proof-does-not-match-root']).toContain(error.code)
     expect(error.message).toMatch(/proof does not match root|stale or forged frontier/u)
+  })
+
+  test('SDK-104 pre-start pledge is rejected without creating a leaf or box', { tags: ['bad', 'always'] }, async () => {
+    const creator = await session(fixture, 50n)
+    const backer = await session(fixture, 50n)
+    const startsAtSeconds = (await fetchChainTimestamp()) + 3_600n
+    const { appId } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO, {
+      startsAtSeconds,
+      deadline: startsAtSeconds + TEST_DEADLINE_SECONDS,
+    })
+    const snapshot = () => campaignSnapshot(appId, backer.address)
+
+    await assertRejectedUnchanged(
+      () => pledge(appId, backer, MICRO_ALGOS_PER_ALGO),
+      snapshot,
+      (error: unknown) => {
+        expect(error).toBeInstanceOf(SdkError)
+        expect(error).toMatchObject({
+          type: 'contract',
+          code: CONTRACT_CODES.campaignHasNotStartedYet,
+          operation: 'pledge',
+          appId,
+        })
+        return true
+      },
+    )
+  })
+
+  test('SDK-105 pledge exceeding hardCap is rejected without mutating state', { tags: ['bad', 'always'] }, async () => {
+    const creator = await session(fixture, 50n)
+    const backer = await session(fixture, 50n)
+    const { appId } = await createTestCampaign(creator, 5n * MICRO_ALGOS_PER_ALGO, {
+      hardCapMicroAlgos: 6n * MICRO_ALGOS_PER_ALGO,
+    })
+    const snapshot = () => campaignSnapshot(appId, backer.address)
+
+    await assertRejectedUnchanged(
+      () => pledge(appId, backer, 7n * MICRO_ALGOS_PER_ALGO),
+      snapshot,
+      (error: unknown) => {
+        expect(error).toBeInstanceOf(SdkError)
+        expect(error).toMatchObject({
+          type: 'contract',
+          code: CONTRACT_CODES.pledgeExceedsHardCap,
+          operation: 'pledge',
+          appId,
+        })
+        return true
+      },
+    )
+  })
+
+  test('SDK-106 non-creator and post-deadline abort are rejected without mutating state', { tags: ['bad', 'always'] }, async () => {
+    const creator = await session(fixture, 50n)
+    const stranger = await session(fixture, 50n)
+    const { appId } = await createTestCampaign(creator, 10n * MICRO_ALGOS_PER_ALGO)
+    const snapshot = () => campaignSnapshot(appId, stranger.address)
+
+    await assertRejectedUnchanged(
+      () => abortCampaign(appId, stranger),
+      snapshot,
+      (error: unknown) => {
+        expect(error).toBeInstanceOf(SdkError)
+        expect(error).toMatchObject({
+          type: 'contract',
+          code: CONTRACT_CODES.onlyTheCreatorCanAbort,
+          operation: 'abortCampaign',
+          appId,
+        })
+        return true
+      },
+    )
+
+    await advancePastDeadline(fixture)
+    await assertRejectedUnchanged(
+      () => abortCampaign(appId, creator),
+      snapshot,
+      (error: unknown) => {
+        expect(error).toBeInstanceOf(SdkError)
+        expect(error).toMatchObject({
+          type: 'contract',
+          code: CONTRACT_CODES.deadlineHasPassed,
+          operation: 'abortCampaign',
+          appId,
+        })
+        return true
+      },
+    )
   })
 })

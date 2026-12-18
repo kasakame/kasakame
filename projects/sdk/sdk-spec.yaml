@@ -2,7 +2,7 @@
 version: 1
 package:
   name: '@kasakame/sdk'
-  version: 0.5.0
+  version: 0.6.0
 exports:
   - name: abortCampaign
     kind: function
@@ -163,7 +163,7 @@ exports:
         hardCapMicroAlgos?: bigint
         /** Remaining pledge room before hitting `hardCapMicroAlgos`, in microAlgos; omitted when uncapped. */
         remainingCapacityMicroAlgos?: bigint
-        /** Derived display status. `funded` is computed, never stored on-chain. */
+        /** Derived display status. `successful` is computed, never stored on-chain. */
         status: CampaignStatus
         /** True once the creator claimed (raw Claimed status); `status` is 'successful' for both claimable and claimed campaigns. */
         claimed: boolean
@@ -786,7 +786,7 @@ exports:
         deadlineSeconds: bigint,
         options: CreateCampaignOptions = {},
       ): Promise<CreateCampaignResult>
-    summary: 'Deploy a new campaign: create, then register with the Registry; nothing is funded. When registration fails the campaign still exists with `registered: false`, and `registerCampaign` retries it.'
+    summary: 'Deploy a campaign and register it with the Registry; nothing is funded. If registration fails, the app still exists with `registration: { ok: false, error }` and `registerCampaign` retries it.'
     tags:
       - name: param
         text: session Wallet session holding the signer and address.
@@ -1216,6 +1216,15 @@ exports:
     signature: 'export type RegisterCampaignResult = (WriteConfirmation & { skipped?: false }) | (WriteConfirmation & SkippedResult)'
     summary: 'Result of `registerCampaign`: a confirmation, or a skipped result with its reason.'
     tags: []
+  - name: REGISTRATION_SKIP_REASONS
+    kind: const
+    signature: |-
+      export const REGISTRATION_SKIP_REASONS = {
+        noRegistry: 'no-registry',
+        alreadyRegistered: 'already-registered',
+      } as const
+    summary: Why a registration skipped.
+    tags: []
   - name: RegistrationSkipReason
     kind: type
     signature: export type RegistrationSkipReason = (typeof REGISTRATION_SKIP_REASONS)[keyof typeof REGISTRATION_SKIP_REASONS]
@@ -1576,6 +1585,16 @@ exports:
     signature: export type ValidationErrorCode = (typeof VALIDATION_CODES)[keyof typeof VALIDATION_CODES]
     summary: Stable validation error code.
     tags: []
+  - name: VAULT_BOX_STATUS
+    kind: const
+    signature: |-
+      export const VAULT_BOX_STATUS = {
+        open: Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16),
+        failed: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16),
+        claimed: Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16),
+      } as const
+    summary: Vault box status byte values, matching `VaultBoxView.status`.
+    tags: []
   - name: VaultBoxView
     kind: interface
     signature: |-
@@ -1796,6 +1815,8 @@ operations:
     contract:
       - contract: Campaign
         method: cancelPledge
+      - contract: ClaimsVault
+        method: payBack
   - name: refund
     kind: write
     implementation: refund
@@ -1823,6 +1844,8 @@ operations:
       - contract: Campaign
         method: refund
       - contract: ClaimsVault
+        method: payBack
+      - contract: ClaimsVault
         method: refund
   - name: claim
     kind: write
@@ -1844,6 +1867,8 @@ operations:
     contract:
       - contract: Campaign
         method: claim
+      - contract: ClaimsVault
+        method: payClaim
   - name: abortCampaign
     kind: write
     implementation: abortCampaign
@@ -1864,6 +1889,8 @@ operations:
     contract:
       - contract: Campaign
         method: abort
+      - contract: ClaimsVault
+        method: settle
   - name: deleteCampaign
     kind: write
     implementation: deleteCampaign
@@ -1890,6 +1917,10 @@ operations:
         method: unregister
       - contract: Campaign
         method: delete
+      - contract: ClaimsVault
+        method: settle
+      - contract: ClaimsVault
+        method: notifyDelete
   - name: settleOpen
     kind: write
     implementation: settleOpen

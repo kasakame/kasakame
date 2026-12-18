@@ -1,9 +1,9 @@
-import { VAULT_BOX_STATUS_FAILED_HEX, VAULT_BOX_STATUS_OPEN_HEX } from '@kasakame/constants'
 import type algosdk from 'algosdk'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
+import { retryTransient } from '../chain/retry.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM, selectorOf } from '../chain/selectors.js'
-import { fetchVaultBoxOrUndefined } from '../chain/vault.js'
+import { VAULT_BOX_STATUS, fetchVaultBoxOrUndefined } from '../chain/vault.js'
 import { LOOKUP_CODES } from '../codes.js'
 import { lookupError } from '../errors.js'
 import { EVENTS } from '../events.js'
@@ -13,12 +13,9 @@ import { logEvent } from '../runtime/log.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalHardCap, optionalStartsAt } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
-const VAULT_BOX_STATUS_OPEN = Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16)
-const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
-
 function vaultStatus(status: number): CampaignHeader['status'] {
-  if (status === VAULT_BOX_STATUS_OPEN) return 'open'
-  if (status === VAULT_BOX_STATUS_FAILED) return 'failed'
+  if (status === VAULT_BOX_STATUS.open) return 'open'
+  if (status === VAULT_BOX_STATUS.failed) return 'failed'
   return 'claimed'
 }
 
@@ -110,7 +107,7 @@ async function claimedFromHistory(application: algosdk.indexerModels.Application
   const { indexer } = config.algorand.client
   const { deletedAtRound } = application
   if (deletedAtRound === undefined) return undefined
-  const block = await indexer.lookupBlock(deletedAtRound).do()
+  const block = await retryTransient(() => indexer.lookupBlock(deletedAtRound).do())
   const deleteCall = (block.transactions ?? []).find(
     (transaction) =>
       transaction.applicationTransaction?.applicationId === application.id && transaction.applicationTransaction.onCompletion === 'delete',
@@ -185,7 +182,9 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
   const creation =
     createdAtRound === undefined
       ? undefined
-      : (await indexer.lookupBlock(createdAtRound).do()).transactions?.find((tx) => tx.createdApplicationIndex === application.id)
+      : (await retryTransient(() => indexer.lookupBlock(createdAtRound).do())).transactions?.find(
+          (tx) => tx.createdApplicationIndex === application.id,
+        )
   const fields = creationFields(creation?.applicationTransaction?.applicationArgs)
   const box = await fetchVaultBoxOrUndefined(application.id)
   if (box !== undefined) {
@@ -209,15 +208,14 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
     })
     return { ...fields, raisedMicroAlgos: claimedPayout, status: 'claimed' }
   }
-  // Without creation args the goal/raised comparison can only report success, so default to failed when no claim exists.
-  const status = fields.goalMicroAlgos === 0n ? 'failed' : 'open'
+  // A deleted campaign with no vault box and no claim history can never be open; default to failed.
   logEvent(EVENTS.campaignRecovered, {
     appId: application.id.toString(),
     source: 'fallback',
-    status,
+    status: 'failed',
     raisedMicroAlgos: '0',
   })
-  return { ...fields, raisedMicroAlgos: 0n, status }
+  return { ...fields, raisedMicroAlgos: 0n, status: 'failed' }
 }
 
 /**

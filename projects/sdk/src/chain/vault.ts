@@ -4,12 +4,14 @@ import {
   VAULT_BOX_PAID_OUT_OFFSET,
   VAULT_BOX_PREFIX,
   VAULT_BOX_SETTLED_AT_OFFSET,
+  VAULT_BOX_STATUS_CLAIMED_HEX,
   VAULT_BOX_STATUS_FAILED_HEX,
   VAULT_BOX_STATUS_OFFSET,
+  VAULT_BOX_STATUS_OPEN_HEX,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
 import { LOOKUP_CODES, STATE_CODES } from '../codes.js'
-import { lookupError, SdkError } from '../errors.js'
+import { classifyError, lookupError, SdkError } from '../errors.js'
 import { FETCH_VAULT_BOX, FETCH_VAULT_CONFIG } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { u64be } from './bytes.js'
@@ -26,7 +28,12 @@ export interface VaultBoxView {
   settledAt: bigint
 }
 
-export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
+/** Vault box status byte values, matching `VaultBoxView.status`. */
+export const VAULT_BOX_STATUS = {
+  open: Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16),
+  failed: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16),
+  claimed: Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16),
+} as const
 
 /**
  * The vault's campaign box reference (key prefix 'c' + 8-byte big-endian app id); inner vault calls require it declared on the outer transaction.
@@ -112,12 +119,18 @@ export async function fetchVaultBoxOrUndefined(appId: bigint): Promise<VaultBoxV
  * @returns The Registry app id, window, and sweep target.
  */
 export function fetchVaultConfig(): Promise<{ registryAppId: bigint; window: bigint; sweepTarget: string }> {
-  const { algorand, vaultAppId } = getSdkConfig()
   const readLog = startRead(FETCH_VAULT_CONFIG)
-  return read({ operation: FETCH_VAULT_CONFIG, appId: vaultAppId, source: 'algod' }, async () => {
+  return read({ operation: FETCH_VAULT_CONFIG, source: 'algod' }, async () => {
+    const { algorand, vaultAppId } = getSdkConfig()
     const vaultClient = new ClaimsVaultClient({ algorand, appId: vaultAppId })
-    // One getAll read: registry, window, and sweep target travel together.
-    const { registry: registryAppId, refundWindow: window, sweepTarget } = await vaultClient.state.global.getAll()
+    let state: Awaited<ReturnType<typeof vaultClient.state.global.getAll>>
+    try {
+      // One getAll read: registry, window, and sweep target travel together.
+      state = await vaultClient.state.global.getAll()
+    } catch (error) {
+      throw classifyError(error, { operation: FETCH_VAULT_CONFIG.name, appId: vaultAppId })
+    }
+    const { registry: registryAppId, refundWindow: window, sweepTarget } = state
     if (registryAppId === undefined) {
       throw SdkError.fromCode(STATE_CODES.missingRegistry, `vault ${vaultAppId.toString()} is missing registry`, {
         operation: FETCH_VAULT_CONFIG.name,
