@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run from the project directory. CI sets LOCAL_CONSTANTS (always true in build-and-test) and LOCAL_SDK when the SDK was built in the same run.
+# Run from the project directory. CI sets LOCAL_CONSTANTS when constants changed and LOCAL_SDK when SDK source or contract artifacts changed.
 locals=()
 if [ "${LOCAL_CONSTANTS:-false}" = "true" ]; then
   locals+=("file:../constants")

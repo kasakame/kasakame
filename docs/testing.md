@@ -9,7 +9,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Contracts offline | `**/*.algo.spec.ts`, `deploy/**/*.spec.ts`, `scripts/**/*.spec.ts`, `test/formulas.spec.ts` | `npm test` / `npm run test:coverage` | Node only (`algorand-typescript-testing` + Vitest) |
 | Contracts size budget | `test/size-budget.spec.ts` (`CON-300`..`CON-302`) | `npm run build && npm run test:size` | Compiled ARC-56 bytecode; pins `test/utils/contract-budgets.ts` |
 | Contracts cost report | `test/99-measure.test.ts` | `npm run test:measure` / `test:measure:update` | LocalNet + build; opt-in profiler against `test/utils/contract-opcodes.json` |
-| Contracts LocalNet | `test/00`–`08` (102 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
+| Contracts LocalNet | `test/00`–`08` (104 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
 | Contracts cap scale | `test/99-cap-{failed,claimed}.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); skip locally |
 | SDK offline | `src/**/*.spec.ts`, `spec/*.spec.ts` | `npm run test:coverage && npm run spec:check && npm run test:pack` | Node only; checks `sdk-spec.yaml`, vectors, consumer literals, tarball |
 | SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
@@ -80,7 +80,7 @@ Each file deploys its own stack and asserts µA-exact balances/MBRs/fees, atomic
 | `test/02-single-campaign.test.ts` | `CON-010`..`CON-019` | `smoke`, `happy` | Create, pledge, cancel, delete, pristine registered/unregistered delete, minimum pledge, scheduled start rejection/acceptance, creator early abort + vault refund + delete before/after refund (preserving Failed box), capped campaign hardCap enforcement + claim |
 | `test/03-funding.test.ts` | `CON-020`..`CON-047` | `happy` | Failed refund before/after delete, residual sweep, claim, `[unregister, delete]`, `settleOpen` (including zero-liability immediate box delete), `releaseClaimed`, exact `settledAt + refundWindow` boundary, multi-pledge all-cancelled delete |
 | `test/04-multi-actor.test.ts` | `CON-050`..`CON-062` | `happy`, `scale` | 10 campaigns/creators, 5 backers, cross-backing, pool isolation, normal-lane random sequence |
-| `test/05-bad-paths.test.ts` | `CON-100`..`CON-138`, `CON-250`..`CON-253` | `bad`, `always` | Pledge/credit/register/unregister/delete/vault/abort guards, unregister/delete coupling, cross-campaign credit mismatch, state-machine guards, register & pledge close/rekey/ClearState, vault `totalLiability` MBR guard, replay/stale/forged proofs, final-day goal protection, inner-call pollution, on-completion guards |
+| `test/05-bad-paths.test.ts` | `CON-100`..`CON-140`, `CON-250`..`CON-253` | `bad`, `always` | Pledge/credit/register/unregister/delete/vault/abort guards, unregister/delete coupling, cross-campaign credit mismatch, state-machine guards, register & pledge close/rekey/ClearState, vault `totalLiability` MBR guard, replay/stale/forged proofs, final-day goal protection, oversized-path budget clamp, fixed-width txid ABI boundary, inner-call pollution, on-completion guards |
 | `test/06-scale.test.ts` | `CON-202` | `scale`, `always` | 25 campaigns × 4 backers isolation under load |
 | `test/07-tree-boundaries.test.ts` | `CON-200`..`CON-222` | `scale` | N=16/100 boundaries + cumulative N=15..1,024 ladder (`LADDER_TAKES` & N=1,023 prelude guard) |
 | `test/08-sequences.test.ts` | `CON-230` | `scale`, `happy` | Three heavy random pledge/cancel/refund/finalize seeds with oracle verification |
@@ -118,7 +118,7 @@ npx vitest run test --tags-filter="smoke"
 | `10-bad-path-smoke.test.ts` | `SDK-100`..`SDK-102` | Creator pledge, post-deadline cancel, pre-deadline refund leave state unchanged |
 | `11-delete-without-registry.test.ts` | `SDK-110`/`SDK-111` | Delete without configured Registry resolves Registry from vault |
 
-Run against installed contracts (`npm run test:integration` in `projects/sdk`), or against unreleased local contracts:
+Run against published contracts (`npm run test:integration` in `projects/sdk`), or use `SDK_SPECS=local` only when verifying unreleased upstream contract changes:
 
 ```bash
 cd projects/contracts && npm run build
@@ -141,7 +141,7 @@ Offline specs in `projects/cli/src/*.spec.ts` mock the SDK and WalletConnect tra
 | `03-creator-flows.test.ts` | `CLI-030`..`CLI-035` | Claim, pristine/claimed/failed delete, withdraw-to-zero then delete |
 | `04-vault-cleanup.test.ts` | `CLI-040`..`CLI-047` | `settle-open`, residual/zero-residual `finalize`, `release-claimed`, window guard |
 
-Run against published contracts (`npm run test:integration` in `projects/cli`), or against unreleased contracts + local SDK:
+Run against published contracts and SDK (`npm run test:integration` in `projects/cli`), or use `file:../sdk` and `CLI_SPECS=local` only when verifying unreleased upstream contract or SDK changes:
 
 ```bash
 cd projects/contracts && npm run build

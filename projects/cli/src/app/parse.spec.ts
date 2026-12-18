@@ -9,8 +9,8 @@ describe('parseCliOptions', () => {
       appId: 123n,
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       dryRun: false,
     })
   })
@@ -53,8 +53,8 @@ describe('parseCliOptions', () => {
       appId: 1n,
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       all: true,
       dryRun: false,
     })
@@ -76,8 +76,8 @@ describe('parseCliOptions', () => {
       appId: 7n,
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       dryRun: true,
     })
   })
@@ -135,8 +135,8 @@ describe('parseCliOptions', () => {
       command: 'pledges',
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       dryRun: false,
     })
   })
@@ -147,8 +147,8 @@ describe('parseCliOptions', () => {
       address: 'ADDRESS',
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       dryRun: false,
     })
   })
@@ -218,8 +218,8 @@ describe('parseCliOptions', () => {
       appId: 7n,
       network: 'testnet',
       signer: 'wallet',
-      vaultAppId: 778736545n,
-      registryAppId: 778736539n,
+      vaultAppId: 781649248n,
+      registryAppId: 781649237n,
       dryRun: true,
     })
   })

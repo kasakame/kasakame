@@ -39,8 +39,8 @@ Key = `'c' + appId` (9 bytes). Value = `paidIn (8) ‖ paidOut (8) ‖ root (32)
 stateDiagram-v2
     Open --> Claimed: claim() - vault pays the creator, settlement recorded
     Open --> Failed: abort() - creator aborts before deadline, settles vault box
-    Open --> Failed: refund() - first refund flips the status, vault pays back
-    Failed --> Failed: refund() - while the campaign app exists
+    Open --> Failed: Campaign.refund() - first refund while vault box Open, vault pays back
+    Failed --> Failed: Campaign.refund() - while campaign app exists and vault box Open
     Open --> Deleted: delete() on open-but-unfunded state, or failed-in-fact (settle then close)
     Failed --> Deleted: delete() - settle then close, vault path continues
     Claimed --> Deleted: delete() - notify then close
@@ -49,8 +49,8 @@ stateDiagram-v2
 Transitions:
 
 - `claim()` writes `Claimed` and pays `paidIn - paidOut` from the vault to the creator (creator only, after deadline, `raised >= goal`, `status == Open`).
-- `abort()` (creator only, while `status == Open` and before `deadline`, regardless of `raised`) writes `Failed` and inner-calls `Vault.settle(app, root, n)` so backers can refund immediately from the vault (or deletes an empty box if `paidIn == paidOut`). Once `deadline` passes, `abort()` rejects so successful campaigns remain creator-claim-only.
-- The first `refund()` flips campaign `status` to `Failed`. The vault box stays `Open` until `delete()` settles or `settleOpen` runs, pushing `root`/`N`/`settledAt` into the vault box so post-delete refunds never read a deleted app. `cancelPledge` runs only while `Open`.
+- `abort()` (creator only, while `status == Open` and before `deadline`, regardless of `raised`) writes `Failed` and inner-calls `Vault.settle(app, root, n)` so backers can refund immediately through `Vault.refund` (settlement deletes the box when `paidIn == paidOut`). Once `deadline` passes, `abort()` rejects so successful campaigns remain creator-claim-only.
+- `Campaign.refund()` works while the campaign app exists and its vault box stays `Open`; the first refund flips campaign `status` to `Failed`. On the failed path, the vault box stays `Open` until `abort()`, `delete()` on a non-`Claimed` campaign, or `settleOpen()` settles it, pushing `root`/`N`/`settledAt` into the box when it moves to `Failed` (or deleting it when `paidIn == paidOut`) so post-delete refunds never read a deleted app. Once settled, `Vault.payBack` rejects and refunds route through `Vault.refund`, which operates on the box without changing campaign `status`; `cancelPledge` runs only while `Open`.
 - `delete()` (creator only) settles non-`Claimed` campaigns through the vault, notifies the vault on `Claimed` campaigns, pays any leftover balance to the creator, and deletes the app. It rejects live campaigns with live pledges, allowing `Open` with `raised == 0` and failed-in-fact campaigns (deadline passed with `raised < goal`, or tree full at `MAX_TREE_SIZE` with `raised < goal`).
 - When the campaign's vault has a Registry binding, `delete()` requires `Registry.unregister` (a `NoOp` call) immediately before it, and `unregister` requires `delete()` immediately after, making delisting and deletion one atomic group (`[Registry.unregister, Campaign.delete]`). An unregistered campaign's `unregister` is a no-op, so the same group cleans up failed registrations.
 
@@ -61,16 +61,16 @@ Transitions:
 | `create(vault, title, metadataUri, goal, deadline, startsAt, hardCap)` | anyone | once | Stores creator/vault/title/uri/goal/deadline/startsAt/hardCap; zeroes `raised`/`status`/`root`/`n` |
 | `pledge(payment, frontier)` | any backer except creator | `Open`, on/after `startsAt`, before deadline, within `hardCap` | Appends one leaf; `raised += amount`; paired with `Vault.credit` |
 | `cancelPledge(k, amount, txid, path)` | leaf owner (path-bound) | `Open`, before deadline, passes final-day guard | Nulls leaf `k`; `raised -= amount`; vault pays backer |
-| `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed, `Failed` | Nulls leaf `k`; `raised -= amount`; vault pays backer |
+| `refund(k, amount, txid, path)` | leaf owner (path-bound) | after deadline, goal missed; campaign status `Open`/`Failed`, vault box `Open` | Nulls leaf `k`; `raised -= amount`; flips `Open` to `Failed` on first refund; vault pays backer |
 | `claim()` | creator | after deadline, goal met | Vault pays creator `paidIn - paidOut`; writes `Claimed` |
-| `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately |
+| `abort()` | creator | `Open`, before deadline | Writes `Failed`; settles vault box so backers can refund immediately via `Vault.refund` |
 | `delete()` | creator | settled, open with `raised == 0`, deadline passed below goal, or cap-saturated below goal | Settles/notifies vault, closes escrow, deletes app |
 
 Validation summary (exact numeric bounds live in [`limits.md#product-input-bounds`](limits.md#product-input-bounds)):
 
 - `create` enforces title, metadata URI, goal, optional start time, optional hard cap, and deadline bounds.
 - `pledge` rejects pre-start, post-deadline, non-`Open`, wrong receiver/sender, creator self-pledges, out-of-range amounts, pledges exceeding `hardCap`, mismatched frontiers, tree-cap saturation, and `raised` overflow. Reaching `hardCap` follows the standard deadline lifecycle (backers may cancel under normal rules; creator claims after `deadline`).
-- `refund` and `cancelPledge` reject invalid positions, bad TxIDs, wrong path lengths, and non-matching roots. Amounts are never reduced by fees.
+- `refund` and `cancelPledge` reject invalid positions, wrong path lengths, and non-matching roots; malformed TxIDs reject at the fixed 32-byte ABI boundary. Amounts are never reduced by fees.
 - **Final-day goal protection:** in the final 24 hours, `cancelPledge` rejects cancels that would drop an at-or-above-goal campaign below its goal (`raised >= goal && amount > raised - goal`). Campaigns already below goal, cancels that stay at or above goal, and post-deadline `refund` calls are unaffected. A one-day campaign sits inside this window as soon as it hits its goal (disclosed in the UI).
 - **Top-level caller:** every user-facing method requires `Global.callerApplicationId == 0` so nested inner groups cannot append leaves invisible to the SDK ([`claim-tree-protocol.md#top-level-caller-model`](claim-tree-protocol.md#top-level-caller-model)).
 
@@ -103,14 +103,14 @@ Per-call fees and locked MBR totals live in [`limits.md#current-transaction-fees
 4. **Vault-local settlement markers:** `app_global_get_ex` fails on deleted apps, so `delete()` pushes `root`/`N`/`settledAt` into the vault box and `settleOpen` handles vanished creators while the app still exists.
 5. **Unconditional settle on delete:** `delete()` settles every non-`Claimed` campaign (including pristine ones) so no vault box can strand.
 6. **Creator-only claim and inactivity:** only the creator can call `claim()` on a successful campaign. If a creator never claims, funds stay in the vault and backers cannot refund; no timeout fallback or platform sweep applies to successful campaigns (the 730-day window applies to failed campaigns only).
-7. **Creator capital:** the campaign app holds zero ALGO; the creator locks app MBR plus the Registry deposit and recovers both on `[unregister, delete]`. Current numbers and the 1-page target live in [`limits.md#current-creator-cost-create-a-campaign`](limits.md#current-creator-cost-create-a-campaign).
+7. **Creator capital:** the campaign app holds zero ALGO; the creator locks app MBR plus the Registry deposit and recovers both on `[unregister, delete]`. Current numbers and the one-page footprint live in [`limits.md#current-creator-cost-create-a-campaign`](limits.md#current-creator-cost-create-a-campaign).
 8. **Immutable creation metadata:** `title` and `metadataUri` have no update method so pledges cannot be re-described; corrections ship via the off-chain [creator updates feed](https://github.com/kasakame/kasakame/issues/58).
 9. **Official vault binding:** `create` accepts any nonzero app ID, but settlement and delete read that vault's state; creating against a custom vault that is later deleted strands the campaign app MBR. The SDK always passes the Registry-bound official `ClaimsVault`.
 10. **Zero protocol fee (v1):** `claim()`, `cancelPledge()`, and `refund()` pay out 100% of pledged ALGO with no protocol fee; any future fee-bearing version ships as a separate Registry + ClaimsVault deployment bundle without affecting v1 campaigns.
 
 ## Implementation notes
 
-1. **OpUp sizing:** each `ensureBudget` iteration submits one ephemeral create-and-delete inner app call (1,000 µA, ~700 ops). `pledge` requests `240 × popcount(N) + 400`; `cancelPledge`, `refund`, and `Vault.refund` request `250 × ⌊path.length/32⌋ + 700` ([`limits.md#current-transaction-fees`](limits.md#current-transaction-fees)).
+1. **OpUp sizing:** each `ensureBudget` iteration submits one ephemeral create-and-delete inner app call (1,000 µA, ~700 ops). `pledge` requests `240 × popcount(N) + 400`; `cancelPledge`, `refund`, and `Vault.refund` request `250 × min(⌊path.length/32⌋, 36) + 700` ([`limits.md#current-transaction-fees`](limits.md#current-transaction-fees)). Oversized paths clamp the request to 36 elements before failing the path-length check.
 2. **Raw inner `appArgs` encoding:** ABI-encode dynamic types (the settle `root` carries its uint16 length prefix); pass static `uint64`/`address` args raw.
 3. **Delete path:** invoke `delete()` through `send.delete` (or a composer group with `DeleteApplicationOC`); `send.call` with an `onComplete` override mis-encodes the call.
 4. **No deploy-time template flags:** omit `updatable`/`deletable` on `send.create`; the TEAL contains no template placeholders for them.

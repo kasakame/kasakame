@@ -7,7 +7,6 @@ import {
   GlobalState,
   OnCompleteAction,
   OpUpFeeSource,
-  TransactionType,
   Txn,
   Uint64,
   abimethod,
@@ -21,6 +20,7 @@ import {
 import {
   CAMPAIGN_STATUS_CLAIMED,
   LEAF_DOMAIN_HEX,
+  MAX_PATH_ELEMENTS,
   MAX_REFUND_WINDOW_SECONDS,
   MAX_TREE_SIZE,
   MAX_UINT64,
@@ -37,7 +37,6 @@ import {
   VAULT_BOX_STATUS_FAILED_HEX,
   VAULT_BOX_STATUS_OFFSET,
   VAULT_BOX_STATUS_OPEN_HEX,
-  ZERO_ROOT_HEX,
 } from '@kasakame/constants/source'
 
 /**
@@ -71,7 +70,10 @@ const REGISTRY_REGISTERED_TRUE = Bytes.fromHex('151f7c7580')
 const CAMPAIGN_PLEDGE_SELECTOR = Bytes.fromHex('a4030bd2')
 
 // `Z`, the consumed-leaf marker and the empty-tree root.
-const ZERO_ROOT = Bytes.fromHex(ZERO_ROOT_HEX)
+const ZERO_ROOT = op.bzero(Uint64(HASH_BYTES))
+
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- TxIDs are fixed 32-byte values.
+type TxId = bytes<32>
 
 export class ClaimsVault extends Contract {
   /**
@@ -86,7 +88,7 @@ export class ClaimsVault extends Contract {
   refundWindow = GlobalState<uint64>()
 
   /** Aggregate unpaid backer pledges across all boxes (`sum(paidIn - paidOut)`); prevents box MBR from borrowing against backer funds. */
-  totalLiability = GlobalState<uint64>({ initialValue: 0 })
+  totalLiability = GlobalState<uint64>()
 
   /** Campaign app id → packed box (paidIn ‖ paidOut ‖ root ‖ n ‖ status ‖ settledAt); absent until first `credit`. */
   campaignBox = BoxMap<uint64, bytes>({ keyPrefix: 'c' })
@@ -101,7 +103,6 @@ export class ClaimsVault extends Contract {
   @abimethod({ onCreate: 'require' })
   create(registry: Application, target: Account, window: uint64): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
-    assert(Txn.applicationId.id === 0, 'must be called on app creation')
     assert(registry.id !== Uint64(0), 'registry required')
     assert(target !== Global.zeroAddress, 'sweep target must not be zero')
     assert(target !== Global.currentApplicationAddress, 'sweep target must not be the vault')
@@ -131,7 +132,6 @@ export class ClaimsVault extends Contract {
     // The credit is the second half of the pledge: the preceding transaction must be the campaign's `pledge`, keeping every inflow tied to a leaf.
     assert(Txn.groupIndex > Uint64(1), 'credit must follow pledge')
     const pledgeIndex: uint64 = Txn.groupIndex - Uint64(1)
-    assert(gtxn.Transaction(pledgeIndex).type === TransactionType.ApplicationCall, 'credit must follow pledge')
     const pledgeCall = gtxn.ApplicationCallTxn(pledgeIndex)
     assert(pledgeCall.appId.id === app.id, 'credit pledge app mismatch')
     assert(pledgeCall.sender === Txn.sender, 'credit pledge sender mismatch')
@@ -141,12 +141,14 @@ export class ClaimsVault extends Contract {
 
     const existing = this.campaignBox(app.id).get({ default: Bytes() })
     if (existing.length !== Uint64(0)) {
-      assert(existing.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_OPEN, 'campaign is not open')
+      assert(
+        op.extract(existing, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
+        'campaign is not open',
+      )
     }
 
     // Independent payment verification: the pledge requires the payment immediately before it, so the committed payment is exactly `groupIndex - 2`.
     const paymentIndex: uint64 = Txn.groupIndex - Uint64(CREDIT_PAYMENT_LOOKBACK)
-    assert(gtxn.Transaction(paymentIndex).type === TransactionType.Payment, 'matching payment not found in group')
     const payment = gtxn.PaymentTxn(paymentIndex)
     assert(payment.sender === Txn.sender, 'matching payment not found in group')
     assert(payment.receiver === Global.currentApplicationAddress, 'matching payment not found in group')
@@ -160,17 +162,19 @@ export class ClaimsVault extends Contract {
       /* v8 ignore next - see checkRegistration; covered on LocalNet. */
       this.createBox(app.id, amount)
     } else {
-      const paidIn: uint64 = op.btoi(existing.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
+      const paidIn: uint64 = op.btoi(
+        op.extract(existing, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)),
+      )
       assert(paidIn <= Uint64(MAX_UINT64) - amount, 'paidIn overflow')
       assert(this.totalLiability.value <= Uint64(MAX_UINT64) - amount, 'totalLiability overflow')
       this.totalLiability.value = this.totalLiability.value + amount
       this.campaignBox(app.id).value = this.packBox(
         paidIn + amount,
-        op.btoi(existing.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
-        existing.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-        op.btoi(existing.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+        op.btoi(op.extract(existing, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET))),
+        op.extract(existing, VAULT_BOX_ROOT_OFFSET, Uint64(VAULT_BOX_N_OFFSET - VAULT_BOX_ROOT_OFFSET)),
+        op.btoi(op.extract(existing, VAULT_BOX_N_OFFSET, Uint64(VAULT_BOX_STATUS_OFFSET - VAULT_BOX_N_OFFSET))),
         BOX_OPEN,
-        op.btoi(existing.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+        op.btoi(op.extract(existing, VAULT_BOX_SETTLED_AT_OFFSET, Uint64(VAULT_BOX_BYTES - VAULT_BOX_SETTLED_AT_OFFSET))),
       )
     }
   }
@@ -218,23 +222,25 @@ export class ClaimsVault extends Contract {
    */
   @abimethod()
   payBack(app: Application, backer: Account, amount: uint64): void {
+    const box = this.readBox(app.id)
     this.assertCampaignCaller(app)
     assert(amount > Uint64(0), 'nothing to pay back')
-
-    const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_OPEN, 'campaign is not open')
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    assert(
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
+      'campaign is not open',
+    )
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
     this.totalLiability.value = this.totalLiability.value - amount
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + amount,
-      box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+      op.extract(box, VAULT_BOX_ROOT_OFFSET, Uint64(VAULT_BOX_N_OFFSET - VAULT_BOX_ROOT_OFFSET)),
+      op.btoi(op.extract(box, VAULT_BOX_N_OFFSET, Uint64(VAULT_BOX_STATUS_OFFSET - VAULT_BOX_N_OFFSET))),
       BOX_OPEN,
-      op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+      op.btoi(op.extract(box, VAULT_BOX_SETTLED_AT_OFFSET, Uint64(VAULT_BOX_BYTES - VAULT_BOX_SETTLED_AT_OFFSET))),
     )
 
     itxn
@@ -253,12 +259,14 @@ export class ClaimsVault extends Contract {
    */
   @abimethod()
   payClaim(app: Application): void {
-    this.assertCampaignCaller(app)
-
     const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_OPEN, 'campaign is not open')
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    this.assertCampaignCaller(app)
+    assert(
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
+      'campaign is not open',
+    )
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
     const payout: uint64 = paidIn - paidOut
     assert(payout > Uint64(0), 'nothing to claim')
 
@@ -266,10 +274,10 @@ export class ClaimsVault extends Contract {
     this.campaignBox(app.id).value = this.packBox(
       paidIn,
       paidOut + payout,
-      box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET),
-      op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET)),
+      op.extract(box, VAULT_BOX_ROOT_OFFSET, Uint64(VAULT_BOX_N_OFFSET - VAULT_BOX_ROOT_OFFSET)),
+      op.btoi(op.extract(box, VAULT_BOX_N_OFFSET, Uint64(VAULT_BOX_STATUS_OFFSET - VAULT_BOX_N_OFFSET))),
       BOX_CLAIMED,
-      op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES)),
+      op.btoi(op.extract(box, VAULT_BOX_SETTLED_AT_OFFSET, Uint64(VAULT_BOX_BYTES - VAULT_BOX_SETTLED_AT_OFFSET))),
     )
 
     itxn
@@ -297,22 +305,19 @@ export class ClaimsVault extends Contract {
     assert(root.length === Uint64(HASH_BYTES), 'bad root length')
 
     const box = this.readBox(app.id)
-    const status = box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET)
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    const status = op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET))
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
     if (status === BOX_OPEN) {
       // 2^19 - 1: a cap-saturated campaign that missed its goal is failed in fact.
       assert(n <= Uint64(MAX_TREE_SIZE), 'n above maximum')
-      if (paidIn === paidOut) {
-        this.campaignBox(app.id).delete()
-      } else {
-        this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, root, n, BOX_FAILED, Global.latestTimestamp)
-      }
     } else {
       assert(status === BOX_FAILED, 'already claimed')
-      if (paidIn === paidOut) {
-        this.campaignBox(app.id).delete()
-      }
+    }
+    if (paidIn === paidOut) {
+      this.campaignBox(app.id).delete()
+    } else if (status === BOX_OPEN) {
+      this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, root, n, BOX_FAILED, Global.latestTimestamp)
     }
   }
 
@@ -325,37 +330,34 @@ export class ClaimsVault extends Contract {
   settleOpen(app: Application): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_OPEN, 'campaign is not open')
+    assert(
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_OPEN,
+      'campaign is not open',
+    )
 
     // The campaign app still exists here, so its global state is readable (this is never attempted after deletion).
-    /* v8 ignore start - every created campaign writes all seven globals, so these missing-key branches are defensive only; the guards run offline and the whole path on LocalNet. */
-    const statusState = op.AppGlobal.getExUint64(app, Bytes('status'))
-    const raisedState = op.AppGlobal.getExUint64(app, Bytes('raised'))
-    const goalState = op.AppGlobal.getExUint64(app, Bytes('goal'))
-    const deadlineState = op.AppGlobal.getExUint64(app, Bytes('deadline'))
-    const rootState = op.AppGlobal.getExBytes(app, Bytes('root'))
-    const nState = op.AppGlobal.getExUint64(app, Bytes('n'))
-    const vaultState = op.AppGlobal.getExUint64(app, Bytes('vault'))
-    assert(
-      statusState[1] && raisedState[1] && goalState[1] && deadlineState[1] && rootState[1] && nState[1] && vaultState[1],
-      'campaign state missing',
-    )
-    /* v8 ignore stop */
-    assert(vaultState[0] === Global.currentApplicationId.id, 'campaign vault mismatch')
-    assert(rootState[0].length === Uint64(HASH_BYTES), 'bad root length')
-    assert(statusState[0] <= Uint64(CAMPAIGN_STATUS_CLAIMED), 'invalid campaign status')
-    assert(statusState[0] !== Uint64(CAMPAIGN_STATUS_CLAIMED), 'campaign already claimed')
+    const status = this.readAppUint(app, Bytes('status'))
+    const raised = this.readAppUint(app, Bytes('raised'))
+    const goal = this.readAppUint(app, Bytes('goal'))
+    const deadline = this.readAppUint(app, Bytes('deadline'))
+    const root = this.readAppBytes(app, Bytes('root'))
+    const n = this.readAppUint(app, Bytes('n'))
+    const vault = this.readAppUint(app, Bytes('vault'))
+    assert(vault === Global.currentApplicationId.id, 'campaign vault mismatch')
+    assert(root.length === Uint64(HASH_BYTES), 'bad root length')
+    assert(status <= Uint64(CAMPAIGN_STATUS_CLAIMED), 'invalid campaign status')
+    assert(status !== Uint64(CAMPAIGN_STATUS_CLAIMED), 'campaign already claimed')
     // 2^19 - 1: settle a cap-saturated campaign before its deadline.
-    assert(nState[0] <= Uint64(MAX_TREE_SIZE), 'n above maximum')
-    assert(Global.latestTimestamp >= deadlineState[0] || nState[0] >= Uint64(MAX_TREE_SIZE), 'deadline has not passed')
-    assert(raisedState[0] < goalState[0], 'goal was reached')
+    assert(n <= Uint64(MAX_TREE_SIZE), 'n above maximum')
+    assert(Global.latestTimestamp >= deadline || n >= Uint64(MAX_TREE_SIZE), 'deadline has not passed')
+    assert(raised < goal, 'goal was reached')
 
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
     if (paidIn === paidOut) {
       this.campaignBox(app.id).delete()
     } else {
-      this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, rootState[0], nState[0], BOX_FAILED, Global.latestTimestamp)
+      this.campaignBox(app.id).value = this.packBox(paidIn, paidOut, root, n, BOX_FAILED, Global.latestTimestamp)
     }
   }
 
@@ -369,23 +371,26 @@ export class ClaimsVault extends Contract {
    * @param path The auth path as one blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
    */
   @abimethod()
-  refund(app: Application, k: uint64, amount: uint64, txid: bytes, path: bytes): void {
+  refund(app: Application, k: uint64, amount: uint64, txid: TxId, path: bytes): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     assert(amount > Uint64(0), 'refund must be greater than zero')
-    assert(txid.length === Uint64(HASH_BYTES), 'bad txid length')
 
     const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_FAILED, 'campaign is not refundable')
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
-    const n: uint64 = op.btoi(box.slice(VAULT_BOX_N_OFFSET, VAULT_BOX_STATUS_OFFSET))
-    const settledAt: uint64 = op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES))
+    assert(
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_FAILED,
+      'campaign is not refundable',
+    )
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
+    const n: uint64 = op.btoi(op.extract(box, VAULT_BOX_N_OFFSET, Uint64(VAULT_BOX_STATUS_OFFSET - VAULT_BOX_N_OFFSET)))
+    const settledAt: uint64 = op.btoi(op.extract(box, VAULT_BOX_SETTLED_AT_OFFSET, Uint64(VAULT_BOX_BYTES - VAULT_BOX_SETTLED_AT_OFFSET)))
     assert(Global.latestTimestamp <= settledAt + this.refundWindow.value, 'refund window closed')
     assert(k < n, 'unknown position')
 
-    // Reserve the whole refund from the blob length before pathLen/popcount can exhaust the 700-op base budget; the length is validated below.
+    // Reserve the whole refund before pathLen/popcount can exhaust the 700-op base budget, capped at the 36-element protocol maximum so oversized paths reach the length check.
+    const elements: uint64 = op.shr(path.length, Uint64(TREE_NODE_LOG2))
     ensureBudget(
-      op.shr(path.length, Uint64(TREE_NODE_LOG2)) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
+      (elements > Uint64(MAX_PATH_ELEMENTS) ? Uint64(MAX_PATH_ELEMENTS) : elements) * Uint64(SPEND_ELEMENT_COST) + Uint64(SPEND_BASE_COST),
       OpUpFeeSource.GroupCredit,
     )
 
@@ -393,16 +398,17 @@ export class ClaimsVault extends Contract {
     const r = this.pathLen(n, k)
     const c = this.popcount(n - op.shl(op.shr(n, r), r))
     const hasTop = op.shr(n, r + Uint64(1)) > Uint64(0)
-    let h: uint64 = r + c
-    if (hasTop) {
-      h = h + Uint64(1)
-    }
+    const h: uint64 = r + c + (hasTop ? Uint64(1) : Uint64(0))
     assert(path.length === h * Uint64(HASH_BYTES), 'bad path length')
 
     const leaf = op.sha512_256(LEAF_DOMAIN.concat(Txn.sender.bytes).concat(op.itob(amount)).concat(txid))
     /* v8 ignore next - a SHA-512/256 preimage of zero is infeasible; defensive null-marker check. */
     assert(leaf !== ZERO_ROOT, 'leaf must not be zero')
-    assert(this.combineBlob(leaf, k, path, r, hasTop) === box.slice(VAULT_BOX_ROOT_OFFSET, VAULT_BOX_N_OFFSET), 'proof does not match root')
+    assert(
+      this.combineBlob(leaf, k, path, r, hasTop) ===
+        op.extract(box, VAULT_BOX_ROOT_OFFSET, Uint64(VAULT_BOX_N_OFFSET - VAULT_BOX_ROOT_OFFSET)),
+      'proof does not match root',
+    )
     assert(amount <= paidIn - paidOut, 'insufficient campaign balance')
 
     this.totalLiability.value = this.totalLiability.value - amount
@@ -459,10 +465,13 @@ export class ClaimsVault extends Contract {
    */
   private deleteClaimedBox(app: Application): void {
     const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_CLAIMED, 'campaign not claimed')
     assert(
-      op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET)) ===
-        op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET)),
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_CLAIMED,
+      'campaign not claimed',
+    )
+    assert(
+      op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET))) ===
+        op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET))),
       'campaign balance outstanding',
     )
 
@@ -478,10 +487,13 @@ export class ClaimsVault extends Contract {
   finalize(app: Application): void {
     assert(Global.callerApplicationId === Uint64(0), 'must be called from the top level')
     const box = this.readBox(app.id)
-    assert(box.slice(VAULT_BOX_STATUS_OFFSET, VAULT_BOX_SETTLED_AT_OFFSET) === BOX_FAILED, 'campaign is not failed')
-    const settledAt: uint64 = op.btoi(box.slice(VAULT_BOX_SETTLED_AT_OFFSET, VAULT_BOX_BYTES))
-    const paidIn: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_IN_OFFSET, VAULT_BOX_PAID_OUT_OFFSET))
-    const paidOut: uint64 = op.btoi(box.slice(VAULT_BOX_PAID_OUT_OFFSET, VAULT_BOX_ROOT_OFFSET))
+    assert(
+      op.extract(box, VAULT_BOX_STATUS_OFFSET, Uint64(VAULT_BOX_SETTLED_AT_OFFSET - VAULT_BOX_STATUS_OFFSET)) === BOX_FAILED,
+      'campaign is not failed',
+    )
+    const settledAt: uint64 = op.btoi(op.extract(box, VAULT_BOX_SETTLED_AT_OFFSET, Uint64(VAULT_BOX_BYTES - VAULT_BOX_SETTLED_AT_OFFSET)))
+    const paidIn: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_IN_OFFSET, Uint64(VAULT_BOX_PAID_OUT_OFFSET - VAULT_BOX_PAID_IN_OFFSET)))
+    const paidOut: uint64 = op.btoi(op.extract(box, VAULT_BOX_PAID_OUT_OFFSET, Uint64(VAULT_BOX_ROOT_OFFSET - VAULT_BOX_PAID_OUT_OFFSET)))
     assert(paidIn === paidOut || Global.latestTimestamp > settledAt + this.refundWindow.value, 'refund window still open')
 
     const residual: uint64 = paidIn - paidOut
@@ -500,13 +512,38 @@ export class ClaimsVault extends Contract {
   }
 
   /**
-   * The campaign-driven methods' caller must be the campaign app's own account (unforgeable, distinct per app id), and its box must exist.
+   * The campaign-driven methods' caller must be the campaign app's own account (unforgeable, distinct per app id).
    *
    * @param app The campaign application.
    */
   private assertCampaignCaller(app: Application): void {
-    assert(this.campaignBox(app.id).exists, 'unknown campaign')
     assert(Txn.sender === app.address, 'not the campaign app')
+  }
+
+  /**
+   * Read a campaign global uint64, asserting it exists.
+   *
+   * @param app The campaign application.
+   * @param key The global-state key.
+   * @returns The value.
+   */
+  private readAppUint(app: Application, key: bytes): uint64 {
+    const state = op.AppGlobal.getExUint64(app, key)
+    assert(state[1], 'campaign state missing')
+    return state[0]
+  }
+
+  /**
+   * Read a campaign global bytes value, asserting it exists.
+   *
+   * @param app The campaign application.
+   * @param key The global-state key.
+   * @returns The bytes value.
+   */
+  private readAppBytes(app: Application, key: bytes): bytes {
+    const state = op.AppGlobal.getExBytes(app, key)
+    assert(state[1], 'campaign state missing')
+    return state[0]
   }
 
   /**
@@ -565,17 +602,14 @@ export class ClaimsVault extends Contract {
    * @returns The popcount.
    */
   private popcount(n: uint64): uint64 {
+    let rest: uint64 = n
     let count: uint64 = Uint64(0)
-    for (const i of urange(Uint64(TREE_MAX_LEVELS))) {
-      const rest: uint64 = op.shr(n, i)
-      if (rest === Uint64(0)) {
-        return count
-      }
+    while (rest > Uint64(0)) {
       if (this.isOdd(rest)) {
         count = count + Uint64(1)
       }
+      rest = op.shr(rest, Uint64(1))
     }
-    /* v8 ignore next - reachable only for N = 2^64 − 1 (no early exit in 64 iterations); defensive cap. */
     return count
   }
 
@@ -609,18 +643,18 @@ export class ClaimsVault extends Contract {
    *
    * @param start The leaf value (genuine leaf to verify, Z to null).
    * @param k Leaf position.
-   * @param siblings Within-peak sibling hashes, ascending level.
-   * @param top Fold of higher peaks (empty when none).
-   * @param lower Lower peaks, ascending level.
+   * @param path One blob: siblings (32·r) ‖ top (32·e) ‖ lower (32·c).
+   * @param r Within-peak sibling count.
+   * @param hasTop Whether the top hash is present.
    * @returns The recombined root.
    */
-  private combinePath(start: bytes, k: uint64, siblings: bytes, top: bytes, lower: bytes): bytes {
-    const r: uint64 = siblings.length / Uint64(HASH_BYTES)
-    const c: uint64 = lower.length / Uint64(HASH_BYTES)
-    const hasTop = top.length > Uint64(0)
+  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
+    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
+    const topOffset: uint64 = r * Uint64(HASH_BYTES)
+    const lowerOffset: uint64 = topOffset + topLen
     let acc: bytes = start
     for (const l of urange(r)) {
-      const sib = siblings.slice(l * Uint64(HASH_BYTES), (l + Uint64(1)) * Uint64(HASH_BYTES))
+      const sib = op.extract(path, l * Uint64(HASH_BYTES), Uint64(HASH_BYTES))
       if (this.isOdd(op.shr(k, l))) {
         acc = this.hashPair(sib, acc)
       } else {
@@ -628,28 +662,13 @@ export class ClaimsVault extends Contract {
       }
     }
     if (hasTop) {
-      acc = this.hashPair(top, acc)
+      acc = this.hashPair(op.extract(path, topOffset, Uint64(HASH_BYTES)), acc)
     }
+    const c: uint64 = (path.length - lowerOffset) / Uint64(HASH_BYTES)
     for (const j of urange(c)) {
       const idx: uint64 = c - Uint64(1) - j
-      acc = this.hashPair(acc, lower.slice(idx * Uint64(HASH_BYTES), (idx + Uint64(1)) * Uint64(HASH_BYTES)))
+      acc = this.hashPair(acc, op.extract(path, lowerOffset + idx * Uint64(HASH_BYTES), Uint64(HASH_BYTES)))
     }
     return acc
-  }
-
-  /**
-   * Recombine along a single-blob path (`siblings ‖ top ‖ lower`), split at the derived cut points.
-   *
-   * @param start The leaf value (genuine leaf to verify, Z to null).
-   * @param k Leaf position.
-   * @param path The auth path blob.
-   * @param r Within-peak path length.
-   * @param hasTop Whether a higher-peak fold is present.
-   * @returns The recombined root.
-   */
-  private combineBlob(start: bytes, k: uint64, path: bytes, r: uint64, hasTop: boolean): bytes {
-    const cut1: uint64 = r * Uint64(HASH_BYTES)
-    const topLen: uint64 = hasTop ? Uint64(HASH_BYTES) : Uint64(0)
-    return this.combinePath(start, k, path.slice(Uint64(0), cut1), path.slice(cut1, cut1 + topLen), path.slice(cut1 + topLen))
   }
 }

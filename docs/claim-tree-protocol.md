@@ -69,7 +69,7 @@ The highest peak is always the left child of every combine, matching the natural
 
 ## 5. Nullification (refund)
 
-A spend proof carries `(k, amount, paymentTxId, path)`. The contract:
+A spend proof carries `(k, amount, paymentTxId, path)`, with `paymentTxId` a fixed 32-byte ABI value (`byte[32]`), so malformed lengths reject before the method body. The contract:
 
 1. Recomputes `leaf_k = H(0x01 ‖ Txn.sender ‖ amount ‖ paymentTxId)`.
 2. Reconstructs the root from `leaf_k` along `path` and asserts equality with `storedRoot`.
@@ -154,14 +154,14 @@ Atomic group: `[Payment (backer → vault, amount a), Campaign.pledge(payment, f
 
 Position guards ensure one payment backs exactly one pledge and one credit, preventing payment replay or uncredited leaves: `Payment` is immediately before `pledge`, `credit` is immediately after `pledge` and **final in the group**, and both app calls must be `NoOp` (rejecting `ClearState` bypasses). Standalone credits are rejected so every inflow has a backer leaf.
 
-- **`Campaign.pledge` asserts:** top-level caller (`Global.callerApplicationId == 0`); `status == OPEN`; on or after `startsAt` (`latestTimestamp ≥ startsAt`); before deadline; `payment.receiver == vault.address`; `payment.sender == Txn.sender`; `payment.amount` within bounds; `payment.groupIndex == Txn.groupIndex − 1`; `Txn.sender != creator`; `frontier.length == 32·popcount(N)`; next txn is `NoOp` `Vault.credit(app, amount)` from same sender; `leaf ≠ Z`; `fold(frontier) == root`; `N < MAX_TREE_SIZE`; `raised + amount` does not overflow; if `hardCap > 0`, `raised + amount ≤ hardCap`. Updates `root`, `N`, `raised`.
-- **`Vault.credit` (top-level, backer-signed) asserts:** `Global.callerApplicationId == 0`; `Txn.groupIndex == Global.groupSize − 1`; preceding txn is `NoOp` `Campaign.pledge` for `app` and `Txn.sender`; box is absent or `OPEN`; if absent, inner-call `Registry.isRegistered(app)` returns true; payment at `groupIndex − 2` pays `vault.address` from `Txn.sender` for `amount` with no `closeRemainderTo`/`rekeyTo`. Increments `paidIn += amount` (creating the box on first pledge).
+- **`Campaign.pledge` asserts:** top-level caller (`Global.callerApplicationId == 0`); `status == OPEN`; on or after `startsAt` (`latestTimestamp ≥ startsAt`); before deadline; the ABI payment transaction is bound to `Txn.groupIndex − 1` and type-checked as a payment; `payment.receiver == vault.address`; `payment.sender == Txn.sender`; `payment.amount` within bounds; `Txn.sender != creator`; `frontier.length == 32·popcount(N)`; next txn is `NoOp` `Vault.credit(app, amount)` from same sender; `leaf ≠ Z`; `fold(frontier) == root`; `N < MAX_TREE_SIZE`; `raised + amount` does not overflow; if `hardCap > 0`, `raised + amount ≤ hardCap`. Updates `root`, `N`, `raised`.
+- **`Vault.credit` (top-level, backer-signed) asserts:** `Global.callerApplicationId == 0`; `Txn.groupIndex == Global.groupSize − 1`; preceding txn is type-checked as an application call and must be a `NoOp` `Campaign.pledge` for `app` and `Txn.sender`; box is absent or `OPEN`; if absent, inner-call `Registry.isRegistered(app)` returns true; the transaction at `groupIndex − 2` is type-checked as a payment and pays `vault.address` from `Txn.sender` for `amount` with no `closeRemainderTo`/`rekeyTo`. Increments `paidIn += amount` (creating the box on first pledge).
 
 ### Top-level caller model
 
 User-facing methods assert `Global.callerApplicationId == 0`:
 
-- **Campaign:** `create`, `pledge`, `cancelPledge`, `refund`, `claim`, `delete`.
+- **Campaign:** `create`, `pledge`, `cancelPledge`, `refund`, `claim`, `abort`, `delete`.
 - **ClaimsVault:** `create`, `credit`, `refund`, `settleOpen`, `finalize`, `releaseClaimed`.
 - **Registry:** `create`, `bindVault`, `register`, `unregister`.
 
@@ -175,9 +175,9 @@ Clients reconstruct each campaign tree from **top-level** block transactions; in
 
 `Vault.payBack` asserts `Txn.sender == app.address`, box `OPEN`, and `amount ≤ paidIn − paidOut`; increments `paidOut += amount` and pays `backer`.
 
-### Refund, campaign alive (post-deadline, pre-delete)
+### Refund, campaign alive (post-deadline, vault box `OPEN`)
 
-`[Campaign.refund(k, amount, txid, path)]` asserts deadline passed and `raised < goal`, flips `OPEN → FAILED` on first refund, verifies and nulls `k`, decrements `raised`, and inner-calls `Vault.payBack`. Works indefinitely while the campaign app exists, with no creator involvement.
+`[Campaign.refund(k, amount, txid, path)]` asserts deadline passed and `raised < goal`, flips `OPEN → FAILED` on first refund, verifies and nulls `k`, decrements `raised`, and inner-calls `Vault.payBack`, which requires the vault box to be `OPEN`. It works with no creator involvement while the campaign app exists and its vault box remains `OPEN`. After `abort()` or `settleOpen()` settles the box to `FAILED`, `Vault.payBack` rejects and refunds route through `Vault.refund` even while the campaign app exists; after `delete()`, only `Vault.refund` can run. Settlement deletes the box immediately when `paidIn == paidOut`, leaving nothing to refund.
 
 ### Refund, after settlement (campaign may be deleted)
 
@@ -278,9 +278,9 @@ Worst case for pledge is `N = 2ᵏ−1` (maximal popcount); worst case for refun
 **Budget and OpUp model:** each `sha512_256` costs 35 ops plus loop slicing/concatenation overhead. Inner self-calls are forbidden by consensus ([Inner Transactions](https://dev.algorand.co/concepts/smart-contracts/inner-txn/)), so heavy methods call Puya's `ensureBudget(requiredOps)`, which submits ephemeral create-and-delete inner app calls (1,000 µA each, +700 ops gross, ~675 ops net after ~25-op loop cost, exiting when `required + 10 ≤ OpcodeBudget`):
 
 - **Pledge** (2 top-level app calls; prelude leaves ~1,000 ops): `ensureBudget(240·popcount(N) + 400)`. Measured takes: N=15 → 1; N=1,000 → 2; N=131,071 → 5; `2¹⁹ − 1` → 6.
-- **Spend (`cancelPledge`, `refund`, `Vault.refund`):** sized from the caller's path blob before `pathLen`/`popcount` run: `ensureBudget(250·⌊path.length/32⌋ + 700)` (`h = r + c + top`). The ABI router and guards leave ~600 of the 700 base ops. Measured takes: N=4, k=2 → 2; N=100, k=0 → 4; N=1,023, k=11 (h=18) → 7; `2¹⁹ − 1` (h=36), k=0 → 14.
+- **Spend (`cancelPledge`, `refund`, `Vault.refund`):** sized from the caller's path blob before `pathLen`/`popcount` run: `ensureBudget(250·min(⌊path.length/32⌋, 36) + 700)` (`h = r + c + top`, capped at the 36-element protocol maximum so oversized paths fail on the length check within the 16-inner-transaction limit). The ABI router and guards leave ~600 of the 700 base ops. Measured takes: N=4, k=2 → 2; N=100, k=0 → 4; N=1,023, k=11 (h=18) → 7; `2¹⁹ − 1` (h=36), k=0 → 14.
 
-The SDK mirrors these formulas with zero pre-top-up headroom on spends (`ceil((250·h + 700 + 12) / 670)`) and sizes pledge takes on the net 670 after the ~1,000-op prelude (`ceil((240·popcount(N) + 400 + 10 − 1,000) / 670)`), which can fund one extra take over the measured count at some rungs (for example N=131,071); spends fund up to 15 takes while the contract requests at most 14 (14 takes + `payBack` + payment = 16 inner txns = `MaxInnerTransactions`). `FEE_CREDIT_EXTRA_MICRO_ALGOS` (1,000 µA) covers the first-touch Registry check. The `06-scale` ladder's N=1,023 rung (`h = 18`, 7 takes) proves ≥ 487 prelude ops survive (above the ~262 needed at cap).
+The SDK mirrors these formulas with zero pre-top-up headroom on spends (`ceil((250·h + 700 + 12) / 670)`) and sizes pledge takes on the net 670 after the ~1,000-op prelude (`ceil((240·popcount(N) + 400 + 10 − 1,000) / 670)`), which can fund one extra take over the measured count at some rungs (for example N=131,071); spends fund up to 15 takes while the contract requests at most 14 (14 takes + `payBack` + payment = 16 inner txns = `MaxInnerTransactions`). `FEE_CREDIT_EXTRA_MICRO_ALGOS` (1,000 µA) covers the first-touch Registry check. The `07-tree-boundaries` ladder's N=1,023 rung (`CON-221`, `h = 18`, 7 takes) proves ≥ 487 prelude ops survive (above the ~262 needed at cap).
 
 **Supported cap, footprint, and fees:** `Campaign.pledge` caps `N` at **524,287** (`2¹⁹ − 1`; argument ceiling `N ≤ 2³² − 1` is higher, bounded by `MaxInnerTransactions = 16`). See [`limits.md#supported-tree-size`](limits.md#supported-tree-size) for cap saturation and AVM shapes, [`limits.md#current-compiled-footprint`](limits.md#current-compiled-footprint) for bytecode sizes, and [`limits.md#current-transaction-fees`](limits.md#current-transaction-fees) for measured fee ranges.
 
@@ -364,5 +364,5 @@ Every proof the reference rejects (stale, forged, double, wrong amount/sender/`k
 | B - Complete bounded finalization | ✓ | One 32,100 µA vault box per campaign, freed in O(1) via `notifyDelete`/`releaseClaimed` (claimed) or time-gated `finalize` (failed). |
 | C - No O(N) platform operations | ✓ | Clients compute frontiers and proofs; contracts only verify. |
 | D - Very high scalability | ✓ | Zero per-backer on-chain state; constant per-campaign storage; OpUp refunds scale to `N = 2¹⁹ − 1` (≤ 14 takes, §14). |
-| E - Minimal creator capital | ✓ | ~0.65 ALGO locked (2-page campaign + registration deposit), fully returned on `[unregister, delete]` ([`limits.md`](limits.md)). |
+| E - Minimal creator capital | ✓ | ~0.55 ALGO locked (1-page campaign + registration deposit), fully returned on `[unregister, delete]` ([`limits.md`](limits.md)). |
 | F - Zero backer action after success | ✓ | No ASA, opt-in, or local state to close or clean up. |
