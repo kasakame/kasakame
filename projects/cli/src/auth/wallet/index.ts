@@ -91,7 +91,12 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
       'Timed out waiting for the wallet. Run `kasakame login` again.',
     )
 
-    return { session: describeSession(client.session), reused: false }
+    try {
+      return { session: describeSession(client.session), reused: false }
+    } catch (error) {
+      storage.removeSession()
+      throw error
+    }
   } finally {
     client.transportClose()
   }

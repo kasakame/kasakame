@@ -26,7 +26,13 @@ async function findPeraAccount(words: string, address: string): Promise<PeraAcco
   if (!validateMnemonic(words)) {
     throw new Error('Invalid 24-word Pera Universal Wallet mnemonic')
   }
-  const rootKey = fromSeed(Buffer.from(mnemonicToSeedSync(words, '')))
+  const seed = mnemonicToSeedSync(words, '')
+  let rootKey: Uint8Array
+  try {
+    rootKey = fromSeed(seed)
+  } finally {
+    seed.fill(0)
+  }
   try {
     const xhd = new XHDWalletAPI()
     for (const mode of [BIP32DerivationType.Peikert, BIP32DerivationType.Khovratovich]) {

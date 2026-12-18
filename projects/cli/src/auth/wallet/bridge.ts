@@ -5,7 +5,13 @@ const BRIDGE_CONFIG_URL = 'https://wc.perawallet.app/config.json'
 const FALLBACK_BRIDGE = 'https://wallet-connect-a.perawallet.app'
 const BRIDGE_TIMEOUT_MS = 10_000
 
-function isHttpsUrl(value: string): boolean {
+/**
+ * Whether a value parses as an https URL.
+ *
+ * @param value URL string to check.
+ * @returns True when the URL uses https.
+ */
+export function isHttpsUrl(value: string): boolean {
   try {
     return new URL(value).protocol === 'https:'
   } catch {

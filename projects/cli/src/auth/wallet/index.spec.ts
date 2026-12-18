@@ -34,6 +34,7 @@ interface FakeClient {
   uri: string
   chainId: number
   storage: ISessionStorage
+  connectSession?: IWalletConnectSession
   createSession: ReturnType<typeof vi.fn>
   killSession: ReturnType<typeof vi.fn>
   on: ReturnType<typeof vi.fn>
@@ -83,7 +84,7 @@ function makeClient(storage: ISessionStorage): FakeClient {
     transportClose: vi.fn<(...args: unknown[]) => unknown>(),
     emit: (event, error, payload = null) => {
       if (event === 'connect' && error === null) {
-        const session = makeSession()
+        const session = client.connectSession ?? makeSession()
         storage.setSession(session)
         client.accounts = session.accounts
         client.session = session
@@ -259,6 +260,8 @@ describe('login', () => {
     ['wrong-chain', JSON.stringify(makeSession({ chainId: 1 }))],
     ['empty-account', JSON.stringify(makeSession({ accounts: [] }))],
     ['invalid-account', JSON.stringify(makeSession({ accounts: ['not-an-address'] }))],
+    ['http-bridge', JSON.stringify(makeSession({ bridge: 'http://insecure.example' }))],
+    ['malformed-bridge', JSON.stringify(makeSession({ bridge: 'not a url' }))],
   ])('replaces a %s stored session and starts a fresh pairing', async (_label, contents) => {
     writeFileSync(sessionPath, contents)
 
@@ -293,6 +296,25 @@ describe('login', () => {
     expect(console.error).toHaveBeenCalledWith('Connecting to the WalletConnect bridge…')
     expect(console.error).toHaveBeenCalledWith('Waiting for your wallet to approve…')
     expect(qrGenerate).toHaveBeenCalledWith('wc:test-uri&algorand=true', { small: true })
+    expect(client.transportClose).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['wrong chain', makeSession({ chainId: 1 }), 'expected Algorand TestNet'],
+    ['invalid account', makeSession({ accounts: ['not-an-address'] }), 'no valid Algorand account'],
+  ])('removes the session file when the paired session has %s', async (_label, paired, message) => {
+    const pending = login({ bridge: 'https://bridge', storagePath: sessionPath })
+    // eslint-disable-next-line vitest/valid-expect -- the assertion is awaited after the wallet event triggers the rejection.
+    const assertion = expect(pending).rejects.toThrow(message)
+    await vi.waitFor(() => {
+      expect(lastClient().on).toHaveBeenCalled()
+    })
+    const client = lastClient()
+    client.connectSession = paired
+    client.emit('connect', null)
+
+    await assertion
+    expect(existsSync(sessionPath)).toBe(false)
     expect(client.transportClose).toHaveBeenCalled()
   })
 
@@ -451,7 +473,11 @@ describe('whoami', () => {
 
   it.each([
     ['a non-object session', 'null'],
-    ['a session missing a primitive', JSON.stringify({ ...makeSession(), bridge: undefined })],
+    ['a session missing a primitive', JSON.stringify({ ...makeSession(), chainId: undefined })],
+    ['a session with a non-string bridge', JSON.stringify({ ...makeSession(), bridge: 123 })],
+    ['a session with an http bridge', JSON.stringify(makeSession({ bridge: 'http://insecure.example' }))],
+    ['a session with a ws bridge', JSON.stringify(makeSession({ bridge: 'ws://insecure.example' }))],
+    ['a session with a malformed bridge', JSON.stringify(makeSession({ bridge: 'not a url' }))],
     ['a session with a non-array accounts field', JSON.stringify({ ...makeSession(), accounts: 'x' })],
     ['a session with a non-string account', JSON.stringify({ ...makeSession(), accounts: [1] })],
     ['a session with empty accounts', JSON.stringify(makeSession({ accounts: [] }))],

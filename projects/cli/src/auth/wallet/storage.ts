@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isHttpsUrl } from './bridge.js'
 
 const DIRECTORY_MODE = 0o700
 const FILE_MODE = 0o600
@@ -10,7 +11,6 @@ const FILE_MODE = 0o600
 const SESSION_PRIMITIVES: readonly (readonly [keyof IWalletConnectSession, 'boolean' | 'number' | 'string'])[] = [
   ['connected', 'boolean'],
   ['chainId', 'number'],
-  ['bridge', 'string'],
   ['key', 'string'],
   ['clientId', 'string'],
   ['peerId', 'string'],
@@ -33,7 +33,14 @@ function isMetaOrNull(value: unknown): boolean {
 function isWalletSession(value: unknown): value is IWalletConnectSession {
   if (!isRecord(value)) return false
   const primitives = SESSION_PRIMITIVES.every(([field, type]) => typeof value[field] === type)
-  return primitives && isStringArray(value.accounts) && isMetaOrNull(value.clientMeta) && isMetaOrNull(value.peerMeta)
+  return (
+    primitives &&
+    typeof value.bridge === 'string' &&
+    isHttpsUrl(value.bridge) &&
+    isStringArray(value.accounts) &&
+    isMetaOrNull(value.clientMeta) &&
+    isMetaOrNull(value.peerMeta)
+  )
 }
 
 /** Store one WalletConnect session in a JSON file. */
@@ -60,7 +67,7 @@ export class FileSessionStorage implements ISessionStorage {
     chmodSync(directory, DIRECTORY_MODE)
     const temporary = `${this.file}.${randomUUID()}.tmp`
     try {
-      writeFileSync(temporary, `${JSON.stringify(session)}\n`, { mode: FILE_MODE })
+      writeFileSync(temporary, `${JSON.stringify(session)}\n`, { mode: FILE_MODE, flag: 'wx' })
       renameSync(temporary, this.file)
     } finally {
       rmSync(temporary, { force: true })
