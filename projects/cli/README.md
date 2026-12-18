@@ -44,7 +44,7 @@ kasakame refund <appId> --network localnet --vault <vaultId> \
   --signer mnemonic --mnemonic-file ./phrase.txt --address <address>
 ```
 
-TestNet embeds the default Registry (`778736539`) and ClaimsVault (`778736545`) app IDs. LocalNet and `--network custom` (`ALGOD_SERVER`, `INDEXER_SERVER`) use `--signer mnemonic` (`--mnemonic-file` or `KASAKAME_MNEMONIC`) and require `--vault`.
+TestNet embeds the default Registry (`781649237`) and ClaimsVault (`781649248`) app IDs. LocalNet and `--network custom` (`ALGOD_SERVER`, `INDEXER_SERVER`) use `--signer mnemonic` (`--mnemonic-file` or `KASAKAME_MNEMONIC`) and require `--vault`.
 
 ## Documentation
 

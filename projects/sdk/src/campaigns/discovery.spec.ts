@@ -5,6 +5,7 @@ import { fakeAlgorand } from '../test/chain.js'
 import { registeredValueMock } from '../test/generated.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
+import { fetchRegisteredCampaignIdsUpTo } from './discovery.js'
 import { fetchCampaignIds, fetchRegisteredCampaignIds, isRegistered } from './index.js'
 
 const CAMPAIGN_ID = 7n
@@ -228,6 +229,57 @@ describe('fetchCampaignIds', () => {
     expect(ids).toStrictEqual(new Set([CAMPAIGN_ID, OTHER_CAMPAIGN_ID, 9n]))
     expect(registryNextTokenMock).toHaveBeenCalledWith('t')
     expect(vaultNextTokenMock).toHaveBeenCalledWith('vt')
+  })
+})
+
+describe('fetchRegisteredCampaignIdsUpTo', () => {
+  it('reports complete when the registry has exactly maxIds entries', async () => {
+    registryBoxesValue = {
+      boxes: [
+        { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(OTHER_CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+      ],
+      nextToken: undefined,
+    }
+
+    await expect(fetchRegisteredCampaignIdsUpTo(1001n, 2)).resolves.toStrictEqual({
+      ids: [CAMPAIGN_ID, OTHER_CAMPAIGN_ID],
+      complete: true,
+    })
+    expect(registryDoMock).toHaveBeenCalledOnce()
+  })
+
+  it('reports incomplete when another matching box exists on the same page', async () => {
+    registryBoxesValue = {
+      boxes: [
+        { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(OTHER_CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(9n, REGISTRATION_BOX_PREFIX_BYTE) },
+      ],
+      nextToken: undefined,
+    }
+
+    await expect(fetchRegisteredCampaignIdsUpTo(1001n, 2)).resolves.toStrictEqual({
+      ids: [CAMPAIGN_ID, OTHER_CAMPAIGN_ID],
+      complete: false,
+    })
+  })
+
+  it('reports incomplete without following the next token once maxIds are reached', async () => {
+    registryBoxesValue = {
+      boxes: [
+        { name: boxName(CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+        { name: boxName(OTHER_CAMPAIGN_ID, REGISTRATION_BOX_PREFIX_BYTE) },
+      ],
+      nextToken: 'next',
+    }
+
+    await expect(fetchRegisteredCampaignIdsUpTo(1001n, 2)).resolves.toStrictEqual({
+      ids: [CAMPAIGN_ID, OTHER_CAMPAIGN_ID],
+      complete: false,
+    })
+    expect(registryDoMock).toHaveBeenCalledOnce()
+    expect(registryNextTokenMock).not.toHaveBeenCalledWith('next')
   })
 })
 

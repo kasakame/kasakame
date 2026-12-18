@@ -32,12 +32,12 @@ export function withoutGroupId(transactions: TransactionWithSigner[]): Transacti
  *
  * @param appId Campaign application id.
  * @param session Wallet session holding the signer and address.
+ * @param algorand Optional client for this build; defaults to the session's active client.
  * @returns The configured campaign client.
  */
-export function campaignClientFor(appId: bigint, session: WalletSession): CampaignClient {
-  const { algorand } = getSdkConfig()
+export function campaignClientFor(appId: bigint, session: WalletSession, algorand?: AlgorandClient): CampaignClient {
   return new CampaignClient({
-    algorand,
+    algorand: algorand ?? getSdkConfig().algorand,
     appId,
     defaultSender: session.address,
     defaultSigner: session.signer,
@@ -48,13 +48,14 @@ export function campaignClientFor(appId: bigint, session: WalletSession): Campai
  * A vault client bound to the session's sender and signer.
  *
  * @param session Wallet session holding the signer and address.
+ * @param algorand Optional client for this build; defaults to the session's active client.
  * @returns The configured vault client.
  */
-export function vaultClientFor(session: WalletSession): ClaimsVaultClient {
-  const { algorand, vaultAppId } = getSdkConfig()
+export function vaultClientFor(session: WalletSession, algorand?: AlgorandClient): ClaimsVaultClient {
+  const config = getSdkConfig()
   return new ClaimsVaultClient({
-    algorand,
-    appId: vaultAppId,
+    algorand: algorand ?? config.algorand,
+    appId: config.vaultAppId,
     defaultSender: session.address,
     defaultSigner: session.signer,
   })

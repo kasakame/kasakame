@@ -45,7 +45,7 @@ const defaultIndexer: Record<string, unknown> = {
   searchForApplications: () => builder({ applications: [], nextToken: undefined }, ['limit', 'nextToken']),
   searchForApplicationBoxes: () => builder({ boxes: [], nextToken: undefined }, ['limit', 'nextToken']),
   searchForTransactions: () =>
-    builder({ transactions: [], nextToken: undefined }, ['applicationID', 'afterTime', 'limit', 'minRound', 'nextToken']),
+    builder({ transactions: [], nextToken: undefined }, ['applicationID', 'afterTime', 'limit', 'maxRound', 'minRound', 'nextToken']),
   lookupBlock: () => builder({ transactions: [] }, []),
   makeHealthCheck: () => ({ do: () => chainMocks.indexerHealth() }),
 }

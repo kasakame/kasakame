@@ -80,6 +80,22 @@ describe('waitForIndexerRound', () => {
     expect(getSdkConfig().algorand).toBe(second)
   })
 
+  it('rotates when a health check fails with a plain request abort', async () => {
+    const first = fakeAlgorand({
+      indexer: { makeHealthCheck: () => ({ do: () => Promise.reject(new Error('Request aborted')) }) },
+    })
+    const second = fakeAlgorand({
+      indexer: { makeHealthCheck: () => ({ do: () => Promise.resolve({ round: 10n }) }) },
+    })
+    setSdkSession({ algorand: first, indexerClients: [first, second], registryAppId: 0n, vaultAppId: 0n }, loggerMock)
+
+    const waiting = waitForIndexerRound(5n, 10_000, 250)
+    await vi.advanceTimersByTimeAsync(250)
+    await expect(waiting).resolves.toBeUndefined()
+
+    expect(getSdkConfig().algorand).toBe(second)
+  })
+
   it('polls until the indexer catches up to the round without per-poll debug', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)

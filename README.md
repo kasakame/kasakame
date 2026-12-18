@@ -73,8 +73,8 @@ Open work is tracked in the [KasaKame project](https://github.com/orgs/kasakame/
 
 Live on TestNet:
 
-- Registry: [`778736539`](https://lora.algokit.io/testnet/application/778736539/)
-- ClaimsVault: [`778736545`](https://lora.algokit.io/testnet/application/778736545/)
+- Registry: [`781649237`](https://lora.algokit.io/testnet/application/781649237/)
+- ClaimsVault: [`781649248`](https://lora.algokit.io/testnet/application/781649248/)
 
 ## License
 

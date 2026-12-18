@@ -20,6 +20,7 @@ export function configureTestSdk(options: TestSdkOptions = {}): AlgorandClient {
   setSdkSession(
     {
       algorand,
+      ...(options.indexerClients === undefined ? {} : { indexerClients: options.indexerClients }),
       registryAppId: options.registryAppId ?? 1001n,
       vaultAppId: options.vaultAppId ?? 2002n,
     },

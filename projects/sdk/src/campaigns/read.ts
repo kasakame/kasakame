@@ -26,6 +26,8 @@ const WITHOUT_REGISTRY_MAX_PAGES = 10
 const PAGE_SCAN_FACTOR = 4
 // Hard page cap: one view never asks the SDK for the whole registry.
 const MAX_PAGE_LIMIT = 50
+// Default browse page size; only the default unfiltered first page refreshes the instant-paint cache.
+const BASE_LIST_PAGE_SIZE = 24
 
 /** Paging and filter options for `listCampaigns`. */
 export interface CampaignListOptions {
@@ -134,6 +136,22 @@ function pageBounds(options: CampaignListOptions): { offset: number; limit: numb
  */
 function matchesStatus(campaign: CampaignViewModel, status: CampaignStatus | undefined): boolean {
   return status === undefined || campaign.status === status
+}
+
+/**
+ * Whether a list call may replace the instant-paint base list cache.
+ *
+ * @param options Paging and filter options.
+ * @returns True for the unfiltered default first page.
+ */
+function cachesBaseList(options: CampaignListOptions): boolean {
+  const { offset, limit } = pageBounds(options)
+  return (
+    offset === 0 &&
+    (limit === undefined || limit === BASE_LIST_PAGE_SIZE) &&
+    options.status === undefined &&
+    (options.hiddenCreators === undefined || options.hiddenCreators.length === 0)
+  )
 }
 
 /**
@@ -341,7 +359,7 @@ export function listCampaigns(viewerAddress?: string, options: CampaignListOptio
       failedCount: result.failures.length,
     })
     // The cached paint only serves the default first page; a filtered or later page must not replace it.
-    if (pageBounds(options).offset === 0 && options.status === undefined) setCachedCampaigns(result)
+    if (cachesBaseList(options)) setCachedCampaigns(result)
     return result
   })
 }

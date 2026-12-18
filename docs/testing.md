@@ -118,7 +118,7 @@ npx vitest run test --tags-filter="smoke"
 | `10-bad-path-smoke.test.ts` | `SDK-100`..`SDK-102` | Creator pledge, post-deadline cancel, pre-deadline refund leave state unchanged |
 | `11-delete-without-registry.test.ts` | `SDK-110`/`SDK-111` | Delete without configured Registry resolves Registry from vault |
 
-Run against installed contracts (`npm run test:integration` in `projects/sdk`), or against unreleased local contracts:
+Run against published contracts (`npm run test:integration` in `projects/sdk`), or use `SDK_SPECS=local` only when verifying unreleased upstream contract changes:
 
 ```bash
 cd projects/contracts && npm run build
@@ -141,7 +141,7 @@ Offline specs in `projects/cli/src/*.spec.ts` mock the SDK and WalletConnect tra
 | `03-creator-flows.test.ts` | `CLI-030`..`CLI-035` | Claim, pristine/claimed/failed delete, withdraw-to-zero then delete |
 | `04-vault-cleanup.test.ts` | `CLI-040`..`CLI-047` | `settle-open`, residual/zero-residual `finalize`, `release-claimed`, window guard |
 
-Run against published contracts (`npm run test:integration` in `projects/cli`), or against unreleased contracts + local SDK:
+Run against published contracts and SDK (`npm run test:integration` in `projects/cli`), or use `file:../sdk` and `CLI_SPECS=local` only when verifying unreleased upstream contract or SDK changes:
 
 ```bash
 cd projects/contracts && npm run build

@@ -508,6 +508,15 @@ describe('listCampaigns', () => {
     expect(floor.nextOffset).toBe(1)
   })
 
+  it('does not emit a phantom nextOffset when the registry has exactly the scan bound', async () => {
+    mockRegistry(registeredIds(20))
+
+    const page = await listCampaigns(undefined, { limit: 5, status: 'failed' })
+
+    expect(page.campaigns).toStrictEqual([])
+    expect(page.nextOffset).toBeUndefined()
+  })
+
   it('does not cache a filtered or later page for instant paint', async () => {
     mockRegistry(registeredIds(30))
 
@@ -516,6 +525,30 @@ describe('listCampaigns', () => {
 
     await listCampaigns(undefined, { status: 'open', limit: 5 })
     expect(getCachedCampaigns()).toBeUndefined()
+
+    await listCampaigns(undefined, { limit: 5, hiddenCreators: [] })
+    expect(getCachedCampaigns()).toBeUndefined()
+
+    await listCampaigns(undefined, { hiddenCreators: [ZERO_ADDRESS] })
+    expect(getCachedCampaigns()).toBeUndefined()
+  })
+
+  it('keeps the default first-page cache when a filtered or small-limit call runs', async () => {
+    mockRegistry(registeredIds(30))
+
+    await listCampaigns(undefined, { offset: 0, limit: 24 })
+    const baseline = getCachedCampaigns()
+    expect(baseline?.campaigns.map((campaign) => campaign.id)).toStrictEqual(registeredIds(24))
+
+    await listCampaigns(undefined, { offset: 0, limit: 24, hiddenCreators: [ZERO_ADDRESS] })
+    expect(getCachedCampaigns()).toStrictEqual(baseline)
+
+    await listCampaigns(undefined, { offset: 0, limit: 5 })
+    expect(getCachedCampaigns()).toStrictEqual(baseline)
+
+    clearCachedCampaigns()
+    await listCampaigns(undefined, { offset: 0, limit: 24, hiddenCreators: [] })
+    expect(getCachedCampaigns()?.campaigns.map((campaign) => campaign.id)).toStrictEqual(registeredIds(24))
   })
 
   it('bounds the viewer pledge replay to one indexer chunk', async () => {

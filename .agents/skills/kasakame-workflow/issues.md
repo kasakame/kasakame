@@ -4,7 +4,7 @@ Disclosed reference for [`kasakame-workflow`](SKILL.md).
 
 ## Create an issue
 
-Always use `create-issue.ts` (never raw `gh issue create`). It sets the type, parent, native fields, and Project #1 membership, then verifies the result:
+Before creating tickets for a large feature, audit, or review follow-up, slice the work by concern into focused issues ([`docs/work-tracking.md#slicing-and-sizing`](../../../docs/work-tracking.md#slicing-and-sizing)) and propose the breakdown upfront. Always use `create-issue.ts` (never raw `gh issue create`). It sets the type, parent, native fields, and Project #1 membership, then verifies the result:
 
 ```bash
 node projects/utils/work-tracking/create-issue.ts \
@@ -17,7 +17,7 @@ node projects/utils/work-tracking/create-issue.ts \
 ```
 
 - **Epic:** `--type Epic --parent <component-number>`
-- **Ticket:** `--type Task|Bug|Feature --parent <epic-number>`
+- **Ticket:** `--type Task|Bug|Feature --parent <epic-number>` — pick the Component for the repo area the PR edits first, then select an epic under that Component (or create a focused epic under it). Package releases use #953, consumer dependency bumps use #65, and guides use #64 (all under `maintenance` #45).
 - **Component:** `--type Component --title "..." --body-file ...` (no parent, priority, or effort)
 - **Priority:** `P1` blocks release, funds, or security; `P2` is current-milestone work; `P3` is later work.
 - **Effort:** `High` is multi-day, cross-package, or contract/security work; `Medium` is a focused PR (~1 day); `Low` is a small fix, docs, config, or dependency bump.
