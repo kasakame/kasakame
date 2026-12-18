@@ -252,6 +252,55 @@ describe('refund', () => {
     expect(fixtures.paramsVaultRefundMock).toHaveBeenCalledOnce()
   })
 
+  it('refund reroutes through the vault when creator aborts before the deadline', async () => {
+    fixtures.campaignBoxValueMock
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1))
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 2))
+    fixtures.composerSendMock
+      .mockRejectedValueOnce(new Error('deadline has not passed'))
+      .mockResolvedValueOnce({ confirmations: [{ confirmedRound: 99n }], txIds: ['GROUP'] })
+
+    await transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) })
+
+    expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
+    expect(fixtures.paramsVaultRefundMock).toHaveBeenCalledOnce()
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith('refund.reroute', {
+      appId: '9',
+      type: 'contract',
+      code: 'deadline-has-not-passed',
+      message: 'deadline has not passed',
+      position: 0,
+      amount: '1000000',
+    })
+  })
+
+  it('refund does not reroute on deadline-has-not-passed when the vault box is still open', async () => {
+    fixtures.campaignBoxValueMock
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1))
+      .mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1))
+    fixtures.composerSendMock.mockRejectedValueOnce(new Error('deadline has not passed'))
+
+    await expect(
+      transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) }),
+    ).rejects.toMatchObject({ type: 'contract', code: 'deadline-has-not-passed' })
+
+    expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
+    expect(fixtures.paramsVaultRefundMock).not.toHaveBeenCalled()
+  })
+
+  it('refund preserves deadline-has-not-passed when the reroute vault-box check fails', async () => {
+    fixtures.campaignBoxValueMock.mockResolvedValueOnce(fixtures.vaultBox(500n, 0n, 1)).mockRejectedValueOnce(new Error('rpc down'))
+    fixtures.composerSendMock.mockRejectedValueOnce(new Error('deadline has not passed'))
+
+    await expect(
+      transactions.refund(9n, fixtures.session, { position: 0, amount: 1_000_000n, txidHex: 'ab'.repeat(32) }),
+    ).rejects.toMatchObject({ type: 'contract', code: 'deadline-has-not-passed' })
+
+    expect(fixtures.paramsCampaignRefundMock).toHaveBeenCalledOnce()
+    expect(fixtures.paramsVaultRefundMock).not.toHaveBeenCalled()
+  })
+
   it('refund surfaces a second routing failure', async () => {
     fixtures.campaignBoxValueMock.mockResolvedValue(fixtures.vaultBox(500n, 0n, 1))
     fixtures.composerSendMock.mockRejectedValue(new Error('campaign is not open'))
