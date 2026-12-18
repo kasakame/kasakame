@@ -12,7 +12,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Contracts LocalNet | `test/00`–`08` (104 tests) | `npm run test:integration` | Docker + AlgoKit (`algokit localnet start`) + `npm run build` |
 | Contracts cap scale | `test/99-cap-{failed,claimed}.test.ts` | `npm run test:cap:failed` / `test:cap:claimed` | CI `heavy-tests` workflow only (~5 h each); skip locally |
 | SDK offline | `src/**/*.spec.ts`, `spec/*.spec.ts` | `npm run test:coverage && npm run spec:check && npm run test:pack` | Node only; checks `sdk-spec.yaml`, vectors, consumer literals, tarball |
-| SDK LocalNet | `test/00`–`11` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
+| SDK LocalNet | `test/00`–`12` (`SDK-*`) | `npm run test:integration` | LocalNet + generated clients |
 | CLI offline | `src/**/*.spec.ts` | `npm run test:coverage && npm run build && npm run test:pack` | Node only (mocked SDK & WalletConnect) |
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
 | Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
@@ -115,8 +115,9 @@ npx vitest run test --tags-filter="smoke"
 | `07-read-path.test.ts` | `SDK-070` | `listCampaigns`, `fetchCampaign`, `fetchCampaignIds`, `fetchMyPledgeTotal`, `fetchVaultConfig`, cache |
 | `08-group-builders.test.ts` | `SDK-080` | `pledgeGroup` and both `refundGroup` routes via fresh composer |
 | `09-multi-backer.test.ts` | `SDK-090` | Three-backer interleaved leaves, cancels, campaign + vault refunds |
-| `10-bad-path-smoke.test.ts` | `SDK-100`..`SDK-102` | Creator pledge, post-deadline cancel, pre-deadline refund leave state unchanged |
+| `10-bad-path-smoke.test.ts` | `SDK-100`..`SDK-106` | Creator pledge, post-deadline cancel, pre-deadline refund, spent-leaf refund, pre-start pledge, cap overflow, and bad aborts leave state unchanged |
 | `11-delete-without-registry.test.ts` | `SDK-110`/`SDK-111` | Delete without configured Registry resolves Registry from vault |
+| `12-scheduled-capped-abort.test.ts` | `SDK-120`..`SDK-122` | Scheduled launch (`startsAtSeconds`), hard cap (`hardCapMicroAlgos` + `remainingCapacityMicroAlgos` + claim), and creator early `abortCampaign` → vault refund → delete |
 
 Run against published contracts (`npm run test:integration` in `projects/sdk`), or use `SDK_SPECS=local` only when verifying unreleased upstream contract changes:
 
