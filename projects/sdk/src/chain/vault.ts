@@ -4,8 +4,10 @@ import {
   VAULT_BOX_PAID_OUT_OFFSET,
   VAULT_BOX_PREFIX,
   VAULT_BOX_SETTLED_AT_OFFSET,
+  VAULT_BOX_STATUS_CLAIMED_HEX,
   VAULT_BOX_STATUS_FAILED_HEX,
   VAULT_BOX_STATUS_OFFSET,
+  VAULT_BOX_STATUS_OPEN_HEX,
 } from '@kasakame/constants'
 import { getApplicationAddress } from 'algosdk'
 import { LOOKUP_CODES, STATE_CODES } from '../codes.js'
@@ -26,7 +28,12 @@ export interface VaultBoxView {
   settledAt: bigint
 }
 
-export const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
+/** Vault box status byte values, matching `VaultBoxView.status`. */
+export const VAULT_BOX_STATUS = {
+  open: Number.parseInt(VAULT_BOX_STATUS_OPEN_HEX, 16),
+  failed: Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16),
+  claimed: Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16),
+} as const
 
 /**
  * The vault's campaign box reference (key prefix 'c' + 8-byte big-endian app id); inner vault calls require it declared on the outer transaction.

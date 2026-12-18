@@ -4,6 +4,7 @@ import { u64beDecode } from '../../chain/bytes.js'
 import { mapInChunks } from '../../chain/concurrency.js'
 import { eachPage } from '../../chain/pages.js'
 import { read, startRead } from '../../chain/reads.js'
+import { retryTransient } from '../../chain/retry.js'
 import { SELECTOR_CANCEL, SELECTOR_PLEDGE, SELECTOR_REFUND, SELECTOR_VAULT_REFUND, selectorOf } from '../../chain/selectors.js'
 import { EVENTS } from '../../events.js'
 import { FETCH_PLEDGES, FETCH_SPENDS } from '../../operations.js'
@@ -172,7 +173,7 @@ async function blocksFor(rounds: RoundCalls[], indexer: algosdk.Indexer, stats: 
       round,
       () => {
         stats.blocks += 1
-        return indexer.lookupBlock(round).do()
+        return retryTransient(() => indexer.lookupBlock(round).do())
       },
       'block',
       stats,

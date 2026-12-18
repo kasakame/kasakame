@@ -4,7 +4,7 @@ import { INDEXER_CONCURRENCY, mapInChunks } from '../chain/concurrency.js'
 import { eachPage } from '../chain/pages.js'
 import { read, startRead } from '../chain/reads.js'
 import { retryTransient } from '../chain/retry.js'
-import { fetchVaultBoxOrUndefined, VAULT_BOX_STATUS_FAILED } from '../chain/vault.js'
+import { fetchVaultBoxOrUndefined, VAULT_BOX_STATUS } from '../chain/vault.js'
 import type { SpendOptions } from '../claim-tree/index.js'
 import { loadMyLeaves } from '../claim-tree/indexer/load.js'
 import type { SdkErrorCode } from '../codes.js'
@@ -109,7 +109,7 @@ export async function fetchMyPledgeTotal(appId: bigint, address: string, options
 async function attachMyPledge(campaign: CampaignViewModel, viewerAddress?: string): Promise<CampaignViewModel> {
   if (viewerAddress === undefined) return campaign
   const box = campaign.status === 'failed' ? await fetchVaultBoxOrUndefined(campaign.id) : undefined
-  const vaultFallback = box?.status === VAULT_BOX_STATUS_FAILED
+  const vaultFallback = box?.status === VAULT_BOX_STATUS.failed
   const myPledge = await fetchMyPledgeTotal(campaign.id, viewerAddress, { vaultFallback })
   if (myPledge === 0n) return campaign
   return { ...campaign, myPledgeMicroAlgos: myPledge }
@@ -380,7 +380,7 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
   const readLog = startRead(FETCH_CAMPAIGN, { appId })
   const loadCampaign = async (): Promise<CampaignLookup> => {
     // Deleted apps are excluded by default - include them so the detail page renders the deleted state (backers refund from the vault after deletion).
-    const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
+    const response = await retryTransient(() => getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do())
     const app = response.application
     if (!app) {
       readLog.skip(LOOKUP_CODES.campaignNotIndexed)
@@ -403,7 +403,7 @@ export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAdd
     readLog.success({ deleted: withPledge.deleted === true, status: withPledge.status })
     return { campaign: withPledge }
   }
-  const lookup = await read({ operation: FETCH_CAMPAIGN, appId, skip: LOOKUP_CODES.campaignNotFound }, () => retryTransient(loadCampaign))
+  const lookup = await read({ operation: FETCH_CAMPAIGN, appId, skip: LOOKUP_CODES.campaignNotFound }, loadCampaign)
   if (lookup === undefined) throw lookupError(FETCH_CAMPAIGN, LOOKUP_CODES.campaignNotFound, appId)
   if ('missing' in lookup) {
     throw lookupError(FETCH_CAMPAIGN, lookup.missing === 'not-indexed' ? LOOKUP_CODES.campaignNotIndexed : LOOKUP_CODES.notACampaign, appId)

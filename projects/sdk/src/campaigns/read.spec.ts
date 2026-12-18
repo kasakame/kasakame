@@ -1,6 +1,7 @@
-import { REGISTRY_BOX_PREFIX, VAULT_BOX_STATUS_CLAIMED_HEX } from '@kasakame/constants'
+import { REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { VAULT_BOX_STATUS } from '../chain/vault.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { campaignApp, kv, tealUint } from '../test/campaigns.js'
 import { fakeAlgorand } from '../test/chain.js'
@@ -726,7 +727,7 @@ describe('fetchCampaign', () => {
         ],
       }),
     )
-    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, Number.parseInt(VAULT_BOX_STATUS_CLAIMED_HEX, 16), 1_500n))
+    campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, VAULT_BOX_STATUS.claimed, 1_500n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     expect(await fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n, 'ADDRESS')).toStrictEqual({
@@ -748,6 +749,46 @@ describe('fetchCampaign', () => {
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
     expect(read).toMatchObject({ appId: '44', deleted: true, status: 'successful' })
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
+  })
+
+  it('does not nest retries when a deleted campaign block lookup keeps failing', async () => {
+    vi.useFakeTimers()
+    try {
+      const deleted = new algosdk.indexerModels.Application({
+        id: OTHER_CAMPAIGN_ID,
+        deleted: true,
+        createdAtRound: 100n,
+        params: new algosdk.indexerModels.ApplicationParams({
+          creator: ZERO_ADDRESS,
+          approvalProgram: new Uint8Array(),
+          clearStateProgram: new Uint8Array(),
+        }),
+      })
+      let appLookups = 0
+      let blockLookups = 0
+      indexerMock.lookupApplications.mockImplementation(() => ({
+        includeAll: () => ({
+          do: () => {
+            appLookups += 1
+            return Promise.resolve({ application: deleted })
+          },
+        }),
+      }))
+      indexerMock.lookupBlock.mockImplementation(() => ({
+        do: () => {
+          blockLookups += 1
+          return Promise.reject(Object.assign(new Error('service unavailable'), { status: 503 }))
+        },
+      }))
+
+      const failed = fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n).catch((error: unknown) => error)
+      await vi.runAllTimersAsync()
+      await expect(failed).resolves.toMatchObject({ type: 'network', code: 'server-error' })
+      expect(appLookups).toBe(1)
+      expect(blockLookups).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('uses the vault fallback for a deleted failed campaign', async () => {

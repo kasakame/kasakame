@@ -57,7 +57,7 @@ async function registerCreatedCampaign(appId: bigint, session: WalletSession, re
 }
 
 /**
- * Deploy a new campaign: create, then register with the Registry; nothing is funded. When registration fails the campaign still exists with `registered: false`, and `registerCampaign` retries it.
+ * Deploy a campaign and register it with the Registry; nothing is funded. If registration fails, the app still exists with `registration: { ok: false, error }` and `registerCampaign` retries it.
  *
  * @param session Wallet session holding the signer and address.
  * @param title Short campaign title (stored on-chain).

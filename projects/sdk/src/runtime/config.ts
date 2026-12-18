@@ -119,6 +119,8 @@ export function rotateIndexer(): boolean {
   /* v8 ignore next - nextIndex is always in range; the guard satisfies noUncheckedIndexedAccess */
   if (next === undefined) return false
   session.algorand = next
+  // Drop memoized indexer reads so a lagging fallback does not replay rounds cached from the previous host.
+  clearSessionCaches()
   logEvent(EVENTS.indexerRotated, { from: Math.max(current, 0), to: nextIndex })
   return true
 }
