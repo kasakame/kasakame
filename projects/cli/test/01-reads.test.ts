@@ -150,7 +150,7 @@ describe('CLI reads (localnet)', () => {
       registryAppId: stack.registryAppId,
     })
     expectCliOk(result)
-    expect(result.stdout).toContain("Read-only view; claim and delete need the creator's wallet.")
+    expect(result.stdout).toContain("Read-only view; claim, abort, and delete need the creator's wallet.")
     expect(result.stdout).toContain(successfulId.toString())
     expect(result.stdout).not.toMatch(/successful\s+claim/u)
   })
