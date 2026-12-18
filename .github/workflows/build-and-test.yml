@@ -904,14 +904,22 @@ jobs:
         run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/cli
 
+      - name: Install the released contracts package matching local SDK
+        id: install_contracts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.use_local_sdk == 'true' && needs.changes.outputs.use_local_contracts != 'true' }}
+        run: | # zizmor: ignore[adhoc-packages] -- aligns CLI LocalNet specs with the released contracts version used by build-sdk
+          contracts_version=$(node -p "require('../contracts/package.json').version")
+          npm install --no-save --no-package-lock "@kasakame/contracts@$contracts_version"
+        working-directory: projects/cli
+
       - name: Set up AlgoKit
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.install_contracts.outcome != 'failure' }}
         uses: ./.github/actions/setup-algokit
         with:
           start-localnet: 'true'
 
       - name: Run CLI LocalNet integration tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.install_contracts.outcome != 'failure' }}
         run: npm run test:integration
         working-directory: projects/cli
         env:
