@@ -57,7 +57,9 @@ await pledge(appId, { address, signer }, amountMicroAlgos)
 
 `listCampaigns` pages with `offset`/`limit` (1-50), filters by display `status`,
 and skips campaigns whose creator is listed in `hiddenCreators`. It returns
-`nextOffset` when another page exists.
+`nextOffset` when another page exists. Campaign views include optional
+`startsAtSeconds`, `hardCapMicroAlgos`, and derived `remainingCapacityMicroAlgos`
+when scheduled or capped.
 
 ### Campaign lifecycle
 
@@ -70,10 +72,13 @@ when an external composer needs to add transactions before sending.
 
 `createCampaign` checks the configured Registry against the contract programs
 in this package before it builds the group, so a version mismatch fails before
-a wallet approval. When the follow-up registration fails, the result carries the
-classified failure in `registration.error` (type, code, tx id, and message); the
-SDK logs one `campaign.register.failed` for that step. A landed registration is
-`{ ok: true, txIds }`; a skipped one is `{ ok: true, skipped: true, reason }`.
+a wallet approval. Pass optional `{ startsAtSeconds, hardCapMicroAlgos }` to
+schedule a delayed launch or enforce a funding cap (`0n` or omitted opens
+immediately and leaves the campaign uncapped). When the follow-up registration
+fails, the result carries the classified failure in `registration.error` (type,
+code, tx id, and message); the SDK logs one `campaign.register.failed` for that
+step. A landed registration is `{ ok: true, txIds }`; a skipped one is
+`{ ok: true, skipped: true, reason }`.
 
 ### Results, errors, and logs
 
@@ -95,8 +100,6 @@ Logs never include keys or mnemonics.
 ## Documentation
 
 - [SDK documentation](https://github.com/kasakame/kasakame/blob/main/docs/sdk.md)
-- [Repository](https://github.com/kasakame/kasakame)
-- [Issues](https://github.com/kasakame/kasakame/issues)
 
 ## License
 
