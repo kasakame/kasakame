@@ -426,6 +426,8 @@ describe('whoami', () => {
     ['a session missing a primitive', JSON.stringify({ ...makeSession(), bridge: undefined })],
     ['a session with a non-array accounts field', JSON.stringify({ ...makeSession(), accounts: 'x' })],
     ['a session with a non-string account', JSON.stringify({ ...makeSession(), accounts: [1] })],
+    ['a session with empty accounts', JSON.stringify(makeSession({ accounts: [] }))],
+    ['a session with an invalid account address', JSON.stringify(makeSession({ accounts: ['not-an-address'] }))],
     ['a session with a non-object meta', JSON.stringify({ ...makeSession(), peerMeta: 5 })],
   ])('treats %s as empty', (_label, contents) => {
     writeFileSync(sessionPath, contents)

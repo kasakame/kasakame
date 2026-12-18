@@ -92,8 +92,12 @@ export async function login(options: WalletConnectOptions = {}): Promise<LoginRe
  */
 export function whoami(options: Pick<WalletConnectOptions, 'storagePath'> = {}): WalletSessionInfo | undefined {
   const session = new FileSessionStorage(resolveSessionStoragePath(options.storagePath)).getSession()
-  if (!session?.connected || session.chainId !== ALGORAND_CHAIN_ID) return undefined
-  return describeSession(session)
+  if (!session?.connected) return undefined
+  try {
+    return describeSession(session)
+  } catch {
+    return undefined
+  }
 }
 
 /**
