@@ -112,6 +112,14 @@ describe('createCampaign', () => {
       },
       appReferences: [2002n],
     })
+    expect(fixtures.loggerMock.debug).toHaveBeenCalledWith(
+      'campaign.create.requested',
+      expect.objectContaining({ startsAtSeconds: '50000', hardCapMicroAlgos: '5000000' }),
+    )
+    expect(fixtures.loggerMock.info).toHaveBeenCalledWith(
+      'campaign.create.completed',
+      expect.objectContaining({ startsAtSeconds: '50000', hardCapMicroAlgos: '5000000' }),
+    )
   })
 
   it('createCampaign returns the app id when the post-send indexer wait fails', async () => {
