@@ -16,12 +16,15 @@ const UINT64_BYTES = 8
 /**
  * Hash the Campaign bytecode embedded in the generated spec: `sha256(itob(approval.length) ‖ approval ‖ clear)`.
  *
+ * @param registryAppId The configured Registry app id, attached if the bytecode is missing.
  * @returns The 32-byte program hash the Registry verifies at `register`.
  */
-function campaignProgramHash(): Uint8Array {
+function campaignProgramHash(registryAppId: bigint): Uint8Array {
   const { byteCode } = APP_SPEC
   if (byteCode === undefined) {
-    throw validationFailure(VALIDATION_CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', VERIFY_DEPLOYMENT)
+    throw validationFailure(VALIDATION_CODES.missingBytecode, 'Campaign spec has no byteCode; run codegen first', VERIFY_DEPLOYMENT, {
+      appId: registryAppId,
+    })
   }
   const approval = base64ToBytes(byteCode.approval)
   const clear = base64ToBytes(byteCode.clear)
@@ -39,13 +42,13 @@ function campaignProgramHash(): Uint8Array {
  * @throws {SdkError} When the Registry expects another bundle or vault, or its globals cannot be read.
  */
 export function verifyDeployment(): Promise<void> {
-  const { algorand, registryAppId, vaultAppId } = getSdkConfig()
   const readLog = startRead(VERIFY_DEPLOYMENT)
-  if (registryAppId === 0n) {
-    readLog.skip('no-registry')
-    return Promise.resolve()
-  }
-  return read({ operation: VERIFY_DEPLOYMENT, appId: registryAppId, source: 'algod' }, async () => {
+  return read({ operation: VERIFY_DEPLOYMENT, source: 'algod' }, async () => {
+    const { algorand, registryAppId, vaultAppId } = getSdkConfig()
+    if (registryAppId === 0n) {
+      readLog.skip('no-registry')
+      return
+    }
     if (vaultAppId === 0n) {
       throw SdkError.fromCode(REGISTRY_CODES.vaultMismatch, 'this SDK is configured without a vault', {
         operation: VERIFY_DEPLOYMENT.name,
@@ -75,7 +78,7 @@ export function verifyDeployment(): Promise<void> {
         { operation: VERIFY_DEPLOYMENT.name, appId: registryAppId },
       )
     }
-    const expectedHash = campaignProgramHash()
+    const expectedHash = campaignProgramHash(registryAppId)
     if (registryHash === undefined || bytesToHex(registryHash) !== bytesToHex(expectedHash)) {
       const registryHex = registryHash === undefined ? 'missing' : bytesToHex(registryHash)
       throw SdkError.fromCode(

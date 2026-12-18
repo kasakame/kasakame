@@ -254,6 +254,25 @@ describe('classifyError', () => {
     expect(unknown.code).toBeUndefined()
   })
 
+  it('extracts string messages from plain objects for wallet rejections and dismissals', () => {
+    const rejected = { code: 4001, message: 'User rejected the request' }
+    expect(classifyError(rejected)).toMatchObject({
+      type: 'wallet',
+      code: 'rejected',
+      message: 'User rejected the request',
+      cause: rejected,
+      details: rejected,
+    })
+    expect(classifyError({ code: -32000, message: 'modal_closed' })).toMatchObject({
+      type: 'wallet',
+      code: 'dismissed',
+      message: 'modal_closed',
+    })
+    expect(classifyError({ code: 4001 })).toMatchObject({ type: 'unknown', message: '[object Object]' })
+    expect(classifyError({ message: '' })).toMatchObject({ type: 'unknown', message: '[object Object]' })
+    expect(classifyError({ message: 42 })).toMatchObject({ type: 'unknown', message: '[object Object]' })
+  })
+
   it('keeps the consumer-facing codes stable', () => {
     const messages: Readonly<Record<string, string>> = {
       'campaign-is-not-open': 'campaign is not open',

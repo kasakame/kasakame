@@ -81,7 +81,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `finalize` | `WriteConfirmation` | Permissionless residual sweep and box delete after the refund window (or immediately when `paidIn == paidOut`). |
 
 - `pledgeGroup` and `refundGroup` are public `build` helpers that return the unsigned group for external composition; `pledge` and `refund` are their build-and-send wrappers.
-- Write preparation errors in `deleteCampaign`, `pledgeGroup`, and `refundGroup`, including parameter builds and unsigned group builds, surface as classified `SdkError` failures logged on the write operation.
+- Write preparation errors in `deleteCampaign`, `finalize`, `pledgeGroup`, and `refundGroup`, including parameter builds and unsigned group builds, surface as classified `SdkError` failures logged on the write operation.
 - Every write resolves with `WriteConfirmation` (`txIds`, `confirmedRound?`, and operation-specific `appId`, `position`, or `amount`). Post-write indexer waits are best-effort so confirmed writes never report as failed; pre-write waits fail loudly.
 - The SDK forwards caller input values unchanged; consumers validate bounds before calling, while contracts remain the source of truth.
 
@@ -89,7 +89,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
 
-`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from structured HTTP statuses and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
+`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from `Error` instances, plain objects carrying a string `message`, structured HTTP statuses, and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
 
 | `SdkErrorType` | Meaning | Log level |
 | --- | --- | --- |

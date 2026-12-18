@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { loggerMock } from '../test/logger.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import {
   VAULT_APP_ADDRESS,
   campaignBoxValueMock,
@@ -152,6 +152,33 @@ describe('vault helpers', () => {
       appId: 2002n,
       message: 'vault 2002 is missing sweepTarget',
     })
+  })
+
+  it('fetchVaultConfig classifies algod read failures with the vault app id', async () => {
+    setSdkLogger(loggerMock)
+    vaultGetAllMock.mockRejectedValueOnce(new Error('fetch failed'))
+
+    await expect(fetchVaultConfig()).rejects.toMatchObject({
+      type: 'network',
+      code: 'unreachable',
+      operation: 'fetchVaultConfig',
+      appId: 2002n,
+    })
+    expect(loggerMock.error).toHaveBeenCalledWith('vault.config.failed', expect.objectContaining({ appId: '2002' }))
+  })
+
+  it('fetchVaultConfig rejects asynchronously with SdkError when unconfigured', async () => {
+    resetTestSdk()
+    setSdkLogger(loggerMock)
+
+    const promise = fetchVaultConfig()
+    await expect(promise).rejects.toMatchObject({
+      type: 'validation',
+      code: 'sdk-not-configured',
+      operation: 'fetchVaultConfig',
+    })
+    const logged = loggerMock.warn.mock.calls.find(([event]) => event === 'vault.config.failed')?.[1]
+    expect(logged).toMatchObject({ error: { type: 'validation', code: 'sdk-not-configured', name: 'SdkError' } })
   })
 
   it('refundWindowEndsAt is settlement plus the configured window', () => {

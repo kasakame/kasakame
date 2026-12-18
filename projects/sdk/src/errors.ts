@@ -488,6 +488,18 @@ function mergeOptions(error: SdkError, context: SdkErrorContext): SdkErrorOption
 }
 
 /**
+ * Extract a message from an `Error`, a plain object carrying a non-empty string `message`, or any other thrown value.
+ *
+ * @param error The caught failure.
+ * @returns The extracted message text.
+ */
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (isRecord(error) && typeof error.message === 'string' && error.message.length > 0) return error.message
+  return String(error)
+}
+
+/**
  * Classify a failure, preserving the original message.
  *
  * @param error The caught failure: a LogicError, a simulate error, or anything else.
@@ -498,7 +510,7 @@ export function classifyError(error: unknown, context: SdkErrorContext = {}): Sd
   if (error instanceof SdkError) {
     return needsContext(error, context) ? new SdkError(error.type, error.message, mergeOptions(error, context)) : error
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const led = logicDetails(error)
   const text = led?.message ?? message
   const name = error instanceof Error ? error.name : ''

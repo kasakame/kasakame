@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { SPECS_VERSION } from '../index.js'
 import { setSdkLogger } from '../runtime/log.js'
-import { configureTestSdk } from '../test/sdk.js'
+import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import * as fixtures from '../transactions/test-fixtures.js'
 import { verifyDeployment } from './verify.js'
 
@@ -103,7 +103,28 @@ describe('verifyDeployment', () => {
   it('verifyDeployment rejects a spec without bytecode', async () => {
     delete fixtures.appSpecMock.byteCode
 
-    await expect(verifyDeployment()).rejects.toThrow(/no byteCode/u)
+    const failure = await verifyDeployment().catch((caught: unknown) => caught)
+    expect(failure).toBeInstanceOf(SdkError)
+    expect(failure).toMatchObject({
+      type: 'validation',
+      code: 'missing-bytecode',
+      operation: 'verifyDeployment',
+      appId: 1_001n,
+    })
+  })
+
+  it('verifyDeployment rejects asynchronously with SdkError when unconfigured', async () => {
+    resetTestSdk()
+    setSdkLogger(fixtures.loggerMock)
+
+    const promise = verifyDeployment()
+    await expect(promise).rejects.toMatchObject({
+      type: 'validation',
+      code: 'sdk-not-configured',
+      operation: 'verifyDeployment',
+    })
+    const logged = fixtures.loggerMock.warn.mock.calls.find(([event]) => event === 'deployment.failed')?.[1]
+    expect(logged).toMatchObject({ error: { type: 'validation', code: 'sdk-not-configured', name: 'SdkError' } })
   })
 
   it('verifyDeployment no-ops without a Registry', async () => {

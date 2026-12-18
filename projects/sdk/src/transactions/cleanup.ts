@@ -4,6 +4,7 @@ import { vaultClientFor } from '../chain/clients.js'
 import { waitForIndexerCatchUpBestEffort } from '../chain/indexer.js'
 import { fetchVaultBoxOrUndefined, vaultBoxRef } from '../chain/vault.js'
 import { FINALIZE, RELEASE_CLAIMED, SETTLE_OPEN } from '../operations.js'
+import { getSdkConfig } from '../runtime/config.js'
 import type { WriteConfirmation } from './confirmation.js'
 import { confirmationFromResult } from './confirmation.js'
 import { prepareWrite, submit } from './submit.js'
@@ -82,29 +83,32 @@ export async function releaseClaimed(appId: bigint, session: WalletSession): Pro
  */
 export async function finalize(appId: bigint, session: WalletSession): Promise<WriteConfirmation> {
   const started = Date.now()
-  const { config, minFee } = await prepareWrite(FINALIZE, appId)
-  const { algorand } = config
-  const box = await fetchVaultBoxOrUndefined(appId)
-  // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
-  const extraInners = box !== undefined && box.paidIn > box.paidOut ? 1n : 0n
-  logWriteAttempt(FINALIZE, { appId, sender: session.address, minFee, extraFee: extraInners * minFee })
-  // The signer must be registered before the generated client resolves it by sender.
-  algorand.account.setSigner(session.address, session.signer)
-  const vaultClient = vaultClientFor(session)
-  const result = await submit(
+  const { minFee } = await prepareWrite(FINALIZE, appId)
+  const { result, amount } = await submit(
     FINALIZE,
-    () =>
-      vaultClient.send.finalize({
+    async () => {
+      const box = await fetchVaultBoxOrUndefined(appId)
+      const residual = box === undefined ? 0n : box.paidIn - box.paidOut
+      // The residual payment is the only inner transaction; skip its fee when the box is fully paid out or missing.
+      const extraInners = residual > 0n ? 1n : 0n
+      logWriteAttempt(FINALIZE, { appId, sender: session.address, minFee, extraFee: extraInners * minFee })
+      // Re-read after the box lookup so a mid-call rotation registers the signer on the active client.
+      const { algorand } = getSdkConfig()
+      algorand.account.setSigner(session.address, session.signer)
+      const vaultClient = vaultClientFor(session, algorand)
+      const sendResult = await vaultClient.send.finalize({
         args: { app: appId },
         sender: session.address,
         appReferences: [appId],
         boxReferences: vaultBoxRef(appId),
         extraFee: microAlgos(extraInners * minFee),
-      }),
+      })
+      return { result: sendResult, amount: residual }
+    },
     appId,
   )
   await waitForIndexerCatchUpBestEffort()
-  const confirmation = confirmationFromResult(result, { appId, amount: box === undefined ? 0n : box.paidIn - box.paidOut })
+  const confirmation = confirmationFromResult(result, { appId, amount })
   logWriteConfirmed(FINALIZE, appId, confirmation, { sender: session.address, durationMs: Date.now() - started })
   return confirmation
 }
