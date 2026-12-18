@@ -2,7 +2,7 @@
 version: 1
 package:
   name: '@kasakame/sdk'
-  version: 0.5.0
+  version: 0.6.0
 exports:
   - name: abortCampaign
     kind: function
