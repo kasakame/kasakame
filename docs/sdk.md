@@ -89,7 +89,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
 
-`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from `Error` instances, plain objects carrying a string `message`, structured HTTP statuses, and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
+`SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from `Error` instances, plain objects carrying a non-empty string `message` or `name`, structured HTTP statuses, and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
 
 | `SdkErrorType` | Meaning | Log level |
 | --- | --- | --- |

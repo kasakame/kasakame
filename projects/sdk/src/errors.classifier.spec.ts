@@ -268,6 +268,12 @@ describe('classifyError', () => {
       code: 'dismissed',
       message: 'modal_closed',
     })
+    expect(classifyError({ name: 'AbortError', message: 'The user aborted a request.' })).toMatchObject({
+      type: 'network',
+      code: 'unreachable',
+      message: 'The user aborted a request.',
+    })
+    expect(classifyError({ name: 'AbortError' })).toMatchObject({ type: 'network', code: 'unreachable', message: '[object Object]' })
     expect(classifyError({ code: 4001 })).toMatchObject({ type: 'unknown', message: '[object Object]' })
     expect(classifyError({ message: '' })).toMatchObject({ type: 'unknown', message: '[object Object]' })
     expect(classifyError({ message: 42 })).toMatchObject({ type: 'unknown', message: '[object Object]' })

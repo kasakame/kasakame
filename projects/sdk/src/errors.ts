@@ -513,7 +513,7 @@ export function classifyError(error: unknown, context: SdkErrorContext = {}): Sd
   const message = errorMessage(error)
   const led = logicDetails(error)
   const text = led?.message ?? message
-  const name = error instanceof Error ? error.name : ''
+  const name = isRecord(error) && typeof error.name === 'string' ? error.name : ''
   const classified = classifyText(text, contractErrorCodeFor(text), httpStatus(error), name)
   const txId = context.txId ?? led?.txId
   const options = classifyOptions(context, txId, led, error)
