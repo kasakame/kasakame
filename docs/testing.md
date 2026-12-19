@@ -137,9 +137,9 @@ Offline specs in `projects/cli/src/*.spec.ts` mock the SDK and WalletConnect tra
 | File | IDs | Covers |
 | --- | --- | --- |
 | `00-surface.test.ts` | `CLI-001`..`CLI-005` | Usage, `whoami`, parse errors, missing vault/mnemonic |
-| `01-reads.test.ts` | `CLI-010`..`CLI-017` | Pledge/campaign tables, empty states, deleted campaigns, discovery without `--registry` |
+| `01-reads.test.ts` | `CLI-010`..`CLI-018` | Pledge/campaign tables, empty states, deleted/scheduled/capped campaigns, discovery without `--registry` |
 | `02-backer-flows.test.ts` | `CLI-020`..`CLI-027` | Withdraw selection & dry runs, final-day guard, refund before/after delete |
-| `03-creator-flows.test.ts` | `CLI-030`..`CLI-035` | Claim, pristine/claimed/failed delete, withdraw-to-zero then delete |
+| `03-creator-flows.test.ts` | `CLI-030`..`CLI-037` | Claim, early abort + vault refund + guards, pristine/claimed/failed delete, withdraw-to-zero then delete |
 | `04-vault-cleanup.test.ts` | `CLI-040`..`CLI-047` | `settle-open`, residual/zero-residual `finalize`, `release-claimed`, window guard |
 
 Run against published contracts and SDK (`npm run test:integration` in `projects/cli`), or use `file:../sdk` and `CLI_SPECS=local` only when verifying unreleased upstream contract or SDK changes:

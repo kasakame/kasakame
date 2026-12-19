@@ -25,6 +25,7 @@ describe('CLI process boundary', () => {
       expectCliOk(result)
       expect(result.stderr).toBe('')
       expect(result.stdout).toContain('Usage: kasakame <command> [options]')
+      expect(result.stdout).toContain('abort <appId>')
       expect(result.stdout).toContain('settle-open <appId>')
       expect(result.stdout).toContain('--dry-run')
     }

@@ -16,6 +16,7 @@ import {
   newSigner,
   runCli,
   setupCliStack,
+  vaultSpendFee,
 } from './utils/index.js'
 
 describe('CLI creator flows (localnet)', () => {
@@ -229,5 +230,70 @@ describe('CLI creator flows (localnet)', () => {
       minBalance: -withdrawn.campaignMbr,
     })
     await expect(stack.algorand.app.getById(withdrawn.appId)).rejects.toThrow()
+  })
+
+  test(
+    'CLI-036 abort settles a funded campaign so backers refund via the vault before the deadline',
+    { tags: ['happy', 'always'] },
+    async () => {
+      const creator = await newSigner(fixture)
+      const backer = await newSigner(fixture)
+      const deadline = (await fetchChainTimestamp()) + DAY + 60n
+      const { appId } = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, { deadline })
+      const amount = 2n * MICRO_ALGOS_PER_ALGO
+      await pledge(appId, backer.wallet, amount)
+
+      const creatorBefore = await accountInfo(stack.algorand, creator.address)
+      const result = await runCli(['abort', appId.toString()], options(creator))
+      expectCliOk(result)
+      expect(result.stdout).toContain(`Aborted campaign ${appId.toString()}; backers can now refund via the vault.`)
+      expect(result.stdout).toContain('Confirmed in round')
+      expect(result.stdout).toContain('Explorer: https://lora.algokit.io/localnet/tx/')
+      assertAccountDelta('creator', creatorBefore, await accountInfo(stack.algorand, creator.address), {
+        balance: -2n * stack.minFee,
+      })
+      expect(await campaignState(appId, backer.address)).toMatchObject({
+        header: { status: 'failed' },
+        box: { status: 2, paidIn: amount, paidOut: 0n },
+      })
+
+      const backerBefore = await accountInfo(stack.algorand, backer.address)
+      const refunded = await runCli(['refund', appId.toString(), '--all'], options(backer))
+      expectCliOk(refunded)
+      expect(refunded.stdout).toContain('Refunded 1 pledge.')
+      expect(await leavesOf(appId, backer.address)).toStrictEqual([])
+      expect((await campaignState(appId, backer.address)).box).toMatchObject({ status: 2, paidIn: amount, paidOut: amount })
+      assertAccountDelta('backer', backerBefore, await accountInfo(stack.algorand, backer.address), {
+        balance: amount - vaultSpendFee(stack.minFee, 1n, 0n),
+      })
+
+      const again = await runCli(['abort', appId.toString()], options(creator))
+      expectCliError(again, `Campaign ${appId.toString()} is not open`)
+    },
+  )
+
+  test('CLI-037 abort dry-run and guards', { tags: ['bad', 'always'] }, async () => {
+    const creator = await newSigner(fixture)
+    const backer = await newSigner(fixture)
+    const stranger = await newSigner(fixture)
+    const deadline = (await fetchChainTimestamp()) + DAY + 60n
+    const { appId } = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, { deadline })
+    await pledge(appId, backer.wallet, MICRO_ALGOS_PER_ALGO)
+    const snapshot = await campaignState(appId, backer.address)
+
+    const strangerResult = await runCli(['abort', appId.toString()], options(stranger))
+    expectCliError(strangerResult, `Campaign ${appId.toString()} was created by ${creator.address}; only the creator can abort`)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
+
+    const dryRun = await runCli(['abort', appId.toString(), '--dry-run'], options(creator))
+    expectCliOk(dryRun)
+    expect(dryRun.stdout).toContain(`Would abort campaign ${appId.toString()} as ${creator.address}.`)
+    expect(dryRun.stdout).toContain('Dry run: nothing submitted.')
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
+
+    await advancePastDeadline(fixture, deadline)
+    const pastDeadline = await runCli(['abort', appId.toString()], options(creator))
+    expectCliError(pastDeadline, `Campaign ${appId.toString()} has already passed its deadline`)
+    expect(await campaignState(appId, backer.address)).toStrictEqual(snapshot)
   })
 })

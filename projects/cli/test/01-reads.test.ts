@@ -211,4 +211,36 @@ describe('CLI reads (localnet)', () => {
     expect(campaigns.stdout).toContain(openId.toString())
     expect(campaigns.stdout).not.toContain(pristineId.toString())
   })
+
+  test('CLI-018 campaigns labels scheduled and capped campaigns', { tags: ['happy', 'always'] }, async () => {
+    const now = await fetchChainTimestamp()
+    const startsAt = now + 2n * BigInt(SECONDS_PER_DAY)
+    const scheduled = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, {
+      deadline: now + longDeadline,
+      startsAtSeconds: startsAt,
+      title: 'CLI scheduled campaign',
+    })
+    const capped = await createTestCampaign(creator.wallet, 10n * MICRO_ALGOS_PER_ALGO, {
+      deadline: now + longDeadline,
+      hardCapMicroAlgos: 15n * MICRO_ALGOS_PER_ALGO,
+      title: 'CLI capped campaign',
+    })
+
+    const result = await runCli(['campaigns'], {
+      mnemonic: creator.mnemonic,
+      vaultAppId: stack.vaultAppId,
+      registryAppId: stack.registryAppId,
+    })
+    expectCliOk(result)
+    const scheduledLabel = new Date(Number(startsAt) * 1000).toISOString().slice(0, 16).replace('T', ' ')
+    expect(result.stdout).toMatch(
+      new RegExp(
+        `^${scheduled.appId.toString()}\\s+CLI scheduled campaign\\s+scheduled \\(${scheduledLabel} UTC\\)\\s+0 / 10 ALGO\\s+.*\\s+delete$`,
+        'mu',
+      ),
+    )
+    expect(result.stdout).toMatch(
+      new RegExp(`^${capped.appId.toString()}\\s+CLI capped campaign\\s+open\\s+0 / 10 ALGO \\(cap 15\\)\\s+.*\\s+delete$`, 'mu'),
+    )
+  })
 })
