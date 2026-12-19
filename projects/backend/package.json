@@ -61,9 +61,9 @@
     "@fastify/type-provider-typebox": "^5.2.0",
     "@sinclair/typebox": "^0.34.52",
     "algosdk": "^3.8.0",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.9",
     "ipaddr.js": "^2.5.0",
-    "jose": "^6.3.0",
+    "jose": "^6.3.1",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.6"
