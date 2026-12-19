@@ -263,12 +263,22 @@ describe('POST /uploads', () => {
 
   it('answers CORS preflights', async () => {
     const app = testApp()
+    const origin = 'http://localhost:5173'
 
-    const preflight = await app.inject({ method: 'OPTIONS', url: '/uploads' })
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/uploads',
+      headers: {
+        origin,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'authorization, content-type, x-request-id',
+      },
+    })
     expect(preflight.statusCode).toBe(204)
-    expect(preflight.headers['access-control-allow-origin']).toBe('*')
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin)
+    expect(preflight.headers['access-control-max-age']).toBe('600')
 
-    const health = await app.inject({ method: 'GET', url: '/health' })
-    expect(health.headers['access-control-allow-origin']).toBe('*')
+    const health = await app.inject({ method: 'GET', url: '/health', headers: { origin } })
+    expect(health.headers['access-control-allow-origin']).toBe(origin)
   })
 })

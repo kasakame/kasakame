@@ -9,7 +9,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    - `DB_POOL_MAX`: optional Postgres pool size cap (`1..100`, default `10`).
    - `LOG_LEVEL`: Pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`; default `info`).
    - `SESSION_SECRET`: at least 32 bytes (`openssl rand -hex 32`); startup rejects missing, short, or placeholder values.
-   - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
+   - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload); `APP_URI` is also the only CORS-allowed origin.
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
    - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
    - Startup parses and validates every backend setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, proxy lists, log levels, ports, or pool caps stop the process before it listens.
@@ -24,7 +24,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, which drains the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, which drains the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s. `@fastify/cors` allows only `APP_URI` as the origin, adds `Vary: Origin`, exposes rate-limit and `x-request-id` headers, and caches preflight responses for 600 s with `Access-Control-Max-Age`.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 | `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
 | `GET /me` | JWT | 30/min per wallet + 60/min per IP | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
-| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns |
+| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
 | `GET /profiles/me`, `PUT /profiles` | JWT | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes private email) |
 | `GET /settings`, `PUT /settings` | JWT | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover image to IPFS |
@@ -80,7 +80,7 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 - **Postgres:** the pool is created from the validated startup config and registered on Fastify so `app.close()` drains it; it defaults to 10 connections (`DB_POOL_MAX`, 1..100), a 5 s connection timeout, a 10 s server-side statement timeout, and a 15 s client-side query timeout. Idle client errors log through Pino as structured `postgres pool error` entries instead of crashing the process. Failed quota transactions keep the original error when `ROLLBACK` also fails and discard that client from the pool. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
 - **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
 - **Pinata:** every pin and unpin call times out after 30 s; unpin and error response bodies are drained or cancelled. Pinata failures return `502 { "error": "pinning failed" }`, and server logs include a bounded, single-line upstream error snippet.
-- **Logging and headers:** `LOG_LEVEL` configures Pino (default `info`); a safe incoming `x-request-id` is reused and request logs carry the correlation ID, otherwise a UUID is generated, and responses echo the ID in `x-request-id` (exposed via CORS). The request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- **Logging and headers:** `LOG_LEVEL` configures Pino (default `info`); a safe incoming `x-request-id` is reused and request logs carry the correlation ID, otherwise a UUID is generated, and responses echo the ID in `x-request-id` (exposed via CORS). The request `Authorization` header is redacted from logs. `@fastify/helmet` supplies `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none';frame-ancestors 'none'`, and `Cross-Origin-Resource-Policy: cross-origin`. Responses default to `Cache-Control: no-store`; `GET /moderation/blocked-addresses` uses `Cache-Control: public, max-age=30`.
 
 ## Layout and verification
 
