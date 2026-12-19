@@ -5,6 +5,10 @@ import { loginGenesisHash } from './config.ts'
 
 const CHALLENGE_TTL_MS = 300_000
 const NONCE_BYTES = 16
+const MAX_LIVE_CHALLENGES = 5
+const CLEANUP_INTERVAL_MS = 60_000
+// Table-wide expired sweeps run at most once per interval instead of on every challenge.
+let lastCleanupAt = 0
 // Two minimum fees; only accepted alongside expired rounds so the signed payment cannot be broadcast.
 const MAX_LOGIN_FEE = 2_000n
 const EXPIRED_FIRST_VALID = 1n
@@ -17,7 +21,7 @@ interface Challenge {
 }
 
 /**
- * Issue a single-use sign-in nonce that the client embeds in the SIWA request it signs.
+ * Issue a single-use sign-in nonce, keeping up to five live challenges per address.
  *
  * @param address Algorand address to challenge.
  * @returns The nonce and expiry.
@@ -26,16 +30,32 @@ async function createChallenge(address: string): Promise<Challenge> {
   const nonceBytes = new Uint8Array(NONCE_BYTES)
   crypto.getRandomValues(nonceBytes)
   const nonce = Buffer.from(nonceBytes).toString('hex')
-  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS)
-  await pool().query('DELETE FROM auth_nonces WHERE expires_at <= now()')
+  const now = Date.now()
+  const expiresAt = new Date(now + CHALLENGE_TTL_MS)
+  const expiresAtIso = expiresAt.toISOString()
+  if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
+    lastCleanupAt = now
+    await pool().query('DELETE FROM auth_nonces WHERE expires_at <= now()')
+  }
+  await pool().query('INSERT INTO auth_nonces (nonce, address, expires_at) VALUES ($1, $2, $3)', [nonce, address, expiresAtIso])
   await pool().query(
-    `INSERT INTO auth_nonces (nonce, address, expires_at)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (address) WHERE used_at IS NULL
-     DO UPDATE SET nonce = EXCLUDED.nonce, expires_at = EXCLUDED.expires_at, created_at = now()`,
-    [nonce, address, expiresAt.toISOString()],
+    `DELETE FROM auth_nonces
+     WHERE address = $1
+       AND (
+         expires_at <= now()
+         OR (
+           used_at IS NULL
+           AND nonce NOT IN (
+             SELECT nonce FROM auth_nonces
+             WHERE address = $1 AND used_at IS NULL AND expires_at > now()
+             ORDER BY created_at DESC, nonce DESC
+             LIMIT $2
+           )
+         )
+       )`,
+    [address, MAX_LIVE_CHALLENGES],
   )
-  return { nonce, expiresAt: expiresAt.toISOString() }
+  return { nonce, expiresAt: expiresAtIso }
 }
 
 /**
@@ -56,14 +76,15 @@ async function consumeNonce(nonce: string, address: string): Promise<void> {
 }
 
 /**
- * The exact note a login payment must carry, binding this deployment's domain to a live challenge nonce; the frontend builds the same string.
+ * Extract the challenge nonce from a login payment note bound to this deployment domain.
  *
  * @param domain Deployment domain (matches `APP_DOMAIN`).
- * @param nonce Live challenge nonce for the address.
- * @returns The note text.
+ * @param note Decoded transaction note.
+ * @returns The nonce, or undefined when the note is not a login note for this deployment.
  */
-function loginNote(domain: string, nonce: string): string {
-  return `kasakame login ${domain} ${nonce}`
+function parseLoginNote(domain: string, note: string): string | undefined {
+  const prefix = `kasakame login ${domain} `
+  return note.startsWith(prefix) ? note.slice(prefix.length) : undefined
 }
 
 /**
@@ -128,5 +149,5 @@ function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig:
   return { txn, sig }
 }
 
-export { consumeNonce, createChallenge, decodeLoginPayment, loginNote }
+export { consumeNonce, createChallenge, decodeLoginPayment, parseLoginNote }
 export type { Challenge }

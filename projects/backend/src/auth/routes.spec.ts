@@ -164,18 +164,58 @@ describe('auth routes', () => {
 
   it('rejects malformed verify-txn requests', async () => {
     const app = buildApp()
+    const { address } = keypair()
 
     const noFields = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: {} })
     expect(noFields.statusCode).toBe(400)
+    const noTxn = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address } })
+    expect(noTxn.statusCode).toBe(400)
     const garbage = await app.inject({
       method: 'POST',
       url: '/auth/verify-txn',
       payload: {
-        address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
+        address,
         signedTxn: '!!!not-base64!!!',
       },
     })
     expect(garbage.statusCode).toBe(400)
+  })
+
+  it('rejects malformed verify-txn addresses before decoding or database work', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const signedTxn = loginPaymentBlob('00'.repeat(16), address, sk)
+    const query = vi.spyOn(pool(), 'query')
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-txn',
+      payload: { address: 'not-an-address', signedTxn },
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toStrictEqual({ error: 'address and signedTxn are required' })
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('logs validation failure reasons while keeping generic 400 bodies', async () => {
+    const app = buildApp()
+    const info = vi.spyOn(app.log, 'info')
+    const { address, sk } = keypair()
+
+    const data = siwaData('00'.repeat(16), address)
+    const signed = arc60Sign(data, sk)
+    const verify = await app.inject({ method: 'POST', url: '/auth/verify', payload: { address, data, ...signed } })
+    expect(verify.statusCode).toBe(400)
+    expect(verify.json()).toStrictEqual({ error: 'challenge verification failed' })
+    expect(info).toHaveBeenCalledWith({ reason: 'invalid or expired challenge' }, 'challenge verification failed')
+
+    info.mockClear()
+    const signedTxn = loginPaymentBlob('00'.repeat(16), address, sk)
+    const verifyTxn = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verifyTxn.statusCode).toBe(400)
+    expect(verifyTxn.json()).toStrictEqual({ error: 'challenge verification failed' })
+    expect(info).toHaveBeenCalledWith({ reason: 'invalid or expired challenge' }, 'challenge verification failed')
   })
 
   it('returns 500 when nonce consumption fails', async () => {

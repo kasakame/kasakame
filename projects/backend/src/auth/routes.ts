@@ -43,6 +43,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
         await reply.send({ token: await verifyChallenge(address, data, authenticatorData, signature) })
       } catch (error) {
         rethrowUnlessValidation(error)
+        request.log.info({ reason: error.message }, 'challenge verification failed')
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
       }
     },
@@ -54,7 +55,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
     async (request, reply) => {
       const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
       const { address, signedTxn } = body
-      if (typeof address !== 'string' || typeof signedTxn !== 'string') {
+      if (typeof address !== 'string' || !algosdk.isValidAddress(address) || typeof signedTxn !== 'string') {
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'address and signedTxn are required' })
         return
       }
@@ -62,6 +63,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
         await reply.send({ token: await verifyTransactionChallenge(address, signedTxn) })
       } catch (error) {
         rethrowUnlessValidation(error)
+        request.log.info({ reason: error.message }, 'challenge verification failed')
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'challenge verification failed' })
       }
     },

@@ -338,7 +338,7 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
     sender: address,
     receiver: address,
     amount: 0,
-    // Mirrors `loginNote` on the backend (`kasakame login <domain> <nonce>`).
+    // Mirrors the backend login note format (`kasakame login <domain> <nonce>`).
     note: utf8Bytes(`kasakame login ${location.host} ${nonce}`),
     // Zero fee keeps the signed login payment unbroadcastable; the backend rejects broadcastable parameters.
     suggestedParams: { ...params, fee: BigInt(0), flatFee: true },
