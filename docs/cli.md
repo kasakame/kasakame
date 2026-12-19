@@ -15,7 +15,7 @@ Or run one-off with `npx @kasakame/cli --help`.
 
 ## Commands
 
-Every command exits non-zero on failure. All write commands support `--dry-run` (prints the plan without submitting; opens the signer only to read its address) and reject invalid campaign states before any signing prompt. After a confirmed write, the CLI prints the confirmed round, transaction ID, and Lora explorer link (TestNet and LocalNet).
+Every command exits non-zero on failure. All write commands support `--dry-run`, which prints the plan without submitting. During `--dry-run`, creator and backer writes open the signer to read its address, while permissionless vault cleanup writes do not open the signer. Writes reject invalid campaign states before any signing prompt. After a confirmed write, the CLI prints the confirmed round, transaction ID, and Lora explorer link (TestNet and LocalNet).
 
 | Command | Role | Key rules |
 | --- | --- | --- |
@@ -29,7 +29,8 @@ Every command exits non-zero on failure. All write commands support `--dry-run` 
 | `settle-open <appId>` | Permissionless | Marks a live failed or cap-saturated campaign's vault box `Failed` when the creator is gone; signer pays fee only. |
 | `finalize <appId>` | Permissionless | Sweeps residual to `sweepTarget` and deletes a failed box after the 730-day window (or immediately when `paidIn == paidOut`); works post-delete. |
 | `release-claimed <appId>` | Permissionless | Frees a claimed campaign's vault box (returns MBR to vault); missing box exits 0 without opening wallet. |
-| `login` / `whoami` / `logout` | Session | Pair, inspect, or disconnect a WalletConnect v1 session (TestNet only). |
+| `whoami` | Session | Prints the active signer's address. Works with a mnemonic on any network and with a stored WalletConnect session on TestNet, without reading the chain. |
+| `login` / `logout` | Session | Pair or disconnect a WalletConnect v1 session (TestNet only). |
 
 ## Options
 
@@ -62,9 +63,25 @@ TestNet embeds Registry `781649237` and ClaimsVault `781649248` (override with `
 
 ## Signers, errors, and diagnostics
 
-- **Wallet (TestNet default):** `kasakame login` prints a WalletConnect v1 QR (`@perawallet/walletconnect`, 5-minute timeout) for Pera/Defly and saves the session at `~/.kasakame/walletconnect/testnet.json` (dir `0700`, file `0600`, written atomically via a temp file). Bridge list comes from `https://wc.perawallet.app/config.json` over an aborted 10-second fetch; an explicit `--bridge`, every config candidate, and stored sessions must use `https:` (with a Pera fallback). A rejected pairing leaves no stored session file. Signing and disconnect have timeouts, `logout` removes the local session even when bridge setup or the remote disconnect fails, and `whoami` reads the stored file offline. WalletConnect v2 migration is tracked in [#55](https://github.com/kasakame/kasakame/issues/55).
-- **Mnemonic (explicit opt-in; required off TestNet):** supplied via `--mnemonic-file` (a regular file with mode `0600` enforced; an empty file fails instead of falling back to the environment) or `KASAKAME_MNEMONIC` (never a CLI arg). Supports **25-word Algo25** phrases (optional `--address` check) and **24-word Pera Universal Wallet** phrases (ARC-52 Peikert + Khovratovich modes, accounts 0–49; `--address` required). Phrases are lowercased and whitespace-collapsed, and 24-word BIP-39 phrases are validated; the BIP-39 seed buffer is zeroed immediately after deriving the HD root key, and key material is zeroed when the signer session closes or its creation fails.
-- **Errors:** maps `SdkError` types and codes (`Partial<Record<SdkErrorCode, string>>`, including `LOOKUP_CODES`, gated against all SDK codes and raw-literal checks) to short command copy. Raw TEAL traces stay hidden by default; `--log-level debug` prints `[detail]` lines.
+### Wallet (TestNet default)
+
+- `kasakame login` prints a WalletConnect v1 QR (`@perawallet/walletconnect`, 5-minute timeout) for Pera and Defly and saves the session at `~/.kasakame/walletconnect/testnet.json` (`0700` directory, `0600` file, atomic temp-file write).
+- Bridge candidates come from `https://wc.perawallet.app/config.json` over a 10-second aborted fetch, must use `https:`, and fall back to `https://wallet-connect-a.perawallet.app`; stored sessions must also use an `https:` bridge.
+- A rejected pairing leaves no stored session file. Signing and disconnect have timeouts; `kasakame logout` removes the local session even when bridge setup or the remote disconnect fails.
+- WalletConnect v2 migration is tracked in [#55](https://github.com/kasakame/kasakame/issues/55).
+
+### Mnemonic (explicit opt-in; required off TestNet)
+
+- Supply the phrase with `--mnemonic-file` (regular file, mode `0600`; an empty file fails instead of using the environment) or `KASAKAME_MNEMONIC` (never a CLI argument).
+- Supports **25-word Algo25** phrases (optional `--address` check) and **24-word Pera Universal Wallet** phrases (ARC-52 Peikert and Khovratovich modes, accounts 0–49; `--address` required). Phrases are lowercased and whitespace-collapsed; 24-word phrases are BIP-39 validated.
+- The BIP-39 seed buffer is zeroed immediately after deriving the HD root key; key material is zeroed when the signer session closes or creation fails.
+
+### Errors
+
+- `src/commands/shared/error-messages.ts` maps `SdkError` types and codes (`Partial<Record<SdkErrorCode, string>>`) to short command copy.
+- Dedicated copy covers mapped contract codes, creator-only contract codes, all `STATE_CODES`, wallet rejections/cancellations, and `SESSION_CODES.disconnected`; `LOOKUP_CODES` use the `lookup` type message, and other unmapped codes fall back by type or command.
+- Tests gate every SDK code as mapped or explicitly listed as a fallback, and `projects/sdk/spec/consumer-literals.spec.ts` rejects raw code literals in CLI source.
+- Raw TEAL traces stay hidden by default; `--log-level debug` prints `[detail]` lines.
 
 ### Verbose diagnostics
 
@@ -112,4 +129,4 @@ node dist/index.js pledges --network localnet --signer mnemonic \
 - Operates on one app ID per write command, shows on-chain titles only (no IPFS fetch), and searches accounts 0–49 for 24-word phrases.
 - Folder layout and `app → commands → auth` import boundaries live in [`conventions.md#cli-contracts-utils-constants`](conventions.md#cli-contracts-utils-constants).
 - Offline coverage, LocalNet binary integration (`CLI_SPECS=local`), and unreleased-SDK testing live in [`testing.md#cli-tests`](testing.md#cli-tests); CI and npm publishing live in [`ci.md#workflow-build-and-test`](ci.md#workflow-build-and-test) and [`ci.md#release-workflows`](ci.md#release-workflows).
-- `libsodium-wrappers-sumo` stays pinned to `0.7.15` until `@algorandfoundation/xhd-wallet-api` accepts `0.8.x` (`0.7.16` ships a broken ESM import; tracked in #146).
+- `libsodium-wrappers-sumo` stays pinned to `0.7.15` until `@algorandfoundation/xhd-wallet-api` accepts `0.8.x` (`0.7.16` ships a broken ESM import; tracked in [#146](https://github.com/kasakame/kasakame/issues/146)).
