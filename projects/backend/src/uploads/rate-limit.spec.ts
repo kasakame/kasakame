@@ -32,11 +32,10 @@ describe('upload rate limit', () => {
     const limited = await app.inject({ method: 'POST', url: '/uploads', headers, payload: PNG_BYTES })
 
     expect(limited.statusCode).toBe(429)
-    expect(limited.json()).toStrictEqual({
-      statusCode: 429,
-      error: 'Too Many Requests',
-      message: 'Too many uploads. Wait a minute and try again.',
-    })
+    expect(limited.json()).toStrictEqual({ error: 'Too many uploads. Wait a minute and try again.' })
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
+    expect(limited.headers['x-ratelimit-limit']).toBe('10')
+    expect(limited.headers['x-ratelimit-remaining']).toBe('0')
   })
 
   it('shares one budget across both upload endpoints', async () => {

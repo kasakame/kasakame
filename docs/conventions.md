@@ -74,7 +74,7 @@ projects/backend/src/
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
-├── auth/              challenge.ts, config.ts, ed25519.ts, routes.ts, token.ts, verify.ts
+├── auth/              challenge.ts, config.ts, ed25519.ts, guards.ts, routes.ts, token.ts, verify.ts
 ├── moderation/        routes.ts
 ├── profiles/          routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts

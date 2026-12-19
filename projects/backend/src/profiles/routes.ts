@@ -1,9 +1,9 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
-import { authenticate } from '../auth/token.ts'
+import { ownerGuards } from '../auth/guards.ts'
 import { rethrowUnlessValidation } from '../errors.ts'
 import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
-import { createIpRateLimitHook, createWalletRateLimitHook, profileIpRateLimit, ROUTE_RATE_MESSAGE, routeRateLimit } from '../rate-limit.ts'
+import { routeRateLimit } from '../rate-limit.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 /**
@@ -12,13 +12,6 @@ import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSetting
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: FastifyInstance): void {
-  // Fresh windows per route: each limiter hook closes over its own state.
-  const ownerGuards = () => [
-    createIpRateLimitHook(profileIpRateLimit(), ROUTE_RATE_MESSAGE),
-    authenticate,
-    createWalletRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE),
-  ]
-
   app.get<{ Querystring: { address: unknown } }>('/profiles', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const { address } = request.query
     if (typeof address !== 'string' || !algosdk.isValidAddress(address)) {
