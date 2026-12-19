@@ -295,9 +295,9 @@ describe('POST /uploads/metadata', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('returns 502 when Pinata rejects the pin', async () => {
+  it('returns 502 when Pinata rejects the pin with a generic body', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve('pinata denied the request') }))
     const app = buildApp()
 
     const response = await app.inject({
@@ -308,6 +308,7 @@ describe('POST /uploads/metadata', () => {
     })
 
     expect(response.statusCode).toBe(502)
+    expect(response.json()).toStrictEqual({ error: 'pinning failed' })
   })
 
   it('returns 502 when Pinata returns no CID', async () => {

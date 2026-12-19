@@ -44,7 +44,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 
 ## Upload rules and quotas
 
-- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP**. Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
+- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP**. Quota days use the UTC calendar day regardless of the database session timezone, and reservations accept only non-negative safe integer byte counts. Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
@@ -73,9 +73,9 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 
 ## Runtime resilience
 
-- **Postgres:** the pool sets a 5 s connection timeout and a 10 s statement timeout; idle client errors are logged to stderr instead of crashing the process. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
+- **Postgres:** the pool sets a 5 s connection timeout and a 10 s statement timeout; idle client errors are logged to stderr instead of crashing the process. Failed quota transactions keep the original error when `ROLLBACK` also fails and discard that client from the pool. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
 - **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
-- **Pinata:** every pin and unpin call times out after 30 s; pin failures return `502`.
+- **Pinata:** every pin and unpin call times out after 30 s; unpin and error response bodies are drained or cancelled. Pinata failures return `502 { "error": "pinning failed" }`, and server logs include a bounded, single-line upstream error snippet.
 - **Logging and headers:** the request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Layout and verification

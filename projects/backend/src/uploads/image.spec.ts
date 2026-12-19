@@ -265,7 +265,7 @@ describe('POST /uploads', () => {
 
     expect(response.statusCode).toBe(200)
     const { rows } = await pool().query<{ alerted: boolean }>(
-      'SELECT alerted FROM upload_quotas WHERE address = $1 AND day = CURRENT_DATE',
+      "SELECT alerted FROM upload_quotas WHERE address = $1 AND day = (now() AT TIME ZONE 'UTC')::date",
       [address],
     )
     expect(rows[0]?.alerted).toBe(true)
