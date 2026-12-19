@@ -9,6 +9,7 @@ import { createChallenge } from './challenge.ts'
 
 describe('transaction-signature auth', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
   })
@@ -117,6 +118,7 @@ describe('transaction-signature auth', () => {
     sig[0] = first ^ 1
     decoded['sig'] = sig
     const signedTxn = bytesToBase64(algosdk.msgpackRawEncode(decoded))
+    const query = vi.spyOn(pool(), 'query')
 
     const verified = await app.inject({
       method: 'POST',
@@ -124,6 +126,7 @@ describe('transaction-signature auth', () => {
       payload: { address, signedTxn },
     })
     expect(verified.statusCode).toBe(400)
+    expect(query).not.toHaveBeenCalled()
   })
 
   it('rejects a nonzero payment', async () => {
@@ -352,5 +355,18 @@ describe('transaction-signature auth', () => {
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
     expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects a note bound to another domain without querying Postgres', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+
+    const { nonce } = await createChallenge(address)
+    const signedTxn = loginPaymentBlob(nonce, address, sk, { note: `kasakame login evil.example ${nonce}` })
+    const query = vi.spyOn(pool(), 'query')
+
+    const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+    expect(verified.statusCode).toBe(400)
+    expect(query).not.toHaveBeenCalled()
   })
 })

@@ -1,9 +1,8 @@
 import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
-import { pool } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
-import { consumeNonce, decodeLoginPayment, loginNote } from './challenge.ts'
+import { consumeNonce, decodeLoginPayment, parseLoginNote } from './challenge.ts'
 import { appDomain, appUri } from './config.ts'
 import { verifyEd25519 } from './ed25519.ts'
 import { issueSessionToken } from './token.ts'
@@ -75,13 +74,7 @@ async function verifyTransactionChallenge(address: string, signedTxn: string): P
     throw new ValidationError('transaction is not from the claimed address')
   }
   const note = Buffer.from(txn.note).toString('utf8')
-  const domain = appDomain()
-  const live = (
-    await pool().query<{ nonce: string }>('SELECT nonce FROM auth_nonces WHERE address = $1 AND used_at IS NULL AND expires_at > now()', [
-      address,
-    ])
-  ).rows.map((row) => row.nonce)
-  const nonce = live.find((candidate) => note === loginNote(domain, candidate))
+  const nonce = parseLoginNote(appDomain(), note)
   if (nonce === undefined) {
     throw new ValidationError('invalid or expired challenge')
   }
