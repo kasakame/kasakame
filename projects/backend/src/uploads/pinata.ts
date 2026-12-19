@@ -7,6 +7,7 @@ const PINATA_UNPIN_URL = 'https://api.pinata.cloud/pinning/unpin'
 const PINATA_TIMEOUT_MS = 30_000
 
 const MAX_FILENAME_LENGTH = 100
+const MAX_UPSTREAM_ERROR_LENGTH = 200
 
 /** Pinning failed at the Pinata API (upstream fault) - maps to a 502. */
 export class PinningError extends Error {}
@@ -51,6 +52,39 @@ function extractCid(json: unknown): string {
 type UnpinOutcome = 'already-unpinned' | 'unpinned'
 
 /**
+ * Consume or cancel a response body so the underlying connection is released; failures are ignored.
+ *
+ * @param response Fetch response whose body is not otherwise read.
+ */
+async function drainResponse(response: Response): Promise<void> {
+  if (typeof response.text === 'function') {
+    await response.text().catch(() => undefined)
+    return
+  }
+  if (response.body) await response.body.cancel().catch(() => undefined)
+}
+
+/**
+ * Read a bounded, single-line snippet of an upstream error response.
+ *
+ * @param response Non-OK fetch response.
+ * @returns At most `MAX_UPSTREAM_ERROR_LENGTH` characters, or an empty string when unreadable.
+ */
+async function upstreamErrorSnippet(response: Response): Promise<string> {
+  if (typeof response.text !== 'function') {
+    await drainResponse(response)
+    return ''
+  }
+  try {
+    const text = await response.text()
+    return text.replaceAll(/\s+/gu, ' ').trim().slice(0, MAX_UPSTREAM_ERROR_LENGTH)
+  } catch {
+    await drainResponse(response)
+    return ''
+  }
+}
+
+/**
  * Send one Pinata request with the JWT and a timeout, mapping upstream faults to `PinningError`.
  *
  * @param url Pinata endpoint.
@@ -74,7 +108,9 @@ async function pinataRequest(
       signal: AbortSignal.timeout(PINATA_TIMEOUT_MS),
     })
     if (!response.ok && !(allowNotFound && response.status === HTTP_NOT_FOUND)) {
-      throw new PinningError(`pinning failed with status ${String(response.status)}`)
+      const detail = await upstreamErrorSnippet(response)
+      const suffix = detail === '' ? '' : `: ${detail}`
+      throw new PinningError(`pinning failed with status ${String(response.status)}${suffix}`)
     }
     return response
   } catch (error) {
@@ -124,6 +160,7 @@ export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: stri
  */
 export async function unpinCid(cid: string): Promise<UnpinOutcome> {
   const response = await pinataRequest(`${PINATA_UNPIN_URL}/${encodeURIComponent(cid)}`, { method: 'DELETE' }, true)
+  await drainResponse(response)
   return response.status === HTTP_NOT_FOUND ? 'already-unpinned' : 'unpinned'
 }
 

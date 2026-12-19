@@ -59,9 +59,63 @@ describe('unpinCid', () => {
     await expect(unpinCid(CID_V0)).resolves.toBe('already-unpinned')
   })
 
+  it('consumes unpin response bodies for both outcomes', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+
+    for (const [status, outcome] of [
+      [200, 'unpinned'],
+      [404, 'already-unpinned'],
+    ] as const) {
+      const text = vi.fn<() => Promise<string>>().mockResolvedValue('ok')
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: status === 200, status, text }))
+
+      await expect(unpinCid(CID_V0)).resolves.toBe(outcome)
+      expect(text).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('cancels unpin response bodies when text is unavailable', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const cancel = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, body: { cancel } }))
+
+    await expect(unpinCid(CID_V0)).resolves.toBe('unpinned')
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('ignores unpin body drain failures', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const cancel = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('cancel failed'))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, body: { cancel } }))
+
+    await expect(unpinCid(CID_V0)).resolves.toBe('unpinned')
+  })
+
+  it('logs a bounded single-line upstream error snippet in PinningError', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const body = `upstream\ndenied ${'x'.repeat(500)}`
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, text: () => Promise.resolve(body) }))
+
+    let message = ''
+    try {
+      await unpinCid(CID_V0)
+    } catch (error) {
+      message = error instanceof Error ? error.message : ''
+    }
+
+    const prefix = 'pinning failed with status 401: '
+    expect(message.startsWith(prefix)).toBe(true)
+    expect(message).toContain('upstream denied')
+    expect(message).not.toContain('\n')
+    expect(message.length).toBeLessThanOrEqual(prefix.length + 200)
+  })
+
   it('maps upstream and network failures to PinningError', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
+    await expect(unpinCid(CID_V0)).rejects.toBeInstanceOf(PinningError)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: () => Promise.reject(new Error('read failed')) }))
     await expect(unpinCid(CID_V0)).rejects.toBeInstanceOf(PinningError)
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))

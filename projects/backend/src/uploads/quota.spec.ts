@@ -1,12 +1,25 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import type { PoolClient } from 'pg'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pool } from '../db.ts'
 import { resetUploadState } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, GLOBAL_DAILY_UPLOAD_BYTES, remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const ADDRESS = 'QUOTA_TEST_ADDRESS'
 
+function quotaClient(): {
+  client: PoolClient
+  query: ReturnType<typeof vi.fn<(sql: string, values?: unknown[]) => Promise<unknown>>>
+  release: ReturnType<typeof vi.fn<(err?: Error | boolean) => void>>
+} {
+  const query = vi.fn<(sql: string, values?: unknown[]) => Promise<unknown>>()
+  const release = vi.fn<(err?: Error | boolean) => void>()
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- fake pool client for rollback tests
+  return { client: { query, release } as unknown as PoolClient, query, release }
+}
+
 describe('reserveUpload', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await resetUploadState()
   })
 
@@ -25,6 +38,16 @@ describe('reserveUpload', () => {
     expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES + 1)).toStrictEqual({ allowed: false, alert: false })
   })
 
+  it('rejects invalid byte counts before touching Postgres', async () => {
+    const connect = vi.spyOn(pool(), 'connect')
+
+    for (const bytes of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(reserveUpload(ADDRESS, bytes)).rejects.toThrow(RangeError)
+    }
+
+    expect(connect).not.toHaveBeenCalled()
+  })
+
   it('keeps budgets separate per address', async () => {
     expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES)).toStrictEqual({ allowed: true, alert: true })
     expect(await reserveUpload(`${ADDRESS}_2`, 1)).toStrictEqual({ allowed: true, alert: false })
@@ -39,12 +62,47 @@ describe('reserveUpload', () => {
   })
 
   it('reports the smaller of address and global remaining', async () => {
-    await pool().query('INSERT INTO upload_global_quotas (day, bytes) VALUES (CURRENT_DATE, $1)', [GLOBAL_DAILY_UPLOAD_BYTES - 5])
+    await pool().query("INSERT INTO upload_global_quotas (day, bytes) VALUES ((now() AT TIME ZONE 'UTC')::date, $1)", [
+      GLOBAL_DAILY_UPLOAD_BYTES - 5,
+    ])
     expect(await remainingUploadBytes(ADDRESS)).toBe(5)
   })
 
-  it('rolls back when the reservation query fails', async () => {
-    await expect(reserveUpload(ADDRESS, Number.NaN)).rejects.toThrow()
+  it('stores both quota rows under the UTC day', async () => {
+    await reserveUpload(ADDRESS, 10)
+
+    const local = await pool().query<{ matches: boolean }>(
+      "SELECT day = (now() AT TIME ZONE 'UTC')::date AS matches FROM upload_quotas WHERE address = $1",
+      [ADDRESS],
+    )
+    const global = await pool().query<{ matches: boolean }>(
+      "SELECT day = (now() AT TIME ZONE 'UTC')::date AS matches FROM upload_global_quotas",
+    )
+
+    expect(local.rows[0]?.matches).toBe(true)
+    expect(global.rows[0]?.matches).toBe(true)
+  })
+
+  it('rolls back a failed reservation and returns the client to the pool', async () => {
+    const { client, query, release } = quotaClient()
+    query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('insert failed')).mockResolvedValueOnce({ rows: [] })
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- overloaded pool connect mock
+    vi.spyOn(pool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
+
+    await expect(reserveUpload(ADDRESS, 10)).rejects.toThrow('insert failed')
+    expect(query.mock.calls.map(([sql]) => sql)).toStrictEqual(['BEGIN', expect.stringContaining('INSERT INTO upload_quotas'), 'ROLLBACK'])
+    expect(release).toHaveBeenCalledWith()
+  })
+
+  it('preserves the original error and discards the client when rollback fails', async () => {
+    const { client, query, release } = quotaClient()
+    const original = new Error('insert failed')
+    query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(original).mockRejectedValueOnce(new Error('rollback failed'))
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- overloaded pool connect mock
+    vi.spyOn(pool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
+
+    await expect(reserveUpload(ADDRESS, 10)).rejects.toBe(original)
+    expect(release).toHaveBeenCalledWith(true)
   })
 
   it('rolls back the address reservation when the global budget is full', async () => {
