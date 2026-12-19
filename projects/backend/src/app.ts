@@ -1,12 +1,12 @@
 import rateLimit from '@fastify/rate-limit'
-import type { FastifyError, FastifyInstance } from 'fastify'
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { pool } from './db.ts'
 import { HTTP_INTERNAL_SERVER_ERROR, HTTP_NO_CONTENT, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
-import { ipKey } from './rate-limit.ts'
+import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
 type TrustProxy = false | string[]
@@ -50,6 +50,17 @@ export function buildApp(): FastifyInstance {
     reply.code(HTTP_INTERNAL_SERVER_ERROR).send({ error: 'internal server error' })
   })
 
+  const readiness = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      await pool().query('SELECT 1')
+      return { status: 'ok' }
+    } catch (error) {
+      request.log.error({ err: error }, 'health check failed')
+      return reply.code(HTTP_SERVICE_UNAVAILABLE).send({ status: 'unavailable' })
+    }
+  }
+  const healthLimit = createIpRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE)
+
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {
     await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
@@ -57,6 +68,11 @@ export function buildApp(): FastifyInstance {
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
     registerUploadRoutes(scope)
+    scope.get('/health/live', () => {
+      return { status: 'ok' }
+    })
+    scope.get('/health/ready', { onRequest: healthLimit }, readiness)
+    scope.get('/health', { onRequest: healthLimit }, readiness)
   })
 
   // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
@@ -72,16 +88,6 @@ export function buildApp(): FastifyInstance {
 
   app.options('/*', (_request, reply) => {
     reply.code(HTTP_NO_CONTENT).send()
-  })
-
-  app.get('/health', async (request, reply) => {
-    try {
-      await pool().query('SELECT 1')
-      return { status: 'ok' }
-    } catch (error) {
-      request.log.error({ err: error }, 'health check failed')
-      return reply.code(HTTP_SERVICE_UNAVAILABLE).send({ status: 'unavailable' })
-    }
   })
 
   return app
