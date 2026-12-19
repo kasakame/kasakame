@@ -222,6 +222,18 @@ describe('settings', () => {
     expect((await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })).statusCode).toBe(429)
   })
 
+  it('shares the IPv6 /64 bucket for public profile reads', async () => {
+    const app = buildApp()
+    const url = `/profiles?address=${VALID_ADDRESS}`
+
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'GET', url, remoteAddress: '2001:db8:1:2::1' })).statusCode).toBe(404)
+    }
+    const sameSubnet = await app.inject({ method: 'GET', url, remoteAddress: '2001:db8:1:2:9:9:9:9' })
+
+    expect(sameSubnet.statusCode).toBe(429)
+  })
+
   it('saves and reads settings', async () => {
     const app = buildApp()
     const { address, sk } = keypair()

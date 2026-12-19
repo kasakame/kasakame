@@ -44,7 +44,9 @@ for (const cid of cids) {
 
 let failed = false
 try {
-  pinataJwt()
+  if (cids.length > 0) {
+    pinataJwt()
+  }
   await blockAddress(address, reason)
   console.log(`blocked ${address}`)
   for (const cid of cids) {

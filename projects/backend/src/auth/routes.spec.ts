@@ -21,6 +21,25 @@ describe('auth routes', () => {
     expect(blocked.statusCode).toBe(429)
   })
 
+  it('shares the IPv6 /64 bucket for challenge creation', async () => {
+    const app = buildApp()
+    const { address } = keypair()
+
+    for (let index = 0; index < 30; index++) {
+      expect(
+        (await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address }, remoteAddress: '2001:db8:1:2::1' })).statusCode,
+      ).toBe(200)
+    }
+
+    const sameSubnet = await app.inject({
+      method: 'POST',
+      url: '/auth/challenge',
+      payload: { address },
+      remoteAddress: '2001:db8:1:2:9:9:9:9',
+    })
+    expect(sameSubnet.statusCode).toBe(429)
+  })
+
   it('resets the challenge limit after the window', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {

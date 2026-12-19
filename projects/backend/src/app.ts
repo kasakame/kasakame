@@ -6,6 +6,7 @@ import { pool } from './db.ts'
 import { HTTP_INTERNAL_SERVER_ERROR, HTTP_NO_CONTENT, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
+import { ipKey } from './rate-limit.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
 type TrustProxy = false | string[]
@@ -51,7 +52,7 @@ export function buildApp(): FastifyInstance {
 
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {
-    await scope.register(rateLimit, { global: false })
+    await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
     registerAuthRoutes(scope)
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
