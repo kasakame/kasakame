@@ -68,12 +68,13 @@ projects/backend/src/
 ├── cid.ts             CIDv0/CIDv1 guard
 ├── db.ts              Postgres pool creation and drain
 ├── env.ts             Required and integer environment validation
-├── errors.ts          Typed request-validation error
-├── http.ts            Shared HTTP helpers
+├── errors.ts          Typed error classes mapped by the global handler
+├── http.ts            Shared HTTP helpers and typed Fastify app instance
 ├── startup.ts         Typed startup configuration parsing and validation
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
+├── schemas.ts         TypeBox request/response schemas and Ajv formats
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, token.ts, verify.ts
 ├── moderation/        routes.ts

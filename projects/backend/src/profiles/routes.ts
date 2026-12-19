@@ -1,37 +1,51 @@
-import algosdk from 'algosdk'
-import type { FastifyInstance } from 'fastify'
 import { ownerGuards } from '../auth/guards.ts'
-import { rethrowUnlessValidation } from '../errors.ts'
-import { authenticatedAddress, HTTP_BAD_REQUEST, HTTP_NOT_FOUND } from '../http.ts'
+import type { BackendApp } from '../http.ts'
+import { authenticatedAddress, HTTP_NOT_FOUND } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
+import {
+  ErrorResponseSchema,
+  PrivateProfileResponseSchema,
+  ProfileBodySchema,
+  ProfileQuerySchema,
+  PublicProfileResponseSchema,
+  SettingsBodySchema,
+  SettingsResponseSchema,
+} from '../schemas.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
+
+const PROFILE_BODY_LIMIT = 8_192
+const SETTINGS_BODY_LIMIT = 1_024
 
 /**
  * Register the public profile, owner profile, and settings endpoints.
  *
  * @param app Fastify instance.
  */
-function registerProfileRoutes(app: FastifyInstance): void {
+function registerProfileRoutes(app: BackendApp): void {
   const { pool } = app
-  app.get<{ Querystring: { address: unknown } }>('/profiles', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
-    const { address } = request.query
-    if (typeof address !== 'string' || !algosdk.isValidAddress(address)) {
-      await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
-      return
-    }
-    const profile = await getPublicProfile(address, pool)
-    if (profile === null) {
-      await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
-      return
-    }
-    await reply.send(profile)
-  })
+
+  app.get(
+    '/profiles',
+    {
+      config: { rateLimit: routeRateLimit() },
+      schema: { querystring: ProfileQuerySchema, response: { 200: PublicProfileResponseSchema, 404: ErrorResponseSchema } },
+    },
+    async (request, reply) => {
+      const profile = await getPublicProfile(request.query.address, pool)
+      if (profile === null) {
+        await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
+        return
+      }
+      await reply.send(profile)
+    },
+  )
 
   // Owner-only: the email is never part of the public profile response.
   app.get(
     '/profiles/me',
     {
       onRequest: ownerGuards(),
+      schema: { response: { 200: PrivateProfileResponseSchema, 404: ErrorResponseSchema } },
     },
     async (request, reply) => {
       const profile = await getProfile(authenticatedAddress(request), pool)
@@ -47,40 +61,29 @@ function registerProfileRoutes(app: FastifyInstance): void {
     '/profiles',
     {
       onRequest: ownerGuards(),
+      bodyLimit: PROFILE_BODY_LIMIT,
+      schema: { body: ProfileBodySchema, response: { 200: PrivateProfileResponseSchema } },
     },
-    async (request, reply) => {
-      try {
-        await reply.send(await upsertProfile(authenticatedAddress(request), request.body, pool))
-      } catch (error) {
-        rethrowUnlessValidation(error)
-        await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
-      }
-    },
+    async (request) => upsertProfile(authenticatedAddress(request), request.body, pool),
   )
 
   app.get(
     '/settings',
     {
       onRequest: ownerGuards(),
+      schema: { response: { 200: SettingsResponseSchema } },
     },
-    async (request) => {
-      return getSettings(authenticatedAddress(request), pool)
-    },
+    async (request) => getSettings(authenticatedAddress(request), pool),
   )
 
   app.put(
     '/settings',
     {
       onRequest: ownerGuards(),
+      bodyLimit: SETTINGS_BODY_LIMIT,
+      schema: { body: SettingsBodySchema, response: { 200: SettingsResponseSchema } },
     },
-    async (request, reply) => {
-      try {
-        await reply.send(await upsertSettings(authenticatedAddress(request), request.body, pool))
-      } catch (error) {
-        rethrowUnlessValidation(error)
-        await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })
-      }
-    },
+    async (request) => upsertSettings(authenticatedAddress(request), request.body, pool),
   )
 }
 

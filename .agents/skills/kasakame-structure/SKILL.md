@@ -22,7 +22,7 @@ Canonical folder maps and ESLint import zones live in [`docs/conventions.md#code
 | Frontend protocol adapters and singletons | `projects/frontend/src/lib/` (`lib/backend/` for optional backend) |
 | Frontend shared UI | `projects/frontend/src/components/` |
 | Frontend domain UI and hooks | `projects/frontend/src/features/<domain>/` |
-| Backend concerns | `projects/backend/src/<concern>/` (composer in `app.ts`, `db.ts`, `http.ts`) |
+| Backend concerns | `projects/backend/src/<concern>/` (composer in `app.ts`, schemas in `schemas.ts`, `db.ts`, `http.ts`) |
 
 ## Non-linted boundaries and naming
 

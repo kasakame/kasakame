@@ -106,7 +106,9 @@ describe('POST /uploads/metadata', () => {
 
     expect(noName.statusCode).toBe(400)
     expect(noImage.statusCode).toBe(400)
+    expect(noImage.json()).toStrictEqual({ error: 'metadata needs at least one field beyond name' })
     expect(blankImage.statusCode).toBe(400)
+    expect(blankImage.json()).toStrictEqual({ error: 'metadata needs at least one field beyond name' })
     expect(badCategory.statusCode).toBe(400)
   })
 
@@ -251,6 +253,21 @@ describe('POST /uploads/metadata', () => {
       { name: 'Kyogre', description: 'A story' },
       { name: 'Kyogre', category: 'Games' },
     ])
+  })
+
+  it('caps metadata JSON request bodies', async () => {
+    const app = testApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', description: 'x'.repeat(17_000) },
+    })
+
+    expect(response.statusCode).toBe(413)
+    expect(response.json<{ error: string }>().error).toBeTypeOf('string')
   })
 
   it('rejects missing and null bodies', async () => {

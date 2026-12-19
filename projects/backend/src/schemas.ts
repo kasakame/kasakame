@@ -1,0 +1,161 @@
+import type { Static } from '@sinclair/typebox'
+import { Type } from '@sinclair/typebox'
+import algosdk from 'algosdk'
+import { isCid } from './cid.ts'
+
+const MAX_PROFILE_DISPLAY_NAME = 64
+const MAX_PROFILE_AVATAR_CID = 128
+const MAX_PROFILE_BIO = 1_000
+const MAX_PROFILE_EMAIL = 320
+// Matches the contract's title cap.
+const MAX_METADATA_NAME = 123
+const MAX_METADATA_DESCRIPTION = 2_000
+const MAX_METADATA_IMAGE = 512
+const MAX_METADATA_CATEGORY = 64
+const IPFS_PREFIX = 'ipfs://'
+// eslint-disable-next-line regexp/no-super-linear-backtracking -- the schema caps email at 320 chars, so backtracking is not exploitable.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
+// Bio allows LF and CR for multiline text; reject the remaining C0/C1 control characters.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
+const BIO_CONTROL_CHARS = /[\u0000-\u0009\v\f\u000E-\u001F\u007F-\u009F]/u
+
+interface FormatRegistrar {
+  addFormat: (name: string, validate: (value: string) => boolean) => unknown
+}
+
+/**
+ * True for an `ipfs://` URI carrying a CID; stricter than the frontend cover renderer, which also accepts safe paths on externally pinned metadata.
+ *
+ * @param value Image field value.
+ * @returns True for an IPFS image URI.
+ */
+function isIpfsImage(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed.startsWith(IPFS_PREFIX) && isCid(trimmed.slice(IPFS_PREFIX.length))
+}
+
+function isEmail(value: string): boolean {
+  return value.length <= MAX_PROFILE_EMAIL && !CONTROL_CHARS.test(value) && EMAIL_PATTERN.test(value)
+}
+
+/**
+ * Register custom string formats used by the backend request schemas.
+ *
+ * @param ajv Ajv instance created by Fastify.
+ */
+function addSchemaFormats(ajv: FormatRegistrar): void {
+  ajv.addFormat('algorand-address', (value) => algosdk.isValidAddress(value))
+  ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))
+  ajv.addFormat('cid-or-empty', (value) => value === '' || isCid(value))
+  ajv.addFormat('email-or-empty', (value) => value === '' || isEmail(value))
+  ajv.addFormat('single-line-text', (value) => !CONTROL_CHARS.test(value))
+  ajv.addFormat('multiline-text', (value) => !BIO_CONTROL_CHARS.test(value))
+}
+
+const AlgorandAddressSchema = Type.String({ format: 'algorand-address' })
+
+const ChallengeBodySchema = Type.Object({ address: AlgorandAddressSchema }, { additionalProperties: false })
+const ChallengeResponseSchema = Type.Object({ nonce: Type.String(), expiresAt: Type.String() }, { additionalProperties: false })
+
+const VerifyBodySchema = Type.Object(
+  {
+    address: AlgorandAddressSchema,
+    data: Type.String(),
+    authenticatorData: Type.String(),
+    signature: Type.String(),
+  },
+  { additionalProperties: false },
+)
+
+const VerifyTxnBodySchema = Type.Object({ address: AlgorandAddressSchema, signedTxn: Type.String() }, { additionalProperties: false })
+const TokenResponseSchema = Type.Object({ token: Type.String() }, { additionalProperties: false })
+const MeResponseSchema = Type.Object({ address: Type.String() }, { additionalProperties: false })
+
+const ProfileQuerySchema = Type.Object({ address: AlgorandAddressSchema }, { additionalProperties: false })
+
+const ProfileBodySchema = Type.Object(
+  {
+    display_name: Type.Optional(
+      Type.Union([Type.String({ maxLength: MAX_PROFILE_DISPLAY_NAME, format: 'single-line-text' }), Type.Null()]),
+    ),
+    avatar_cid: Type.Optional(Type.Union([Type.String({ maxLength: MAX_PROFILE_AVATAR_CID, format: 'cid-or-empty' }), Type.Null()])),
+    bio: Type.Optional(Type.Union([Type.String({ maxLength: MAX_PROFILE_BIO, format: 'multiline-text' }), Type.Null()])),
+    email: Type.Optional(Type.Union([Type.String({ maxLength: MAX_PROFILE_EMAIL, format: 'email-or-empty' }), Type.Null()])),
+  },
+  { additionalProperties: false },
+)
+
+const PublicProfileFields = {
+  address: Type.String(),
+  display_name: Type.Union([Type.String(), Type.Null()]),
+  avatar_cid: Type.Union([Type.String(), Type.Null()]),
+  bio: Type.Union([Type.String(), Type.Null()]),
+}
+
+const PublicProfileResponseSchema = Type.Object(PublicProfileFields, { additionalProperties: false })
+const PrivateProfileResponseSchema = Type.Object(
+  { ...PublicProfileFields, email: Type.Union([Type.String(), Type.Null()]) },
+  { additionalProperties: false },
+)
+
+const SettingsBodySchema = Type.Object(
+  {
+    notify_funded: Type.Optional(Type.Boolean()),
+    notify_failed: Type.Optional(Type.Boolean()),
+    theme: Type.Optional(Type.Union([Type.Literal('light'), Type.Literal('dark'), Type.Literal('system')])),
+  },
+  { additionalProperties: false },
+)
+
+const SettingsResponseSchema = Type.Object(
+  { address: Type.String(), notify_funded: Type.Boolean(), notify_failed: Type.Boolean(), theme: Type.String() },
+  { additionalProperties: false },
+)
+
+const BlockedAddressesResponseSchema = Type.Object({ addresses: Type.Array(Type.String()) }, { additionalProperties: false })
+
+const MetadataBodySchema = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: MAX_METADATA_NAME }),
+    description: Type.Optional(Type.String({ maxLength: MAX_METADATA_DESCRIPTION })),
+    image: Type.Optional(Type.String({ maxLength: MAX_METADATA_IMAGE, format: 'ipfs-image-or-empty' })),
+    category: Type.Optional(Type.String({ maxLength: MAX_METADATA_CATEGORY })),
+  },
+  { additionalProperties: false },
+)
+
+const CidResponseSchema = Type.Object({ cid: Type.String() }, { additionalProperties: false })
+const UploadImageQuerySchema = Type.Object({ filename: Type.Optional(Type.String()) }, { additionalProperties: false })
+const ErrorResponseSchema = Type.Object({ error: Type.String() }, { additionalProperties: false })
+const HealthOkSchema = Type.Object({ status: Type.Literal('ok') }, { additionalProperties: false })
+const HealthUnavailableSchema = Type.Object({ status: Type.Literal('unavailable') }, { additionalProperties: false })
+
+type ProfileInput = Static<typeof ProfileBodySchema>
+type SettingsInput = Static<typeof SettingsBodySchema>
+type MetadataInput = Static<typeof MetadataBodySchema>
+
+export {
+  addSchemaFormats,
+  BlockedAddressesResponseSchema,
+  ChallengeBodySchema,
+  ChallengeResponseSchema,
+  CidResponseSchema,
+  ErrorResponseSchema,
+  HealthOkSchema,
+  HealthUnavailableSchema,
+  MeResponseSchema,
+  MetadataBodySchema,
+  PrivateProfileResponseSchema,
+  ProfileBodySchema,
+  ProfileQuerySchema,
+  PublicProfileResponseSchema,
+  SettingsBodySchema,
+  SettingsResponseSchema,
+  TokenResponseSchema,
+  UploadImageQuerySchema,
+  VerifyBodySchema,
+  VerifyTxnBodySchema,
+}
+export type { MetadataInput, ProfileInput, SettingsInput }

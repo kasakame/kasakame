@@ -1,3 +1,4 @@
+import { PinningError } from '../errors.ts'
 import { HTTP_NOT_FOUND } from '../http.ts'
 
 const PINATA_FILE_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS'
@@ -7,9 +8,6 @@ const PINATA_TIMEOUT_MS = 30_000
 
 const MAX_FILENAME_LENGTH = 100
 const MAX_UPSTREAM_ERROR_LENGTH = 200
-
-/** Pinning failed at the Pinata API (upstream fault) - maps to a 502. */
-export class PinningError extends Error {}
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
 const CONTROL_CHARS = /[\0-\x1F\x7F]/gu

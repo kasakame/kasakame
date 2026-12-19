@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PinningError } from '../errors.ts'
 import { CID_V0 } from '../test-fixtures.ts'
-import { PinningError, pinJson, unpinCid } from './pinata.ts'
+import { pinJson, unpinCid } from './pinata.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()

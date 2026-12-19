@@ -1,21 +1,9 @@
 import type { Pool } from 'pg'
-import { isCid } from '../cid.ts'
 import { ValidationError } from '../errors.ts'
-import { isRecord } from '../record.ts'
+import type { ProfileInput, SettingsInput } from '../schemas.ts'
 
-// Profile field caps and the SQL placeholder offset (address is $1).
-const MAX_DISPLAY_NAME = 64
-const MAX_AVATAR_CID = 128
-const MAX_BIO = 1000
-const MAX_EMAIL = 320
+// The SQL placeholder offset (address is $1).
 const SQL_PARAM_OFFSET = 2
-// eslint-disable-next-line regexp/no-super-linear-backtracking -- the field cap bounds the input to 320 chars, so backtracking is not exploitable.
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
-// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
-const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
-// Bio allows LF and CR for multiline text; reject the remaining C0/C1 control characters.
-// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
-const BIO_CONTROL_CHARS = /[\u0000-\u0009\v\f\u000E-\u001F\u007F-\u009F]/u
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
@@ -38,40 +26,6 @@ export interface Settings {
 }
 
 const SETTINGS_DEFAULTS = { notify_funded: true, notify_failed: true, theme: 'system' }
-
-function textField(body: Record<string, unknown>, field: string, max: number): string | null | undefined {
-  const value = body[field]
-  if (value === undefined) return undefined
-  if (value === null) return null
-  if (typeof value !== 'string' || value.length > max) {
-    throw new ValidationError(`${field} must be a string up to ${String(max)} chars`)
-  }
-  return value === '' ? null : value
-}
-
-/**
- * Whether a string is a plain email address.
- *
- * @param value Candidate email.
- * @returns True for an address-shaped value.
- */
-function isEmail(value: string): boolean {
-  return EMAIL_PATTERN.test(value)
-}
-
-/**
- * Reject NUL/control characters and malformed avatar CIDs or emails before the row reaches SQL.
- *
- * @param field Profile field name.
- * @param value Field value.
- */
-function assertFieldValue(field: string, value: string | null): void {
-  if (value === null) return
-  const controlChars = field === 'bio' ? BIO_CONTROL_CHARS : CONTROL_CHARS
-  if (controlChars.test(value)) throw new ValidationError(`${field} contains control characters`)
-  if (field === 'avatar_cid' && !isCid(value)) throw new ValidationError('avatar_cid must be a CID')
-  if (field === 'email' && !isEmail(value)) throw new ValidationError('email is invalid')
-}
 
 /**
  * Fetch a public profile by address; the email is never selected.
@@ -123,25 +77,16 @@ function upsertSql(table: string, columns: readonly string[], returning: string)
  * Create or partially update the caller's profile. Omitted fields keep their values, explicit null or empty strings clear them.
  *
  * @param address Wallet address (from the session, never the body).
- * @param body Request body with optional profile fields.
+ * @param body Validated request body with optional profile fields.
  * @param pool Postgres pool.
  * @returns The updated profile.
  */
-export async function upsertProfile(address: string, body: unknown, pool: Pool): Promise<Profile> {
-  if (!isRecord(body)) {
-    throw new ValidationError('profile must be an object')
-  }
+export async function upsertProfile(address: string, body: ProfileInput, pool: Pool): Promise<Profile> {
   const fields: [string, string | null][] = []
-  for (const [field, max] of [
-    ['display_name', MAX_DISPLAY_NAME],
-    ['avatar_cid', MAX_AVATAR_CID],
-    ['bio', MAX_BIO],
-    ['email', MAX_EMAIL],
-  ] as const) {
-    const value = textField(body, field, max)
+  for (const field of ['display_name', 'avatar_cid', 'bio', 'email'] as const) {
+    const value = body[field]
     if (value === undefined) continue
-    assertFieldValue(field, value)
-    fields.push([field, value])
+    fields.push([field, value === '' ? null : value])
   }
   if (fields.length === 0) {
     throw new ValidationError('nothing to update')
@@ -176,28 +121,15 @@ export async function getSettings(address: string, pool: Pool): Promise<Settings
  * Create or partially update the caller's settings.
  *
  * @param address Wallet address (from the session, never the body).
- * @param body Request body with optional settings fields.
+ * @param body Validated request body with optional settings fields.
  * @param pool Postgres pool.
  * @returns The updated settings.
  */
-export async function upsertSettings(address: string, body: unknown, pool: Pool): Promise<Settings> {
-  if (!isRecord(body)) {
-    throw new ValidationError('settings must be an object')
-  }
+export async function upsertSettings(address: string, body: SettingsInput, pool: Pool): Promise<Settings> {
   const fields: [string, boolean | string][] = []
-  if (body.notify_funded !== undefined) {
-    if (typeof body.notify_funded !== 'boolean') throw new ValidationError('notify_funded must be a boolean')
-    fields.push(['notify_funded', body.notify_funded])
-  }
-  if (body.notify_failed !== undefined) {
-    if (typeof body.notify_failed !== 'boolean') throw new ValidationError('notify_failed must be a boolean')
-    fields.push(['notify_failed', body.notify_failed])
-  }
-  if (body.theme !== undefined) {
-    if (body.theme !== 'light' && body.theme !== 'dark' && body.theme !== 'system')
-      throw new ValidationError("theme must be 'light', 'dark', or 'system'")
-    fields.push(['theme', body.theme])
-  }
+  if (body.notify_funded !== undefined) fields.push(['notify_funded', body.notify_funded])
+  if (body.notify_failed !== undefined) fields.push(['notify_failed', body.notify_failed])
+  if (body.theme !== undefined) fields.push(['theme', body.theme])
   if (fields.length === 0) {
     throw new ValidationError('nothing to update')
   }

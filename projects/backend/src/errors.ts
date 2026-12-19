@@ -1,13 +1,16 @@
-/** A malformed request; routes map it to 400 and let every other error reach the 500 handler. */
-class ValidationError extends Error {}
+import { HTTP_BAD_REQUEST, HTTP_TOO_MANY_REQUESTS } from './http.ts'
 
-/**
- * Keep and narrow a validation failure for the route's 400 reply; rethrow anything else for the global handler.
- *
- * @param error Caught error.
- */
-function rethrowUnlessValidation(error: unknown): asserts error is ValidationError {
-  if (!(error instanceof ValidationError)) throw error
+/** A malformed request; the global error handler maps it to 400. */
+class ValidationError extends Error {
+  readonly statusCode = HTTP_BAD_REQUEST
 }
 
-export { ValidationError, rethrowUnlessValidation }
+/** A rate or quota limit rejection; the global error handler maps it to 429. */
+class RateLimitError extends Error {
+  readonly statusCode = HTTP_TOO_MANY_REQUESTS
+}
+
+/** Pinning failed at the Pinata API (upstream fault); the global error handler maps it to a generic 502. */
+class PinningError extends Error {}
+
+export { PinningError, RateLimitError, ValidationError }

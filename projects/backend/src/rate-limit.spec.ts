@@ -9,16 +9,12 @@ function request(ip: string): FastifyRequest {
 
 function replyStub(): {
   reply: FastifyReply
-  send: ReturnType<typeof vi.fn<(body: unknown) => void>>
   header: ReturnType<typeof vi.fn<(name: string, value: string) => FastifyReply>>
 } {
-  const code = vi.fn<(status: number) => FastifyReply>()
-  const send = vi.fn<(body: unknown) => void>()
   const header = vi.fn<(name: string, value: string) => FastifyReply>()
-  const reply = { code, send, header } as unknown as FastifyReply
-  code.mockReturnValue(reply)
+  const reply = { header } as unknown as FastifyReply
   header.mockReturnValue(reply)
-  return { reply, send, header }
+  return { reply, header }
 }
 
 afterEach(() => {
@@ -62,14 +58,12 @@ describe('createIpRateLimitHook', () => {
     const first = replyStub()
     await hook(request('203.0.113.7'), first.reply)
     const second = replyStub()
-    await hook(request('203.0.113.7'), second.reply)
 
-    expect(first.send).not.toHaveBeenCalled()
+    await expect(hook(request('203.0.113.7'), second.reply)).rejects.toThrow(UPLOAD_RATE_MESSAGE)
     expect(first.header).toHaveBeenCalledWith('x-ratelimit-limit', '1')
     expect(first.header).toHaveBeenCalledWith('x-ratelimit-remaining', '0')
     expect(first.header).toHaveBeenCalledWith('x-ratelimit-reset', '60')
     expect(first.header.mock.calls.some(([name]) => name === 'retry-after')).toBe(false)
-    expect(second.send).toHaveBeenCalledWith({ error: 'Too many uploads. Wait a minute and try again.' })
     expect(second.header).toHaveBeenCalledWith('x-ratelimit-limit', '1')
     expect(second.header).toHaveBeenCalledWith('x-ratelimit-remaining', '0')
     expect(second.header).toHaveBeenCalledWith('x-ratelimit-reset', '60')
@@ -79,19 +73,15 @@ describe('createIpRateLimitHook', () => {
   it('shares the IPv6 /64 bucket', async () => {
     const hook = createIpRateLimitHook({ max: 1, timeWindow: 60_000 }, UPLOAD_RATE_MESSAGE)
     await hook(request('2001:db8:1:2:3:4:5:6'), replyStub().reply)
-    const second = replyStub()
-    await hook(request('2001:db8:1:2:9:9:9:9'), second.reply)
 
-    expect(second.send).toHaveBeenCalled()
+    await expect(hook(request('2001:db8:1:2:9:9:9:9'), replyStub().reply)).rejects.toThrow(UPLOAD_RATE_MESSAGE)
   })
 
   it('keeps different /64 buckets separate', async () => {
     const hook = createIpRateLimitHook({ max: 1, timeWindow: 60_000 }, UPLOAD_RATE_MESSAGE)
     await hook(request('2001:db8:1:2::1'), replyStub().reply)
-    const second = replyStub()
-    await hook(request('2001:db8:1:3::1'), second.reply)
 
-    expect(second.send).not.toHaveBeenCalled()
+    await expect(hook(request('2001:db8:1:3::1'), replyStub().reply)).resolves.toBeUndefined()
   })
 
   it('resets after the window', async () => {
@@ -99,20 +89,16 @@ describe('createIpRateLimitHook', () => {
     const hook = createIpRateLimitHook({ max: 1, timeWindow: 60_000 }, UPLOAD_RATE_MESSAGE)
     await hook(request('203.0.113.7'), replyStub().reply)
     vi.setSystemTime(Date.now() + 61_000)
-    const reset = replyStub()
-    await hook(request('203.0.113.7'), reset.reply)
 
-    expect(reset.send).not.toHaveBeenCalled()
+    await expect(hook(request('203.0.113.7'), replyStub().reply)).resolves.toBeUndefined()
   })
 
   it('evicts the oldest window when full', async () => {
     const hook = createIpRateLimitHook({ max: 1, timeWindow: 60_000 }, UPLOAD_RATE_MESSAGE, 1)
     await hook(request('1.1.1.1'), replyStub().reply)
     await hook(request('2.2.2.2'), replyStub().reply)
-    const evicted = replyStub()
-    await hook(request('1.1.1.1'), evicted.reply)
 
-    expect(evicted.send).not.toHaveBeenCalled()
+    await expect(hook(request('1.1.1.1'), replyStub().reply)).resolves.toBeUndefined()
   })
 
   it('refreshes an expired key at capacity without evicting active keys', async () => {
@@ -128,14 +114,10 @@ describe('createIpRateLimitHook', () => {
     await hook(request('3.3.3.3'), replyStub().reply)
     vi.setSystemTime(start + 71_000)
     await hook(request('2.2.2.2'), replyStub().reply)
-    const activeA = replyStub()
-    await hook(request('1.1.1.1'), activeA.reply)
-    expect(activeA.send).toHaveBeenCalledWith({ error: UPLOAD_RATE_MESSAGE })
+    await expect(hook(request('1.1.1.1'), replyStub().reply)).rejects.toThrow(UPLOAD_RATE_MESSAGE)
 
     vi.setSystemTime(start + 72_000)
     await hook(request('4.4.4.4'), replyStub().reply)
-    const evictedA = replyStub()
-    await hook(request('1.1.1.1'), evictedA.reply)
-    expect(evictedA.send).not.toHaveBeenCalled()
+    await expect(hook(request('1.1.1.1'), replyStub().reply)).resolves.toBeUndefined()
   })
 })

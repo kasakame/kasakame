@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import ipaddr from 'ipaddr.js'
-import { authenticatedAddress, HTTP_TOO_MANY_REQUESTS } from './http.ts'
+import { RateLimitError } from './errors.ts'
+import { authenticatedAddress } from './http.ts'
 
 interface RouteRateLimit {
   max: number
@@ -145,8 +146,7 @@ function createKeyRateLimitHook(
     }
     if (window.count >= options.max) {
       setRateLimitHeaders(reply, options, 0, window.resetAt - now, true)
-      await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: message })
-      return
+      throw new RateLimitError(message)
     }
     window.count += 1
     setRateLimitHeaders(reply, options, options.max - window.count, window.resetAt - now, false)
