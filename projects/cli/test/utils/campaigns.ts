@@ -20,6 +20,10 @@ export interface TestCampaignOptions {
   deadline?: bigint
   title?: string
   uri?: string
+  /** Optional scheduled start time; omitted opens immediately. */
+  startsAtSeconds?: bigint
+  /** Optional funding cap in microAlgos; omitted leaves the campaign uncapped. */
+  hardCapMicroAlgos?: bigint
 }
 
 /**
@@ -36,7 +40,10 @@ export async function createTestCampaign(
   options: TestCampaignOptions = {},
 ): Promise<Awaited<ReturnType<typeof createCampaign>>> {
   const deadline = options.deadline ?? (await fetchChainTimestamp()) + TEST_DEADLINE_SECONDS
-  return createCampaign(creator, options.title ?? 'CLI test campaign', options.uri ?? 'ipfs://cli-test', goalMicroAlgos, deadline)
+  return createCampaign(creator, options.title ?? 'CLI test campaign', options.uri ?? 'ipfs://cli-test', goalMicroAlgos, deadline, {
+    ...(options.startsAtSeconds === undefined ? {} : { startsAtSeconds: options.startsAtSeconds }),
+    ...(options.hardCapMicroAlgos === undefined ? {} : { hardCapMicroAlgos: options.hardCapMicroAlgos }),
+  })
 }
 
 /**
