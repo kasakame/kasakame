@@ -1,4 +1,4 @@
-import { pool } from '../db.ts'
+import type { Pool } from 'pg'
 
 /** Outcome recorded for one CID in the takedown audit trail. */
 type TakedownStatus = 'already-unpinned' | 'failed' | 'unpinned'
@@ -7,10 +7,11 @@ type TakedownStatus = 'already-unpinned' | 'failed' | 'unpinned'
  * Whether uploads are disabled for an address.
  *
  * @param address Wallet address.
+ * @param pool Postgres pool.
  * @returns True when the address is blocked.
  */
-export async function isAddressBlocked(address: string): Promise<boolean> {
-  const { rowCount } = await pool().query('SELECT 1 FROM blocked_addresses WHERE address = $1', [address])
+export async function isAddressBlocked(address: string, pool: Pool): Promise<boolean> {
+  const { rowCount } = await pool.query('SELECT 1 FROM blocked_addresses WHERE address = $1', [address])
   return rowCount === 1
 }
 
@@ -19,9 +20,10 @@ export async function isAddressBlocked(address: string): Promise<boolean> {
  *
  * @param address Wallet address.
  * @param reason Operator-visible reason.
+ * @param pool Postgres pool.
  */
-export async function blockAddress(address: string, reason: string): Promise<void> {
-  await pool().query('INSERT INTO blocked_addresses (address, reason) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING', [address, reason])
+export async function blockAddress(address: string, reason: string, pool: Pool): Promise<void> {
+  await pool.query('INSERT INTO blocked_addresses (address, reason) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING', [address, reason])
 }
 
 /**
@@ -31,9 +33,10 @@ export async function blockAddress(address: string, reason: string): Promise<voi
  * @param cid CID targeted by the operator.
  * @param reason Operator-visible reason.
  * @param status Latest outcome.
+ * @param pool Postgres pool.
  */
-export async function recordTakedown(address: string, cid: string, reason: string, status: TakedownStatus): Promise<void> {
-  await pool().query(
+export async function recordTakedown(address: string, cid: string, reason: string, status: TakedownStatus, pool: Pool): Promise<void> {
+  await pool.query(
     `INSERT INTO takedown_cids (address, cid, reason, status)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (address, cid) DO UPDATE

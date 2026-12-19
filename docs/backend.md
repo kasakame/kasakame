@@ -7,11 +7,12 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 1. Copy `.env.template` to `projects/backend/.env` and configure:
    - `HOST` and `PORT`: listen interface (default `127.0.0.1:3001`); set `HOST=0.0.0.0` in containers. `PORT` must be an integer `1..65535`.
    - `DB_POOL_MAX`: optional Postgres pool size cap (`1..100`, default `10`).
+   - `LOG_LEVEL`: Pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`; default `info`).
    - `SESSION_SECRET`: at least 32 bytes (`openssl rand -hex 32`); startup rejects missing, short, or placeholder values.
    - `APP_DOMAIN` and `APP_URI`: must match the frontend origin exactly (wallets hash the domain into the ARC-60 signing payload).
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
    - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
-   - Startup validates `SESSION_SECRET`, `APP_DOMAIN`, `APP_URI`, `DATABASE_URL`, `PINATA_JWT`, `PORT`, and `DB_POOL_MAX`; blank required values and template placeholders such as `change-me` stop the process before it listens.
+   - Startup parses and validates every backend setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, proxy lists, log levels, ports, or pool caps stop the process before it listens.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -23,7 +24,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, close Postgres, and force-exit if Fastify drain exceeds 5 s or total shutdown exceeds 10 s.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, which drains the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -76,10 +77,10 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 
 ## Runtime resilience
 
-- **Postgres:** the pool defaults to 10 connections (`DB_POOL_MAX`, 1..100), a 5 s connection timeout, a 10 s server-side statement timeout, and a 15 s client-side query timeout; idle client errors are logged to stderr instead of crashing the process. Failed quota transactions keep the original error when `ROLLBACK` also fails and discard that client from the pool. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
+- **Postgres:** the pool is created from the validated startup config and registered on Fastify so `app.close()` drains it; it defaults to 10 connections (`DB_POOL_MAX`, 1..100), a 5 s connection timeout, a 10 s server-side statement timeout, and a 15 s client-side query timeout. Idle client errors log through Pino as structured `postgres pool error` entries instead of crashing the process. Failed quota transactions keep the original error when `ROLLBACK` also fails and discard that client from the pool. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
 - **Errors:** routes catch the typed `ValidationError` and answer `400`; anything else reaches the global handler, which logs it with the request context and returns `500 { "error": "internal server error" }` without internal details. Upload routes keep their local mapping (`502` for pinning faults, `500 { "error": "upload failed" }` otherwise).
 - **Pinata:** every pin and unpin call times out after 30 s; unpin and error response bodies are drained or cancelled. Pinata failures return `502 { "error": "pinning failed" }`, and server logs include a bounded, single-line upstream error snippet.
-- **Logging and headers:** the request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- **Logging and headers:** `LOG_LEVEL` configures Pino (default `info`); a safe incoming `x-request-id` is reused and request logs carry the correlation ID, otherwise a UUID is generated, and responses echo the ID in `x-request-id` (exposed via CORS). The request `Authorization` header is redacted from logs, and every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Layout and verification
 

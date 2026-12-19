@@ -86,7 +86,7 @@ function parseMetadataBody(body: Record<string, unknown>): Record<string, string
  * @param reply Outgoing reply.
  */
 async function rejectBlockedAddress(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  if (await isAddressBlocked(authenticatedAddress(request))) {
+  if (await isAddressBlocked(authenticatedAddress(request), request.server.pool)) {
     await reply.code(HTTP_FORBIDDEN).send({ error: 'uploads are disabled for this address' })
   }
 }
@@ -101,7 +101,7 @@ async function rejectBlockedAddress(request: FastifyRequest, reply: FastifyReply
  */
 async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, bytes: number): Promise<boolean> {
   const address = authenticatedAddress(request)
-  const reservation = await reserveUpload(address, bytes)
+  const reservation = await reserveUpload(address, bytes, request.server.pool)
   if (!reservation.allowed) {
     await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: DAILY_LIMIT_MESSAGE })
     return false
@@ -118,6 +118,7 @@ async function reserveOrReject(request: FastifyRequest, reply: FastifyReply, byt
  * @param app Fastify instance.
  */
 function registerUploadRoutes(app: FastifyInstance): void {
+  const { config, pool } = app
   // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
   const limitUploads = createWalletRateLimitHook(uploadRateLimit(), UPLOAD_RATE_MESSAGE)
   const limitUploadsByIp = createIpRateLimitHook(uploadIpRateLimit(), UPLOAD_RATE_MESSAGE)
@@ -136,7 +137,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
         return
       }
       // Skip the Sharp decode when the wallet cannot cover the incoming body; the final reservation uses the encoded size.
-      if ((await remainingUploadBytes(authenticatedAddress(request))) < request.body.byteLength) {
+      if ((await remainingUploadBytes(authenticatedAddress(request), pool)) < request.body.byteLength) {
         await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: DAILY_LIMIT_MESSAGE })
         return
       }
@@ -148,7 +149,12 @@ function registerUploadRoutes(app: FastifyInstance): void {
       if (!(await reserveOrReject(request, reply, cover.image.bytes.length))) return
       try {
         await reply.send({
-          cid: await pinImage(cover.image.bytes, cover.image.contentType, coverFilename(safeFilename(request.query.filename))),
+          cid: await pinImage(
+            cover.image.bytes,
+            cover.image.contentType,
+            coverFilename(safeFilename(request.query.filename)),
+            config.pinataJwt,
+          ),
         })
       } catch (error) {
         request.log.error({ err: error }, 'upload failed')
@@ -174,7 +180,7 @@ function registerUploadRoutes(app: FastifyInstance): void {
       }
       if (!(await reserveOrReject(request, reply, Buffer.byteLength(JSON.stringify(metadata))))) return
       try {
-        await reply.send({ cid: await pinJson(metadata) })
+        await reply.send({ cid: await pinJson(metadata, config.pinataJwt) })
       } catch (error) {
         request.log.error({ err: error }, 'metadata upload failed')
         if (error instanceof PinningError) {

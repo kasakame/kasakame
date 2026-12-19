@@ -1,86 +1,150 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { closePool } from './db.ts'
-import { assertStartupConfig, listenOptions } from './startup.ts'
+import { describe, expect, it } from 'vitest'
+import { loadConfig, loadDatabaseConfig, parseTrustProxy } from './startup.ts'
 
-describe('assertStartupConfig', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
+const SECRET = 'test-secret-0123456789abcdef0123456789'
+
+function env(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/kasakame',
+    APP_DOMAIN: 'localhost',
+    APP_URI: 'http://localhost:5173',
+    SESSION_SECRET: SECRET,
+    PINATA_JWT: 'test-jwt',
+    ...overrides,
+  }
+}
+
+describe('parseTrustProxy', () => {
+  it('defaults to off', () => {
+    expect(parseTrustProxy(undefined)).toBe(false)
+    expect(parseTrustProxy('  ')).toBe(false)
+    expect(parseTrustProxy(' , ')).toBe(false)
   })
 
-  it('accepts a complete configuration', () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
-    vi.stubEnv('PORT', '3001')
-    vi.stubEnv('DB_POOL_MAX', '10')
-    expect(() => {
-      assertStartupConfig()
-    }).not.toThrow()
+  it('rejects a hop count', () => {
+    expect(() => parseTrustProxy('1')).toThrow(/proxy addresses/u)
+    expect(() => parseTrustProxy('0')).toThrow(/proxy addresses/u)
   })
 
-  it('rejects missing secrets and app config', () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
-    vi.stubEnv('SESSION_SECRET', '')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/SESSION_SECRET/u)
-
-    vi.stubEnv('SESSION_SECRET', 'test-secret-0123456789abcdef0123456789')
-    vi.stubEnv('APP_DOMAIN', '')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/APP_DOMAIN/u)
-
-    vi.stubEnv('APP_DOMAIN', 'localhost')
-    vi.stubEnv('APP_URI', '')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/APP_URI/u)
-
-    vi.stubEnv('APP_URI', 'http://localhost:5173')
-    vi.stubEnv('PORT', '70000')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/PORT must be an integer between 1 and 65535/u)
-  })
-
-  it('rejects placeholders and non-postgres URLs', async () => {
-    vi.stubEnv('PINATA_JWT', 'change-me')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/placeholder/u)
-
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
-    await closePool()
-    vi.stubEnv('DATABASE_URL', 'mysql://user:pass@localhost/kasakame')
-    expect(() => {
-      assertStartupConfig()
-    }).toThrow(/postgres URL/u)
+  it('parses a proxy list', () => {
+    expect(parseTrustProxy('127.0.0.1, 10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
+    expect(parseTrustProxy('127.0.0.1,,10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
   })
 })
 
-describe('listenOptions', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
+describe('loadDatabaseConfig', () => {
+  it('reads the connection string and defaults the pool size', () => {
+    expect(loadDatabaseConfig(env())).toStrictEqual({
+      databaseUrl: 'postgresql://user:pass@localhost:5432/kasakame',
+      dbPoolMax: 10,
+    })
   })
 
-  it('defaults to loopback and port 3001 when unset or blank', () => {
-    vi.stubEnv('HOST', undefined)
-    vi.stubEnv('PORT', undefined)
-    expect(listenOptions()).toStrictEqual({ host: '127.0.0.1', port: 3001 })
-
-    vi.stubEnv('HOST', '   ')
-    expect(listenOptions().host).toBe('127.0.0.1')
+  it('accepts postgres and postgresql URLs and configured pool size', () => {
+    expect(loadDatabaseConfig(env({ DATABASE_URL: 'postgres://user:pass@db/kasakame', DB_POOL_MAX: '3' }))).toStrictEqual({
+      databaseUrl: 'postgres://user:pass@db/kasakame',
+      dbPoolMax: 3,
+    })
   })
 
-  it('reads HOST and accepts ports in 1..65535', () => {
-    vi.stubEnv('HOST', '0.0.0.0')
-    vi.stubEnv('PORT', '8080')
-    expect(listenOptions()).toStrictEqual({ host: '0.0.0.0', port: 8080 })
+  it('rejects missing, malformed, and non-postgres URLs', () => {
+    expect(() => loadDatabaseConfig(env({ DATABASE_URL: '' }))).toThrow(/not set/u)
+    expect(() => loadDatabaseConfig(env({ DATABASE_URL: 'not-a-url' }))).toThrow(/valid URL/u)
+    expect(() => loadDatabaseConfig(env({ DATABASE_URL: 'mysql://user:pass@localhost/kasakame' }))).toThrow(/postgres URL/u)
   })
 
-  it('rejects non-integer and out-of-range PORT values', () => {
-    for (const port of ['0', '65536', '-1', '12.5', 'abc', '']) {
-      vi.stubEnv('PORT', port)
-      expect(() => listenOptions()).toThrow(/PORT must be an integer between 1 and 65535/u)
+  it('rejects non-integer and out-of-range DB_POOL_MAX values', () => {
+    for (const value of ['0', '101', 'abc', '']) {
+      expect(() => loadDatabaseConfig(env({ DB_POOL_MAX: value }))).toThrow(/DB_POOL_MAX must be an integer between 1 and 100/u)
     }
+  })
+})
+
+describe('loadConfig', () => {
+  it('applies defaults and returns typed config', () => {
+    const config = loadConfig(env())
+
+    expect(config).toMatchObject({
+      host: '127.0.0.1',
+      port: 3001,
+      logLevel: 'info',
+      trustProxy: false,
+      databaseUrl: 'postgresql://user:pass@localhost:5432/kasakame',
+      dbPoolMax: 10,
+      appDomain: 'localhost',
+      appUri: 'http://localhost:5173',
+      genesisHash: undefined,
+      pinataJwt: 'test-jwt',
+    })
+    expect(Buffer.from(config.sessionSecret)).toStrictEqual(Buffer.from(SECRET))
+  })
+
+  it('reads every configured value', () => {
+    const genesisHash = Buffer.alloc(32, 7)
+    const config = loadConfig(
+      env({
+        HOST: '0.0.0.0',
+        PORT: '8080',
+        LOG_LEVEL: ' DEBUG ',
+        TRUST_PROXY: '127.0.0.1, 10.0.0.0/8',
+        DB_POOL_MAX: '3',
+        APP_DOMAIN: 'app.example',
+        APP_URI: 'https://app.example',
+        GENESIS_HASH: genesisHash.toString('base64'),
+        PINATA_JWT: 'another-jwt',
+      }),
+    )
+
+    expect(config).toMatchObject({
+      host: '0.0.0.0',
+      port: 8080,
+      logLevel: 'debug',
+      trustProxy: ['127.0.0.1', '10.0.0.0/8'],
+      dbPoolMax: 3,
+      appDomain: 'app.example',
+      appUri: 'https://app.example',
+      genesisHash,
+      pinataJwt: 'another-jwt',
+    })
+  })
+
+  it('defaults blank HOST, PORT, and LOG_LEVEL values', () => {
+    expect(loadConfig(env({ HOST: '  ', LOG_LEVEL: '   ' }))).toMatchObject({
+      host: '127.0.0.1',
+      port: 3001,
+      logLevel: 'info',
+    })
+    expect(loadConfig(env({ PORT: undefined })).port).toBe(3001)
+  })
+
+  it('rejects invalid PORT and LOG_LEVEL values', () => {
+    for (const port of ['0', '65536', '-1', '12.5', 'abc', '']) {
+      expect(() => loadConfig(env({ PORT: port }))).toThrow(/PORT must be an integer between 1 and 65535/u)
+    }
+    expect(() => loadConfig(env({ LOG_LEVEL: 'verbose' }))).toThrow(
+      /LOG_LEVEL must be one of fatal, error, warn, info, debug, trace, silent/u,
+    )
+  })
+
+  it('rejects missing, placeholder, and short secrets and app settings', () => {
+    expect(() => loadConfig(env({ SESSION_SECRET: '' }))).toThrow(/SESSION_SECRET is not set/u)
+    expect(() => loadConfig(env({ SESSION_SECRET: 'change-me' }))).toThrow(/SESSION_SECRET is a placeholder/u)
+    expect(() => loadConfig(env({ SESSION_SECRET: 'x'.repeat(31) }))).toThrow(/32 bytes/u)
+    expect(() => loadConfig(env({ APP_DOMAIN: '' }))).toThrow(/APP_DOMAIN is not set/u)
+    expect(() => loadConfig(env({ APP_URI: '' }))).toThrow(/APP_URI is not set/u)
+    expect(() => loadConfig(env({ PINATA_JWT: '' }))).toThrow(/PINATA_JWT is not set/u)
+    expect(() => loadConfig(env({ PINATA_JWT: 'change-me' }))).toThrow(/PINATA_JWT is a placeholder/u)
+  })
+
+  it('rejects malformed genesis hashes and accepts empty values as unset', () => {
+    expect(loadConfig(env({ GENESIS_HASH: '   ' })).genesisHash).toBeUndefined()
+    expect(() => loadConfig(env({ GENESIS_HASH: 'short' }))).toThrow(/GENESIS_HASH must be a base64-encoded 32-byte hash/u)
+    expect(() => loadConfig(env({ GENESIS_HASH: `${Buffer.alloc(32).toString('base64')}!` }))).toThrow(
+      /GENESIS_HASH must be a base64-encoded 32-byte hash/u,
+    )
+  })
+
+  it('rejects proxy hop counts', () => {
+    expect(() => loadConfig(env({ TRUST_PROXY: '1' }))).toThrow(/proxy addresses/u)
   })
 })

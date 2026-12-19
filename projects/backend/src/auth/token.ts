@@ -1,7 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { SignJWT, jwtVerify } from 'jose'
 import { HTTP_UNAUTHORIZED } from '../http.ts'
-import { sessionSecret } from './config.ts'
 
 const TOKEN_TTL = '7d'
 const TOKEN_ISSUER = 'kasakame'
@@ -10,15 +9,16 @@ const TOKEN_ISSUER = 'kasakame'
  * Issue a session JWT for an address. Single place minting tokens for both proof paths.
  *
  * @param address Verified Algorand address.
+ * @param sessionSecret Session signing secret.
  * @returns Session JWT (Bearer token, seven days).
  */
-function issueSessionToken(address: string): Promise<string> {
+function issueSessionToken(address: string, sessionSecret: Uint8Array): Promise<string> {
   return new SignJWT({ address })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(TOKEN_TTL)
     .setIssuer(TOKEN_ISSUER)
-    .sign(sessionSecret())
+    .sign(sessionSecret)
 }
 
 /**
@@ -36,7 +36,10 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
     return
   }
   try {
-    const { payload } = await jwtVerify(token, sessionSecret(), { issuer: TOKEN_ISSUER, algorithms: ['HS256'] })
+    const { payload } = await jwtVerify(token, request.server.config.sessionSecret, {
+      issuer: TOKEN_ISSUER,
+      algorithms: ['HS256'],
+    })
     if (typeof payload.address !== 'string' || payload.address === '') {
       throw new Error('token has no address')
     }

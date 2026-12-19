@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { keypair } from '../test-fixtures.ts'
+import { keypair, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from '../uploads/abuse.ts'
 
 describe('moderation', () => {
   afterEach(async () => {
-    await pool().query('DELETE FROM blocked_addresses')
+    await testPool().query('DELETE FROM blocked_addresses')
   })
 
   it('shares the IPv6 /64 bucket for blocked-address reads', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     for (let index = 0; index < 30; index++) {
       expect(
@@ -33,7 +31,7 @@ describe('moderation', () => {
   })
 
   it('lists blocked creators in address order for the browse catalog', async () => {
-    const app = buildApp()
+    const app = testApp()
     const empty = await app.inject({ method: 'GET', url: '/moderation/blocked-addresses' })
 
     expect(empty.statusCode).toBe(200)
@@ -41,8 +39,8 @@ describe('moderation', () => {
 
     const first = keypair().address
     const second = keypair().address
-    await blockAddress(second, 'spam campaign')
-    await blockAddress(first, 'spam campaign')
+    await blockAddress(second, 'spam campaign', testPool())
+    await blockAddress(first, 'spam campaign', testPool())
 
     const listed = await app.inject({ method: 'GET', url: '/moderation/blocked-addresses' })
 

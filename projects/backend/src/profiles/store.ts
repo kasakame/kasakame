@@ -1,5 +1,5 @@
+import type { Pool } from 'pg'
 import { isCid } from '../cid.ts'
-import { pool } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
 
@@ -77,10 +77,11 @@ function assertFieldValue(field: string, value: string | null): void {
  * Fetch a public profile by address; the email is never selected.
  *
  * @param address Wallet address.
+ * @param pool Postgres pool.
  * @returns The public profile, or null when never set.
  */
-export async function getPublicProfile(address: string): Promise<PublicProfile | null> {
-  const { rows } = await pool().query<PublicProfile>('SELECT address, display_name, avatar_cid, bio FROM profiles WHERE address = $1', [
+export async function getPublicProfile(address: string, pool: Pool): Promise<PublicProfile | null> {
+  const { rows } = await pool.query<PublicProfile>('SELECT address, display_name, avatar_cid, bio FROM profiles WHERE address = $1', [
     address,
   ])
   const [profile] = rows
@@ -91,10 +92,11 @@ export async function getPublicProfile(address: string): Promise<PublicProfile |
  * Fetch a full profile by address for its owner.
  *
  * @param address Wallet address.
+ * @param pool Postgres pool.
  * @returns The profile, or null when never set.
  */
-export async function getProfile(address: string): Promise<Profile | null> {
-  const { rows } = await pool().query<Profile>('SELECT address, display_name, avatar_cid, bio, email FROM profiles WHERE address = $1', [
+export async function getProfile(address: string, pool: Pool): Promise<Profile | null> {
+  const { rows } = await pool.query<Profile>('SELECT address, display_name, avatar_cid, bio, email FROM profiles WHERE address = $1', [
     address,
   ])
   const [profile] = rows
@@ -122,9 +124,10 @@ function upsertSql(table: string, columns: readonly string[], returning: string)
  *
  * @param address Wallet address (from the session, never the body).
  * @param body Request body with optional profile fields.
+ * @param pool Postgres pool.
  * @returns The updated profile.
  */
-export async function upsertProfile(address: string, body: unknown): Promise<Profile> {
+export async function upsertProfile(address: string, body: unknown, pool: Pool): Promise<Profile> {
   if (!isRecord(body)) {
     throw new ValidationError('profile must be an object')
   }
@@ -144,7 +147,7 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
     throw new ValidationError('nothing to update')
   }
   const columns = fields.map(([column]) => column)
-  const { rows } = await pool().query<Profile>(upsertSql('profiles', columns, 'address, display_name, avatar_cid, bio, email'), [
+  const { rows } = await pool.query<Profile>(upsertSql('profiles', columns, 'address, display_name, avatar_cid, bio, email'), [
     address,
     ...fields.map(([, value]) => value),
   ])
@@ -158,10 +161,11 @@ export async function upsertProfile(address: string, body: unknown): Promise<Pro
  * Fetch the caller's settings, falling back to defaults when never saved.
  *
  * @param address Wallet address (from the session).
+ * @param pool Postgres pool.
  * @returns The settings.
  */
-export async function getSettings(address: string): Promise<Settings> {
-  const { rows } = await pool().query<Settings>('SELECT address, notify_funded, notify_failed, theme FROM settings WHERE address = $1', [
+export async function getSettings(address: string, pool: Pool): Promise<Settings> {
+  const { rows } = await pool.query<Settings>('SELECT address, notify_funded, notify_failed, theme FROM settings WHERE address = $1', [
     address,
   ])
   const [settings] = rows
@@ -173,9 +177,10 @@ export async function getSettings(address: string): Promise<Settings> {
  *
  * @param address Wallet address (from the session, never the body).
  * @param body Request body with optional settings fields.
+ * @param pool Postgres pool.
  * @returns The updated settings.
  */
-export async function upsertSettings(address: string, body: unknown): Promise<Settings> {
+export async function upsertSettings(address: string, body: unknown, pool: Pool): Promise<Settings> {
   if (!isRecord(body)) {
     throw new ValidationError('settings must be an object')
   }
@@ -197,7 +202,7 @@ export async function upsertSettings(address: string, body: unknown): Promise<Se
     throw new ValidationError('nothing to update')
   }
   const columns = fields.map(([column]) => column)
-  const { rows } = await pool().query<Settings>(upsertSql('settings', columns, 'address, notify_funded, notify_failed, theme'), [
+  const { rows } = await pool.query<Settings>(upsertSql('settings', columns, 'address, notify_funded, notify_failed, theme'), [
     address,
     ...fields.map(([, value]) => value),
   ])

@@ -1,19 +1,18 @@
-import { buildApp, parseTrustProxy } from './app.ts'
-import { closePool } from './db.ts'
+import { buildApp } from './app.ts'
+import { closePool, createPool } from './db.ts'
 import { createShutdown } from './shutdown.ts'
-import { assertStartupConfig, listenOptions } from './startup.ts'
+import { loadConfig } from './startup.ts'
 
-assertStartupConfig()
-const { host, port } = listenOptions()
-
-const app = buildApp()
-if (parseTrustProxy(process.env.TRUST_PROXY) === false) {
+const config = loadConfig()
+const pool = createPool(config)
+const app = buildApp({ config, pool })
+if (config.trustProxy === false) {
   app.log.warn('TRUST_PROXY is unset; behind a proxy every client shares the proxy IP for per-IP limits.')
 }
 
 const shutdown = createShutdown({
   app,
-  closePool,
+  closePool: () => closePool(pool),
   setExitCode: (code) => {
     process.exitCode = code
   },
@@ -28,4 +27,4 @@ process.once('SIGINT', () => {
   void shutdown('SIGINT')
 })
 
-await app.listen({ host, port })
+await app.listen({ host: config.host, port: config.port })

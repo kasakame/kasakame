@@ -12,13 +12,14 @@ import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSetting
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: FastifyInstance): void {
+  const { pool } = app
   app.get<{ Querystring: { address: unknown } }>('/profiles', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const { address } = request.query
     if (typeof address !== 'string' || !algosdk.isValidAddress(address)) {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
       return
     }
-    const profile = await getPublicProfile(address)
+    const profile = await getPublicProfile(address, pool)
     if (profile === null) {
       await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
       return
@@ -33,7 +34,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
       onRequest: ownerGuards(),
     },
     async (request, reply) => {
-      const profile = await getProfile(authenticatedAddress(request))
+      const profile = await getProfile(authenticatedAddress(request), pool)
       if (profile === null) {
         await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
         return
@@ -49,7 +50,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
     },
     async (request, reply) => {
       try {
-        await reply.send(await upsertProfile(authenticatedAddress(request), request.body))
+        await reply.send(await upsertProfile(authenticatedAddress(request), request.body, pool))
       } catch (error) {
         rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid profile' })
@@ -63,7 +64,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
       onRequest: ownerGuards(),
     },
     async (request) => {
-      return getSettings(authenticatedAddress(request))
+      return getSettings(authenticatedAddress(request), pool)
     },
   )
 
@@ -74,7 +75,7 @@ function registerProfileRoutes(app: FastifyInstance): void {
     },
     async (request, reply) => {
       try {
-        await reply.send(await upsertSettings(authenticatedAddress(request), request.body))
+        await reply.send(await upsertSettings(authenticatedAddress(request), request.body, pool))
       } catch (error) {
         rethrowUnlessValidation(error)
         await reply.code(HTTP_BAD_REQUEST).send({ error: 'invalid settings' })

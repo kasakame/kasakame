@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { coverBytes, keypair, resetUploadState, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, resetUploadState, testApp, testPool, token } from '../test-fixtures.ts'
 import { blockAddress } from './abuse.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
@@ -15,12 +13,10 @@ function pinOk(cid: string): void {
 describe('POST /uploads', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
     await resetUploadState()
   })
 
   it('pins an image and returns the CID', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { url: unknown; init: { method?: unknown; headers?: unknown; body?: unknown; signal?: unknown } }[] = []
     vi.stubGlobal(
       'fetch',
@@ -29,7 +25,7 @@ describe('POST /uploads', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmTestCid' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -51,7 +47,6 @@ describe('POST /uploads', () => {
   })
 
   it('pins under the given filename, sanitized', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const names: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -63,7 +58,7 @@ describe('POST /uploads', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmTestCid' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' }
 
     await app.inject({ method: 'POST', url: '/uploads?filename=Kyogre.png', headers, payload: PNG_BYTES })
@@ -76,13 +71,12 @@ describe('POST /uploads', () => {
   })
 
   it('rejects both upload routes for a blocked address', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await blockAddress(address, 'spam campaign')
+    await blockAddress(address, 'spam campaign', testPool())
 
     const image = await app.inject({
       method: 'POST',
@@ -105,7 +99,7 @@ describe('POST /uploads', () => {
   it('rejects unauthenticated uploads', async () => {
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({ method: 'POST', url: '/uploads', headers: { 'content-type': 'image/png' }, payload: PNG_BYTES })
 
@@ -114,7 +108,7 @@ describe('POST /uploads', () => {
   })
 
   it('rejects non-image bodies', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -129,7 +123,7 @@ describe('POST /uploads', () => {
   it('rejects an SVG cover before pinning', async () => {
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -144,9 +138,8 @@ describe('POST /uploads', () => {
   })
 
   it('returns 502 when Pinata rejects the pin', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) }))
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -159,13 +152,12 @@ describe('POST /uploads', () => {
   })
 
   it('returns 502 when Pinata returns no CID', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const fetchMock = vi
       .fn<() => Promise<unknown>>()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({}) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: '' }) })
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' }
 
     const missing = await app.inject({ method: 'POST', url: '/uploads', headers, payload: PNG_BYTES })
@@ -176,9 +168,8 @@ describe('POST /uploads', () => {
   })
 
   it('returns 502 when the Pinata request fails', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -191,10 +182,10 @@ describe('POST /uploads', () => {
   })
 
   it('returns 429 when the address daily budget is spent', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
 
@@ -211,10 +202,10 @@ describe('POST /uploads', () => {
   })
 
   it('rejects an exhausted wallet before decoding the image', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
 
@@ -230,10 +221,10 @@ describe('POST /uploads', () => {
   })
 
   it('returns 429 when the processed cover no longer fits', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, DAILY_UPLOAD_BYTES - 1)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES - 1, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
 
@@ -249,12 +240,11 @@ describe('POST /uploads', () => {
   })
 
   it('marks the address for the alert above the daily threshold', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk('QmTestCid')
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, ALERT_UPLOAD_BYTES - 1)
+    await reserveUpload(address, ALERT_UPLOAD_BYTES - 1, testPool())
 
     const response = await app.inject({
       method: 'POST',
@@ -264,7 +254,7 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    const { rows } = await pool().query<{ alerted: boolean }>(
+    const { rows } = await testPool().query<{ alerted: boolean }>(
       "SELECT alerted FROM upload_quotas WHERE address = $1 AND day = (now() AT TIME ZONE 'UTC')::date",
       [address],
     )
@@ -272,7 +262,7 @@ describe('POST /uploads', () => {
   })
 
   it('answers CORS preflights', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const preflight = await app.inject({ method: 'OPTIONS', url: '/uploads' })
     expect(preflight.statusCode).toBe(204)
@@ -280,36 +270,5 @@ describe('POST /uploads', () => {
 
     const health = await app.inject({ method: 'GET', url: '/health' })
     expect(health.headers['access-control-allow-origin']).toBe('*')
-  })
-
-  it('returns 500 without PINATA_JWT', async () => {
-    vi.stubEnv('PINATA_JWT', '')
-    pinOk('QmTestCid')
-    const app = buildApp()
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
-      payload: PNG_BYTES,
-    })
-
-    expect(response.statusCode).toBe(500)
-  })
-
-  it('rejects the placeholder PINATA_JWT', async () => {
-    vi.stubEnv('PINATA_JWT', 'change-me')
-    pinOk('QmTestCid')
-    const app = buildApp()
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
-      payload: PNG_BYTES,
-    })
-
-    expect(response.statusCode).toBe(500)
-    expect(response.json()).toStrictEqual({ error: 'upload failed' })
   })
 })

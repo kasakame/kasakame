@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { CID_V0, keypair, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, testApp, testPool, token } from '../test-fixtures.ts'
 
 const AVATAR = CID_V0
 const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
@@ -9,13 +7,13 @@ const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFK
 describe('profiles', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    await pool().query('DELETE FROM profiles')
-    await pool().query('DELETE FROM settings')
-    await pool().query('DELETE FROM auth_nonces')
+    await testPool().query('DELETE FROM profiles')
+    await testPool().query('DELETE FROM settings')
+    await testPool().query('DELETE FROM auth_nonces')
   })
 
   it('returns null fields for a fresh address with 404', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const missing = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
     const noAddress = await app.inject({ method: 'GET', url: '/profiles' })
@@ -27,7 +25,7 @@ describe('profiles', () => {
   })
 
   it('allows PUT in the profile and settings preflight', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const profiles = await app.inject({ method: 'OPTIONS', url: '/profiles' })
     const settings = await app.inject({ method: 'OPTIONS', url: '/settings' })
@@ -39,7 +37,7 @@ describe('profiles', () => {
   })
 
   it('creates and reads a profile', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
 
@@ -63,7 +61,7 @@ describe('profiles', () => {
   })
 
   it('partially updates and clears fields', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -75,7 +73,7 @@ describe('profiles', () => {
   })
 
   it('normalizes empty profile fields to null', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -94,7 +92,7 @@ describe('profiles', () => {
 
     expect(cleared.statusCode).toBe(200)
     expect(cleared.json()).toMatchObject({ display_name: null, bio: null, avatar_cid: null, email: null })
-    const { rows } = await pool().query<{
+    const { rows } = await testPool().query<{
       display_name: string | null
       bio: string | null
       avatar_cid: string | null
@@ -104,7 +102,7 @@ describe('profiles', () => {
   })
 
   it('keeps standard multiline text in bio', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
     const bio = 'First line\nSecond line\r\nThird line'
@@ -116,7 +114,7 @@ describe('profiles', () => {
   })
 
   it('rejects NUL and control characters in every profile text field', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -136,7 +134,7 @@ describe('profiles', () => {
   })
 
   it('rejects empty and malformed profiles', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -170,10 +168,10 @@ describe('profiles', () => {
   })
 
   it('returns 500 when the profile write fails', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
-    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+    const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
 
     const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Kyogre' } })
     failure.mockRestore()
@@ -183,7 +181,7 @@ describe('profiles', () => {
   })
 
   it('rejects unauthenticated writes', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const put = await app.inject({ method: 'PUT', url: '/profiles', payload: { display_name: 'Ghost' } })
     const settings = await app.inject({ method: 'PUT', url: '/settings', payload: { theme: 'dark' } })
@@ -195,7 +193,7 @@ describe('profiles', () => {
   })
 
   it('returns 404 for a missing owner profile', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
     const response = await app.inject({
@@ -211,13 +209,13 @@ describe('profiles', () => {
 describe('settings', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    await pool().query('DELETE FROM profiles')
-    await pool().query('DELETE FROM settings')
-    await pool().query('DELETE FROM auth_nonces')
+    await testPool().query('DELETE FROM profiles')
+    await testPool().query('DELETE FROM settings')
+    await testPool().query('DELETE FROM auth_nonces')
   })
 
   it('serves defaults before anything is saved', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
     const response = await app.inject({
@@ -233,7 +231,7 @@ describe('settings', () => {
   it('rate-limits each authenticated profile and settings route', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
-      const app = buildApp()
+      const app = testApp()
       const { address, sk } = keypair()
       const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -264,7 +262,7 @@ describe('settings', () => {
   })
 
   it('rate-limits unauthenticated profile writes by IP', async () => {
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: 'Bearer bogus' }
 
     for (let index = 0; index < 60; index++) {
@@ -274,7 +272,7 @@ describe('settings', () => {
   })
 
   it('rate-limits and validates public profile reads', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     expect((await app.inject({ method: 'GET', url: '/profiles?address=not-an-address' })).statusCode).toBe(400)
     for (let index = 0; index < 29; index++) {
@@ -284,7 +282,7 @@ describe('settings', () => {
   })
 
   it('shares the IPv6 /64 bucket for public profile reads', async () => {
-    const app = buildApp()
+    const app = testApp()
     const url = `/profiles?address=${VALID_ADDRESS}`
 
     for (let index = 0; index < 30; index++) {
@@ -296,7 +294,7 @@ describe('settings', () => {
   })
 
   it('saves and reads settings', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -309,7 +307,7 @@ describe('settings', () => {
   })
 
   it('saves notify_failed and every theme', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -321,7 +319,7 @@ describe('settings', () => {
   })
 
   it('rejects empty and malformed settings', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -344,10 +342,10 @@ describe('settings', () => {
   })
 
   it('returns 500 when the settings write fails', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
-    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
+    const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
 
     const response = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { theme: 'dark' } })
     failure.mockRestore()
