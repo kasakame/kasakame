@@ -21,7 +21,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. All per-IP limits group IPv6 clients by `/64`. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 | `POST /auth/challenge` | Public | 30 req/min | Issue single-use sign-in nonce |
 | `POST /auth/verify` | Public | 30 req/min | Verify ARC-60 `signData` proof; issue JWT |
 | `POST /auth/verify-txn` | Public | 30 req/min | Verify an unbroadcastable zero self-payment fallback; issue JWT |
-| `GET /me` | JWT | — | Return authenticated address |
+| `GET /me` | JWT | 30/min per wallet + 60/min per IP | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
 | `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns |
 | `GET /profiles/me`, `PUT /profiles` | JWT | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes private email) |

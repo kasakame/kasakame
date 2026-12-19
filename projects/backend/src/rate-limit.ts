@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import ipaddr from 'ipaddr.js'
 import { authenticatedAddress, HTTP_TOO_MANY_REQUESTS } from './http.ts'
 
 interface RouteRateLimit {
@@ -7,9 +8,10 @@ interface RouteRateLimit {
 }
 
 const MAX_TRACKED_KEYS = 10_000
-const IPV6_HEXTETS = 8
 const IPV6_PREFIX_HEXTETS = 4
 const HEXTET_HEX_DIGITS = 4
+const HEX_RADIX = 16
+const MS_PER_SECOND = 1_000
 const UPLOAD_RATE_MESSAGE = 'Too many uploads. Wait a minute and try again.'
 const ROUTE_RATE_MESSAGE = 'Too many requests. Wait a minute and try again.'
 
@@ -41,32 +43,69 @@ function uploadIpRateLimit(): RouteRateLimit {
 }
 
 /**
- * Build the per-IP limit applied before profile auth.
+ * Build the per-IP limit applied before owner-route auth.
  *
- * @returns The profile IP rate-limit options.
+ * @returns The owner-route IP rate-limit options.
  */
-function profileIpRateLimit(): RouteRateLimit {
+function ownerIpRateLimit(): RouteRateLimit {
   return { max: 60, timeWindow: 60_000 }
 }
 
 /**
- * Collapse an address to its rate-limit key; IPv6 uses the /64 prefix.
+ * Collapse an address to its rate-limit key; IPv6 uses the /64 prefix and mapped IPv4 is unwrapped.
  *
  * @param ip Client address.
  * @returns The rate-limit key.
  */
 function ipKey(ip: string): string {
-  if (!ip.includes(':')) return ip
-  if (ip.startsWith('::ffff:') && ip.includes('.')) return ip.slice('::ffff:'.length)
-  const [head = '', tail] = ip.split('::')
-  const headParts = head === '' ? [] : head.split(':')
-  const tailParts = tail === undefined || tail === '' ? [] : tail.split(':')
-  const missing = Math.max(0, IPV6_HEXTETS - headParts.length - tailParts.length)
-  const parts = [...headParts, ...Array.from({ length: missing }, () => '0'), ...tailParts]
-  return parts
-    .slice(0, IPV6_PREFIX_HEXTETS)
-    .map((part) => part.padStart(HEXTET_HEX_DIGITS, '0').toLowerCase())
-    .join(':')
+  const trimmed = ip.trim()
+  let candidate = trimmed
+  // ipaddr.js rejects standard [IPv6]:port and IPv4:port forms, so strip those before parsing.
+  if (trimmed.startsWith('[')) {
+    const closing = trimmed.indexOf(']')
+    if (closing === -1) return trimmed
+    const suffix = trimmed.slice(closing + 1)
+    if (suffix !== '' && !/^:\d+$/u.test(suffix)) return trimmed
+    candidate = trimmed.slice(1, closing)
+  } else if (!ipaddr.isValid(trimmed)) {
+    const colon = trimmed.lastIndexOf(':')
+    if (colon !== -1) {
+      const host = trimmed.slice(0, colon)
+      if (!host.includes(':') && ipaddr.isValid(host) && /^\d+$/u.test(trimmed.slice(colon + 1))) candidate = host
+    }
+  }
+  if (!ipaddr.isValid(candidate)) return trimmed
+  const parsed = ipaddr.process(candidate)
+  if ('parts' in parsed) {
+    return parsed.parts
+      .slice(0, IPV6_PREFIX_HEXTETS)
+      .map((part) => part.toString(HEX_RADIX).padStart(HEXTET_HEX_DIGITS, '0'))
+      .join(':')
+  }
+  return parsed.toString()
+}
+
+/**
+ * Attach standard rate-limit headers, including Retry-After when the request is limited.
+ *
+ * @param reply Fastify reply.
+ * @param options Limit values.
+ * @param remaining Requests left in the current window.
+ * @param resetAfterMs Milliseconds until the window resets.
+ * @param limited Whether this request exceeded the limit.
+ */
+function setRateLimitHeaders(
+  reply: FastifyReply,
+  options: RouteRateLimit,
+  remaining: number,
+  resetAfterMs: number,
+  limited: boolean,
+): void {
+  const resetSeconds = String(Math.ceil(resetAfterMs / MS_PER_SECOND))
+  reply.header('x-ratelimit-limit', String(options.max))
+  reply.header('x-ratelimit-remaining', String(remaining))
+  reply.header('x-ratelimit-reset', resetSeconds)
+  if (limited) reply.header('retry-after', resetSeconds)
 }
 
 // @fastify/rate-limit enforces one limiter per request, so the IP + wallet pair needs a second in-memory window.
@@ -91,20 +130,26 @@ function createKeyRateLimitHook(
     const key = keyFor(request)
     const window = windows.get(key)
     if (window === undefined || now >= window.resetAt) {
-      if (windows.size >= maxTracked) {
+      if (window === undefined && windows.size >= maxTracked) {
         // shortcut: a host cycling more than 10k live IPv6 /64s resets the oldest bucket; the global daily cap bounds the damage.
         const oldest = windows.keys().next().value
         /* v8 ignore next - the map is non-empty when size reaches maxTracked. */
         if (oldest !== undefined) windows.delete(oldest)
+      } else if (window !== undefined) {
+        windows.delete(key)
       }
-      windows.set(key, { count: 1, resetAt: now + options.timeWindow })
+      const resetAt = now + options.timeWindow
+      windows.set(key, { count: 1, resetAt })
+      setRateLimitHeaders(reply, options, options.max - 1, resetAt - now, false)
       return
     }
     if (window.count >= options.max) {
-      await reply.code(HTTP_TOO_MANY_REQUESTS).send({ statusCode: HTTP_TOO_MANY_REQUESTS, error: 'Too Many Requests', message })
+      setRateLimitHeaders(reply, options, 0, window.resetAt - now, true)
+      await reply.code(HTTP_TOO_MANY_REQUESTS).send({ error: message })
       return
     }
     window.count += 1
+    setRateLimitHeaders(reply, options, options.max - window.count, window.resetAt - now, false)
   }
 }
 
@@ -142,7 +187,7 @@ export {
   createIpRateLimitHook,
   createWalletRateLimitHook,
   ipKey,
-  profileIpRateLimit,
+  ownerIpRateLimit,
   ROUTE_RATE_MESSAGE,
   routeRateLimit,
   UPLOAD_RATE_MESSAGE,

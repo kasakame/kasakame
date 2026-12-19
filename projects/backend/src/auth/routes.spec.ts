@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.ts'
 import { pool } from '../db.ts'
-import { arc60Sign, keypair, loginPaymentBlob, siwaData } from '../test-fixtures.ts'
+import { arc60Sign, keypair, loginPaymentBlob, siwaData, token } from '../test-fixtures.ts'
 
 describe('auth routes', () => {
   afterEach(() => {
@@ -19,6 +19,9 @@ describe('auth routes', () => {
 
     const blocked = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
     expect(blocked.statusCode).toBe(429)
+    expect(blocked.headers['retry-after']).toMatch(/^\d+$/u)
+    expect(blocked.headers['x-ratelimit-limit']).toBe('30')
+    expect(blocked.json<{ error: string }>().error).toContain('Rate limit exceeded')
   })
 
   it('shares the IPv6 /64 bucket for challenge creation', async () => {
@@ -216,6 +219,42 @@ describe('auth routes', () => {
     expect(verifyTxn.statusCode).toBe(400)
     expect(verifyTxn.json()).toStrictEqual({ error: 'challenge verification failed' })
     expect(info).toHaveBeenCalledWith({ reason: 'invalid or expired challenge' }, 'challenge verification failed')
+  })
+
+  it('rate-limits /me per wallet', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'GET', url: '/me', headers })).statusCode).toBe(200)
+    }
+    const limited = await app.inject({ method: 'GET', url: '/me', headers })
+    expect(limited.statusCode).toBe(429)
+    expect(limited.json()).toStrictEqual({ error: 'Too many requests. Wait a minute and try again.' })
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
+
+    const other = keypair()
+    const otherHeaders = { authorization: `Bearer ${await token(app, other.address, other.sk)}` }
+    expect((await app.inject({ method: 'GET', url: '/me', headers: otherHeaders })).statusCode).toBe(200)
+  })
+
+  it('rate-limits /me per IP across wallets', async () => {
+    const app = buildApp()
+    for (const wallet of [keypair(), keypair()]) {
+      const headers = { authorization: `Bearer ${await token(app, wallet.address, wallet.sk)}` }
+      for (let index = 0; index < 30; index++) {
+        expect((await app.inject({ method: 'GET', url: '/me', headers })).statusCode).toBe(200)
+      }
+    }
+
+    const third = keypair()
+    const headers = { authorization: `Bearer ${await token(app, third.address, third.sk)}` }
+    const limited = await app.inject({ method: 'GET', url: '/me', headers })
+    expect(limited.statusCode).toBe(429)
+    expect(limited.json()).toStrictEqual({ error: 'Too many requests. Wait a minute and try again.' })
+    expect(limited.headers['x-ratelimit-limit']).toBe('60')
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
   })
 
   it('returns 500 when nonce consumption fails', async () => {

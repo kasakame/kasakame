@@ -124,5 +124,8 @@ describe('error handling and health', () => {
 
     expect(response.headers['x-content-type-options']).toBe('nosniff')
     expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.headers['access-control-expose-headers']).toBe(
+      'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset',
+    )
   })
 })

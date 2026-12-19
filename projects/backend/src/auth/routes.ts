@@ -5,7 +5,7 @@ import { HTTP_BAD_REQUEST } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 import { isRecord } from '../record.ts'
 import { createChallenge } from './challenge.ts'
-import { authenticate } from './token.ts'
+import { ownerGuards } from './guards.ts'
 import { verifyChallenge, verifyTransactionChallenge } from './verify.ts'
 
 /**
@@ -69,7 +69,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
     },
   )
 
-  app.get('/me', { preHandler: authenticate }, (request) => {
+  app.get('/me', { onRequest: ownerGuards() }, (request) => {
     return { address: request.address }
   })
 }

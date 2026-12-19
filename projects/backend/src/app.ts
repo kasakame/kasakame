@@ -64,6 +64,7 @@ export function buildApp(): FastifyInstance {
     reply.header('access-control-allow-origin', '*')
     reply.header('access-control-allow-methods', 'GET, POST, PUT, OPTIONS')
     reply.header('access-control-allow-headers', 'authorization, content-type')
+    reply.header('access-control-expose-headers', 'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset')
     reply.header('cache-control', 'no-store')
     reply.header('x-content-type-options', 'nosniff')
     return payload
