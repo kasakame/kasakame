@@ -46,6 +46,6 @@ describe('moderation', () => {
 
     expect(listed.statusCode).toBe(200)
     expect(listed.json()).toStrictEqual({ addresses: [first, second].sort() })
-    expect(listed.headers['cache-control']).toBe('no-store')
+    expect(listed.headers['cache-control']).toBe('public, max-age=30')
   })
 })

@@ -1,3 +1,5 @@
+import cors from '@fastify/cors'
+import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
@@ -6,7 +8,7 @@ import type { IncomingHttpHeaders } from 'node:http'
 import type { Pool } from 'pg'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { closePool } from './db.ts'
-import { HTTP_INTERNAL_SERVER_ERROR, HTTP_NO_CONTENT, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
+import { HTTP_INTERNAL_SERVER_ERROR, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
@@ -15,6 +17,10 @@ import { registerUploadRoutes } from './uploads/routes.ts'
 
 const REQUEST_ID_HEADER = 'x-request-id'
 const REQUEST_ID_PATTERN = /^[\w.:-]{1,128}$/u
+const CORS_MAX_AGE_SECONDS = 600
+const CORS_METHODS = ['GET', 'POST', 'PUT', 'OPTIONS']
+const CORS_ALLOWED_HEADERS = ['authorization', 'content-type', 'x-request-id']
+const CORS_EXPOSED_HEADERS = ['retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'x-request-id']
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -79,6 +85,28 @@ export function buildApp({ config, pool }: AppOptions): FastifyInstance {
     reply.code(HTTP_INTERNAL_SERVER_ERROR).send({ error: 'internal server error' })
   })
 
+  const frontendOrigin = new URL(config.appUri).origin
+
+  app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        'default-src': ["'none'"],
+        'frame-ancestors': ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'no-referrer' },
+  })
+  app.register(cors, {
+    origin: [frontendOrigin],
+    methods: CORS_METHODS,
+    allowedHeaders: CORS_ALLOWED_HEADERS,
+    exposedHeaders: CORS_EXPOSED_HEADERS,
+    maxAge: CORS_MAX_AGE_SECONDS,
+    cacheControl: CORS_MAX_AGE_SECONDS,
+  })
+
   const readiness = async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       await pool.query('SELECT 1')
@@ -104,20 +132,12 @@ export function buildApp({ config, pool }: AppOptions): FastifyInstance {
     scope.get('/health', { onRequest: healthLimit }, readiness)
   })
 
-  // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('x-request-id', request.id)
-    reply.header('access-control-allow-origin', '*')
-    reply.header('access-control-allow-methods', 'GET, POST, PUT, OPTIONS')
-    reply.header('access-control-allow-headers', 'authorization, content-type, x-request-id')
-    reply.header('access-control-expose-headers', 'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id')
-    reply.header('cache-control', 'no-store')
-    reply.header('x-content-type-options', 'nosniff')
+    if (reply.getHeader('cache-control') === undefined) {
+      reply.header('cache-control', 'no-store')
+    }
     return payload
-  })
-
-  app.options('/*', (_request, reply) => {
-    reply.code(HTTP_NO_CONTENT).send()
   })
 
   return app

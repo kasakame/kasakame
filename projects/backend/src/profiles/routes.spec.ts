@@ -26,9 +26,10 @@ describe('profiles', () => {
 
   it('allows PUT in the profile and settings preflight', async () => {
     const app = testApp()
+    const headers = { origin: 'http://localhost:5173', 'access-control-request-method': 'PUT' }
 
-    const profiles = await app.inject({ method: 'OPTIONS', url: '/profiles' })
-    const settings = await app.inject({ method: 'OPTIONS', url: '/settings' })
+    const profiles = await app.inject({ method: 'OPTIONS', url: '/profiles', headers })
+    const settings = await app.inject({ method: 'OPTIONS', url: '/settings', headers })
 
     expect(profiles.statusCode).toBe(204)
     expect(settings.statusCode).toBe(204)

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
-import { testApp, testConfig, testPool } from './test-fixtures.ts'
+import { keypair, testApp, testConfig, testPool, token } from './test-fixtures.ts'
 
 describe('buildApp trustProxy', () => {
   it('uses the forwarded client IP from a trusted proxy', async () => {
@@ -122,11 +122,79 @@ describe('error handling and health', () => {
     const response = await app.inject({ method: 'GET', url: '/health' })
 
     expect(response.headers['x-content-type-options']).toBe('nosniff')
+    expect(response.headers['referrer-policy']).toBe('no-referrer')
+    expect(response.headers['content-security-policy']).toBe("default-src 'none';frame-ancestors 'none'")
+    expect(response.headers['cross-origin-resource-policy']).toBe('cross-origin')
     expect(response.headers['cache-control']).toBe('no-store')
-    expect(response.headers['access-control-allow-headers']).toBe('authorization, content-type, x-request-id')
-    expect(response.headers['access-control-expose-headers']).toBe(
+  })
+
+  it('allows only the configured frontend origin and varies by Origin', async () => {
+    const app = testApp()
+
+    const allowed = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { origin: 'http://localhost:5173' },
+    })
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { origin: 'https://evil.example' },
+    })
+
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+    expect(String(allowed.headers.vary)).toContain('Origin')
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined()
+    expect(String(denied.headers.vary)).toContain('Origin')
+  })
+
+  it('normalizes APP_URI to its origin for CORS', async () => {
+    const app = testApp({ appUri: 'http://localhost:5173/' })
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { origin: 'http://localhost:5173' },
+    })
+
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+  })
+
+  it('caches preflight responses for the allowed origin', async () => {
+    const app = testApp()
+
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/uploads',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'authorization, content-type, x-request-id',
+      },
+    })
+
+    expect(preflight.statusCode).toBe(204)
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+    expect(preflight.headers['access-control-allow-methods']).toBe('GET, POST, PUT, OPTIONS')
+    expect(preflight.headers['access-control-allow-headers']).toBe('authorization, content-type, x-request-id')
+    expect(preflight.headers['access-control-expose-headers']).toBe(
       'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id',
     )
+    expect(preflight.headers['access-control-max-age']).toBe('600')
+    expect(preflight.headers['cache-control']).toBe('max-age=600')
+    expect(String(preflight.headers.vary)).toContain('Origin')
+  })
+
+  it('keeps auth and authenticated responses uncached', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const auth = await token(app, address, sk)
+
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${auth}` } })
+    const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+
+    expect(me.headers['cache-control']).toBe('no-store')
+    expect(challenge.headers['cache-control']).toBe('no-store')
   })
 })
 
