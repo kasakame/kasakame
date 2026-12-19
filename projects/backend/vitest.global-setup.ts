@@ -25,9 +25,6 @@ export async function setup(): Promise<void> {
   if (!appUrl) {
     throw new Error('DATABASE_URL is not set (copy .env.template to .env)')
   }
-  // Pin the SIWA domain binding: tests assert against these values, never the developer's deployment config.
-  process.env.APP_DOMAIN = 'localhost'
-  process.env.APP_URI = 'http://localhost:5173'
   const admin = new Client({ connectionString: withDatabase(appUrl, 'postgres') })
   await admin.connect()
   try {
@@ -40,7 +37,6 @@ export async function setup(): Promise<void> {
   const testUrl = withDatabase(appUrl, 'kasakame_test')
   // eslint-disable-next-line require-atomic-updates -- global setup runs once before any test worker.
   process.env.DATABASE_URL = testUrl
-  process.env.SESSION_SECRET ??= 'test-secret-0123456789abcdef0123456789'
   const { runner } = await import('node-pg-migrate')
   await runner({
     databaseUrl: testUrl,
@@ -50,12 +46,4 @@ export async function setup(): Promise<void> {
     migrationsTable: 'pgmigrations',
     verbose: false,
   })
-}
-
-/**
- * Close the shared pool so the worker does not hang.
- */
-export async function teardown(): Promise<void> {
-  const { pool } = await import('./src/db.ts')
-  await pool().end()
 }

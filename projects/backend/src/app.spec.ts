@@ -1,37 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp, parseTrustProxy } from './app.ts'
-import { pool } from './db.ts'
-
-describe('parseTrustProxy', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
-  })
-
-  it('defaults to off', () => {
-    expect(parseTrustProxy(undefined)).toBe(false)
-    expect(parseTrustProxy('  ')).toBe(false)
-    expect(parseTrustProxy(' , ')).toBe(false)
-  })
-
-  it('rejects a hop count', () => {
-    expect(() => parseTrustProxy('1')).toThrow(/proxy addresses/u)
-    expect(() => parseTrustProxy('0')).toThrow(/proxy addresses/u)
-  })
-
-  it('parses a proxy list', () => {
-    expect(parseTrustProxy('127.0.0.1, 10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
-    expect(parseTrustProxy('127.0.0.1,,10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
-  })
-})
+import { buildApp, requestIdFrom } from './app.ts'
+import { closePool, createPool } from './db.ts'
+import { testApp, testConfig, testPool } from './test-fixtures.ts'
 
 describe('buildApp trustProxy', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
-  })
-
   it('uses the forwarded client IP from a trusted proxy', async () => {
-    vi.stubEnv('TRUST_PROXY', '127.0.0.1')
-    const app = buildApp()
+    const app = testApp({ trustProxy: ['127.0.0.1'] })
     app.get('/ip', (request) => ({ ip: request.ip }))
 
     const response = await app.inject({
@@ -45,8 +19,7 @@ describe('buildApp trustProxy', () => {
   })
 
   it('ignores a forwarded IP from an untrusted peer', async () => {
-    vi.stubEnv('TRUST_PROXY', '10.0.0.1')
-    const app = buildApp()
+    const app = testApp({ trustProxy: ['10.0.0.1'] })
     app.get('/ip', (request) => ({ ip: request.ip }))
 
     const response = await app.inject({
@@ -66,7 +39,7 @@ describe('error handling and health', () => {
   })
 
   it('returns a generic 500 and logs unexpected failures', async () => {
-    const app = buildApp()
+    const app = testApp()
     const logged = vi.spyOn(app.log, 'error')
     app.get('/boom', () => {
       throw new Error('database password leaked')
@@ -80,7 +53,7 @@ describe('error handling and health', () => {
   })
 
   it('returns a generic 500 for errors that already carry a server status', async () => {
-    const app = buildApp()
+    const app = testApp()
     app.get('/boom500', () => {
       throw Object.assign(new Error('upstream exploded'), { statusCode: 500 })
     })
@@ -92,7 +65,7 @@ describe('error handling and health', () => {
   })
 
   it('keeps Fastify client errors', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -106,8 +79,8 @@ describe('error handling and health', () => {
   })
 
   it('checks database readiness on readiness routes', async () => {
-    const app = buildApp()
-    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('down'))
+    const app = testApp()
+    const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('down'))
 
     const unavailable = await app.inject({ method: 'GET', url: '/health/ready' })
     failure.mockRestore()
@@ -119,8 +92,8 @@ describe('error handling and health', () => {
   })
 
   it('answers liveness without querying the database', async () => {
-    const app = buildApp()
-    const query = vi.spyOn(pool(), 'query')
+    const app = testApp()
+    const query = vi.spyOn(testPool(), 'query')
 
     const response = await app.inject({ method: 'GET', url: '/health/live' })
 
@@ -130,7 +103,7 @@ describe('error handling and health', () => {
   })
 
   it('rate-limits DB-backed readiness probes per IP', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     for (let index = 0; index < 30; index++) {
       const url = index % 2 === 0 ? '/health/ready' : '/health'
@@ -144,14 +117,61 @@ describe('error handling and health', () => {
   })
 
   it('sets security headers on API responses', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({ method: 'GET', url: '/health' })
 
     expect(response.headers['x-content-type-options']).toBe('nosniff')
     expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.headers['access-control-allow-headers']).toBe('authorization, content-type, x-request-id')
     expect(response.headers['access-control-expose-headers']).toBe(
-      'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset',
+      'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id',
     )
+  })
+})
+
+describe('logging, request IDs, and pool lifecycle', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('configures the logger level from config', () => {
+    const app = buildApp({ config: testConfig({ logLevel: 'debug' }), pool: testPool() })
+
+    expect(app.log.level).toBe('debug')
+  })
+
+  it('accepts a safe incoming request ID and generates UUIDs otherwise', async () => {
+    const app = testApp()
+    app.get('/request-id', (request) => ({ id: request.id }))
+
+    const supplied = await app.inject({ method: 'GET', url: '/request-id', headers: { 'x-request-id': 'edge-42' } })
+    expect(supplied.json()).toStrictEqual({ id: 'edge-42' })
+    expect(supplied.headers['x-request-id']).toBe('edge-42')
+
+    expect(requestIdFrom({ 'x-request-id': ['edge-1', 'edge-2'] })).toBe('edge-1')
+
+    for (const headers of [{}, { 'x-request-id': 'bad id' }, { 'x-request-id': '' }]) {
+      const generated = await app.inject({ method: 'GET', url: '/request-id', headers })
+      const { id } = generated.json<{ id: string }>()
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
+      expect(generated.headers['x-request-id']).toBe(id)
+    }
+  })
+
+  it('logs idle pool errors through Pino and drains the pool on close', async () => {
+    const pool = createPool({ databaseUrl: testConfig().databaseUrl, dbPoolMax: 1 })
+    const app = buildApp({ config: testConfig(), pool })
+    const logged = vi.spyOn(app.log, 'error')
+    const end = vi.spyOn(pool, 'end')
+    const error = new Error('idle client dropped')
+
+    pool.emit('error', error)
+
+    expect(logged).toHaveBeenCalledWith({ err: error }, 'postgres pool error')
+    await app.close()
+    expect(end).toHaveBeenCalledTimes(1)
+    expect(pool.listenerCount('error')).toBe(0)
+    await closePool(pool)
   })
 })

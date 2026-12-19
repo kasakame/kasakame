@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { CID_V0, coverBytes, resetUploadState, token } from '../test-fixtures.ts'
+import { CID_V0, coverBytes, resetUploadState, testApp, token } from '../test-fixtures.ts'
 
 const PNG_BYTES = await coverBytes()
 const COVER = `ipfs://${CID_V0}`
@@ -16,14 +15,12 @@ function imageHeaders(auth: string): { authorization: string; 'content-type': st
 describe('upload rate limit', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
     await resetUploadState()
   })
 
   it('limits one address to ten uploads per minute', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk()
-    const app = buildApp()
+    const app = testApp()
     const headers = imageHeaders(await token(app))
 
     for (let index = 0; index < 10; index++) {
@@ -39,9 +36,8 @@ describe('upload rate limit', () => {
   })
 
   it('shares one budget across both upload endpoints', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk()
-    const app = buildApp()
+    const app = testApp()
     const auth = await token(app)
     const headers = { authorization: `Bearer ${auth}` }
 
@@ -69,9 +65,8 @@ describe('upload rate limit', () => {
   })
 
   it('limits uploads per IP across wallets', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk()
-    const app = buildApp()
+    const app = testApp()
     const wallets = await Promise.all([token(app), token(app), token(app)])
     const payload = { name: 'Kyogre', description: 'A story' }
 
@@ -90,9 +85,8 @@ describe('upload rate limit', () => {
   })
 
   it('rejects an over-limit body before JSON parsing', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk()
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
     const payload = { name: 'Kyogre', description: 'A story' }
 
@@ -109,9 +103,8 @@ describe('upload rate limit', () => {
   })
 
   it('keeps separate budgets per address', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     pinOk()
-    const app = buildApp()
+    const app = testApp()
     const first = imageHeaders(await token(app))
 
     for (let index = 0; index < 10; index++) {

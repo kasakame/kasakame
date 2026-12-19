@@ -63,19 +63,19 @@ projects/frontend/src/
 
 ```text
 projects/backend/src/
-├── app.ts             Fastify composer and route registration
+├── app.ts             Fastify composer, DI, logging, and route registration
 ├── index.ts           Process entry
 ├── cid.ts             CIDv0/CIDv1 guard
-├── db.ts              Postgres pool and timeouts
+├── db.ts              Postgres pool creation and drain
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed request-validation error
 ├── http.ts            Shared HTTP helpers
-├── startup.ts         Startup configuration validation
+├── startup.ts         Typed startup configuration parsing and validation
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
-├── test-fixtures.ts   Shared auth test helpers
-├── auth/              challenge.ts, config.ts, ed25519.ts, guards.ts, routes.ts, token.ts, verify.ts
+├── test-fixtures.ts   Shared test app, config, and pool fixtures
+├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, token.ts, verify.ts
 ├── moderation/        routes.ts
 ├── profiles/          routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts

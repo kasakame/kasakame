@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
 import { isRecord } from '../record.ts'
-import { CID_V0, keypair, resetUploadState, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, resetUploadState, testApp, testPool, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const COVER = `ipfs://${CID_V0}`
@@ -10,12 +9,10 @@ const COVER = `ipfs://${CID_V0}`
 describe('POST /uploads/metadata', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
     await resetUploadState()
   })
 
   it('pins metadata and returns the CID', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { url: unknown; init: { body?: unknown } }[] = []
     vi.stubGlobal(
       'fetch',
@@ -24,7 +21,7 @@ describe('POST /uploads/metadata', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
     const auth = await token(app)
 
     const response = await app.inject({
@@ -47,7 +44,6 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('omits blank optional fields', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { body?: unknown }[] = []
     vi.stubGlobal(
       'fetch',
@@ -56,7 +52,7 @@ describe('POST /uploads/metadata', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -72,7 +68,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects unauthenticated bodies before JSON parsing', async () => {
-    const app = buildApp()
+    const app = testApp()
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
@@ -85,7 +81,7 @@ describe('POST /uploads/metadata', () => {
   it('rejects unauthenticated uploads', async () => {
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({ method: 'POST', url: '/uploads/metadata', payload: { name: 'Kyogre', image: COVER } })
 
@@ -94,7 +90,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects missing names and empty metadata', async () => {
-    const app = buildApp()
+    const app = testApp()
     const auth = await token(app)
     const headers = { authorization: `Bearer ${auth}` }
 
@@ -115,7 +111,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects oversized metadata fields', async () => {
-    const app = buildApp()
+    const app = testApp()
     const auth = await token(app)
     const headers = { authorization: `Bearer ${auth}` }
 
@@ -158,7 +154,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects non-ipfs image values', async () => {
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
     const images = [
       'https://example.com/x.png',
@@ -176,7 +172,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects unsafe ipfs image paths', async () => {
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
     const images = [
       'ipfs://',
@@ -196,7 +192,6 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('pins a trimmed safe ipfs image', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { body?: unknown }[] = []
     vi.stubGlobal(
       'fetch',
@@ -205,7 +200,7 @@ describe('POST /uploads/metadata', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -221,7 +216,6 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('pins text-only metadata with no image or a blank one', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { body?: unknown }[] = []
     vi.stubGlobal(
       'fetch',
@@ -230,7 +224,7 @@ describe('POST /uploads/metadata', () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
       }),
     )
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
 
     const descriptionOnly = await app.inject({
@@ -260,7 +254,7 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('rejects missing and null bodies', async () => {
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
 
     const missing = await app.inject({ method: 'POST', url: '/uploads/metadata', headers })
@@ -276,10 +270,10 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('returns 429 when the address daily budget is spent', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, DAILY_UPLOAD_BYTES)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
 
@@ -296,9 +290,8 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('returns 502 when Pinata rejects the pin with a generic body', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve('pinata denied the request') }))
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -312,9 +305,8 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('returns 502 when Pinata returns no CID', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) }))
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -327,7 +319,6 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('returns 502 when the Pinata response body is malformed or times out', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const fetchMock = vi
       .fn<() => Promise<unknown>>()
       .mockResolvedValueOnce({
@@ -341,7 +332,7 @@ describe('POST /uploads/metadata', () => {
         json: () => Promise.reject(Object.assign(new Error('body read timed out'), { name: 'TimeoutError' })),
       })
     vi.stubGlobal('fetch', fetchMock)
-    const app = buildApp()
+    const app = testApp()
     const headers = { authorization: `Bearer ${await token(app)}` }
 
     const malformed = await app.inject({
@@ -362,9 +353,8 @@ describe('POST /uploads/metadata', () => {
   })
 
   it('returns 502 when the Pinata request fails', async () => {
-    vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-    const app = buildApp()
+    const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
@@ -374,23 +364,5 @@ describe('POST /uploads/metadata', () => {
     })
 
     expect(response.statusCode).toBe(502)
-  })
-
-  it('returns 500 without PINATA_JWT', async () => {
-    vi.stubEnv('PINATA_JWT', '')
-    const pinOk = vi
-      .fn<() => Promise<unknown>>()
-      .mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
-    vi.stubGlobal('fetch', pinOk)
-    const app = buildApp()
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
-      payload: { name: 'Kyogre', image: COVER },
-    })
-
-    expect(response.statusCode).toBe(500)
   })
 })

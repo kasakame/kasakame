@@ -1,4 +1,3 @@
-import { requiredEnv } from '../env.ts'
 import { HTTP_NOT_FOUND } from '../http.ts'
 
 const PINATA_FILE_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS'
@@ -11,15 +10,6 @@ const MAX_UPSTREAM_ERROR_LENGTH = 200
 
 /** Pinning failed at the Pinata API (upstream fault) - maps to a 502. */
 export class PinningError extends Error {}
-
-/**
- * Read and validate the Pinata JWT.
- *
- * @returns The trimmed JWT.
- */
-export function pinataJwt(): string {
-  return requiredEnv('PINATA_JWT')
-}
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
 const CONTROL_CHARS = /[\0-\x1F\x7F]/gu
@@ -93,14 +83,15 @@ async function upstreamErrorSnippet(response: Response): Promise<string> {
  * @param init.headers Extra request headers.
  * @param init.body Request body.
  * @param allowNotFound Treat a missing CID as success.
+ * @param jwt Pinata JWT.
  * @returns The raw Pinata response.
  */
 async function pinataRequest(
   url: string,
   init: { method: string; headers?: Record<string, string>; body?: FormData | string },
   allowNotFound: boolean,
+  jwt: string,
 ): Promise<Response> {
-  const jwt = pinataJwt()
   try {
     const response = await fetch(url, {
       ...init,
@@ -125,10 +116,11 @@ async function pinataRequest(
  * @param url Pinata endpoint.
  * @param headers Extra request headers.
  * @param body Request body.
+ * @param jwt Pinata JWT.
  * @returns The IPFS CID of the pinned content.
  */
-async function pinRequest(url: string, headers: Record<string, string>, body: FormData | string): Promise<string> {
-  const response = await pinataRequest(url, { method: 'POST', headers, body }, false)
+async function pinRequest(url: string, headers: Record<string, string>, body: FormData | string, jwt: string): Promise<string> {
+  const response = await pinataRequest(url, { method: 'POST', headers, body }, false, jwt)
   try {
     return extractCid(await response.json())
   } catch (error) {
@@ -143,23 +135,25 @@ async function pinRequest(url: string, headers: Record<string, string>, body: Fo
  * @param bytes Image bytes.
  * @param contentType Image MIME type (for example `image/png`).
  * @param filename Display name for the pin (never touches disk).
+ * @param jwt Pinata JWT.
  * @returns The IPFS CID of the pinned file.
  */
-export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: string, filename: string): Promise<string> {
+export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: string, filename: string, jwt: string): Promise<string> {
   const form = new FormData()
   form.append('file', new Blob([bytes], { type: contentType }), filename)
   form.append('pinataMetadata', JSON.stringify({ name: filename }))
-  return pinRequest(PINATA_FILE_URL, {}, form)
+  return pinRequest(PINATA_FILE_URL, {}, form, jwt)
 }
 
 /**
  * Unpin a CID from Pinata; an unknown CID counts as already unpinned.
  *
  * @param cid IPFS CID to unpin.
+ * @param jwt Pinata JWT.
  * @returns Whether this run removed it or it was already gone.
  */
-export async function unpinCid(cid: string): Promise<UnpinOutcome> {
-  const response = await pinataRequest(`${PINATA_UNPIN_URL}/${encodeURIComponent(cid)}`, { method: 'DELETE' }, true)
+export async function unpinCid(cid: string, jwt: string): Promise<UnpinOutcome> {
+  const response = await pinataRequest(`${PINATA_UNPIN_URL}/${encodeURIComponent(cid)}`, { method: 'DELETE' }, true, jwt)
   await drainResponse(response)
   return response.status === HTTP_NOT_FOUND ? 'already-unpinned' : 'unpinned'
 }
@@ -168,12 +162,14 @@ export async function unpinCid(cid: string): Promise<UnpinOutcome> {
  * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title.
  *
  * @param metadata String fields to pin (`name` and `image` required, the rest optional).
+ * @param jwt Pinata JWT.
  * @returns The IPFS CID of the pinned blob.
  */
-export async function pinJson(metadata: Record<string, string>): Promise<string> {
+export async function pinJson(metadata: Record<string, string>, jwt: string): Promise<string> {
   return pinRequest(
     PINATA_JSON_URL,
     { 'content-type': 'application/json' },
     JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name } }),
+    jwt,
   )
 }

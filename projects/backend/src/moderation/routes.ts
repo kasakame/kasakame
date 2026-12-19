@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify'
-import { pool } from '../db.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 
 /**
@@ -9,7 +8,7 @@ import { routeRateLimit } from '../rate-limit.ts'
  */
 function registerModerationRoutes(app: FastifyInstance): void {
   app.get('/moderation/blocked-addresses', { config: { rateLimit: routeRateLimit() } }, async () => {
-    const { rows } = await pool().query<{ address: string }>('SELECT address FROM blocked_addresses ORDER BY address')
+    const { rows } = await app.pool.query<{ address: string }>('SELECT address FROM blocked_addresses ORDER BY address')
     return { addresses: rows.map((row) => row.address) }
   })
 }

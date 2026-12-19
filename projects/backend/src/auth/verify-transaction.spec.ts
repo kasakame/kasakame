@@ -1,24 +1,21 @@
 import algosdk from 'algosdk'
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
 import { isRecord } from '../record.ts'
-import { bytesToBase64, keypair, loginPaymentBlob } from '../test-fixtures.ts'
+import { bytesToBase64, keypair, loginPaymentBlob, testApp, testPool } from '../test-fixtures.ts'
 import { createChallenge } from './challenge.ts'
 
 describe('transaction-signature auth', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
+    await testPool().query('DELETE FROM auth_nonces')
   })
 
   it('issues a token for a correctly signed login payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk)
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -32,10 +29,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects reusing a signed payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk)
 
     const first = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -45,9 +42,9 @@ describe('transaction-signature auth', () => {
   })
 
   it('consumes a signed payment once under concurrent replay', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk)
     const payload = { address, signedTxn }
 
@@ -60,10 +57,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects an expired signed payment challenge', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const { nonce } = await createChallenge(address)
-    await pool().query("UPDATE auth_nonces SET expires_at = now() - interval '1 second' WHERE nonce = $1", [nonce])
+    const { nonce } = await createChallenge(address, testPool())
+    await testPool().query("UPDATE auth_nonces SET expires_at = now() - interval '1 second' WHERE nonce = $1", [nonce])
     const signedTxn = loginPaymentBlob(nonce, address, sk)
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -72,11 +69,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a payment from another key', async () => {
-    const app = buildApp()
+    const app = testApp()
     const victim = keypair()
     const attacker = keypair()
 
-    const { nonce } = await createChallenge(victim.address)
+    const { nonce } = await createChallenge(victim.address, testPool())
     const signedTxn = loginPaymentBlob(nonce, attacker.address, attacker.sk)
 
     const verified = await app.inject({
@@ -88,11 +85,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a payment signed with another key as auth-addr', async () => {
-    const app = buildApp()
+    const app = testApp()
     const victim = keypair()
     const attacker = keypair()
 
-    const { nonce } = await createChallenge(victim.address)
+    const { nonce } = await createChallenge(victim.address, testPool())
     const signedTxn = loginPaymentBlob(nonce, victim.address, attacker.sk)
 
     const verified = await app.inject({
@@ -104,10 +101,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a tampered signature', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const decoded: unknown = algosdk.msgpackRawDecode(Buffer.from(loginPaymentBlob(nonce, address, sk), 'base64'))
     assert(isRecord(decoded))
     const sigValue = decoded['sig']
@@ -118,7 +115,7 @@ describe('transaction-signature auth', () => {
     sig[0] = first ^ 1
     decoded['sig'] = sig
     const signedTxn = bytesToBase64(algosdk.msgpackRawEncode(decoded))
-    const query = vi.spyOn(pool(), 'query')
+    const query = vi.spyOn(testPool(), 'query')
 
     const verified = await app.inject({
       method: 'POST',
@@ -130,10 +127,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a nonzero payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { amount: BigInt(1000) })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -141,11 +138,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a payment to another address', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const other = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { receiver: other.address })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -153,11 +150,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a close-out payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const other = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { closeTo: other.address })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -165,11 +162,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a rekey payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const other = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { rekeyTo: other.address })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -177,10 +174,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a broadcastable payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(1000), firstValid: BigInt(100), lastValid: BigInt(200) })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -188,10 +185,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('accepts a capped fee when the rounds are expired', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(1000), firstValid: BigInt(1), lastValid: BigInt(2) })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -199,10 +196,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a fee above the login cap even with expired rounds', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { fee: BigInt(2_001), firstValid: BigInt(1), lastValid: BigInt(2) })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -210,10 +207,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a grouped payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { group: true })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -221,10 +218,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a leased payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { lease: true })
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -232,45 +229,26 @@ describe('transaction-signature auth', () => {
   })
 
   it('binds the genesis hash when configured', async () => {
-    const app = buildApp()
-    const { address, sk } = keypair()
     const genesisHash = new Uint8Array(32).fill(7)
-    const { nonce } = await createChallenge(address)
+    const app = testApp({ genesisHash })
+    const { address, sk } = keypair()
+    const { nonce } = await createChallenge(address, testPool())
 
-    vi.stubEnv('GENESIS_HASH', Buffer.from(genesisHash).toString('base64'))
     const matching = loginPaymentBlob(nonce, address, sk, { genesisHash })
     expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: matching } })).statusCode).toBe(200)
 
-    const { nonce: second } = await createChallenge(address)
-    vi.stubEnv('GENESIS_HASH', Buffer.alloc(32, 0xff).toString('base64'))
-    const mismatched = loginPaymentBlob(second, address, sk, { genesisHash })
+    const { nonce: second } = await createChallenge(address, testPool())
+    const mismatched = loginPaymentBlob(second, address, sk, { genesisHash: new Uint8Array(32).fill(0xff) })
     expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: mismatched } })).statusCode).toBe(
       400,
     )
   })
 
-  it('returns 500 on a misconfigured genesis hash', async () => {
-    const app = buildApp()
-    const { address, sk } = keypair()
-    const { nonce } = await createChallenge(address)
-
-    vi.stubEnv('GENESIS_HASH', 'short')
-    const signedTxn = loginPaymentBlob(nonce, address, sk)
-    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })).statusCode).toBe(500)
-
-    const { nonce: second } = await createChallenge(address)
-    vi.stubEnv('GENESIS_HASH', `${Buffer.alloc(32).toString('base64')}!`)
-    const nonCanonical = loginPaymentBlob(second, address, sk)
-    expect((await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn: nonCanonical } })).statusCode).toBe(
-      500,
-    )
-  })
-
   it('rejects a non-payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const txn = algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({
       sender: address,
       receiver: address,
@@ -296,10 +274,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects an unsigned transaction', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
       sender: address,
       receiver: address,
@@ -321,10 +299,10 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a multisig-signed payment', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
       sender: address,
       receiver: address,
@@ -347,11 +325,11 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a note bound to another nonce', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const wrongNonce = '00'.repeat(16)
 
-    await createChallenge(address)
+    await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(wrongNonce, address, sk)
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
@@ -359,9 +337,9 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects non-hex and control-character note nonces without querying Postgres', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const query = vi.spyOn(pool(), 'query')
+    const query = vi.spyOn(testPool(), 'query')
 
     for (const nonce of ['not-hex', `${'00'.repeat(15)}0\u0000`]) {
       const signedTxn = loginPaymentBlob(nonce, address, sk)
@@ -372,12 +350,12 @@ describe('transaction-signature auth', () => {
   })
 
   it('rejects a note bound to another domain without querying Postgres', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
-    const { nonce } = await createChallenge(address)
+    const { nonce } = await createChallenge(address, testPool())
     const signedTxn = loginPaymentBlob(nonce, address, sk, { note: `kasakame login evil.example ${nonce}` })
-    const query = vi.spyOn(pool(), 'query')
+    const query = vi.spyOn(testPool(), 'query')
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
     expect(verified.statusCode).toBe(400)

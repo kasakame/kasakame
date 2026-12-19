@@ -14,13 +14,15 @@ import { verifyChallenge, verifyTransactionChallenge } from './verify.ts'
  * @param app Fastify instance.
  */
 function registerAuthRoutes(app: FastifyInstance): void {
+  const runtime = { config: app.config, pool: app.pool }
+
   app.post<{ Body: { address: unknown } }>('/auth/challenge', { config: { rateLimit: routeRateLimit() } }, async (request, reply) => {
     const body: Record<string, unknown> = isRecord(request.body) ? request.body : {}
     if (typeof body.address !== 'string' || !algosdk.isValidAddress(body.address)) {
       await reply.code(HTTP_BAD_REQUEST).send({ error: 'a valid address is required' })
       return
     }
-    await reply.send(await createChallenge(body.address))
+    await reply.send(await createChallenge(body.address, runtime.pool))
   })
 
   app.post<{ Body: { address: unknown; data: unknown; authenticatorData: unknown; signature: unknown } }>(
@@ -40,7 +42,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
         return
       }
       try {
-        await reply.send({ token: await verifyChallenge(address, data, authenticatorData, signature) })
+        await reply.send({ token: await verifyChallenge(address, data, authenticatorData, signature, runtime) })
       } catch (error) {
         rethrowUnlessValidation(error)
         request.log.info({ reason: error.message }, 'challenge verification failed')
@@ -60,7 +62,7 @@ function registerAuthRoutes(app: FastifyInstance): void {
         return
       }
       try {
-        await reply.send({ token: await verifyTransactionChallenge(address, signedTxn) })
+        await reply.send({ token: await verifyTransactionChallenge(address, signedTxn, runtime) })
       } catch (error) {
         rethrowUnlessValidation(error)
         request.log.info({ reason: error.message }, 'challenge verification failed')

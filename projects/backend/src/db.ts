@@ -1,72 +1,46 @@
 import { Pool } from 'pg'
-import { integerEnv } from './env.ts'
 
 const CONNECTION_TIMEOUT_MS = 5_000
 const STATEMENT_TIMEOUT_MS = 10_000
 // Client fallback sits above the server timeout so normal statement cancellations win.
 const QUERY_TIMEOUT_MS = 15_000
-const DEFAULT_POOL_MAX = 10
-const MIN_POOL_MAX = 1
-const MAX_POOL_MAX = 100
-const POSTGRES_PROTOCOLS = new Set(['postgres:', 'postgresql:'])
 
-let shared: Pool | undefined
+interface DatabaseConfig {
+  databaseUrl: string
+  dbPoolMax: number
+}
+
+const closings = new WeakMap<Pool, Promise<void>>()
 
 /**
- * Read and validate `DATABASE_URL`.
+ * Create the Postgres pool from validated configuration.
  *
- * @returns The trimmed Postgres connection string.
+ * @param config Database connection settings.
+ * @returns A new connection pool.
  */
-function databaseUrl(): string {
-  const value = process.env.DATABASE_URL?.trim()
-  if (value === undefined || value === '') {
-    throw new Error('DATABASE_URL is not set (copy .env.template to .env)')
-  }
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch {
-    throw new Error('DATABASE_URL must be a valid URL')
-  }
-  if (!POSTGRES_PROTOCOLS.has(url.protocol)) {
-    throw new Error('DATABASE_URL must be a postgres URL')
-  }
-  return value
+function createPool(config: DatabaseConfig): Pool {
+  return new Pool({
+    connectionString: config.databaseUrl,
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    statement_timeout: STATEMENT_TIMEOUT_MS,
+    query_timeout: QUERY_TIMEOUT_MS,
+    max: config.dbPoolMax,
+  })
 }
 
 /**
- * Process-wide Postgres pool, configured from `DATABASE_URL` and `DB_POOL_MAX`.
+ * Drain a pool once, sharing the same promise across repeated close requests.
  *
- * @returns The shared connection pool.
+ * @param pool Pool to drain.
+ * @returns A promise that settles when the pool ends.
  */
-function pool(): Pool {
-  if (shared === undefined) {
-    shared = new Pool({
-      connectionString: databaseUrl(),
-      connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-      statement_timeout: STATEMENT_TIMEOUT_MS,
-      query_timeout: QUERY_TIMEOUT_MS,
-      max: integerEnv('DB_POOL_MAX', DEFAULT_POOL_MAX, MIN_POOL_MAX, MAX_POOL_MAX),
-    })
-    // An idle client error must be observed or Node exits; stderr avoids importing the app logger.
-    shared.on('error', (error) => {
-      process.stderr.write(`postgres pool error: ${error.message}\n`)
-    })
-  }
-  return shared
+function closePool(pool: Pool): Promise<void> {
+  const existing = closings.get(pool)
+  if (existing !== undefined) return existing
+  const closing = pool.end()
+  closings.set(pool, closing)
+  return closing
 }
 
-/**
- * Drain the shared pool so the process can exit after Fastify closes.
- */
-async function closePool(): Promise<void> {
-  const closing = shared
-  try {
-    await closing?.end()
-  } finally {
-    // eslint-disable-next-line require-atomic-updates -- shutdown is single-flight; keeping the pool set until it ends avoids reopening it.
-    shared = undefined
-  }
-}
-
-export { closePool, pool }
+export { closePool, createPool }
+export type { DatabaseConfig }

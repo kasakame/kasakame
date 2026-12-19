@@ -4,10 +4,11 @@ const PLACEHOLDER_VALUES = new Set(['change-me', 'changeme', 'replace-me', 'secr
  * Read a required environment value, rejecting blanks and template placeholders.
  *
  * @param name Environment variable name.
+ * @param env Environment source.
  * @returns The trimmed value.
  */
-function requiredEnv(name: string): string {
-  const value = process.env[name]?.trim()
+function requiredEnv(name: string, env: NodeJS.ProcessEnv = process.env): string {
+  const value = env[name]?.trim()
   if (value === undefined || value === '') {
     throw new Error(`${name} is not set (see .env.template)`)
   }
@@ -24,10 +25,11 @@ function requiredEnv(name: string): string {
  * @param fallback Default used when the variable is unset.
  * @param min Minimum allowed value.
  * @param max Maximum allowed value.
+ * @param env Environment source.
  * @returns The validated integer.
  */
-function integerEnv(name: string, fallback: number, min: number, max: number): number {
-  const raw = process.env[name]
+function integerEnv(name: string, fallback: number, min: number, max: number, env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env[name]
   if (raw === undefined) return fallback
   const trimmed = raw.trim()
   const message = `${name} must be an integer between ${String(min)} and ${String(max)}`

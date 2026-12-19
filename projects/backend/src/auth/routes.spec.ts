@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { arc60Sign, keypair, loginPaymentBlob, siwaData, token } from '../test-fixtures.ts'
+import { arc60Sign, keypair, loginPaymentBlob, siwaData, testApp, testPool, token } from '../test-fixtures.ts'
 
 describe('auth routes', () => {
   afterEach(() => {
@@ -9,7 +7,7 @@ describe('auth routes', () => {
   })
 
   it('rate-limits challenge creation', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address } = keypair()
 
     for (let index = 0; index < 30; index++) {
@@ -25,7 +23,7 @@ describe('auth routes', () => {
   })
 
   it('shares the IPv6 /64 bucket for challenge creation', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address } = keypair()
 
     for (let index = 0; index < 30; index++) {
@@ -46,7 +44,7 @@ describe('auth routes', () => {
   it('resets the challenge limit after the window', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
-      const app = buildApp()
+      const app = testApp()
       const { address } = keypair()
       for (let index = 0; index < 30; index++) {
         await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
@@ -72,7 +70,7 @@ describe('auth routes', () => {
   })
 
   it('rate-limits verification across both proof routes', async () => {
-    const app = buildApp()
+    const app = testApp()
     const payload = {
       address: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ',
       data: '{}',
@@ -93,14 +91,14 @@ describe('auth routes', () => {
   })
 
   it('answers the health probe', async () => {
-    const app = buildApp()
+    const app = testApp()
     const health = await app.inject({ method: 'GET', url: '/health' })
     expect(health.statusCode).toBe(200)
     expect(health.json()).toStrictEqual({ status: 'ok' })
   })
 
   it('rejects malformed challenge requests', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     const noAddress = await app.inject({ method: 'POST', url: '/auth/challenge', payload: {} })
     expect(noAddress.statusCode).toBe(400)
@@ -150,7 +148,7 @@ describe('auth routes', () => {
   })
 
   it('rejects missing and null bodies on every auth route', async () => {
-    const app = buildApp()
+    const app = testApp()
 
     for (const url of ['/auth/challenge', '/auth/verify', '/auth/verify-txn']) {
       const missing = await app.inject({ method: 'POST', url })
@@ -166,7 +164,7 @@ describe('auth routes', () => {
   })
 
   it('rejects malformed verify-txn requests', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address } = keypair()
 
     const noFields = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: {} })
@@ -185,10 +183,10 @@ describe('auth routes', () => {
   })
 
   it('rejects malformed verify-txn addresses before decoding or database work', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const signedTxn = loginPaymentBlob('00'.repeat(16), address, sk)
-    const query = vi.spyOn(pool(), 'query')
+    const query = vi.spyOn(testPool(), 'query')
 
     const response = await app.inject({
       method: 'POST',
@@ -202,7 +200,7 @@ describe('auth routes', () => {
   })
 
   it('logs validation failure reasons while keeping generic 400 bodies', async () => {
-    const app = buildApp()
+    const app = testApp()
     const info = vi.spyOn(app.log, 'info')
     const { address, sk } = keypair()
 
@@ -222,7 +220,7 @@ describe('auth routes', () => {
   })
 
   it('rate-limits /me per wallet', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
@@ -240,7 +238,7 @@ describe('auth routes', () => {
   })
 
   it('rate-limits /me per IP across wallets', async () => {
-    const app = buildApp()
+    const app = testApp()
     for (const wallet of [keypair(), keypair()]) {
       const headers = { authorization: `Bearer ${await token(app, wallet.address, wallet.sk)}` }
       for (let index = 0; index < 30; index++) {
@@ -258,13 +256,13 @@ describe('auth routes', () => {
   })
 
   it('returns 500 when nonce consumption fails', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
     const { nonce } = challenge.json<{ nonce: string }>()
     const data = siwaData(nonce, address)
     const { authenticatorData, signature } = arc60Sign(data, sk)
-    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('database down'))
+    const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('database down'))
 
     const response = await app.inject({
       method: 'POST',
@@ -277,11 +275,11 @@ describe('auth routes', () => {
   })
 
   it('returns 500 when the login nonce lookup fails', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
     const { nonce } = challenge.json<{ nonce: string }>()
-    const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('database down'))
+    const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('database down'))
 
     const response = await app.inject({
       method: 'POST',

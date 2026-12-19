@@ -1,44 +1,73 @@
 import rateLimit from '@fastify/rate-limit'
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
+import { randomUUID } from 'node:crypto'
+import type { IncomingHttpHeaders } from 'node:http'
+import type { Pool } from 'pg'
 import { registerAuthRoutes } from './auth/routes.ts'
-import { pool } from './db.ts'
+import { closePool } from './db.ts'
 import { HTTP_INTERNAL_SERVER_ERROR, HTTP_NO_CONTENT, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
+import type { BackendConfig } from './startup.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
-type TrustProxy = false | string[]
+const REQUEST_ID_HEADER = 'x-request-id'
+const REQUEST_ID_PATTERN = /^[\w.:-]{1,128}$/u
 
-/**
- * Parse the trusted reverse proxies from `TRUST_PROXY`; off by default.
- *
- * @param value Comma-separated proxy addresses or CIDRs.
- * @returns The proxy list, or false when unset.
- */
-export function parseTrustProxy(value: string | undefined): TrustProxy {
-  if (value === undefined || value.trim() === '') return false
-  const trimmed = value.trim()
-  if (/^\d+$/u.test(trimmed)) {
-    throw new Error('TRUST_PROXY must list proxy addresses/CIDRs; a hop count cannot validate the proxy')
+declare module 'fastify' {
+  interface FastifyInstance {
+    config: BackendConfig
+    pool: Pool
   }
-  const entries = trimmed
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part !== '')
-  return entries.length === 0 ? false : entries
+}
+
+interface AppOptions {
+  config: BackendConfig
+  pool: Pool
 }
 
 /**
- * Build the Fastify application with all routes. Exported for inject-based tests.
+ * Accept a client correlation ID when safe, otherwise generate a UUID.
  *
+ * @param headers Incoming request headers.
+ * @returns The request ID.
+ */
+export function requestIdFrom(headers: IncomingHttpHeaders): string {
+  const header = headers[REQUEST_ID_HEADER]
+  const candidate = Array.isArray(header) ? header[0] : header
+  const trimmed = candidate?.trim() ?? ''
+  return REQUEST_ID_PATTERN.test(trimmed) ? trimmed : randomUUID()
+}
+
+/**
+ * Build the Fastify application with injected config and pool.
+ *
+ * @param options Runtime dependencies.
+ * @param options.config Backend configuration.
+ * @param options.pool Postgres pool.
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp(): FastifyInstance {
+export function buildApp({ config, pool }: AppOptions): FastifyInstance {
   const app = Fastify({
-    logger: { redact: ['req.headers.authorization'] },
-    trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+    logger: { level: config.logLevel, redact: ['req.headers.authorization'] },
+    trustProxy: config.trustProxy,
+    genReqId: (request) => requestIdFrom(request.headers),
+  })
+
+  app.decorate('config', config)
+  app.decorate('pool', pool)
+  const onPoolError = (error: Error): void => {
+    app.log.error({ err: error }, 'postgres pool error')
+  }
+  pool.on('error', onPoolError)
+  app.addHook('onClose', async () => {
+    try {
+      await closePool(pool)
+    } finally {
+      pool.off('error', onPoolError)
+    }
   })
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -52,7 +81,7 @@ export function buildApp(): FastifyInstance {
 
   const readiness = async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      await pool().query('SELECT 1')
+      await pool.query('SELECT 1')
       return { status: 'ok' }
     } catch (error) {
       request.log.error({ err: error }, 'health check failed')
@@ -76,11 +105,12 @@ export function buildApp(): FastifyInstance {
   })
 
   // Cross-origin browser calls with Bearer auth (no cookies), so a wildcard origin is safe.
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-request-id', request.id)
     reply.header('access-control-allow-origin', '*')
     reply.header('access-control-allow-methods', 'GET, POST, PUT, OPTIONS')
-    reply.header('access-control-allow-headers', 'authorization, content-type')
-    reply.header('access-control-expose-headers', 'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset')
+    reply.header('access-control-allow-headers', 'authorization, content-type, x-request-id')
+    reply.header('access-control-expose-headers', 'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id')
     reply.header('cache-control', 'no-store')
     reply.header('x-content-type-options', 'nosniff')
     return payload

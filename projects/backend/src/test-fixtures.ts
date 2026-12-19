@@ -1,12 +1,77 @@
 import algosdk from 'algosdk'
 import type { FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
+import type { Pool } from 'pg'
 import sharp from 'sharp'
+import { afterAll } from 'vitest'
+import { buildApp } from './app.ts'
 import { signEd25519 } from './auth/ed25519.ts'
-import { pool } from './db.ts'
+import { closePool, createPool } from './db.ts'
+import type { BackendConfig } from './startup.ts'
+import { loadDatabaseConfig } from './startup.ts'
 
 const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const TEST_SESSION_SECRET = 'test-secret-0123456789abcdef0123456789'
+const TEST_POOL_MAX = 10
+
+let sharedPool: Pool | undefined
+
+/**
+ * Shared pool for integration specs, closed after each test file.
+ *
+ * @returns The test Postgres pool.
+ */
+function testPool(): Pool {
+  if (sharedPool === undefined) {
+    sharedPool = createPool({ ...loadDatabaseConfig(process.env), dbPoolMax: TEST_POOL_MAX })
+    sharedPool.on('error', (error) => {
+      process.stderr.write(`postgres pool error: ${error.message}\n`)
+    })
+    // Each test app adds an idle-error listener to the shared pool.
+    sharedPool.setMaxListeners(0)
+  }
+  return sharedPool
+}
+
+/**
+ * Build a configuration for tests with fixed deployment settings.
+ *
+ * @param overrides Field replacements.
+ * @returns The test configuration.
+ */
+function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
+  return {
+    host: '127.0.0.1',
+    port: 3001,
+    logLevel: 'silent',
+    trustProxy: false,
+    databaseUrl: loadDatabaseConfig(process.env).databaseUrl,
+    dbPoolMax: TEST_POOL_MAX,
+    appDomain: 'localhost',
+    appUri: 'http://localhost:5173',
+    genesisHash: undefined,
+    sessionSecret: new TextEncoder().encode(TEST_SESSION_SECRET),
+    pinataJwt: 'test-jwt',
+    ...overrides,
+  }
+}
+
+/**
+ * Build a Fastify app with injected test config and shared pool.
+ *
+ * @param overrides Config field replacements.
+ * @returns The Fastify instance.
+ */
+function testApp(overrides: Partial<BackendConfig> = {}): FastifyInstance {
+  return buildApp({ config: testConfig(overrides), pool: testPool() })
+}
+
+afterAll(async () => {
+  const pool = sharedPool
+  sharedPool = undefined
+  if (pool !== undefined) await closePool(pool)
+})
 
 /** A generated test account. */
 interface Keypair {
@@ -171,12 +236,27 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
  * Clear auth, upload quota, and abuse state between tests.
  */
 async function resetUploadState(): Promise<void> {
-  await pool().query('DELETE FROM auth_nonces')
-  await pool().query('DELETE FROM upload_quotas')
-  await pool().query('DELETE FROM upload_global_quotas')
-  await pool().query('DELETE FROM blocked_addresses')
-  await pool().query('DELETE FROM takedown_cids')
+  const pool = testPool()
+  await pool.query('DELETE FROM auth_nonces')
+  await pool.query('DELETE FROM upload_quotas')
+  await pool.query('DELETE FROM upload_global_quotas')
+  await pool.query('DELETE FROM blocked_addresses')
+  await pool.query('DELETE FROM takedown_cids')
 }
 
-export { arc60Sign, bytesToBase64, CID_V0, CID_V1, coverBytes, keypair, loginPaymentBlob, resetUploadState, siwaData, token }
+export {
+  arc60Sign,
+  bytesToBase64,
+  CID_V0,
+  CID_V1,
+  coverBytes,
+  keypair,
+  loginPaymentBlob,
+  resetUploadState,
+  siwaData,
+  testApp,
+  testConfig,
+  testPool,
+  token,
+}
 export type { Keypair }

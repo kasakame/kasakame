@@ -1,7 +1,6 @@
 import algosdk from 'algosdk'
-import { pool } from '../db.ts'
+import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
-import { loginGenesisHash } from './config.ts'
 
 const CHALLENGE_TTL_MS = 300_000
 const NONCE_BYTES = 16
@@ -25,9 +24,10 @@ interface Challenge {
  * Issue a single-use sign-in nonce, keeping up to five live challenges per address.
  *
  * @param address Algorand address to challenge.
+ * @param pool Postgres pool.
  * @returns The nonce and expiry.
  */
-async function createChallenge(address: string): Promise<Challenge> {
+async function createChallenge(address: string, pool: Pool): Promise<Challenge> {
   const nonceBytes = new Uint8Array(NONCE_BYTES)
   crypto.getRandomValues(nonceBytes)
   const nonce = Buffer.from(nonceBytes).toString('hex')
@@ -36,10 +36,10 @@ async function createChallenge(address: string): Promise<Challenge> {
   const expiresAtIso = expiresAt.toISOString()
   if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
     lastCleanupAt = now
-    await pool().query('DELETE FROM auth_nonces WHERE expires_at <= now()')
+    await pool.query('DELETE FROM auth_nonces WHERE expires_at <= now()')
   }
-  await pool().query('INSERT INTO auth_nonces (nonce, address, expires_at) VALUES ($1, $2, $3)', [nonce, address, expiresAtIso])
-  await pool().query(
+  await pool.query('INSERT INTO auth_nonces (nonce, address, expires_at) VALUES ($1, $2, $3)', [nonce, address, expiresAtIso])
+  await pool.query(
     `DELETE FROM auth_nonces
      WHERE address = $1
        AND (
@@ -64,10 +64,11 @@ async function createChallenge(address: string): Promise<Challenge> {
  *
  * @param nonce Challenge nonce.
  * @param address Claimed address.
+ * @param pool Postgres pool.
  * @returns Nothing when this call consumed the nonce.
  */
-async function consumeNonce(nonce: string, address: string): Promise<void> {
-  const claimed = await pool().query(
+async function consumeNonce(nonce: string, address: string, pool: Pool): Promise<void> {
+  const claimed = await pool.query(
     'UPDATE auth_nonces SET used_at = now() WHERE nonce = $1 AND address = $2 AND used_at IS NULL AND expires_at > now() RETURNING nonce',
     [nonce, address],
   )
@@ -102,15 +103,15 @@ function parseLoginNote(domain: string, note: string): string | undefined {
  * Reject parameters that would let a signed login payment be broadcast or replayed on another network.
  *
  * @param txn Decoded login payment.
+ * @param genesisHash Configured network genesis hash, when pinned.
  */
-function assertUnbroadcastable(txn: algosdk.Transaction): void {
+function assertUnbroadcastable(txn: algosdk.Transaction, genesisHash: Uint8Array | undefined): void {
   if (txn.group !== undefined) {
     throw new ValidationError('grouped transactions are not allowed')
   }
   if (txn.lease !== undefined && txn.lease.length > 0) {
     throw new ValidationError('leased transactions are not allowed')
   }
-  const genesisHash = loginGenesisHash()
   if (genesisHash !== undefined) {
     const actual = txn.genesisHash
     if (actual === undefined || !Buffer.from(actual).equals(genesisHash)) {
@@ -127,9 +128,10 @@ function assertUnbroadcastable(txn: algosdk.Transaction): void {
  * Decode a signed login payment and check its shape: a single-key zero self-payment with no close-out, rekey, group, or lease, and parameters that cannot be broadcast.
  *
  * @param signedTxn Base64 signed transaction bytes.
+ * @param genesisHash Configured network genesis hash, when pinned.
  * @returns The decoded payment and its signature.
  */
-function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig: Uint8Array } {
+function decodeLoginPayment(signedTxn: string, genesisHash: Uint8Array | undefined): { txn: algosdk.Transaction; sig: Uint8Array } {
   let decoded: algosdk.SignedTransaction
   try {
     decoded = algosdk.decodeSignedTransaction(Buffer.from(signedTxn, 'base64'))
@@ -156,7 +158,7 @@ function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig:
   if (payment.closeRemainderTo !== undefined || txn.rekeyTo !== undefined) {
     throw new ValidationError('close-out and rekey are not allowed')
   }
-  assertUnbroadcastable(txn)
+  assertUnbroadcastable(txn, genesisHash)
   return { txn, sig }
 }
 

@@ -1,10 +1,13 @@
 // Takedown an abusive uploader: block the address, unpin CIDs from Pinata, and record the audit trail.
 import algosdk from 'algosdk'
+import type { Pool } from 'pg'
 import { isCid } from '../src/cid.ts'
-import { closePool } from '../src/db.ts'
+import { closePool, createPool } from '../src/db.ts'
+import { requiredEnv } from '../src/env.ts'
+import { loadDatabaseConfig } from '../src/startup.ts'
 import type { TakedownStatus } from '../src/uploads/abuse.ts'
 import { blockAddress, recordTakedown } from '../src/uploads/abuse.ts'
-import { pinataJwt, unpinCid } from '../src/uploads/pinata.ts'
+import { unpinCid } from '../src/uploads/pinata.ts'
 
 /**
  * Every value passed after `--name`, in order.
@@ -43,33 +46,38 @@ for (const cid of cids) {
 }
 
 let failed = false
+let pool: Pool | undefined
 try {
-  if (cids.length > 0) {
-    pinataJwt()
-  }
-  await blockAddress(address, reason)
+  const jwt = cids.length > 0 ? requiredEnv('PINATA_JWT') : undefined
+  pool = createPool(loadDatabaseConfig())
+  pool.on('error', (error) => {
+    console.error(`postgres pool error: ${error.message}`)
+  })
+  await blockAddress(address, reason, pool)
   console.log(`blocked ${address}`)
-  for (const cid of cids) {
-    let status: TakedownStatus
-    try {
-      status = await unpinCid(cid)
-      console.log(`${status === 'unpinned' ? 'unpinned' : 'already unpinned'} ${cid}`)
-    } catch (error) {
-      status = 'failed'
-      failed = true
-      console.error(`unpin failed for ${cid}: ${error instanceof Error ? error.message : String(error)}`)
-    }
-    try {
-      await recordTakedown(address, cid, reason, status)
-    } catch (error) {
-      failed = true
-      console.error(`audit write failed for ${cid}: ${error instanceof Error ? error.message : String(error)}`)
+  if (jwt !== undefined) {
+    for (const cid of cids) {
+      let status: TakedownStatus
+      try {
+        status = await unpinCid(cid, jwt)
+        console.log(`${status === 'unpinned' ? 'unpinned' : 'already unpinned'} ${cid}`)
+      } catch (error) {
+        status = 'failed'
+        failed = true
+        console.error(`unpin failed for ${cid}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      try {
+        await recordTakedown(address, cid, reason, status, pool)
+      } catch (error) {
+        failed = true
+        console.error(`audit write failed for ${cid}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
   }
 } catch (error) {
   failed = true
   console.error(error instanceof Error ? error.message : String(error))
 } finally {
-  await closePool()
+  if (pool !== undefined) await closePool(pool)
 }
 process.exitCode = failed ? 1 : 0

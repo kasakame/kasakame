@@ -1,4 +1,4 @@
-import { pool } from '../db.ts'
+import type { Pool } from 'pg'
 
 // A cover is capped at 5 MiB, so 50 MiB is ten covers per address per day.
 export const DAILY_UPLOAD_BYTES = 52_428_800
@@ -18,10 +18,11 @@ export interface UploadReservation {
  * Remaining daily bytes for an address.
  *
  * @param address Authenticated wallet address.
+ * @param pool Postgres pool.
  * @returns Bytes left in the address budget.
  */
-export async function remainingUploadBytes(address: string): Promise<number> {
-  const { rows } = await pool().query<{ remaining: string }>(
+export async function remainingUploadBytes(address: string, pool: Pool): Promise<number> {
+  const { rows } = await pool.query<{ remaining: string }>(
     `SELECT LEAST(
        GREATEST($2::bigint - COALESCE((SELECT bytes FROM upload_quotas WHERE address = $1 AND day = ${QUOTA_DAY_SQL}), 0), 0),
        GREATEST($3::bigint - COALESCE((SELECT bytes FROM upload_global_quotas WHERE day = ${QUOTA_DAY_SQL}), 0), 0)
@@ -38,14 +39,15 @@ export async function remainingUploadBytes(address: string): Promise<number> {
  *
  * @param address Authenticated wallet address.
  * @param bytes Upload size in bytes.
+ * @param pool Postgres pool.
  * @returns Whether the upload fits and whether this reservation crossed the alert threshold.
  */
-export async function reserveUpload(address: string, bytes: number): Promise<UploadReservation> {
+export async function reserveUpload(address: string, bytes: number, pool: Pool): Promise<UploadReservation> {
   if (!Number.isSafeInteger(bytes) || bytes < 0) {
     throw new RangeError('upload bytes must be a non-negative safe integer')
   }
   if (bytes > DAILY_UPLOAD_BYTES) return { allowed: false, alert: false }
-  const client = await pool().connect()
+  const client = await pool.connect()
   const rollback = async (): Promise<boolean> => {
     try {
       await client.query('ROLLBACK')

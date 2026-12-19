@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { keypair, resetUploadState, token } from '../test-fixtures.ts'
+import { keypair, resetUploadState, testApp, testPool, token } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 vi.mock('./cover.ts', () => ({
@@ -17,10 +16,10 @@ describe('upload quota ordering', () => {
   })
 
   it('rejects when the encoded cover exceeds the remaining budget', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const auth = await token(app, address, sk)
-    await reserveUpload(address, DAILY_UPLOAD_BYTES - 500)
+    await reserveUpload(address, DAILY_UPLOAD_BYTES - 500, testPool())
 
     const response = await app.inject({
       method: 'POST',

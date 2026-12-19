@@ -1,13 +1,17 @@
 import { spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/db.ts', () => ({ closePool: vi.fn<() => Promise<void>>().mockResolvedValue(undefined) }))
+vi.mock('../src/db.ts', () => ({
+  createPool: vi
+    .fn<() => { on: (event: string, listener: (error: Error) => void) => void }>()
+    .mockReturnValue({ on: vi.fn<(event: string, listener: (error: Error) => void) => void>() }),
+  closePool: vi.fn<(pool: unknown) => Promise<void>>().mockResolvedValue(undefined),
+}))
 vi.mock('../src/uploads/abuse.ts', () => ({
   blockAddress: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   recordTakedown: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }))
 vi.mock('../src/uploads/pinata.ts', () => ({
-  pinataJwt: vi.fn<() => string>().mockReturnValue('test-jwt'),
   unpinCid: vi.fn<() => Promise<'already-unpinned' | 'unpinned'>>().mockResolvedValue('unpinned'),
 }))
 
@@ -18,6 +22,7 @@ const CID = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 afterEach(() => {
   process.exitCode = 0
   vi.resetModules()
+  vi.unstubAllEnvs()
 })
 
 describe('abuse:takedown script', () => {
@@ -38,6 +43,7 @@ describe('abuse:takedown script', () => {
   })
 
   it('blocks the address before unpinning and records the outcome', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const { blockAddress, recordTakedown } = await import('../src/uploads/abuse.ts')
     const { unpinCid } = await import('../src/uploads/pinata.ts')
     const calls: string[] = []
@@ -62,20 +68,21 @@ describe('abuse:takedown script', () => {
   })
 
   it('blocks an address without CIDs or Pinata credentials', async () => {
+    vi.stubEnv('PINATA_JWT', '')
     const { blockAddress } = await import('../src/uploads/abuse.ts')
-    const { pinataJwt, unpinCid } = await import('../src/uploads/pinata.ts')
+    const { unpinCid } = await import('../src/uploads/pinata.ts')
     vi.clearAllMocks()
     process.argv = [process.execPath, SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam']
 
     await import('./abuse-takedown.ts')
 
-    expect(vi.mocked(pinataJwt)).not.toHaveBeenCalled()
-    expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam')
+    expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
     expect(vi.mocked(unpinCid)).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(0)
   })
 
   it('records a failed unpin and exits non-zero', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
     const { recordTakedown } = await import('../src/uploads/abuse.ts')
     const { unpinCid } = await import('../src/uploads/pinata.ts')
     vi.mocked(unpinCid).mockRejectedValueOnce(new Error('pinata down'))
@@ -83,7 +90,7 @@ describe('abuse:takedown script', () => {
 
     await import('./abuse-takedown.ts')
 
-    expect(vi.mocked(recordTakedown)).toHaveBeenCalledWith(VALID_ADDRESS, CID, 'spam', 'failed')
+    expect(vi.mocked(recordTakedown)).toHaveBeenCalledWith(VALID_ADDRESS, CID, 'spam', 'failed', expect.anything())
     expect(process.exitCode).toBe(1)
   })
 })

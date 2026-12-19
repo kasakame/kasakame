@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp } from '../app.ts'
-import { pool } from '../db.ts'
-import { arc60Sign, keypair, siwaData } from '../test-fixtures.ts'
+import { arc60Sign, keypair, siwaData, testApp, testPool } from '../test-fixtures.ts'
 import { createChallenge } from './challenge.ts'
 
 describe('wallet-signature auth', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    vi.unstubAllEnvs()
-    await pool().query('DELETE FROM auth_nonces')
+    await testPool().query('DELETE FROM auth_nonces')
   })
 
   it('issues a token for a correctly signed challenge', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
 
     const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
@@ -32,11 +29,11 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects a challenge signed by another key', async () => {
-    const app = buildApp()
+    const app = testApp()
     const victim = keypair()
     const attacker = keypair()
 
-    const challenge = await createChallenge(victim.address)
+    const challenge = await createChallenge(victim.address, testPool())
     const data = siwaData(challenge.nonce, victim.address)
     const { authenticatorData, signature } = arc60Sign(data, attacker.sk)
     const verified = await app.inject({
@@ -48,9 +45,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects signatures bound to another domain', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address)
     const { authenticatorData, signature } = arc60Sign(data, sk, 'evil.example')
     const verified = await app.inject({
@@ -62,9 +59,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects short authenticator data', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address)
     const { signature } = arc60Sign(data, sk)
     const verified = await app.inject({
@@ -76,9 +73,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects tampered SIWA data', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address).replace('test sign-in', 'test sign-ix')
     const { authenticatorData, signature } = arc60Sign(siwaData(challenge.nonce, address), sk)
     const verified = await app.inject({
@@ -90,9 +87,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects SIWA requests bound to another domain', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address, 'evil.example')
     const { authenticatorData, signature } = arc60Sign(data, sk, 'evil.example')
     const verified = await app.inject({
@@ -104,9 +101,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects replaying a consumed challenge', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address)
     const { authenticatorData, signature } = arc60Sign(data, sk)
 
@@ -125,9 +122,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('consumes a challenge once under concurrent replay', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
+    const challenge = await createChallenge(address, testPool())
     const data = siwaData(challenge.nonce, address)
     const { authenticatorData, signature } = arc60Sign(data, sk)
     const payload = { address, data, authenticatorData, signature }
@@ -141,7 +138,7 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects an unknown challenge nonce', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
     const data = siwaData('00'.repeat(16), address)
     const { authenticatorData, signature } = arc60Sign(data, sk)
@@ -156,9 +153,9 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects non-hex and control-character nonces before querying Postgres', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const query = vi.spyOn(pool(), 'query')
+    const query = vi.spyOn(testPool(), 'query')
 
     for (const nonce of ['not-hex', `${'00'.repeat(15)}0\u0000`]) {
       const data = siwaData(nonce, address)
@@ -175,10 +172,10 @@ describe('wallet-signature auth', () => {
   })
 
   it('rejects an expired challenge', async () => {
-    const app = buildApp()
+    const app = testApp()
     const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
-    await pool().query("UPDATE auth_nonces SET expires_at = now() - interval '1 second' WHERE nonce = $1", [challenge.nonce])
+    const challenge = await createChallenge(address, testPool())
+    await testPool().query("UPDATE auth_nonces SET expires_at = now() - interval '1 second' WHERE nonce = $1", [challenge.nonce])
     const data = siwaData(challenge.nonce, address)
     const { authenticatorData, signature } = arc60Sign(data, sk)
 
@@ -189,59 +186,5 @@ describe('wallet-signature auth', () => {
     })
 
     expect(verified.statusCode).toBe(400)
-  })
-
-  it('fails verification without SESSION_SECRET', async () => {
-    const app = buildApp()
-    const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
-    const data = siwaData(challenge.nonce, address)
-    const { authenticatorData, signature } = arc60Sign(data, sk)
-    vi.stubEnv('SESSION_SECRET', '')
-    try {
-      const verified = await app.inject({
-        method: 'POST',
-        url: '/auth/verify',
-        payload: { address, data, authenticatorData, signature },
-      })
-      expect(verified.statusCode).toBe(500)
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
-
-  it('fails without domain config', async () => {
-    const app = buildApp()
-    const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
-    const data = siwaData(challenge.nonce, address)
-    const { authenticatorData, signature } = arc60Sign(data, sk)
-    vi.stubEnv('APP_DOMAIN', undefined)
-    vi.stubEnv('APP_URI', undefined)
-
-    const verified = await app.inject({
-      method: 'POST',
-      url: '/auth/verify',
-      payload: { address, data, authenticatorData, signature },
-    })
-
-    expect(verified.statusCode).toBe(500)
-  })
-
-  it('fails without the URI config', async () => {
-    const app = buildApp()
-    const { address, sk } = keypair()
-    const challenge = await createChallenge(address)
-    const data = siwaData(challenge.nonce, address)
-    const { authenticatorData, signature } = arc60Sign(data, sk)
-    vi.stubEnv('APP_URI', undefined)
-
-    const verified = await app.inject({
-      method: 'POST',
-      url: '/auth/verify',
-      payload: { address, data, authenticatorData, signature },
-    })
-
-    expect(verified.statusCode).toBe(500)
   })
 })

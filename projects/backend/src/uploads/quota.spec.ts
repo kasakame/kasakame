@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pool } from '../db.ts'
-import { resetUploadState } from '../test-fixtures.ts'
+import { resetUploadState, testPool } from '../test-fixtures.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, GLOBAL_DAILY_UPLOAD_BYTES, remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const ADDRESS = 'QUOTA_TEST_ADDRESS'
@@ -24,58 +23,58 @@ describe('reserveUpload', () => {
   })
 
   it('accumulates bytes and alerts once at the threshold', async () => {
-    expect(await reserveUpload(ADDRESS, ALERT_UPLOAD_BYTES - 1)).toStrictEqual({ allowed: true, alert: false })
-    expect(await reserveUpload(ADDRESS, 2)).toStrictEqual({ allowed: true, alert: true })
-    expect(await reserveUpload(ADDRESS, 1)).toStrictEqual({ allowed: true, alert: false })
+    expect(await reserveUpload(ADDRESS, ALERT_UPLOAD_BYTES - 1, testPool())).toStrictEqual({ allowed: true, alert: false })
+    expect(await reserveUpload(ADDRESS, 2, testPool())).toStrictEqual({ allowed: true, alert: true })
+    expect(await reserveUpload(ADDRESS, 1, testPool())).toStrictEqual({ allowed: true, alert: false })
   })
 
   it('rejects uploads over the daily limit', async () => {
-    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES)).toStrictEqual({ allowed: true, alert: true })
-    expect(await reserveUpload(ADDRESS, 1)).toStrictEqual({ allowed: false, alert: false })
+    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES, testPool())).toStrictEqual({ allowed: true, alert: true })
+    expect(await reserveUpload(ADDRESS, 1, testPool())).toStrictEqual({ allowed: false, alert: false })
   })
 
   it('rejects a single upload larger than the daily limit', async () => {
-    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES + 1)).toStrictEqual({ allowed: false, alert: false })
+    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES + 1, testPool())).toStrictEqual({ allowed: false, alert: false })
   })
 
   it('rejects invalid byte counts before touching Postgres', async () => {
-    const connect = vi.spyOn(pool(), 'connect')
+    const connect = vi.spyOn(testPool(), 'connect')
 
     for (const bytes of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
-      await expect(reserveUpload(ADDRESS, bytes)).rejects.toThrow(RangeError)
+      await expect(reserveUpload(ADDRESS, bytes, testPool())).rejects.toThrow(RangeError)
     }
 
     expect(connect).not.toHaveBeenCalled()
   })
 
   it('keeps budgets separate per address', async () => {
-    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES)).toStrictEqual({ allowed: true, alert: true })
-    expect(await reserveUpload(`${ADDRESS}_2`, 1)).toStrictEqual({ allowed: true, alert: false })
+    expect(await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES, testPool())).toStrictEqual({ allowed: true, alert: true })
+    expect(await reserveUpload(`${ADDRESS}_2`, 1, testPool())).toStrictEqual({ allowed: true, alert: false })
   })
 
   it('reports remaining address bytes', async () => {
-    expect(await remainingUploadBytes(ADDRESS)).toBe(DAILY_UPLOAD_BYTES)
-    await reserveUpload(ADDRESS, 10)
-    expect(await remainingUploadBytes(ADDRESS)).toBe(DAILY_UPLOAD_BYTES - 10)
-    await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES - 10)
-    expect(await remainingUploadBytes(ADDRESS)).toBe(0)
+    expect(await remainingUploadBytes(ADDRESS, testPool())).toBe(DAILY_UPLOAD_BYTES)
+    await reserveUpload(ADDRESS, 10, testPool())
+    expect(await remainingUploadBytes(ADDRESS, testPool())).toBe(DAILY_UPLOAD_BYTES - 10)
+    await reserveUpload(ADDRESS, DAILY_UPLOAD_BYTES - 10, testPool())
+    expect(await remainingUploadBytes(ADDRESS, testPool())).toBe(0)
   })
 
   it('reports the smaller of address and global remaining', async () => {
-    await pool().query("INSERT INTO upload_global_quotas (day, bytes) VALUES ((now() AT TIME ZONE 'UTC')::date, $1)", [
+    await testPool().query("INSERT INTO upload_global_quotas (day, bytes) VALUES ((now() AT TIME ZONE 'UTC')::date, $1)", [
       GLOBAL_DAILY_UPLOAD_BYTES - 5,
     ])
-    expect(await remainingUploadBytes(ADDRESS)).toBe(5)
+    expect(await remainingUploadBytes(ADDRESS, testPool())).toBe(5)
   })
 
   it('stores both quota rows under the UTC day', async () => {
-    await reserveUpload(ADDRESS, 10)
+    await reserveUpload(ADDRESS, 10, testPool())
 
-    const local = await pool().query<{ matches: boolean }>(
+    const local = await testPool().query<{ matches: boolean }>(
       "SELECT day = (now() AT TIME ZONE 'UTC')::date AS matches FROM upload_quotas WHERE address = $1",
       [ADDRESS],
     )
-    const global = await pool().query<{ matches: boolean }>(
+    const global = await testPool().query<{ matches: boolean }>(
       "SELECT day = (now() AT TIME ZONE 'UTC')::date AS matches FROM upload_global_quotas",
     )
 
@@ -87,9 +86,9 @@ describe('reserveUpload', () => {
     const { client, query, release } = quotaClient()
     query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('insert failed')).mockResolvedValueOnce({ rows: [] })
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- overloaded pool connect mock
-    vi.spyOn(pool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
+    vi.spyOn(testPool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
 
-    await expect(reserveUpload(ADDRESS, 10)).rejects.toThrow('insert failed')
+    await expect(reserveUpload(ADDRESS, 10, testPool())).rejects.toThrow('insert failed')
     expect(query.mock.calls.map(([sql]) => sql)).toStrictEqual(['BEGIN', expect.stringContaining('INSERT INTO upload_quotas'), 'ROLLBACK'])
     expect(release).toHaveBeenCalledWith()
   })
@@ -99,9 +98,9 @@ describe('reserveUpload', () => {
     const original = new Error('insert failed')
     query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(original).mockRejectedValueOnce(new Error('rollback failed'))
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- overloaded pool connect mock
-    vi.spyOn(pool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
+    vi.spyOn(testPool(), 'connect').mockImplementation((() => Promise.resolve(client)) as never)
 
-    await expect(reserveUpload(ADDRESS, 10)).rejects.toBe(original)
+    await expect(reserveUpload(ADDRESS, 10, testPool())).rejects.toBe(original)
     expect(release).toHaveBeenCalledWith(true)
   })
 
@@ -111,13 +110,13 @@ describe('reserveUpload', () => {
       (_, index) => `${ADDRESS}_${String(index)}`,
     )
     for (const wallet of wallets) {
-      expect((await reserveUpload(wallet, DAILY_UPLOAD_BYTES)).allowed).toBe(true)
+      expect((await reserveUpload(wallet, DAILY_UPLOAD_BYTES, testPool())).allowed).toBe(true)
     }
     const remainder = GLOBAL_DAILY_UPLOAD_BYTES - wallets.length * DAILY_UPLOAD_BYTES
-    expect((await reserveUpload(`${ADDRESS}_last`, remainder)).allowed).toBe(true)
+    expect((await reserveUpload(`${ADDRESS}_last`, remainder, testPool())).allowed).toBe(true)
     const rejected = `${ADDRESS}_over`
-    expect(await reserveUpload(rejected, 1)).toStrictEqual({ allowed: false, alert: false })
-    const { rows } = await pool().query('SELECT 1 FROM upload_quotas WHERE address = $1', [rejected])
+    expect(await reserveUpload(rejected, 1, testPool())).toStrictEqual({ allowed: false, alert: false })
+    const { rows } = await testPool().query('SELECT 1 FROM upload_quotas WHERE address = $1', [rejected])
     expect(rows).toHaveLength(0)
   })
 })
