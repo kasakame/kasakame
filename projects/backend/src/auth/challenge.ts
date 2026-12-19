@@ -5,6 +5,7 @@ import { loginGenesisHash } from './config.ts'
 
 const CHALLENGE_TTL_MS = 300_000
 const NONCE_BYTES = 16
+const NONCE_PATTERN = /^[0-9a-f]{32}$/u
 const MAX_LIVE_CHALLENGES = 5
 const CLEANUP_INTERVAL_MS = 60_000
 // Table-wide expired sweeps run at most once per interval instead of on every challenge.
@@ -73,6 +74,16 @@ async function consumeNonce(nonce: string, address: string): Promise<void> {
   if (claimed.rowCount !== 1) {
     throw new ValidationError('invalid or expired challenge')
   }
+}
+
+/**
+ * Whether a value has the shape of an issued challenge nonce.
+ *
+ * @param value Candidate nonce.
+ * @returns True for 32 lowercase hex characters.
+ */
+function isNonce(value: string): boolean {
+  return NONCE_PATTERN.test(value)
 }
 
 /**
@@ -149,5 +160,5 @@ function decodeLoginPayment(signedTxn: string): { txn: algosdk.Transaction; sig:
   return { txn, sig }
 }
 
-export { consumeNonce, createChallenge, decodeLoginPayment, parseLoginNote }
+export { consumeNonce, createChallenge, decodeLoginPayment, isNonce, parseLoginNote }
 export type { Challenge }

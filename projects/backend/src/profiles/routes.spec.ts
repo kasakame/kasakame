@@ -74,6 +74,67 @@ describe('profiles', () => {
     expect(updated.json()).toMatchObject({ display_name: 'New', bio: null })
   })
 
+  it('normalizes empty profile fields to null', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { display_name: 'Name', bio: 'Bio', avatar_cid: AVATAR, email: 'name@example.com' },
+    })
+    const cleared = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { display_name: '', bio: '', avatar_cid: '', email: '' },
+    })
+
+    expect(cleared.statusCode).toBe(200)
+    expect(cleared.json()).toMatchObject({ display_name: null, bio: null, avatar_cid: null, email: null })
+    const { rows } = await pool().query<{
+      display_name: string | null
+      bio: string | null
+      avatar_cid: string | null
+      email: string | null
+    }>('SELECT display_name, bio, avatar_cid, email FROM profiles WHERE address = $1', [address])
+    expect(rows).toStrictEqual([{ display_name: null, bio: null, avatar_cid: null, email: null }])
+  })
+
+  it('keeps standard multiline text in bio', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const bio = 'First line\nSecond line\r\nThird line'
+
+    const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { bio } })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ bio })
+  })
+
+  it('rejects NUL and control characters in every profile text field', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+
+    for (const payload of [
+      { display_name: 'Bad\u0000Name' },
+      { display_name: 'Bad\u0007Name' },
+      { bio: 'Bad\u0000Bio' },
+      { bio: 'Bad\u0085Bio' },
+      { avatar_cid: `${AVATAR}\u0000` },
+      { email: 'a\u0000@example.com' },
+      { email: 'a@b\u0085.com' },
+    ]) {
+      const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload })
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toStrictEqual({ error: 'invalid profile' })
+    }
+  })
+
   it('rejects empty and malformed profiles', async () => {
     const app = buildApp()
     const { address, sk } = keypair()

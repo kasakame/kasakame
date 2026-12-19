@@ -349,12 +349,26 @@ describe('transaction-signature auth', () => {
   it('rejects a note bound to another nonce', async () => {
     const app = buildApp()
     const { address, sk } = keypair()
+    const wrongNonce = '00'.repeat(16)
 
     await createChallenge(address)
-    const signedTxn = loginPaymentBlob('wrong-nonce', address, sk, { note: 'kasakame login localhost wrong-nonce' })
+    const signedTxn = loginPaymentBlob(wrongNonce, address, sk)
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
     expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects non-hex and control-character note nonces without querying Postgres', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const query = vi.spyOn(pool(), 'query')
+
+    for (const nonce of ['not-hex', `${'00'.repeat(15)}0\u0000`]) {
+      const signedTxn = loginPaymentBlob(nonce, address, sk)
+      const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+      expect(verified.statusCode).toBe(400)
+    }
+    expect(query).not.toHaveBeenCalled()
   })
 
   it('rejects a note bound to another domain without querying Postgres', async () => {
