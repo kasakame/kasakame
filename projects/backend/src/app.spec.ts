@@ -1,26 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
-import { parseTrustProxy } from './startup.ts'
 import { testApp, testConfig, testPool } from './test-fixtures.ts'
-
-describe('parseTrustProxy', () => {
-  it('defaults to off', () => {
-    expect(parseTrustProxy(undefined)).toBe(false)
-    expect(parseTrustProxy('  ')).toBe(false)
-    expect(parseTrustProxy(' , ')).toBe(false)
-  })
-
-  it('rejects a hop count', () => {
-    expect(() => parseTrustProxy('1')).toThrow(/proxy addresses/u)
-    expect(() => parseTrustProxy('0')).toThrow(/proxy addresses/u)
-  })
-
-  it('parses a proxy list', () => {
-    expect(parseTrustProxy('127.0.0.1, 10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
-    expect(parseTrustProxy('127.0.0.1,,10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
-  })
-})
 
 describe('buildApp trustProxy', () => {
   it('uses the forwarded client IP from a trusted proxy', async () => {

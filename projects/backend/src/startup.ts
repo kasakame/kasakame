@@ -1,3 +1,4 @@
+import ipaddr from 'ipaddr.js'
 import type { DatabaseConfig } from './db.ts'
 import { integerEnv, requiredEnv } from './env.ts'
 
@@ -29,6 +30,19 @@ interface BackendConfig extends DatabaseConfig {
 }
 
 /**
+ * Whether one proxy entry is a dotted-quad IPv4 address, an IPv6 address, or a valid CIDR.
+ *
+ * @param entry Proxy address or CIDR.
+ * @returns True for a valid proxy entry.
+ */
+function isValidProxyEntry(entry: string): boolean {
+  const slash = entry.indexOf('/')
+  const address = slash === -1 ? entry : entry.slice(0, slash)
+  if (slash !== -1 && !ipaddr.isValidCIDR(entry)) return false
+  return address.includes(':') ? ipaddr.IPv6.isValid(address) : ipaddr.IPv4.isValidFourPartDecimal(address)
+}
+
+/**
  * Parse the trusted reverse proxies from `TRUST_PROXY`; off by default.
  *
  * @param value Comma-separated proxy addresses or CIDRs.
@@ -44,6 +58,11 @@ function parseTrustProxy(value: string | undefined): TrustProxy {
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part !== '')
+  for (const entry of entries) {
+    if (!isValidProxyEntry(entry)) {
+      throw new Error(`TRUST_PROXY must list proxy addresses/CIDRs; invalid entry: ${entry}`)
+    }
+  }
   return entries.length === 0 ? false : entries
 }
 
@@ -54,7 +73,7 @@ function parseTrustProxy(value: string | undefined): TrustProxy {
  * @returns The hash bytes, or undefined when unset.
  */
 function parseGenesisHash(value: string | undefined): Uint8Array | undefined {
-  if (value === undefined || value.trim() === '') return undefined
+  if (value === undefined || value === '') return undefined
   const trimmed = value.trim()
   const bytes = Buffer.from(trimmed, 'base64')
   if (bytes.length !== GENESIS_HASH_BYTES || bytes.toString('base64') !== trimmed) {

@@ -74,7 +74,7 @@ projects/backend/src/
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
-├── test-fixtures.ts   Shared auth test helpers
+├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, token.ts, verify.ts
 ├── moderation/        routes.ts
 ├── profiles/          routes.ts, store.ts

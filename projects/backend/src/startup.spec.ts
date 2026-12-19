@@ -26,9 +26,15 @@ describe('parseTrustProxy', () => {
     expect(() => parseTrustProxy('0')).toThrow(/proxy addresses/u)
   })
 
-  it('parses a proxy list', () => {
-    expect(parseTrustProxy('127.0.0.1, 10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
+  it('parses valid IPv4, IPv6, and CIDR proxy entries', () => {
+    expect(parseTrustProxy('127.0.0.1, 10.0.0.0/8, ::1, 2001:db8::/32')).toStrictEqual(['127.0.0.1', '10.0.0.0/8', '::1', '2001:db8::/32'])
     expect(parseTrustProxy('127.0.0.1,,10.0.0.0/8')).toStrictEqual(['127.0.0.1', '10.0.0.0/8'])
+  })
+
+  it('rejects mixed hop counts and malformed proxy entries', () => {
+    for (const value of ['1,127.0.0.1', 'not-a-proxy', '127.0.0.1/33', '127.1', ':::']) {
+      expect(() => parseTrustProxy(value)).toThrow(/TRUST_PROXY must list proxy addresses\/CIDRs; invalid entry/u)
+    }
   })
 })
 
@@ -137,14 +143,14 @@ describe('loadConfig', () => {
   })
 
   it('rejects malformed genesis hashes and accepts empty values as unset', () => {
-    expect(loadConfig(env({ GENESIS_HASH: '   ' })).genesisHash).toBeUndefined()
-    expect(() => loadConfig(env({ GENESIS_HASH: 'short' }))).toThrow(/GENESIS_HASH must be a base64-encoded 32-byte hash/u)
-    expect(() => loadConfig(env({ GENESIS_HASH: `${Buffer.alloc(32).toString('base64')}!` }))).toThrow(
-      /GENESIS_HASH must be a base64-encoded 32-byte hash/u,
-    )
+    expect(loadConfig(env({ GENESIS_HASH: '' })).genesisHash).toBeUndefined()
+    for (const genesisHash of ['   ', 'short', `${Buffer.alloc(32).toString('base64')}!`]) {
+      expect(() => loadConfig(env({ GENESIS_HASH: genesisHash }))).toThrow(/GENESIS_HASH must be a base64-encoded 32-byte hash/u)
+    }
   })
 
-  it('rejects proxy hop counts', () => {
+  it('rejects proxy hop counts and invalid proxy entries', () => {
     expect(() => loadConfig(env({ TRUST_PROXY: '1' }))).toThrow(/proxy addresses/u)
+    expect(() => loadConfig(env({ TRUST_PROXY: '1,127.0.0.1' }))).toThrow(/invalid entry/u)
   })
 })
