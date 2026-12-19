@@ -1,5 +1,4 @@
 import algosdk from 'algosdk'
-import type { FastifyInstance } from 'fastify'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import sharp from 'sharp'
@@ -7,6 +6,7 @@ import { afterAll } from 'vitest'
 import { buildApp } from './app.ts'
 import { signEd25519 } from './auth/ed25519.ts'
 import { closePool, createPool } from './db.ts'
+import type { BackendApp } from './http.ts'
 import type { BackendConfig } from './startup.ts'
 import { loadDatabaseConfig } from './startup.ts'
 
@@ -63,7 +63,7 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
  * @param overrides Config field replacements.
  * @returns The Fastify instance.
  */
-function testApp(overrides: Partial<BackendConfig> = {}): FastifyInstance {
+function testApp(overrides: Partial<BackendConfig> = {}): BackendApp {
   return buildApp({ config: testConfig(overrides), pool: testPool() })
 }
 
@@ -143,7 +143,7 @@ function arc60Sign(data: string, sk: Uint8Array, domain = 'localhost'): { authen
  * @param sk Signing key; generated with the address when omitted.
  * @returns The session token.
  */
-async function token(app: FastifyInstance, address?: string, sk?: Uint8Array): Promise<string> {
+async function token(app: BackendApp, address?: string, sk?: Uint8Array): Promise<string> {
   const account = address === undefined || sk === undefined ? keypair() : { address, sk }
   const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address: account.address } })
   const { nonce } = challenge.json<{ nonce: string }>()

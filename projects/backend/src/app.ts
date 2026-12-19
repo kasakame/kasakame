@@ -1,17 +1,21 @@
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { Pool } from 'pg'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { closePool } from './db.ts'
-import { HTTP_INTERNAL_SERVER_ERROR, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
+import { PinningError } from './errors.ts'
+import type { BackendApp } from './http.ts'
+import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
+import { addSchemaFormats, HealthOkSchema, HealthUnavailableSchema } from './schemas.ts'
 import type { BackendConfig } from './startup.ts'
 import { registerUploadRoutes } from './uploads/routes.ts'
 
@@ -55,12 +59,13 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  * @param options.pool Postgres pool.
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp({ config, pool }: AppOptions): FastifyInstance {
+export function buildApp({ config, pool }: AppOptions): BackendApp {
   const app = Fastify({
     logger: { level: config.logLevel, redact: ['req.headers.authorization'] },
     trustProxy: config.trustProxy,
     genReqId: (request) => requestIdFrom(request.headers),
-  })
+    ajv: { onCreate: addSchemaFormats, customOptions: { coerceTypes: false } },
+  }).withTypeProvider<TypeBoxTypeProvider>()
 
   app.decorate('config', config)
   app.decorate('pool', pool)
@@ -77,7 +82,12 @@ export function buildApp({ config, pool }: AppOptions): FastifyInstance {
   })
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
-    if (error.statusCode !== undefined && error.statusCode < HTTP_INTERNAL_SERVER_ERROR) {
+    if (error instanceof PinningError) {
+      request.log.error({ err: error }, 'pinning failed')
+      reply.code(HTTP_BAD_GATEWAY).send({ error: 'pinning failed' })
+      return
+    }
+    if (error.statusCode !== undefined && error.statusCode >= HTTP_BAD_REQUEST && error.statusCode < HTTP_INTERNAL_SERVER_ERROR) {
       reply.code(error.statusCode).send({ error: error.message })
       return
     }
@@ -125,11 +135,15 @@ export function buildApp({ config, pool }: AppOptions): FastifyInstance {
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
     registerUploadRoutes(scope)
-    scope.get('/health/live', () => {
+    scope.get('/health/live', { schema: { response: { 200: HealthOkSchema } } }, () => {
       return { status: 'ok' }
     })
-    scope.get('/health/ready', { onRequest: healthLimit }, readiness)
-    scope.get('/health', { onRequest: healthLimit }, readiness)
+    scope.get(
+      '/health/ready',
+      { onRequest: healthLimit, schema: { response: { 200: HealthOkSchema, 503: HealthUnavailableSchema } } },
+      readiness,
+    )
+    scope.get('/health', { onRequest: healthLimit, schema: { response: { 200: HealthOkSchema, 503: HealthUnavailableSchema } } }, readiness)
   })
 
   app.addHook('onSend', async (request, reply, payload) => {

@@ -195,8 +195,28 @@ describe('auth routes', () => {
     })
 
     expect(response.statusCode).toBe(400)
-    expect(response.json()).toStrictEqual({ error: 'address and signedTxn are required' })
+    expect(response.json<{ error: string }>().error).toContain('address')
     expect(query).not.toHaveBeenCalled()
+  })
+
+  it('caps auth JSON request bodies', async () => {
+    const app = testApp()
+    const { address } = keypair()
+
+    for (const [url, padding] of [
+      ['/auth/challenge', 'x'.repeat(1_100)],
+      ['/auth/verify', 'x'.repeat(8_300)],
+      ['/auth/verify-txn', 'x'.repeat(8_300)],
+    ] as const) {
+      const response = await app.inject({
+        method: 'POST',
+        url,
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ address, padding }),
+      })
+      expect(response.statusCode).toBe(413)
+      expect(response.json<{ error: string }>().error).toBeTypeOf('string')
+    }
   })
 
   it('logs validation failure reasons while keeping generic 400 bodies', async () => {

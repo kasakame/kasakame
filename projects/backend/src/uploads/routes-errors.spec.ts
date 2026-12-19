@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { coverBytes, resetUploadState, testApp, token } from '../test-fixtures.ts'
 
 vi.mock('./pinata.ts', () => ({
-  PinningError: class PinningError extends Error {},
   pinImage: vi.fn<() => Promise<string>>().mockRejectedValue(new Error('unexpected image failure')),
   pinJson: vi.fn<() => Promise<string>>().mockRejectedValue(new Error('unexpected metadata failure')),
   safeFilename: (raw: unknown) => (typeof raw === 'string' && raw !== '' ? raw : 'upload'),
@@ -27,7 +26,7 @@ describe('upload unexpected pin failures', () => {
     })
 
     expect(response.statusCode).toBe(500)
-    expect(response.json()).toStrictEqual({ error: 'upload failed' })
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
   })
 
   it('returns 500 when metadata pinning throws an unexpected error', async () => {
@@ -42,6 +41,6 @@ describe('upload unexpected pin failures', () => {
     })
 
     expect(response.statusCode).toBe(500)
-    expect(response.json()).toStrictEqual({ error: 'upload failed' })
+    expect(response.json()).toStrictEqual({ error: 'internal server error' })
   })
 })

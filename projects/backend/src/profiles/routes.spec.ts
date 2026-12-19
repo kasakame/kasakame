@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isRecord } from '../record.ts'
 import { CID_V0, keypair, testApp, testPool, token } from '../test-fixtures.ts'
 
 const AVATAR = CID_V0
@@ -119,18 +120,18 @@ describe('profiles', () => {
     const { address, sk } = keypair()
     const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
 
-    for (const payload of [
-      { display_name: 'Bad\u0000Name' },
-      { display_name: 'Bad\u0007Name' },
-      { bio: 'Bad\u0000Bio' },
-      { bio: 'Bad\u0085Bio' },
-      { avatar_cid: `${AVATAR}\u0000` },
-      { email: 'a\u0000@example.com' },
-      { email: 'a@b\u0085.com' },
-    ]) {
+    for (const [field, payload] of [
+      ['display_name', { display_name: 'Bad\u0000Name' }],
+      ['display_name', { display_name: 'Bad\u0007Name' }],
+      ['bio', { bio: 'Bad\u0000Bio' }],
+      ['bio', { bio: 'Bad\u0085Bio' }],
+      ['avatar_cid', { avatar_cid: `${AVATAR}\u0000` }],
+      ['email', { email: 'a\u0000@example.com' }],
+      ['email', { email: 'a@b\u0085.com' }],
+    ] as const) {
       const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload })
       expect(response.statusCode).toBe(400)
-      expect(response.json()).toStrictEqual({ error: 'invalid profile' })
+      expect(response.json<{ error: string }>().error).toContain(`body/${field}`)
     }
   })
 
@@ -159,13 +160,55 @@ describe('profiles', () => {
     })
 
     expect(empty.statusCode).toBe(400)
+    expect(empty.json()).toStrictEqual({ error: 'nothing to update' })
     expect(badType.statusCode).toBe(400)
+    expect(badType.json<{ error: string }>().error).toContain('display_name')
     expect(tooLong.statusCode).toBe(400)
+    expect(tooLong.json<{ error: string }>().error).toContain('display_name')
     expect(badAvatar.statusCode).toBe(400)
+    expect(badAvatar.json<{ error: string }>().error).toContain('avatar_cid')
     expect(badEmail.statusCode).toBe(400)
+    expect(badEmail.json<{ error: string }>().error).toContain('email')
     expect(headerInjection.statusCode).toBe(400)
+    expect(headerInjection.json<{ error: string }>().error).toContain('email')
     expect(c1Control.statusCode).toBe(400)
+    expect(c1Control.json<{ error: string }>().error).toContain('email')
     expect(notObject.statusCode).toBe(400)
+    expect(notObject.json<{ error: string }>().error).toBeTypeOf('string')
+  })
+
+  it('strips unmodeled fields from public profile responses', async () => {
+    const app = testApp()
+    const { address } = keypair()
+    await testPool().query("INSERT INTO profiles (address, display_name) VALUES ($1, 'Kyogre')", [address])
+    app.addHook('preSerialization', async (request, _reply, payload) => {
+      if (!request.url.startsWith('/profiles?') || !isRecord(payload)) return payload
+      return { ...payload, email: 'private@example.com' }
+    })
+
+    const response = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toStrictEqual({ address, display_name: 'Kyogre', avatar_cid: null, bio: null })
+  })
+
+  it('caps profile and settings JSON bodies', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+
+    const profile = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { bio: 'x'.repeat(8_300) } })
+    const settings = await app.inject({
+      method: 'PUT',
+      url: '/settings',
+      headers,
+      payload: { theme: 'light', padding: 'x'.repeat(1_100) },
+    })
+
+    expect(profile.statusCode).toBe(413)
+    expect(settings.statusCode).toBe(413)
+    expect(profile.json<{ error: string }>().error).toBeTypeOf('string')
+    expect(settings.json<{ error: string }>().error).toBeTypeOf('string')
   })
 
   it('returns 500 when the profile write fails', async () => {
@@ -336,10 +379,15 @@ describe('settings', () => {
     })
 
     expect(empty.statusCode).toBe(400)
+    expect(empty.json()).toStrictEqual({ error: 'nothing to update' })
     expect(badBool.statusCode).toBe(400)
+    expect(badBool.json<{ error: string }>().error).toContain('notify_funded')
     expect(badBool2.statusCode).toBe(400)
+    expect(badBool2.json<{ error: string }>().error).toContain('notify_failed')
     expect(badTheme.statusCode).toBe(400)
+    expect(badTheme.json<{ error: string }>().error).toContain('theme')
     expect(notObject.statusCode).toBe(400)
+    expect(notObject.json<{ error: string }>().error).toBeTypeOf('string')
   })
 
   it('returns 500 when the settings write fails', async () => {
