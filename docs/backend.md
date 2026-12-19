@@ -21,7 +21,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429`. All per-IP limits group IPv6 clients by `/64`. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, close Fastify, and end the Postgres pool.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 
 ## Upload rules and quotas
 
-- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP** (IPv6 grouped by /64). Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
+- **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP**. Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
@@ -50,11 +50,11 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 
 ## Abuse takedown
 
-Block an uploader and unpin their CIDs from Pinata with one operator command (needs `DATABASE_URL` and `PINATA_JWT`):
+Block an uploader with one operator command; add `--cid` to also unpin their CIDs from Pinata (needs `DATABASE_URL`, plus `PINATA_JWT` when unpinning):
 
 ```bash
 cd projects/backend
-npm run abuse:takedown -- --address <wallet> --reason "spam campaign" --cid <cid> [--cid <cid> ...]
+npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <cid> ...]
 ```
 
 - The address is inserted into `blocked_addresses` before unpinning, so uploads stop immediately; the first reason is kept if the address is blocked again.

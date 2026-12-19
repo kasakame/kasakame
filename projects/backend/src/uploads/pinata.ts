@@ -93,7 +93,12 @@ async function pinataRequest(
  */
 async function pinRequest(url: string, headers: Record<string, string>, body: FormData | string): Promise<string> {
   const response = await pinataRequest(url, { method: 'POST', headers, body }, false)
-  return extractCid(await response.json())
+  try {
+    return extractCid(await response.json())
+  } catch (error) {
+    if (error instanceof PinningError) throw error
+    throw new PinningError('pinning response failed', { cause: error })
+  }
 }
 
 /**

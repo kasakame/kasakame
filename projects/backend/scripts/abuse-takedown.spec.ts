@@ -61,6 +61,20 @@ describe('abuse:takedown script', () => {
     expect(process.exitCode).toBe(0)
   })
 
+  it('blocks an address without CIDs or Pinata credentials', async () => {
+    const { blockAddress } = await import('../src/uploads/abuse.ts')
+    const { pinataJwt, unpinCid } = await import('../src/uploads/pinata.ts')
+    vi.clearAllMocks()
+    process.argv = [process.execPath, SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam']
+
+    await import('./abuse-takedown.ts')
+
+    expect(vi.mocked(pinataJwt)).not.toHaveBeenCalled()
+    expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam')
+    expect(vi.mocked(unpinCid)).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(0)
+  })
+
   it('records a failed unpin and exits non-zero', async () => {
     const { recordTakedown } = await import('../src/uploads/abuse.ts')
     const { unpinCid } = await import('../src/uploads/pinata.ts')

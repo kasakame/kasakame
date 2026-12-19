@@ -325,6 +325,41 @@ describe('POST /uploads/metadata', () => {
     expect(response.statusCode).toBe(502)
   })
 
+  it('returns 502 when the Pinata response body is malformed or times out', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const fetchMock = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new SyntaxError('Unexpected token')),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(Object.assign(new Error('body read timed out'), { name: 'TimeoutError' })),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    const app = buildApp()
+    const headers = { authorization: `Bearer ${await token(app)}` }
+
+    const malformed = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: COVER },
+    })
+    const timedOut = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', image: COVER },
+    })
+
+    expect(malformed.statusCode).toBe(502)
+    expect(timedOut.statusCode).toBe(502)
+  })
+
   it('returns 502 when the Pinata request fails', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))

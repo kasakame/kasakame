@@ -1,13 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CID_V0 } from '../test-fixtures.ts'
-import { PinningError, unpinCid } from './pinata.ts'
+import { PinningError, pinJson, unpinCid } from './pinata.ts'
 
-describe('unpinCid', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('pinJson', () => {
+  it('maps a malformed response body to PinningError', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token')) }),
+    )
+
+    await expect(pinJson({ name: 'Kyogre' })).rejects.toBeInstanceOf(PinningError)
   })
 
+  it('maps a body-read timeout to PinningError', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(Object.assign(new Error('body read timed out'), { name: 'TimeoutError' })),
+      }),
+    )
+
+    await expect(pinJson({ name: 'Kyogre' })).rejects.toBeInstanceOf(PinningError)
+  })
+})
+
+describe('unpinCid', () => {
   it('deletes the CID with the JWT and a timeout', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     const seen: { url: unknown; init: { method?: unknown; headers?: unknown; signal?: unknown } }[] = []
