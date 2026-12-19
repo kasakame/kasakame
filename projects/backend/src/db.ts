@@ -1,7 +1,13 @@
 import { Pool } from 'pg'
+import { integerEnv } from './env.ts'
 
 const CONNECTION_TIMEOUT_MS = 5_000
 const STATEMENT_TIMEOUT_MS = 10_000
+// Client fallback sits above the server timeout so normal statement cancellations win.
+const QUERY_TIMEOUT_MS = 15_000
+const DEFAULT_POOL_MAX = 10
+const MIN_POOL_MAX = 1
+const MAX_POOL_MAX = 100
 const POSTGRES_PROTOCOLS = new Set(['postgres:', 'postgresql:'])
 
 let shared: Pool | undefined
@@ -29,7 +35,7 @@ function databaseUrl(): string {
 }
 
 /**
- * Process-wide Postgres pool, configured from `DATABASE_URL`.
+ * Process-wide Postgres pool, configured from `DATABASE_URL` and `DB_POOL_MAX`.
  *
  * @returns The shared connection pool.
  */
@@ -39,6 +45,8 @@ function pool(): Pool {
       connectionString: databaseUrl(),
       connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
       statement_timeout: STATEMENT_TIMEOUT_MS,
+      query_timeout: QUERY_TIMEOUT_MS,
+      max: integerEnv('DB_POOL_MAX', DEFAULT_POOL_MAX, MIN_POOL_MAX, MAX_POOL_MAX),
     })
     // An idle client error must be observed or Node exits; stderr avoids importing the app logger.
     shared.on('error', (error) => {

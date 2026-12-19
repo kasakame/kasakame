@@ -45,4 +45,50 @@ describe('db', () => {
       write.mockRestore()
     }
   })
+
+  it('sets query timeout and configurable pool size', async () => {
+    vi.resetModules()
+    vi.stubEnv('DB_POOL_MAX', '3')
+    try {
+      const { closePool, pool: freshPool } = await import('./db.ts')
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- pg Pool exposes runtime options not declared in @types/pg
+      const { options } = freshPool() as unknown as {
+        options: { connectionTimeoutMillis: number; statement_timeout: number; query_timeout: number; max: number }
+      }
+      expect(options).toMatchObject({
+        connectionTimeoutMillis: 5_000,
+        statement_timeout: 10_000,
+        query_timeout: 15_000,
+        max: 3,
+      })
+      await closePool()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('defaults pool size to 10 and rejects invalid DB_POOL_MAX', async () => {
+    vi.resetModules()
+    vi.stubEnv('DB_POOL_MAX', undefined)
+    try {
+      const { closePool, pool: freshPool } = await import('./db.ts')
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- pg Pool exposes runtime options not declared in @types/pg
+      const { options } = freshPool() as unknown as { options: { max: number } }
+      expect(options.max).toBe(10)
+      await closePool()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+
+    for (const value of ['0', '101', 'abc']) {
+      vi.resetModules()
+      vi.stubEnv('DB_POOL_MAX', value)
+      try {
+        const { pool: freshPool } = await import('./db.ts')
+        expect(() => freshPool()).toThrow(/DB_POOL_MAX must be an integer between 1 and 100/u)
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+  })
 })

@@ -105,16 +105,42 @@ describe('error handling and health', () => {
     expect(response.json<{ error: unknown }>().error).toBeTypeOf('string')
   })
 
-  it('checks database readiness on health', async () => {
+  it('checks database readiness on readiness routes', async () => {
     const app = buildApp()
     const failure = vi.spyOn(pool(), 'query').mockRejectedValueOnce(new Error('down'))
 
-    const unavailable = await app.inject({ method: 'GET', url: '/health' })
+    const unavailable = await app.inject({ method: 'GET', url: '/health/ready' })
     failure.mockRestore()
 
     expect(unavailable.statusCode).toBe(503)
     expect(unavailable.json()).toStrictEqual({ status: 'unavailable' })
+    expect((await app.inject({ method: 'GET', url: '/health/ready' })).statusCode).toBe(200)
     expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200)
+  })
+
+  it('answers liveness without querying the database', async () => {
+    const app = buildApp()
+    const query = vi.spyOn(pool(), 'query')
+
+    const response = await app.inject({ method: 'GET', url: '/health/live' })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toStrictEqual({ status: 'ok' })
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('rate-limits DB-backed readiness probes per IP', async () => {
+    const app = buildApp()
+
+    for (let index = 0; index < 30; index++) {
+      const url = index % 2 === 0 ? '/health/ready' : '/health'
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(200)
+    }
+
+    const limited = await app.inject({ method: 'GET', url: '/health' })
+    expect(limited.statusCode).toBe(429)
+    expect(limited.json<{ error: string }>().error).toBe('Too many requests. Wait a minute and try again.')
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
   })
 
   it('sets security headers on API responses', async () => {

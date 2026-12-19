@@ -66,11 +66,12 @@ projects/backend/src/
 ├── app.ts             Fastify composer and route registration
 ├── index.ts           Process entry
 ├── cid.ts             CIDv0/CIDv1 guard
-├── db.ts              Postgres pool, timeouts, and shutdown
-├── env.ts             Required environment validation
+├── db.ts              Postgres pool and timeouts
+├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed request-validation error
 ├── http.ts            Shared HTTP helpers
 ├── startup.ts         Startup configuration validation
+├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
 ├── test-fixtures.ts   Shared auth test helpers
