@@ -6,6 +6,7 @@ import { createChallenge } from './challenge.ts'
 
 describe('wallet-signature auth', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     vi.unstubAllEnvs()
     await pool().query('DELETE FROM auth_nonces')
   })
@@ -152,6 +153,25 @@ describe('wallet-signature auth', () => {
     })
 
     expect(verified.statusCode).toBe(400)
+  })
+
+  it('rejects non-hex and control-character nonces before querying Postgres', async () => {
+    const app = buildApp()
+    const { address, sk } = keypair()
+    const query = vi.spyOn(pool(), 'query')
+
+    for (const nonce of ['not-hex', `${'00'.repeat(15)}0\u0000`]) {
+      const data = siwaData(nonce, address)
+      const { authenticatorData, signature } = arc60Sign(data, sk)
+      const verified = await app.inject({
+        method: 'POST',
+        url: '/auth/verify',
+        payload: { address, data, authenticatorData, signature },
+      })
+      expect(verified.statusCode).toBe(400)
+      expect(verified.json()).toStrictEqual({ error: 'challenge verification failed' })
+    }
+    expect(query).not.toHaveBeenCalled()
   })
 
   it('rejects an expired challenge', async () => {

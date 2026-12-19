@@ -2,7 +2,7 @@ import algosdk from 'algosdk'
 import { createHash } from 'node:crypto'
 import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
-import { consumeNonce, decodeLoginPayment, parseLoginNote } from './challenge.ts'
+import { consumeNonce, decodeLoginPayment, isNonce, parseLoginNote } from './challenge.ts'
 import { appDomain, appUri } from './config.ts'
 import { verifyEd25519 } from './ed25519.ts'
 import { issueSessionToken } from './token.ts'
@@ -37,7 +37,7 @@ async function verifyChallenge(address: string, data: string, authenticatorData:
     throw new ValidationError('malformed SIWA request')
   }
   const { domain, uri, account_address, type, version, nonce } = siwa
-  if (typeof nonce !== 'string' || nonce === '') {
+  if (typeof nonce !== 'string' || !isNonce(nonce)) {
     throw new ValidationError('malformed SIWA request')
   }
   if (domain !== appDomain() || uri !== appUri() || account_address !== address || type !== 'ed25519' || version !== '1') {
@@ -75,7 +75,7 @@ async function verifyTransactionChallenge(address: string, signedTxn: string): P
   }
   const note = Buffer.from(txn.note).toString('utf8')
   const nonce = parseLoginNote(appDomain(), note)
-  if (nonce === undefined) {
+  if (nonce === undefined || !isNonce(nonce)) {
     throw new ValidationError('invalid or expired challenge')
   }
   const valid = verifyEd25519(txn.bytesToSign(), sig, algosdk.decodeAddress(address).publicKey)

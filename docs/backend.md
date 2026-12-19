@@ -38,16 +38,16 @@ Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit 
 | `POST /uploads/metadata` | JWT | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate and pin ARC-3-style metadata JSON to IPFS |
 
 - **Sign-in challenges:** up to five live nonces per address stay valid so concurrent wallet prompts cannot invalidate each other; issuing a challenge deletes expired rows for that address and a table-wide expired sweep runs at most once per minute per process.
-- **Verification order and logging:** malformed addresses return `400` before decoding; both verify routes check the request and Ed25519 signature before querying Postgres, log the `ValidationError` reason at `info`, and return a generic `400` body.
+- **Verification order and logging:** malformed addresses return `400` before decoding and non-hex or control-character nonces return `400` before Postgres; both verify routes check the request and Ed25519 signature before querying Postgres, log the `ValidationError` reason at `info`, and return a generic `400` body.
 - **Login fallback:** the signed payment is a zero self-payment with no group or lease; the fee is `0` or at most `2,000 µA` with rounds `1..2`; `GENESIS_HASH` pins the network when set. Accepted proofs are never broadcast.
-- **Profiles:** `GET /profiles` validates the address and is rate-limited per IP; owner profile/settings routes are rate-limited per wallet.
+- **Profiles:** `GET /profiles` validates the address and is rate-limited per IP; owner profile/settings routes are rate-limited per wallet. Profile writes validate `avatar_cid` as a CID and `email` as an address, reject NUL and control characters in text fields (bio allows LF/CR newlines), and normalize empty strings to `NULL`.
 
 ## Upload rules and quotas
 
 - **Daily budget:** both upload routes share a per-wallet quota of **50 MiB/day** (`upload_quotas` table), a global **1 GiB/day** Pinata cap (`upload_global_quotas` table), and limits of **10 req/min per wallet + 30 req/min per IP**. Authentication and rate limits run in `onRequest`, before the body is buffered. Crossing 25 MiB/day emits one structured `upload_quota_alert` warning per wallet per day for host alerting.
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
-- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present. Profile writes validate `avatar_cid` as a CID and `email` as a control-character-free address.
+- **Metadata (`POST /uploads/metadata`):** ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
 - **Blocked addresses:** both upload routes reject an address listed in `blocked_addresses` with `403` after authentication, before any quota is spent.
 
 ## Abuse takedown

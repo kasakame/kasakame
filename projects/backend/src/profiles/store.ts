@@ -13,6 +13,9 @@ const SQL_PARAM_OFFSET = 2
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
+// Bio allows LF and CR for multiline text; reject the remaining C0/C1 control characters.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
+const BIO_CONTROL_CHARS = /[\u0000-\u0009\v\f\u000E-\u001F\u007F-\u009F]/u
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
@@ -43,27 +46,29 @@ function textField(body: Record<string, unknown>, field: string, max: number): s
   if (typeof value !== 'string' || value.length > max) {
     throw new ValidationError(`${field} must be a string up to ${String(max)} chars`)
   }
-  return value
+  return value === '' ? null : value
 }
 
 /**
- * Whether a string is a plain email address without control characters or newlines.
+ * Whether a string is a plain email address.
  *
  * @param value Candidate email.
  * @returns True for an address-shaped value.
  */
 function isEmail(value: string): boolean {
-  return !CONTROL_CHARS.test(value) && EMAIL_PATTERN.test(value)
+  return EMAIL_PATTERN.test(value)
 }
 
 /**
- * Reject malformed avatar CIDs and emails before the row reaches SQL.
+ * Reject NUL/control characters and malformed avatar CIDs or emails before the row reaches SQL.
  *
  * @param field Profile field name.
  * @param value Field value.
  */
 function assertFieldValue(field: string, value: string | null): void {
-  if (value === null || value === '') return
+  if (value === null) return
+  const controlChars = field === 'bio' ? BIO_CONTROL_CHARS : CONTROL_CHARS
+  if (controlChars.test(value)) throw new ValidationError(`${field} contains control characters`)
   if (field === 'avatar_cid' && !isCid(value)) throw new ValidationError('avatar_cid must be a CID')
   if (field === 'email' && !isEmail(value)) throw new ValidationError('email is invalid')
 }
@@ -113,7 +118,7 @@ function upsertSql(table: string, columns: readonly string[], returning: string)
 }
 
 /**
- * Create or partially update the caller's profile. Omitted fields keep their values, explicit null clears them.
+ * Create or partially update the caller's profile. Omitted fields keep their values, explicit null or empty strings clear them.
  *
  * @param address Wallet address (from the session, never the body).
  * @param body Request body with optional profile fields.
