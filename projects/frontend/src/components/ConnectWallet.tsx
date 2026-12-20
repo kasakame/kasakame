@@ -68,10 +68,11 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                     try {
                       const accounts = await wallet.connect()
                       const [account] = accounts
-                      if (account !== undefined && account.address !== '') {
+                      const baseUrl = backendUrl()
+                      if (account !== undefined && account.address !== '' && baseUrl !== '') {
                         // Pre-warm the backend session so later uploads skip their sign-in popup; failures log at debug and sign on demand, ARC-60 only so no wallet popup follows the connect.
                         void ensureSession({
-                          baseUrl: backendUrl(),
+                          baseUrl,
                           address: account.address,
                           chainId: activeNetworkConfig.caipChainId,
                           sign: adaptSignData(signData),
