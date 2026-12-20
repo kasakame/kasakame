@@ -3,7 +3,7 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyBaseLogger, FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
@@ -20,7 +20,7 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   STATE_CHANGING_METHODS,
 } from './http.ts'
-import { LOG_OPTIONS } from './log-redaction.ts'
+import { createLogger } from './log-redaction.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
@@ -75,12 +75,9 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  * @returns The configured Fastify instance (not yet listening).
  */
 export function buildApp({ config, pool, logStream }: AppOptions): BackendApp {
+  const logger: FastifyBaseLogger = createLogger(config.logLevel, logStream)
   const app = Fastify({
-    logger: {
-      level: config.logLevel,
-      ...LOG_OPTIONS,
-      ...(logStream === undefined ? {} : { stream: logStream }),
-    },
+    loggerInstance: logger,
     trustProxy: config.trustProxy,
     genReqId: (request) => requestIdFrom(request.headers),
     ajv: { onCreate: addSchemaFormats, customOptions: { coerceTypes: false } },

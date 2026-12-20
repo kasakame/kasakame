@@ -1,10 +1,9 @@
 import { Writable } from 'node:stream'
-import pino from 'pino'
 import { describe, expect, it } from 'vitest'
-import { LOG_OPTIONS, redactLogLine } from './log-redaction.ts'
+import { createLogger, redactLogLine } from './log-redaction.ts'
 
 describe('log redaction', () => {
-  it('redacts cookies, emails, and verification tokens from log objects and child bindings', () => {
+  it('redacts cookies, emails, and tokens from log objects and child bindings', () => {
     const lines: string[] = []
     const stream = new Writable({
       write(chunk: Buffer, _encoding, callback) {
@@ -12,7 +11,9 @@ describe('log redaction', () => {
         callback()
       },
     })
-    const logger = pino({ level: 'info', ...LOG_OPTIONS }, stream)
+    const logger = createLogger('info', stream)
+    const rawSessionToken = 'A'.repeat(43)
+    const rawNonce = '0123456789abcdef0123456789abcdef'
 
     logger.info(
       {
@@ -30,11 +31,14 @@ describe('log redaction', () => {
         verificationToken: 'verify-camel-secret',
         'verification-token': 'hyphen-token',
         nested: { token: 'nested-token-secret' },
+        nonce: 'field-nonce',
+        password: 'field-password',
+        reason: `contact message@example.com token=url-token&x=1 ${rawSessionToken} ${rawNonce}`,
         empty: null,
         label: 'public',
         count: 1,
       },
-      'sensitive log contact message@example.com',
+      'sensitive log token=message-token and contact message@example.com',
     )
     const child = logger.child({
       email: 'child@example.com',
@@ -55,6 +59,12 @@ describe('log redaction', () => {
     expect(output).not.toContain('verify-camel-secret')
     expect(output).not.toContain('hyphen-token')
     expect(output).not.toContain('nested-token-secret')
+    expect(output).not.toContain('field-nonce')
+    expect(output).not.toContain('field-password')
+    expect(output).not.toContain('url-token')
+    expect(output).not.toContain('message-token')
+    expect(output).not.toContain(rawSessionToken)
+    expect(output).not.toContain(rawNonce)
     expect(output).not.toContain('child-verify-secret')
     expect(output).not.toContain('child-nested-token-secret')
     expect(output).not.toContain('set-bindings-token')
@@ -63,14 +73,15 @@ describe('log redaction', () => {
     expect(output).toContain('public')
   })
 
-  it('keeps non-object, non-JSON, and line endings intact', () => {
+  it('keeps non-object, non-JSON, and line endings intact while redacting plain text', () => {
     expect(redactLogLine('[]')).toBe('[]')
     expect(redactLogLine('"text"')).toBe('"text"')
     expect(redactLogLine('"a@b.com"\n')).toBe('"[Redacted]"\n')
     expect(redactLogLine('[]\r\n')).toBe('[]\r\n')
     expect(redactLogLine('not-json\n')).toBe('not-json\n')
-    expect(redactLogLine('plain a@b.com\n')).toBe('plain [Redacted]\n')
+    expect(redactLogLine('plain a@b.com token=secret\n')).toBe('plain [Redacted] token=[Redacted]\n')
     expect(redactLogLine('{"email":"line@example.com"}\n')).toBe('{"email":"[Redacted]"}\n')
     expect(redactLogLine('{"msg":"josé@example.com and o\'brien@example.com"}\n')).toBe('{"msg":"[Redacted] and [Redacted]"}\n')
+    expect(redactLogLine('{"msg":"Authorization: Bearer abc.def"}\n')).toBe('{"msg":"Authorization: [Redacted] [Redacted]"}\n')
   })
 })
