@@ -1,4 +1,5 @@
 import algosdk from 'algosdk'
+import { randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
 
@@ -28,9 +29,7 @@ interface Challenge {
  * @returns The nonce and expiry.
  */
 async function createChallenge(address: string, pool: Pool): Promise<Challenge> {
-  const nonceBytes = new Uint8Array(NONCE_BYTES)
-  crypto.getRandomValues(nonceBytes)
-  const nonce = Buffer.from(nonceBytes).toString('hex')
+  const nonce = randomBytes(NONCE_BYTES).toString('hex')
   const now = Date.now()
   const expiresAt = new Date(now + CHALLENGE_TTL_MS)
   const expiresAtIso = expiresAt.toISOString()

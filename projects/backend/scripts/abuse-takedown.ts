@@ -1,5 +1,6 @@
 // Takedown an abusive uploader: block the address, unpin CIDs from Pinata, and record the audit trail.
 import algosdk from 'algosdk'
+import { parseArgs } from 'node:util'
 import type { Pool } from 'pg'
 import { isCid } from '../src/cid.ts'
 import { closePool, createPool } from '../src/db.ts'
@@ -9,31 +10,41 @@ import type { TakedownStatus } from '../src/uploads/abuse.ts'
 import { blockAddress, recordTakedown } from '../src/uploads/abuse.ts'
 import { unpinCid } from '../src/uploads/pinata.ts'
 
+const USAGE = 'usage: npm run abuse:takedown -- --address <address> --reason <reason> [--cid <cid> ...]'
+
 /**
- * Every value passed after `--name`, in order.
+ * Parse the takedown command-line flags.
  *
- * @param name Flag name without the leading dashes.
- * @returns Flag values.
+ * @param argv Arguments after the script path.
+ * @returns The address, reason, and CIDs.
  */
-function flagValues(name: string): string[] {
-  const values: string[] = []
-  for (const [index, argument] of process.argv.entries()) {
-    if (argument === `--${name}`) {
-      const [value] = process.argv.slice(index + 1)
-      if (value !== undefined) values.push(value)
-    }
+function parseTakedownArgs(argv: string[]): { address: string; reason: string; cids: string[] } {
+  let values: { address?: string; reason?: string; cid?: string[] }
+  try {
+    ;({ values } = parseArgs({
+      args: argv,
+      options: {
+        address: { type: 'string' },
+        reason: { type: 'string' },
+        cid: { type: 'string', multiple: true },
+      },
+      strict: true,
+      allowPositionals: false,
+    }))
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    console.error(USAGE)
+    process.exit(1)
   }
-  return values
+  const { address, reason, cid } = values
+  if (address === undefined || reason === undefined) {
+    console.error(USAGE)
+    process.exit(1)
+  }
+  return { address, reason, cids: cid ?? [] }
 }
 
-const [address] = flagValues('address')
-const [reason] = flagValues('reason')
-const cids = flagValues('cid')
-
-if (address === undefined || reason === undefined) {
-  console.error('usage: npm run abuse:takedown -- --address <address> --reason <reason> [--cid <cid> ...]')
-  process.exit(1)
-}
+const { address, reason, cids } = parseTakedownArgs(process.argv.slice(2))
 if (!algosdk.isValidAddress(address)) {
   console.error(`invalid address: ${address}`)
   process.exit(1)

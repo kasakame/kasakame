@@ -12,7 +12,8 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    - `EMAIL_ENCRYPTION_KEY`: base64-encoded 32-byte key for encrypting notification email at rest (`openssl rand -base64 32`); startup rejects missing, malformed, or placeholder values.
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
    - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
-   - Startup parses and validates every backend setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, encryption keys, proxy lists, log levels, ports, or pool caps stop the process before it listens.
+   - `IPFS_GATEWAY`: optional script-only IPFS gateway root printed in the `GATEWAY=` line by `npm run upload-image` (default `https://green-cooperative-koi-991.mypinata.cloud/ipfs/`); blank values fall back to the default and trailing slashes are normalized.
+   - Server startup parses and validates every server setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, encryption keys, proxy lists, log levels, ports, or pool caps stop the process before it listens.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -75,6 +76,7 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 - Blocking also hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
 - Each `--cid` is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned.
 - Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
+- Unknown flags, positional arguments, and missing flag values fail with a clear error and usage before any database or Pinata work.
 - The script prints `blocked <address>` and the per-CID outcome, and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
 - Verify the state and audit trail with:
 

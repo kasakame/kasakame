@@ -33,7 +33,7 @@ export default createBaseConfig(import.meta.dirname, {
           'error',
           {
             basePath: import.meta.dirname,
-            zones: [{ target: ['./src/auth', './src/profiles', './src/uploads'], from: './src/app.ts' }],
+            zones: [{ target: ['./src/auth', './src/moderation', './src/profiles', './src/uploads'], from: './src/app.ts' }],
           },
         ],
         'no-console': 'error',

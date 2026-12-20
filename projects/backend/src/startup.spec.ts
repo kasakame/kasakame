@@ -157,6 +157,7 @@ describe('loadConfig', () => {
       Buffer.alloc(33, 7).toString('base64'),
       'not-base64',
       `${EMAIL_KEY.toString('base64')}!`,
+      `${EMAIL_KEY.toString('base64').slice(0, -2)}B=`,
     ]) {
       expect(() => loadConfig(env({ EMAIL_ENCRYPTION_KEY: emailKey }))).toThrow(
         /EMAIL_ENCRYPTION_KEY must be a base64-encoded 32-byte key/u,

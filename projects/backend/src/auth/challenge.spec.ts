@@ -16,6 +16,8 @@ describe('challenge lifecycle', () => {
     const { address, sk } = keypair()
     const first = await createChallenge(address, testPool())
     const second = await createChallenge(address, testPool())
+    expect(first.nonce).toMatch(/^[0-9a-f]{32}$/u)
+    expect(second.nonce).toMatch(/^[0-9a-f]{32}$/u)
     const live = await testPool().query<{ nonce: string }>(
       'SELECT nonce FROM auth_nonces WHERE address = $1 AND used_at IS NULL ORDER BY nonce',
       [address],
