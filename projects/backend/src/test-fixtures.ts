@@ -271,6 +271,7 @@ async function resetUploadState(): Promise<void> {
   await pool.query('DELETE FROM uploaded_cids')
   await pool.query('DELETE FROM blocked_addresses')
   await pool.query('DELETE FROM takedown_cids')
+  await pool.query('DELETE FROM campaign_reports')
 }
 
 export {

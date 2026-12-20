@@ -29,7 +29,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, which drains the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s. `@fastify/cors` allows only `APP_URI` as the origin with `credentials: true`, adds `Vary: Origin`, allows `content-type` and `x-request-id` headers, exposes rate-limit and `x-request-id` headers, and caches preflight responses for 600 s with `Access-Control-Max-Age`. Every `POST`, `PUT`, and `DELETE` request must send `Origin` exactly equal to `APP_URI`; missing or mismatched origins return `403 { "error": "origin not allowed" }` before authentication or body parsing.
 
-Request bodies and query strings are validated by Fastify JSON Schemas built with TypeBox (`projects/backend/src/schemas.ts`), and response schemas serialize only declared fields with `fast-json-stringify`, stripping unmodeled fields from public profiles. JSON request bodies are capped per route: auth challenge `1 KiB`, auth verify routes `8 KiB`, profile writes `8 KiB`, settings writes `1 KiB`, and metadata uploads `16 KiB`; image uploads keep the 5 MiB cap.
+Request bodies and query strings are validated by Fastify JSON Schemas built with TypeBox (`projects/backend/src/schemas.ts`), and response schemas serialize only declared fields with `fast-json-stringify`, stripping unmodeled fields from public profiles. JSON request bodies are capped per route: auth challenge `1 KiB`, auth verify routes `8 KiB`, profile writes `8 KiB`, settings writes `1 KiB`, report writes `4 KiB`, and metadata uploads `16 KiB`; image uploads keep the 5 MiB cap.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -44,6 +44,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
 | `GET /profiles/batch?addresses=` | Public | 30 req/min | Batch public profiles for up to 50 addresses (email excluded; duplicates deduplicated) |
 | `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator `addresses` and hidden campaign `campaign_ids` the browse catalog reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
+| `POST /moderation/reports` | Session | 30/min per wallet + 60/min per IP | Record or update a campaign abuse report for operator review (no automatic blocking or hiding) |
 | `GET /profiles/me`, `PUT /profiles`, `DELETE /profiles/me` | Session | 30/min per wallet + 60/min per IP, per route | Owner profile read/write/delete (`GET` includes decrypted private email; `DELETE` removes profile, contact, and settings) |
 | `GET /settings`, `PUT /settings` | Session | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | Session | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover (`kind=cover`, default) or avatar (`kind=avatar`) image to IPFS |
@@ -67,6 +68,8 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 - **Blocked addresses:** both upload routes reject an address listed in `blocked_addresses` with `403` after authentication, before any quota is spent.
 
 ## Abuse takedown
+
+Authenticated wallets submit reports to `POST /moderation/reports` with `{ "appId": "<appId>", "reason": "spam" | "scam" | "abuse" | "other", "note": "..." }`; `note` is optional, up to 500 characters, and empty notes store `null`. A repeat report from the same wallet for the same campaign updates `reason`, `note`, and `updated_at` instead of adding a row. Reports stay in `campaign_reports` for operator review without blocking creators or hiding campaigns automatically; inspect them with `SELECT app_id, reporter, reason, note, created_at, updated_at FROM campaign_reports ORDER BY updated_at DESC;` and run takedown or campaign moderation after review.
 
 Block an uploader with one operator command; pass `--all` to unpin every recorded upload from that wallet, or repeat `--cid` to unpin specific CIDs (needs `DATABASE_URL`, plus `PINATA_JWT` whenever `--cid` or `--all` is passed):
 

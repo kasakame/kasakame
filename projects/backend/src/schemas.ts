@@ -8,6 +8,7 @@ const MAX_PROFILE_AVATAR_CID = 128
 const MAX_PROFILE_BIO = 1_000
 const MAX_PROFILE_EMAIL = 320
 const MAX_BATCH_PROFILE_ADDRESSES = 50
+const MAX_REPORT_NOTE = 500
 // Matches the contract's title cap.
 const MAX_METADATA_NAME = 123
 const MAX_METADATA_DESCRIPTION = 2_000
@@ -129,6 +130,15 @@ const ModerationResponseSchema = Type.Object(
   { addresses: Type.Array(Type.String()), campaign_ids: Type.Array(Type.String()) },
   { additionalProperties: false },
 )
+const ReportBodySchema = Type.Object(
+  {
+    appId: Type.String({ minLength: 1, maxLength: 20 }),
+    reason: Type.Union([Type.Literal('spam'), Type.Literal('scam'), Type.Literal('abuse'), Type.Literal('other')]),
+    note: Type.Optional(Type.String({ maxLength: MAX_REPORT_NOTE, format: 'multiline-text' })),
+  },
+  { additionalProperties: false },
+)
+const ReportResponseSchema = Type.Object({ ok: Type.Literal(true) }, { additionalProperties: false })
 
 const MetadataBodySchema = Type.Object(
   {
@@ -155,6 +165,7 @@ const HealthUnavailableSchema = Type.Object({ status: Type.Literal('unavailable'
 type ProfileInput = Static<typeof ProfileBodySchema>
 type SettingsInput = Static<typeof SettingsBodySchema>
 type MetadataInput = Static<typeof MetadataBodySchema>
+type ReportInput = Static<typeof ReportBodySchema>
 
 export {
   AddressResponseSchema,
@@ -174,10 +185,12 @@ export {
   ProfileQuerySchema,
   PublicProfileResponseSchema,
   PublicProfilesResponseSchema,
+  ReportBodySchema,
+  ReportResponseSchema,
   SettingsBodySchema,
   SettingsResponseSchema,
   UploadImageQuerySchema,
   VerifyBodySchema,
   VerifyTxnBodySchema,
 }
-export type { MetadataInput, ProfileInput, SettingsInput }
+export type { MetadataInput, ProfileInput, ReportInput, SettingsInput }
