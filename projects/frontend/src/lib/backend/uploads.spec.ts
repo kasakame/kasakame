@@ -48,7 +48,7 @@ describe('uploadCover', () => {
   it('signs in and returns the ipfs URI', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -62,7 +62,7 @@ describe('uploadCover', () => {
     // [4, 5, 6] in base64.
     expect(verifyInit?.body).toContain('"authenticatorData":"BAUG"')
     const uploadInit = calls[2]?.[1]
-    expect(uploadInit?.headers).toStrictEqual({ authorization: 'Bearer session', 'content-type': 'image/png' })
+    expect(uploadInit).toMatchObject({ credentials: 'include', headers: { 'content-type': 'image/png' } })
     expect(uploadInit?.body).toBeInstanceOf(File)
   })
 
@@ -76,7 +76,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' })),
     )
 
@@ -97,7 +97,7 @@ describe('uploadCover', () => {
   it('falls back to localnet without a chain id', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -110,7 +110,7 @@ describe('uploadCover', () => {
   it('encodes special characters in the filename', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -129,7 +129,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover2' })),
     )
@@ -149,7 +149,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'stale' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) }),
     )
 
@@ -158,7 +158,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmCover' })),
     )
     await expect(uploadCover(uploadInput({ sign }))).resolves.toBe('ipfs://QmCover')
@@ -169,7 +169,7 @@ describe('uploadCover', () => {
     const sign = () => Promise.resolve({ signature: Uint8Array.from([72, 69, 76, 76, 79]), authenticatorData: new Uint8Array([4, 5, 6]) })
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmCover' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -220,12 +220,12 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput({ sign }))).rejects.toThrow('Signature rejected in your wallet.')
   })
 
-  it('logs a pinning failure without the token or file contents', async () => {
+  it('logs a pinning failure without file contents', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'SESSION-TOKEN-123' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
     )
     const file = new File(['SECRET-COVER-BYTES'], 'cover.png', { type: 'image/png' })
@@ -233,7 +233,6 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput({ file }))).rejects.toThrow('Pinning failed. Try again.')
     const logged = logErrorMock.mock.calls[logErrorMock.mock.calls.length - 1]?.[1]
     expect(logged).toBeInstanceOf(Error)
-    expect(failureText(logged)).not.toContain('SESSION-TOKEN-123')
     expect(failureText(logged)).not.toContain('SECRET-COVER-BYTES')
   })
 
@@ -242,7 +241,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({})),
     )
     await expect(uploadCover(uploadInput())).rejects.toThrow('Pinning failed. Try again.')
@@ -253,7 +252,7 @@ describe('uploadCover', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(uploadCover(uploadInput())).rejects.toThrow('Is the backend reachable?')
@@ -285,7 +284,7 @@ describe('uploadMetadata', () => {
   it('pins metadata and returns the ipfs URI', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmMeta' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -293,6 +292,7 @@ describe('uploadMetadata', () => {
     const { calls } = fetchMock.mock
     expect(calls[2]?.[0]).toBe('http://backend/uploads/metadata')
     const metaInit = calls[2]?.[1]
+    expect(metaInit).toMatchObject({ credentials: 'include', headers: { 'content-type': 'application/json' } })
     expect(metaInit?.body).toStrictEqual(
       JSON.stringify({ name: 'Kyogre', image: 'ipfs://QmCover', description: 'A story', category: 'Games' }),
     )
@@ -301,7 +301,7 @@ describe('uploadMetadata', () => {
   it('omits blank optional fields', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ cid: 'QmMeta' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -321,7 +321,7 @@ describe('uploadMetadata', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmMeta' })),
     )
 
@@ -365,7 +365,7 @@ describe('uploadMetadata', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
     )
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Metadata pinning failed. Try again.')
@@ -376,7 +376,7 @@ describe('uploadMetadata', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(uploadMetadata(metadataInput())).rejects.toThrow('Is the backend reachable?')
@@ -394,7 +394,7 @@ describe('uploadMetadata', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'stale' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) }),
     )
 
@@ -403,7 +403,7 @@ describe('uploadMetadata', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ cid: 'QmMeta' })),
     )
     await expect(uploadMetadata(metadataInput({ sign }))).resolves.toBe('ipfs://QmMeta')

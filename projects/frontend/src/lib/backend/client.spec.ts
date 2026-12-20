@@ -51,6 +51,20 @@ describe('postJson', () => {
     expect(logErrorMock).toHaveBeenCalledWith('auth-challenge', failure, { path: '/auth/challenge', status: 0 })
   })
 
+  it('sends credentials with POST requests', async () => {
+    const fetchMock = mockFetch().mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await postJson('http://backend/auth/challenge', { address: 'ADDRESS' }, 'auth-challenge')
+
+    expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/challenge', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: 'ADDRESS' }),
+    })
+  })
+
   it('logs a non-OK status with the operation and path', async () => {
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue({ status: 503, json: () => Promise.resolve({}) }))
 

@@ -2,7 +2,7 @@ import { WALLET_ID as KMD_WALLET_ID } from '@txnlab/use-wallet-kmd'
 import type { Wallet } from '@txnlab/use-wallet-react'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
-import { adaptSignData, backendUrl, clearAccountCaches, ensureSession } from '../lib/backend'
+import { adaptSignData, backendUrl, checkSession, clearAccountCaches, ensureSession, logout } from '../lib/backend'
 import { isDismissalError, isWrongNetworkError, WALLET_NETWORK_COPY } from '../lib/errors'
 import { logDebug, logError } from '../lib/log'
 import Account from './Account'
@@ -25,14 +25,23 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
   const { activeNetworkConfig } = useNetwork()
   const [connectError, setConnectError] = useState<string | null>(null)
   const previousAddress = useRef(activeAddress)
+  const lastLoggedOut = useRef<string | null>(null)
+  const connectionEpoch = useRef(0)
   const unavailableWallets = wallets.filter((wallet) => !availableWallets.some((available) => available.id === wallet.id))
 
-  // Drop the previous wallet's session and cached account records on disconnect or switch; leave the new address's pre-warm alone.
+  // Drop the previous wallet's cookie session and cached records on disconnect or switch; detect a restored session on load.
   useEffect(() => {
     const previous = previousAddress.current
     previousAddress.current = activeAddress
-    if (previous === null || previous === activeAddress) return
-    clearAccountCaches(previous)
+    if (previous !== null && previous !== activeAddress) {
+      connectionEpoch.current += 1
+      if (lastLoggedOut.current === previous) lastLoggedOut.current = null
+      else void logout()
+      clearAccountCaches(previous)
+    }
+    if (activeAddress !== null && (previous === null || previous === activeAddress)) {
+      void checkSession(backendUrl(), activeAddress)
+    }
   }, [activeAddress])
 
   const isKmd = (wallet: Wallet) => wallet.id === KMD_WALLET_ID
@@ -70,17 +79,23 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                       const [account] = accounts
                       const baseUrl = backendUrl()
                       if (account !== undefined && account.address !== '' && baseUrl !== '') {
+                        const epoch = ++connectionEpoch.current
                         // Pre-warm the backend session so later uploads skip their sign-in popup; failures log at debug and sign on demand, ARC-60 only so no wallet popup follows the connect.
-                        void ensureSession({
-                          baseUrl,
-                          address: account.address,
-                          chainId: activeNetworkConfig.caipChainId,
-                          sign: adaptSignData(signData),
-                          statement: 'Sign in to kasakame.',
-                          action: 'sign-in',
-                        }).catch((error: unknown) => {
-                          logDebug('session-prewarm', error)
-                        })
+                        void checkSession(baseUrl, account.address)
+                          .then(async (existing) => {
+                            if (existing || connectionEpoch.current !== epoch) return
+                            await ensureSession({
+                              baseUrl,
+                              address: account.address,
+                              chainId: activeNetworkConfig.caipChainId,
+                              sign: adaptSignData(signData),
+                              statement: 'Sign in to kasakame.',
+                              action: 'sign-in',
+                            })
+                          })
+                          .catch((error: unknown) => {
+                            logDebug('session-prewarm', error)
+                          })
                       }
                     } catch (error) {
                       // Closing the wallet popup is a dismissal, not a failure - reopen the menu quietly.
@@ -119,16 +134,26 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
               data-test-id="logout"
               onClick={() => {
                 void (async () => {
+                  // Drop the backend cookie session and cached account records; they belong to the disconnected address.
+                  connectionEpoch.current += 1
+                  lastLoggedOut.current = activeAddress
+                  const logoutRequest = logout()
+                  clearAccountCaches()
                   const activeWallet = wallets.find((w) => w.isActive)
                   if (activeWallet) {
-                    await activeWallet.disconnect()
+                    try {
+                      await activeWallet.disconnect()
+                    } catch (error) {
+                      lastLoggedOut.current = null
+                      logError('logout', error)
+                    }
+                    await logoutRequest
                   } else {
                     // Required for logout/cleanup of inactive providers, e.g. logging into the LocalNet wallet then switching network.
                     localStorage.removeItem('@txnlab/use-wallet:v5')
+                    await logoutRequest
                     globalThis.location.reload()
                   }
-                  // Drop the backend session and account caches too - they belong to the disconnected address.
-                  clearAccountCaches()
                 })()
               }}
             >

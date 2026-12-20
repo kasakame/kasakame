@@ -121,7 +121,7 @@ describe('CreateCampaignForm', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
     )
@@ -146,7 +146,7 @@ describe('CreateCampaignForm', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
-      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
       .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) })
     vi.stubGlobal('fetch', fetchMock)
@@ -566,7 +566,7 @@ describe('CreateCampaignForm', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: `Q${'x'.repeat(200)}` }) }),
     )
@@ -798,7 +798,7 @@ describe('CreateCampaignForm', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmMeta' }) }),
     )
@@ -841,7 +841,7 @@ describe('CreateCampaignForm', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'cover-nonce' }) })
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ cid: 'QmCover' }) })
         .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve({}) }),
     )

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { settingsCache } from './accountCache'
+import { profileCache, settingsCache } from './accountCache'
 import { clearAccountCaches } from './index'
 
 describe('clearAccountCaches', () => {
@@ -7,9 +7,11 @@ describe('clearAccountCaches', () => {
     clearAccountCaches()
   })
 
-  it('drops the cached settings', () => {
+  it('drops the cached profile and settings', () => {
+    profileCache.set('ADDRESS', null)
     settingsCache.set('ADDRESS', null)
     clearAccountCaches()
+    expect(profileCache.has('ADDRESS')).toBe(false)
     expect(settingsCache.has('ADDRESS')).toBe(false)
   })
 

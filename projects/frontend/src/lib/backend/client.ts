@@ -18,6 +18,17 @@ export function backendUrl(): string {
 }
 
 /**
+ * Fetch a backend endpoint with the session cookie attached.
+ *
+ * @param url Request URL.
+ * @param init Optional fetch options.
+ * @returns The fetch response.
+ */
+export function backendFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, { ...init, credentials: 'include' })
+}
+
+/**
  * Base64-encode bytes for JSON request bodies.
  *
  * @param bytes Raw bytes.
@@ -77,12 +88,18 @@ interface JsonResponse {
  * @param url Request URL.
  * @param body JSON body.
  * @param operation The backend operation for logs.
+ * @param signal Optional abort signal.
  * @returns The status and parsed response; status 0 with the original error when the request fails.
  */
-async function postJson(url: string, body: unknown, operation: string): Promise<JsonResponse> {
+async function postJson(url: string, body: unknown, operation: string, signal?: AbortSignal): Promise<JsonResponse> {
   let response: Response
   try {
-    response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    response = await backendFetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
+    })
   } catch (error) {
     logError(operation, error, { path: requestPath(url), status: 0 })
     return { status: 0, json: null, error }
