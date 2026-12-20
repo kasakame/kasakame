@@ -1,3 +1,4 @@
+import { Writable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
@@ -245,6 +246,31 @@ describe('logging, request IDs, and pool lifecycle', () => {
     const app = buildApp({ config: testConfig({ logLevel: 'debug' }), pool: testPool() })
 
     expect(app.log.level).toBe('debug')
+  })
+
+  it('redacts request and child logger fields through Fastify', async () => {
+    const lines: string[] = []
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        lines.push(chunk.toString())
+        callback()
+      },
+    })
+    const app = buildApp({ config: testConfig({ logLevel: 'info' }), pool: testPool(), logStream: stream })
+    app.get('/log', (request) => {
+      request.log.info({ email: 'request@example.com', contact: { verification_token: 'request-token' } }, 'request log')
+      request.log.child({ email: 'route-child@example.com', token: 'route-child-token' }).info('route child log')
+      return { ok: true }
+    })
+
+    const response = await app.inject({ method: 'GET', url: '/log' })
+
+    expect(response.statusCode).toBe(200)
+    const output = lines.join('')
+    expect(output).not.toContain('@example.com')
+    expect(output).not.toContain('request-token')
+    expect(output).not.toContain('route-child-token')
+    expect(output).toContain('[Redacted]')
   })
 
   it('accepts a safe incoming request ID and generates UUIDs otherwise', async () => {

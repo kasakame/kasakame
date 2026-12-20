@@ -16,6 +16,7 @@ import { loadDatabaseConfig } from './startup.ts'
 const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const TEST_POOL_MAX = 10
+const TEST_EMAIL_ENCRYPTION_KEY = Buffer.alloc(32, 7)
 
 let sharedPool: Pool | undefined
 
@@ -53,6 +54,7 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
     appDomain: 'localhost',
     appUri: 'http://localhost:5173',
     genesisHash: undefined,
+    emailEncryptionKey: TEST_EMAIL_ENCRYPTION_KEY,
     pinataJwt: 'test-jwt',
     ...overrides,
   }

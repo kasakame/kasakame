@@ -18,7 +18,8 @@
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
+    "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up --single-transaction",
+    "db:rollback": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate down 1 --single-transaction",
     "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
     "upload-image": "node --env-file-if-exists=.env scripts/upload-image.ts",
@@ -66,6 +67,7 @@
     "ipaddr.js": "^2.5.0",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "sharp": "^0.35.6"
   },
   "allowScripts": {

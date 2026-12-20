@@ -9,6 +9,7 @@ const MAX_PORT = 65_535
 const DEFAULT_LOG_LEVEL: LogLevel = 'info'
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 const GENESIS_HASH_BYTES = 32
+const EMAIL_ENCRYPTION_KEY_BYTES = 32
 const DEFAULT_DB_POOL_MAX = 10
 const MIN_DB_POOL_MAX = 1
 const MAX_DB_POOL_MAX = 100
@@ -24,6 +25,7 @@ interface BackendConfig extends DatabaseConfig {
   appDomain: string
   appUri: string
   genesisHash: Uint8Array | undefined
+  emailEncryptionKey: Uint8Array
   pinataJwt: string
 }
 
@@ -65,6 +67,23 @@ function parseTrustProxy(value: string | undefined): TrustProxy {
 }
 
 /**
+ * Parse a canonical base64 value with an exact byte length.
+ *
+ * @param name Environment variable name for error messages.
+ * @param value Trimmed environment value.
+ * @param expectedBytes Required decoded byte length.
+ * @param label Human-readable value kind.
+ * @returns The decoded bytes.
+ */
+function parseBase64Env(name: string, value: string, expectedBytes: number, label: string): Buffer {
+  const bytes = Buffer.from(value, 'base64')
+  if (bytes.length !== expectedBytes || bytes.toString('base64') !== value) {
+    throw new Error(`${name} must be a base64-encoded ${String(expectedBytes)}-byte ${label}`)
+  }
+  return bytes
+}
+
+/**
  * Parse an optional base64 32-byte genesis hash.
  *
  * @param value Raw `GENESIS_HASH` value.
@@ -72,12 +91,17 @@ function parseTrustProxy(value: string | undefined): TrustProxy {
  */
 function parseGenesisHash(value: string | undefined): Uint8Array | undefined {
   if (value === undefined || value === '') return undefined
-  const trimmed = value.trim()
-  const bytes = Buffer.from(trimmed, 'base64')
-  if (bytes.length !== GENESIS_HASH_BYTES || bytes.toString('base64') !== trimmed) {
-    throw new Error('GENESIS_HASH must be a base64-encoded 32-byte hash')
-  }
-  return bytes
+  return parseBase64Env('GENESIS_HASH', value.trim(), GENESIS_HASH_BYTES, 'hash')
+}
+
+/**
+ * Parse and validate the base64 32-byte email encryption key.
+ *
+ * @param env Environment source.
+ * @returns The key bytes.
+ */
+function parseEmailEncryptionKey(env: NodeJS.ProcessEnv): Uint8Array {
+  return parseBase64Env('EMAIL_ENCRYPTION_KEY', requiredEnv('EMAIL_ENCRYPTION_KEY', env), EMAIL_ENCRYPTION_KEY_BYTES, 'key')
 }
 
 /**
@@ -136,9 +160,10 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
     appDomain: requiredEnv('APP_DOMAIN', env),
     appUri: requiredEnv('APP_URI', env),
     genesisHash: parseGenesisHash(env.GENESIS_HASH),
+    emailEncryptionKey: parseEmailEncryptionKey(env),
     pinataJwt: requiredEnv('PINATA_JWT', env),
   }
 }
 
 export { loadConfig, loadDatabaseConfig, parseTrustProxy }
-export type { BackendConfig }
+export type { BackendConfig, LogLevel }

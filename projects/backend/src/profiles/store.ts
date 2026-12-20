@@ -1,9 +1,19 @@
 import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
 import type { ProfileInput, SettingsInput } from '../schemas.ts'
+import type { EmailCipher, StoredContact } from './contacts.ts'
+import { decryptContact } from './contacts.ts'
 
 // The SQL placeholder offset (address is $1).
 const SQL_PARAM_OFFSET = 2
+const PUBLIC_PROFILE_COLUMNS = 'address, display_name, avatar_cid, bio'
+const PROFILE_CONTACT_COLUMNS = `p.address, p.display_name, p.avatar_cid, p.bio,
+  CASE WHEN c.address IS NULL THEN NULL ELSE json_build_object(
+    'ciphertext', encode(c.email_ciphertext, 'hex'),
+    'iv', encode(c.email_iv, 'hex'),
+    'authTag', encode(c.email_auth_tag, 'hex'),
+    'keyVersion', c.key_version
+  ) END AS contact`
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
@@ -16,6 +26,23 @@ export interface Profile {
 
 /** A public creator profile; the email stays private to the owner. */
 export type PublicProfile = Omit<Profile, 'email'>
+
+interface ProfileWithContactRow extends PublicProfile {
+  contact: StoredContact | null
+}
+
+/**
+ * Decrypt a profile row's contact projection for its owner.
+ *
+ * @param row Profile row with stored contact projection.
+ * @param address Wallet address used as AAD.
+ * @param cipher Notification email cipher.
+ * @returns The profile with its decrypted email.
+ */
+function profileWithDecryptedEmail(row: ProfileWithContactRow, address: string, cipher: EmailCipher): Profile {
+  const { contact, ...profile } = row
+  return { ...profile, email: decryptContact(contact, address, cipher) }
+}
 
 /** Notification and display settings; the backend serves defaults when no row exists. */
 export interface Settings {
@@ -35,26 +62,30 @@ const SETTINGS_DEFAULTS = { notify_funded: true, notify_failed: true, theme: 'sy
  * @returns The public profile, or null when never set.
  */
 export async function getPublicProfile(address: string, pool: Pool): Promise<PublicProfile | null> {
-  const { rows } = await pool.query<PublicProfile>('SELECT address, display_name, avatar_cid, bio FROM profiles WHERE address = $1', [
-    address,
-  ])
+  const { rows } = await pool.query<PublicProfile>(`SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles WHERE address = $1`, [address])
   const [profile] = rows
   return profile ?? null
 }
 
 /**
- * Fetch a full profile by address for its owner.
+ * Fetch a full profile and decrypted notification email for its owner.
  *
  * @param address Wallet address.
  * @param pool Postgres pool.
- * @returns The profile, or null when never set.
+ * @param cipher Notification email cipher.
+ * @returns The profile with decrypted email, or null when the profile row is missing.
  */
-export async function getProfile(address: string, pool: Pool): Promise<Profile | null> {
-  const { rows } = await pool.query<Profile>('SELECT address, display_name, avatar_cid, bio, email FROM profiles WHERE address = $1', [
-    address,
-  ])
-  const [profile] = rows
-  return profile ?? null
+export async function getProfile(address: string, pool: Pool, cipher: EmailCipher): Promise<Profile | null> {
+  const { rows } = await pool.query<ProfileWithContactRow>(
+    `SELECT ${PROFILE_CONTACT_COLUMNS}
+     FROM profiles p
+     LEFT JOIN notification_contacts c ON c.address = p.address
+     WHERE p.address = $1`,
+    [address],
+  )
+  const [row] = rows
+  if (row === undefined) return null
+  return profileWithDecryptedEmail(row, address, cipher)
 }
 
 /**
@@ -74,32 +105,93 @@ function upsertSql(table: string, columns: readonly string[], returning: string)
 }
 
 /**
- * Create or partially update the caller's profile. Omitted fields keep their values, explicit null or empty strings clear them.
+ * Build the notification-contact mutation CTE and its encrypted parameters.
+ *
+ * @param address Wallet address used as AAD.
+ * @param email Next plaintext email, or null to delete the contact.
+ * @param cipher Notification email cipher.
+ * @param ciphertextParam First SQL parameter index for the encrypted values.
+ * @returns Contact SQL and values to append after the existing parameters.
+ */
+function contactMutationSql(
+  address: string,
+  email: string | null,
+  cipher: EmailCipher,
+  ciphertextParam: number,
+): { sql: string; values: (Buffer | number)[] } {
+  if (email === null) {
+    return { sql: 'DELETE FROM notification_contacts WHERE address = $1 RETURNING address', values: [] }
+  }
+  const encrypted = cipher.encrypt(email, address)
+  const values = [encrypted.ciphertext, encrypted.iv, encrypted.authTag, encrypted.keyVersion]
+  const placeholders = values.map((_value, index) => `$${String(ciphertextParam + index)}`).join(', ')
+  return {
+    sql: `INSERT INTO notification_contacts (address, email_ciphertext, email_iv, email_auth_tag, key_version, updated_at)
+      VALUES ($1, ${placeholders}, now())
+      ON CONFLICT (address) DO UPDATE SET
+        email_ciphertext = EXCLUDED.email_ciphertext,
+        email_iv = EXCLUDED.email_iv,
+        email_auth_tag = EXCLUDED.email_auth_tag,
+        key_version = EXCLUDED.key_version,
+        updated_at = now()
+      RETURNING address`,
+    values,
+  }
+}
+
+/**
+ * Create or partially update the caller's profile and encrypted notification contact. Omitted fields keep their values; explicit null or empty strings clear them.
  *
  * @param address Wallet address (from the session, never the body).
  * @param body Validated request body with optional profile fields.
  * @param pool Postgres pool.
- * @returns The updated profile.
+ * @param cipher Notification email cipher.
+ * @returns The updated profile with its decrypted email.
  */
-export async function upsertProfile(address: string, body: ProfileInput, pool: Pool): Promise<Profile> {
+export async function upsertProfile(address: string, body: ProfileInput, pool: Pool, cipher: EmailCipher): Promise<Profile> {
   const fields: [string, string | null][] = []
-  for (const field of ['display_name', 'avatar_cid', 'bio', 'email'] as const) {
+  for (const field of ['display_name', 'avatar_cid', 'bio'] as const) {
     const value = body[field]
     if (value === undefined) continue
     fields.push([field, value === '' ? null : value])
   }
-  if (fields.length === 0) {
+  const { email } = body
+  if (fields.length === 0 && email === undefined) {
     throw new ValidationError('nothing to update')
   }
   const columns = fields.map(([column]) => column)
-  const { rows } = await pool.query<Profile>(upsertSql('profiles', columns, 'address, display_name, avatar_cid, bio, email'), [
-    address,
-    ...fields.map(([, value]) => value),
-  ])
+  const values = fields.map(([, value]) => value)
+  if (email === undefined) {
+    const { rows } = await pool.query<ProfileWithContactRow>(
+      `WITH profile AS (${upsertSql('profiles', columns, PUBLIC_PROFILE_COLUMNS)})
+       SELECT ${PROFILE_CONTACT_COLUMNS}
+       FROM profile p
+       LEFT JOIN notification_contacts c ON c.address = p.address`,
+      [address, ...values],
+    )
+    const [row] = rows
+    /* v8 ignore next - RETURNING yields one row on every successful upsert. */
+    if (row === undefined) throw new Error('profile upsert returned no row')
+    return profileWithDecryptedEmail(row, address, cipher)
+  }
+
+  const profileSql =
+    columns.length === 0
+      ? `INSERT INTO profiles (address) VALUES ($1) ON CONFLICT (address) DO UPDATE SET updated_at = now() RETURNING ${PUBLIC_PROFILE_COLUMNS}`
+      : upsertSql('profiles', columns, PUBLIC_PROFILE_COLUMNS)
+  const params: (string | Buffer | number | null)[] = [address, ...values]
+  const nextEmail = email === '' ? null : email
+  const contact = contactMutationSql(address, nextEmail, cipher, params.length + 1)
+  params.push(...contact.values)
+  const { rows } = await pool.query<PublicProfile>(
+    `WITH profile AS (${profileSql}), contact AS (${contact.sql})
+     SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profile`,
+    params,
+  )
   const [profile] = rows
   /* v8 ignore next - RETURNING yields one row on every successful upsert. */
   if (profile === undefined) throw new Error('profile upsert returned no row')
-  return profile
+  return { ...profile, email: nextEmail }
 }
 
 /**

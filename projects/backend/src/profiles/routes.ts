@@ -11,6 +11,7 @@ import {
   SettingsBodySchema,
   SettingsResponseSchema,
 } from '../schemas.ts'
+import { createEmailCipher } from './contacts.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 const PROFILE_BODY_LIMIT = 8_192
@@ -22,7 +23,8 @@ const SETTINGS_BODY_LIMIT = 1_024
  * @param app Fastify instance.
  */
 function registerProfileRoutes(app: BackendApp): void {
-  const { pool } = app
+  const { config, pool } = app
+  const cipher = createEmailCipher(config.emailEncryptionKey)
 
   app.get(
     '/profiles',
@@ -48,7 +50,7 @@ function registerProfileRoutes(app: BackendApp): void {
       schema: { response: { 200: PrivateProfileResponseSchema, 404: ErrorResponseSchema } },
     },
     async (request, reply) => {
-      const profile = await getProfile(authenticatedAddress(request), pool)
+      const profile = await getProfile(authenticatedAddress(request), pool, cipher)
       if (profile === null) {
         await reply.code(HTTP_NOT_FOUND).send({ error: 'profile not found' })
         return
@@ -64,7 +66,7 @@ function registerProfileRoutes(app: BackendApp): void {
       bodyLimit: PROFILE_BODY_LIMIT,
       schema: { body: ProfileBodySchema, response: { 200: PrivateProfileResponseSchema } },
     },
-    async (request) => upsertProfile(authenticatedAddress(request), request.body, pool),
+    async (request) => upsertProfile(authenticatedAddress(request), request.body, pool, cipher),
   )
 
   app.get(

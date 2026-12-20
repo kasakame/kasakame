@@ -45,5 +45,6 @@ export async function setup(): Promise<void> {
     schema: 'public',
     migrationsTable: 'pgmigrations',
     verbose: false,
+    singleTransaction: true,
   })
 }

@@ -3,11 +3,12 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
-import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyBaseLogger, FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { Pool } from 'pg'
+import type pino from 'pino'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { closePool } from './db.ts'
 import { PinningError } from './errors.ts'
@@ -20,6 +21,7 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   STATE_CHANGING_METHODS,
 } from './http.ts'
+import { createLogger } from './log-redaction.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
@@ -44,6 +46,7 @@ declare module 'fastify' {
 interface AppOptions {
   config: BackendConfig
   pool: Pool
+  logStream?: pino.DestinationStream
 }
 
 /**
@@ -65,11 +68,13 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  * @param options Runtime dependencies.
  * @param options.config Backend configuration.
  * @param options.pool Postgres pool.
+ * @param options.logStream Optional Pino destination, used by tests to capture log output.
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp({ config, pool }: AppOptions): BackendApp {
+export function buildApp({ config, pool, logStream }: AppOptions): BackendApp {
+  const logger: FastifyBaseLogger = createLogger(config.logLevel, logStream)
   const app = Fastify({
-    logger: { level: config.logLevel, redact: ['req.headers.cookie'] },
+    loggerInstance: logger,
     trustProxy: config.trustProxy,
     genReqId: (request) => requestIdFrom(request.headers),
     ajv: { onCreate: addSchemaFormats, customOptions: { coerceTypes: false } },

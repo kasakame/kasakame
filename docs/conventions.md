@@ -63,13 +63,14 @@ projects/frontend/src/
 
 ```text
 projects/backend/src/
-├── app.ts             Fastify composer, DI, logging, and route registration
+├── app.ts             Fastify composer, DI, logging config, and route registration
 ├── index.ts           Process entry
 ├── cid.ts             CIDv0/CIDv1 guard
 ├── db.ts              Postgres pool creation and drain
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed error classes mapped by the global handler
 ├── http.ts            Shared HTTP helpers and typed Fastify app instance
+├── log-redaction.ts   Pino logger setup and recursive email/token redaction
 ├── startup.ts         Typed startup configuration parsing and validation
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
@@ -78,7 +79,7 @@ projects/backend/src/
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
 ├── moderation/        routes.ts
-├── profiles/          routes.ts, store.ts
+├── profiles/          contacts.ts, routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
 ```
 
