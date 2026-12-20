@@ -86,6 +86,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const mounted = useRef(true)
 
   const retry = () => {
+    if (totalsReadFailed) lastViewerKey.current = null
     setReloadKey((key) => key + 1)
   }
 
@@ -100,7 +101,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     let cancelled = false
     setLoading(true)
     setError(null)
-    setDeletedState(withDeletedFailure(false))
+    if (offset !== 0 || statusFilter !== ALL_STATUSES) setDeletedState(withDeletedFailure(false))
 
     // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and the default first page paints instantly from cache.
     const cached = offset === 0 && statusFilter === ALL_STATUSES ? getCachedCampaigns() : undefined
