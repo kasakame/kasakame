@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
+import type { ReportInput } from '../schemas.ts'
 
 const MAX_APP_ID = '18446744073709551615'
 const APP_ID_PATTERN = /^[1-9]\d*$/u
@@ -60,4 +61,27 @@ export async function unhideCampaign(appId: string, pool: Pool): Promise<void> {
     throw new ValidationError(`invalid campaign app id: ${appId}`)
   }
   await pool.query('DELETE FROM hidden_campaigns WHERE app_id = $1', [appId])
+}
+
+/**
+ * Store a wallet's report for a campaign, updating the existing row on repeat reports.
+ *
+ * @param reporter Reporting wallet address (from the session, never the body).
+ * @param body Validated report body; blank notes are stored as null.
+ * @param pool Postgres pool.
+ */
+export async function reportCampaign(reporter: string, body: ReportInput, pool: Pool): Promise<void> {
+  const { appId, reason, note } = body
+  if (!isValidCampaignAppId(appId)) {
+    throw new ValidationError(`invalid campaign app id: ${appId}`)
+  }
+  await pool.query(
+    `INSERT INTO campaign_reports (app_id, reporter, reason, note)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (app_id, reporter) DO UPDATE SET
+       reason = EXCLUDED.reason,
+       note = EXCLUDED.note,
+       updated_at = now()`,
+    [appId, reporter, reason, note === undefined || note === '' ? null : note],
+  )
 }
