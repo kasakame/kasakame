@@ -3,30 +3,29 @@ import { isRecord } from './record.ts'
 
 const LOG_REDACTED = '[Redacted]'
 const EMAIL_PATTERN = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.[\p{L}\p{N}-]+/gu
-const SENSITIVE_KEY_PATTERN = /email|token|password|secret|authorization|cookie|nonce|session/iu
+const SENSITIVE_KEY_PATTERN = /email|token/iu
 // Matches key-value pairs embedded in log messages and URLs, including quoted values.
-const SENSITIVE_ASSIGNMENT_PATTERN =
-  /\b([\w-]*(?:email|token|password|secret|authorization|cookie|nonce|session)[\w-]*)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;]+)/giu
-const BEARER_PATTERN = /\bBearer\s+[\w.~+/=-]+/giu
-// Known opaque security values: 32-byte base64url session tokens plus 16/32-byte hex nonces and hashes.
-const TOKEN_VALUE_PATTERN = /(?<![\w-])(?:[0-9a-f]{64}|[\w-]{43}|[0-9a-f]{32})(?![\w-])/giu
+const ASSIGNMENT_PATTERN = /\b([\w-]+)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;]+)/gu
+// Standalone 32-byte base64url token value, e.g. an opaque session token outside a named field.
+const TOKEN_VALUE_PATTERN = /(?<![\w-])[\w-]{43}(?![\w-])/gu
 
 /**
- * Redact email addresses, sensitive assignments, and known token values embedded in a log string.
+ * Redact email addresses, email/token assignments, and standalone token values embedded in a log string.
  *
  * @param value Log string value.
  * @returns The redacted string.
  */
 function redactString(value: string): string {
   return value
-    .replaceAll(BEARER_PATTERN, `Bearer ${LOG_REDACTED}`)
-    .replaceAll(SENSITIVE_ASSIGNMENT_PATTERN, `$1$2${LOG_REDACTED}`)
+    .replaceAll(ASSIGNMENT_PATTERN, (match: string, key: string, separator: string) =>
+      isSensitiveKey(key) ? `${key}${separator}${LOG_REDACTED}` : match,
+    )
     .replaceAll(EMAIL_PATTERN, LOG_REDACTED)
     .replaceAll(TOKEN_VALUE_PATTERN, LOG_REDACTED)
 }
 
 /**
- * Whether a structured log key names a sensitive field, ignoring case and separators.
+ * Whether a structured log key names an email or token field, ignoring case and separators.
  *
  * @param key Log field name.
  * @returns True for sensitive field names.
