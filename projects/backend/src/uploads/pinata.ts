@@ -128,18 +128,25 @@ async function pinRequest(url: string, headers: Record<string, string>, body: Fo
 }
 
 /**
- * Pin raw image bytes to IPFS via Pinata.
+ * Pin raw image bytes to IPFS via Pinata, tagging the uploader address.
  *
  * @param bytes Image bytes.
  * @param contentType Image MIME type (for example `image/png`).
  * @param filename Display name for the pin (never touches disk).
+ * @param address Uploader wallet address.
  * @param jwt Pinata JWT.
  * @returns The IPFS CID of the pinned file.
  */
-export async function pinImage(bytes: Uint8Array<ArrayBuffer>, contentType: string, filename: string, jwt: string): Promise<string> {
+export async function pinImage(
+  bytes: Uint8Array<ArrayBuffer>,
+  contentType: string,
+  filename: string,
+  address: string,
+  jwt: string,
+): Promise<string> {
   const form = new FormData()
   form.append('file', new Blob([bytes], { type: contentType }), filename)
-  form.append('pinataMetadata', JSON.stringify({ name: filename }))
+  form.append('pinataMetadata', JSON.stringify({ name: filename, keyvalues: { address } }))
   return pinRequest(PINATA_FILE_URL, {}, form, jwt)
 }
 
@@ -157,17 +164,18 @@ export async function unpinCid(cid: string, jwt: string): Promise<UnpinOutcome> 
 }
 
 /**
- * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title.
+ * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title and tagged with the uploader address.
  *
  * @param metadata String fields to pin (`name` and `image` required, the rest optional).
+ * @param address Uploader wallet address.
  * @param jwt Pinata JWT.
  * @returns The IPFS CID of the pinned blob.
  */
-export async function pinJson(metadata: Record<string, string>, jwt: string): Promise<string> {
+export async function pinJson(metadata: Record<string, string>, address: string, jwt: string): Promise<string> {
   return pinRequest(
     PINATA_JSON_URL,
     { 'content-type': 'application/json' },
-    JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name } }),
+    JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name, keyvalues: { address } } }),
     jwt,
   )
 }

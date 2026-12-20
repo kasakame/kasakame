@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       exclude: [
         'src/index.ts', // Listen entry that starts Fastify on the configured port.
-        'scripts/**', // Manual mint-token and upload-image tools.
+        'scripts/**', // Operator and manual CLI tools.
         // Test files and shared fixtures assert behavior; they are not shipped source.
         'src/**/*.spec.ts',
         'src/**/*.test.ts',

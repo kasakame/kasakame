@@ -22,14 +22,11 @@ describe('POST /uploads/metadata', () => {
       }),
     )
     const app = testApp()
-    const auth = await sessionCookie(app)
+    const { address, sk } = keypair()
+    const auth = await sessionCookie(app, address, sk)
+    const payload = { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' }
 
-    const response = await app.inject({
-      method: 'POST',
-      url: '/uploads/metadata',
-      headers: { cookie: auth },
-      payload: { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' },
-    })
+    const response = await app.inject({ method: 'POST', url: '/uploads/metadata', headers: { cookie: auth }, payload })
 
     expect(response.statusCode).toBe(200)
     expect(response.json()).toStrictEqual({ cid: 'QmMeta' })
@@ -38,9 +35,15 @@ describe('POST /uploads/metadata', () => {
     const body: unknown = JSON.parse(String(seen[0]?.init.body))
     assert(isRecord(body))
     expect(body).toStrictEqual({
-      pinataContent: { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' },
-      pinataMetadata: { name: 'Kyogre' },
+      pinataContent: payload,
+      pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
     })
+    const { rows } = await testPool().query<{ address: string; cid: string; kind: string; bytes: string; has_created_at: boolean }>(
+      'SELECT address, cid, kind, bytes::text AS bytes, created_at IS NOT NULL AS has_created_at FROM uploaded_cids',
+    )
+    expect(rows).toStrictEqual([
+      { address, cid: 'QmMeta', kind: 'metadata', bytes: String(Buffer.byteLength(JSON.stringify(payload))), has_created_at: true },
+    ])
   })
 
   it('omits blank optional fields', async () => {
@@ -53,18 +56,22 @@ describe('POST /uploads/metadata', () => {
       }),
     )
     const app = testApp()
+    const { address, sk } = keypair()
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { cookie: await sessionCookie(app) },
+      headers: { cookie: await sessionCookie(app, address, sk) },
       payload: { name: 'Kyogre', image: COVER },
     })
 
     expect(response.statusCode).toBe(200)
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
-    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
+    expect(body).toStrictEqual({
+      pinataContent: { name: 'Kyogre', image: COVER },
+      pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
+    })
   })
 
   it('rejects unauthenticated bodies before JSON parsing', async () => {
@@ -203,18 +210,22 @@ describe('POST /uploads/metadata', () => {
       }),
     )
     const app = testApp()
+    const { address, sk } = keypair()
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { cookie: await sessionCookie(app) },
+      headers: { cookie: await sessionCookie(app, address, sk) },
       payload: { name: 'Kyogre', image: `  ${COVER}  ` },
     })
 
     expect(response.statusCode).toBe(200)
     const body: unknown = JSON.parse(String(seen[0]?.body))
     assert(isRecord(body))
-    expect(body).toStrictEqual({ pinataContent: { name: 'Kyogre', image: COVER }, pinataMetadata: { name: 'Kyogre' } })
+    expect(body).toStrictEqual({
+      pinataContent: { name: 'Kyogre', image: COVER },
+      pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
+    })
   })
 
   it('pins text-only metadata with no image or a blank one', async () => {

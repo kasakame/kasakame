@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CID_V0, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
-import { blockAddress, isAddressBlocked, recordTakedown } from './abuse.ts'
+import { CID_V0, CID_V1, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
+import { blockAddress, isAddressBlocked, listUploadedCids, recordTakedown, recordUpload, unblockAddress } from './abuse.ts'
 
 describe('abuse controls', () => {
   afterEach(async () => {
@@ -46,5 +46,40 @@ describe('abuse controls', () => {
       [address],
     )
     expect(rows).toStrictEqual([{ cid: CID_V0, reason: 'retried', status: 'unpinned' }])
+  })
+
+  it('records uploaded CIDs per address and deduplicates repeated pins', async () => {
+    const first = keypair()
+    const second = keypair()
+
+    await recordUpload(first.address, CID_V0, 'image', 1234, testPool())
+    await recordUpload(first.address, CID_V0, 'image', 1234, testPool())
+    await recordUpload(first.address, CID_V1, 'metadata', 56, testPool())
+    await recordUpload(second.address, CID_V1, 'image', 78, testPool())
+
+    expect(await listUploadedCids(first.address, testPool())).toStrictEqual([CID_V0, CID_V1])
+    expect(await listUploadedCids(second.address, testPool())).toStrictEqual([CID_V1])
+    const { rows } = await testPool().query<{ cid: string; kind: string; bytes: string; has_created_at: boolean }>(
+      'SELECT cid, kind, bytes::text AS bytes, created_at IS NOT NULL AS has_created_at FROM uploaded_cids WHERE address = $1 ORDER BY cid',
+      [first.address],
+    )
+    expect(rows).toStrictEqual([
+      { cid: CID_V0, kind: 'image', bytes: '1234', has_created_at: true },
+      { cid: CID_V1, kind: 'metadata', bytes: '56', has_created_at: true },
+    ])
+  })
+
+  it('unblocks one address without affecting other blocked addresses', async () => {
+    const target = keypair()
+    const other = keypair()
+    await blockAddress(target.address, 'false positive', testPool())
+    await blockAddress(other.address, 'spam', testPool())
+
+    await unblockAddress(target.address, testPool())
+
+    expect(await isAddressBlocked(target.address, testPool())).toBe(false)
+    expect(await isAddressBlocked(other.address, testPool())).toBe(true)
+    await unblockAddress(target.address, testPool())
+    expect(await isAddressBlocked(target.address, testPool())).toBe(false)
   })
 })

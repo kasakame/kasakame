@@ -7,19 +7,19 @@ import { closePool, createPool } from '../src/db.ts'
 import { requiredEnv } from '../src/env.ts'
 import { loadDatabaseConfig } from '../src/startup.ts'
 import type { TakedownStatus } from '../src/uploads/abuse.ts'
-import { blockAddress, recordTakedown } from '../src/uploads/abuse.ts'
+import { blockAddress, listUploadedCids, recordTakedown } from '../src/uploads/abuse.ts'
 import { unpinCid } from '../src/uploads/pinata.ts'
 
-const USAGE = 'usage: npm run abuse:takedown -- --address <address> --reason <reason> [--cid <cid> ...]'
+const USAGE = 'usage: npm run abuse:takedown -- --address <address> --reason <reason> [--cid <cid> ... | --all]'
 
 /**
  * Parse the takedown command-line flags.
  *
  * @param argv Arguments after the script path.
- * @returns The address, reason, and CIDs.
+ * @returns The address, reason, CIDs, and all flag.
  */
-function parseTakedownArgs(argv: string[]): { address: string; reason: string; cids: string[] } {
-  let values: { address?: string; reason?: string; cid?: string[] }
+function parseTakedownArgs(argv: string[]): { address: string; reason: string; cids: string[]; all: boolean } {
+  let values: { address?: string; reason?: string; cid?: string[]; all?: boolean }
   try {
     ;({ values } = parseArgs({
       args: argv,
@@ -27,6 +27,7 @@ function parseTakedownArgs(argv: string[]): { address: string; reason: string; c
         address: { type: 'string' },
         reason: { type: 'string' },
         cid: { type: 'string', multiple: true },
+        all: { type: 'boolean' },
       },
       strict: true,
       allowPositionals: false,
@@ -36,15 +37,20 @@ function parseTakedownArgs(argv: string[]): { address: string; reason: string; c
     console.error(USAGE)
     process.exit(1)
   }
-  const { address, reason, cid } = values
+  const { address, reason, cid, all } = values
   if (address === undefined || reason === undefined) {
     console.error(USAGE)
     process.exit(1)
   }
-  return { address, reason, cids: cid ?? [] }
+  return { address, reason, cids: cid ?? [], all: all ?? false }
 }
 
-const { address, reason, cids } = parseTakedownArgs(process.argv.slice(2))
+const { address, reason, cids, all } = parseTakedownArgs(process.argv.slice(2))
+if (all && cids.length > 0) {
+  console.error('--all cannot be combined with --cid')
+  console.error(USAGE)
+  process.exit(1)
+}
 if (!algosdk.isValidAddress(address)) {
   console.error(`invalid address: ${address}`)
   process.exit(1)
@@ -59,7 +65,7 @@ for (const cid of cids) {
 let failed = false
 let pool: Pool | undefined
 try {
-  const jwt = cids.length > 0 ? requiredEnv('PINATA_JWT') : undefined
+  const jwt = all || cids.length > 0 ? requiredEnv('PINATA_JWT') : undefined
   pool = createPool(loadDatabaseConfig())
   pool.on('error', (error) => {
     console.error(`postgres pool error: ${error.message}`)
@@ -67,7 +73,9 @@ try {
   await blockAddress(address, reason, pool)
   console.log(`blocked ${address}`)
   if (jwt !== undefined) {
-    for (const cid of cids) {
+    const targets = all ? await listUploadedCids(address, pool) : cids
+    if (all && targets.length === 0) console.log(`no recorded uploads for ${address}`)
+    for (const cid of targets) {
       let status: TakedownStatus
       try {
         status = await unpinCid(cid, jwt)

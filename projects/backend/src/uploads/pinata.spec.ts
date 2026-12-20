@@ -3,6 +3,8 @@ import { PinningError } from '../errors.ts'
 import { CID_V0 } from '../test-fixtures.ts'
 import { pinJson, unpinCid } from './pinata.ts'
 
+const ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -14,7 +16,7 @@ describe('pinJson', () => {
       vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token')) }),
     )
 
-    await expect(pinJson({ name: 'Kyogre' }, 'test-jwt')).rejects.toBeInstanceOf(PinningError)
+    await expect(pinJson({ name: 'Kyogre' }, ADDRESS, 'test-jwt')).rejects.toBeInstanceOf(PinningError)
   })
 
   it('maps a body-read timeout to PinningError', async () => {
@@ -27,7 +29,7 @@ describe('pinJson', () => {
       }),
     )
 
-    await expect(pinJson({ name: 'Kyogre' }, 'test-jwt')).rejects.toBeInstanceOf(PinningError)
+    await expect(pinJson({ name: 'Kyogre' }, ADDRESS, 'test-jwt')).rejects.toBeInstanceOf(PinningError)
   })
 })
 

@@ -61,29 +61,40 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 - **Quota before decode:** `POST /uploads` checks the remaining wallet/global budget against the incoming body size before Sharp runs; the final reservation uses the encoded size. A wallet close to its budget can therefore get `429` for a source that would have encoded smaller.
 - **Cover images (`POST /uploads`):** max 5 MiB request body; PNG, JPEG, WebP, or GIF up to 4096 px per side (SVG rejected). The decoded `width`, `height`, and `format` are checked against the magic-byte detection. Re-encoded to WebP at 2048 px on the long edge with EXIF rotation applied, metadata stripped, and first frame kept for animated images.
 - **Metadata (`POST /uploads/metadata`):** schema-validated ARC-3-style JSON (`name` ≤ 123 chars, `description` ≤ 2,000, `image` ≤ 512 and `ipfs://<cid>` when present, `category` ≤ 64); accepts blobs without an image when description or category is present.
+- **Uploader attribution:** each successful image or metadata pin records `(address, cid, kind, bytes, created_at)` in `uploaded_cids` (`kind` is `image` or `metadata`; `bytes` is the encoded WebP size or metadata JSON size) and sets `pinataMetadata.keyvalues.address` to the uploader address for wallet-level takedown. Failed pins record nothing; if the attribution insert fails after a successful pin, the route best-effort unpins the CID and returns `500` (quota stays reserved), logging cleanup failures.
 - **Blocked addresses:** both upload routes reject an address listed in `blocked_addresses` with `403` after authentication, before any quota is spent.
 
 ## Abuse takedown
 
-Block an uploader with one operator command; add `--cid` to also unpin their CIDs from Pinata (needs `DATABASE_URL`, plus `PINATA_JWT` when unpinning):
+Block an uploader with one operator command; pass `--all` to unpin every recorded upload from that wallet, or repeat `--cid` to unpin specific CIDs (needs `DATABASE_URL`, plus `PINATA_JWT` whenever `--cid` or `--all` is passed):
 
 ```bash
 cd projects/backend
-npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <cid> ...]
+npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <cid> ... | --all]
 ```
 
 - The address is inserted into `blocked_addresses` and its `sessions` rows are deleted in one statement before unpinning, so uploads and existing cookies stop working immediately; the first reason is kept if the address is blocked again.
 - Blocking also hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
-- Each `--cid` is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned.
+- Each targeted CID is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned. `--all` looks up every CID recorded for the address in `uploaded_cids`; combining `--all` with `--cid` is rejected.
 - Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
-- Unknown flags, positional arguments, and missing flag values fail with a clear error and usage before any database or Pinata work.
-- The script prints `blocked <address>` and the per-CID outcome, and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
+- Unknown flags, positional arguments, missing flag values, and `--all` combined with `--cid` fail with a clear error and usage before any database or Pinata work.
+- The script prints `blocked <address>` and the per-CID outcome (or `no recorded uploads for <address>` for `--all` with none), and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
 - Verify the state and audit trail with:
 
   ```sql
   SELECT * FROM blocked_addresses WHERE address = '<wallet>';
+  SELECT cid, kind, bytes, created_at FROM uploaded_cids WHERE address = '<wallet>' ORDER BY created_at DESC;
   SELECT cid, status, attempted_at FROM takedown_cids WHERE address = '<wallet>' ORDER BY attempted_at DESC;
   ```
+
+Unblock an address after a false positive or appeal (needs `DATABASE_URL`):
+
+```bash
+cd projects/backend
+npm run abuse:unblock -- --address <wallet>
+```
+
+The command deletes the `blocked_addresses` row so the address can sign in and upload again; existing sessions stay revoked until the wallet signs in again. It rejects unknown flags, positional arguments, and missing values with usage before touching the database, prints `unblocked <address>`, and exits non-zero on failures.
 
 ## Runtime resilience
 
