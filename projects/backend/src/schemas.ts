@@ -114,7 +114,10 @@ const SettingsResponseSchema = Type.Object(
   { additionalProperties: false },
 )
 
-const BlockedAddressesResponseSchema = Type.Object({ addresses: Type.Array(Type.String()) }, { additionalProperties: false })
+const ModerationResponseSchema = Type.Object(
+  { addresses: Type.Array(Type.String()), campaign_ids: Type.Array(Type.String()) },
+  { additionalProperties: false },
+)
 
 const MetadataBodySchema = Type.Object(
   {
@@ -139,7 +142,6 @@ type MetadataInput = Static<typeof MetadataBodySchema>
 export {
   AddressResponseSchema,
   addSchemaFormats,
-  BlockedAddressesResponseSchema,
   ChallengeBodySchema,
   ChallengeResponseSchema,
   CidResponseSchema,
@@ -148,6 +150,7 @@ export {
   HealthUnavailableSchema,
   LogoutResponseSchema,
   MetadataBodySchema,
+  ModerationResponseSchema,
   PrivateProfileResponseSchema,
   ProfileBodySchema,
   ProfileQuerySchema,

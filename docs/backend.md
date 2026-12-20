@@ -42,7 +42,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 | `POST /auth/logout-all` | Session | 30/min per wallet + 60/min per IP | Revoke every session for the authenticated wallet and clear the cookie |
 | `GET /me` | Session | 30/min per wallet + 60/min per IP | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
-| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator list the browse catalog reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
+| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator `addresses` and hidden campaign `campaign_ids` the browse catalog reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
 | `GET /profiles/me`, `PUT /profiles` | Session | 30/min per wallet + 60/min per IP, per route | Owner profile read/write (includes decrypted private email) |
 | `GET /settings`, `PUT /settings` | Session | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | Session | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover image to IPFS |
@@ -53,7 +53,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 - **Sessions:** successful verification creates a seven-day opaque session in `sessions` and sets it as a cookie. A random 32-byte token is returned only in the cookie; the table stores its SHA-256 hex hash with the wallet address, `created_at`, `expires_at`, and `last_seen_at`. Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS; HTTPS uses `__Host-session` for host-only cookies or `__Secure-session` with `Domain=<APP_URI host>` when the API runs on a subdomain of the configured site, while local HTTP uses `session`. Every authenticated request updates `last_seen_at`, expired or unknown sessions return `401` and clear the cookie, and each sign-in deletes expired rows.
 - **Logout and revocation:** `POST /auth/logout` deletes the current session row when a cookie is present and clears the cookie; `POST /auth/logout-all` deletes every session row for the authenticated wallet. Blocking an address also deletes all of its sessions, so existing cookies stop working immediately.
 - **Login fallback:** the signed payment is a zero self-payment with no group or lease; the fee is `0` or at most `2,000 µA` with rounds `1..2`; `GENESIS_HASH` pins the network when set. Accepted proofs are never broadcast.
-- **Profiles:** `GET /profiles` validates the address and is rate-limited per IP; owner profile/settings routes are rate-limited per wallet. Profile writes are schema-validated: `avatar_cid` is a CID, `email` is an address, fields reject NUL and control characters (bio allows LF/CR newlines), empty strings normalize to `NULL`, and invalid writes return client-safe validation detail. Notification email is stored only in `notification_contacts`, encrypted with AES-256-GCM using `EMAIL_ENCRYPTION_KEY`, a fresh 12-byte IV per write, the wallet address as AAD, and a stored `key_version` (currently `1`). Owner reads decrypt it, empty or null email deletes the contact row, and `profiles` stays public and email-free. Migration `009` requires a valid `EMAIL_ENCRYPTION_KEY` when it must backfill existing emails or restore stored contacts during rollback, and fails without changing data; rollback restores stored emails to `profiles.email` before dropping `notification_contacts`.
+- **Profiles:** `GET /profiles` validates the address and is rate-limited per IP; owner profile/settings routes are rate-limited per wallet. Profile writes are schema-validated: `avatar_cid` is a CID, `email` is an address, fields reject NUL and control characters (bio allows LF/CR newlines), empty strings normalize to `NULL`, and invalid writes return client-safe validation detail. Blocked addresses cannot update profiles (`403` before body parsing), and `GET /profiles` returns `404` for their public profile while leaving stored rows intact until unblocked. Notification email is stored only in `notification_contacts`, encrypted with AES-256-GCM using `EMAIL_ENCRYPTION_KEY`, a fresh 12-byte IV per write, the wallet address as AAD, and a stored `key_version` (currently `1`). Owner reads decrypt it, empty or null email deletes the contact row, and `profiles` stays public and email-free. Migration `009` requires a valid `EMAIL_ENCRYPTION_KEY` when it must backfill existing emails or restore stored contacts during rollback, and fails without changing data; rollback restores stored emails to `profiles.email` before dropping `notification_contacts`.
 
 ## Upload rules and quotas
 
@@ -74,7 +74,7 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 ```
 
 - The address is inserted into `blocked_addresses` and its `sessions` rows are deleted in one statement before unpinning, so uploads and existing cookies stop working immediately; the first reason is kept if the address is blocked again.
-- Blocking also hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
+- Blocking also rejects profile edits and hides the creator's public profile until unblocked, and hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
 - Each targeted CID is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned. `--all` looks up every CID recorded for the address in `uploaded_cids`; combining `--all` with `--cid` is rejected.
 - Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
 - Unknown flags, positional arguments, missing flag values, and `--all` combined with `--cid` fail with a clear error and usage before any database or Pinata work.
@@ -95,6 +95,16 @@ npm run abuse:unblock -- --address <wallet>
 ```
 
 The command deletes the `blocked_addresses` row so the address can sign in and upload again; existing sessions stay revoked until the wallet signs in again. It rejects unknown flags, positional arguments, and missing values with usage before touching the database, prints `unblocked <address>`, and exits non-zero on failures.
+
+Hide or restore one campaign app ID in the public browse catalog (needs `DATABASE_URL`):
+
+```bash
+cd projects/backend
+npm run abuse:campaign -- --app-id <appId> --hide
+npm run abuse:campaign -- --app-id <appId> --unhide
+```
+
+`GET /moderation/blocked-addresses` returns blocked creator `addresses` and hidden campaign decimal IDs as `campaign_ids`, ordered numerically, so browse can hide live campaigns from either source. Backend moderation exposes IDs only and leaves chain state, vault boxes, and refund paths untouched; browse consumers must keep deleted campaigns with refundable vault balances reachable for backer refunds regardless of moderation hiding. The command rejects unknown flags, positional arguments, and ambiguous or missing `--hide`/`--unhide` with usage, and rejects malformed or overflowing app IDs with an error, all before touching the database; it prints `hidden <appId>` or `unhidden <appId>`, and exits non-zero on failures. Inspect hidden IDs with `SELECT app_id, hidden_at FROM hidden_campaigns ORDER BY length(app_id), app_id;`.
 
 ## Runtime resilience
 
