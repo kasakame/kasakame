@@ -1,6 +1,7 @@
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ownerGuards } from '../auth/guards.ts'
 import type { BackendApp } from '../http.ts'
-import { authenticatedAddress, HTTP_NOT_FOUND } from '../http.ts'
+import { authenticatedAddress, HTTP_FORBIDDEN, HTTP_NOT_FOUND } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 import {
   ErrorResponseSchema,
@@ -11,11 +12,24 @@ import {
   SettingsBodySchema,
   SettingsResponseSchema,
 } from '../schemas.ts'
+import { isAddressBlocked } from '../uploads/abuse.ts'
 import { createEmailCipher } from './contacts.ts'
 import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 const PROFILE_BODY_LIMIT = 8_192
 const SETTINGS_BODY_LIMIT = 1_024
+
+/**
+ * Reject profile edits from blocked addresses after authentication.
+ *
+ * @param request Incoming request.
+ * @param reply Outgoing reply.
+ */
+async function rejectBlockedProfileEdit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (await isAddressBlocked(authenticatedAddress(request), request.server.pool)) {
+    await reply.code(HTTP_FORBIDDEN).send({ error: 'profile edits are disabled for this address' })
+  }
+}
 
 /**
  * Register the public profile, owner profile, and settings endpoints.
@@ -62,7 +76,7 @@ function registerProfileRoutes(app: BackendApp): void {
   app.put(
     '/profiles',
     {
-      onRequest: ownerGuards(),
+      onRequest: [...ownerGuards(), rejectBlockedProfileEdit],
       bodyLimit: PROFILE_BODY_LIMIT,
       schema: { body: ProfileBodySchema, response: { 200: PrivateProfileResponseSchema } },
     },

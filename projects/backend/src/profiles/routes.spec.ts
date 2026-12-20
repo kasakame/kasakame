@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
 import { CID_V0, keypair, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
+import { blockAddress, unblockAddress } from '../uploads/abuse.ts'
 import { EMAIL_AUTH_TAG_BYTES, EMAIL_IV_BYTES, EMAIL_KEY_VERSION } from './contacts.ts'
 
 const AVATAR = CID_V0
@@ -12,6 +13,7 @@ async function resetProfileState(): Promise<void> {
   await testPool().query('DELETE FROM profiles')
   await testPool().query('DELETE FROM settings')
   await testPool().query('DELETE FROM auth_nonces')
+  await testPool().query('DELETE FROM blocked_addresses')
 }
 
 describe('profiles', () => {
@@ -67,6 +69,41 @@ describe('profiles', () => {
     const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { cookie: auth } })
     expect(own.statusCode).toBe(200)
     expect(own.json()).toMatchObject({ address, email: 'kyogre@example.com' })
+  })
+
+  it('rejects blocked profile edits and hides the public profile until unblocked', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Before', bio: 'spam' } })
+    await blockAddress(address, 'spam campaign', testPool())
+    const freshHeaders = { cookie: await sessionCookie(app, address, sk) }
+
+    const blockedPut = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: freshHeaders,
+      payload: { display_name: 'After' },
+    })
+    const malformed = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: { ...freshHeaders, 'content-type': 'application/json' },
+      payload: '"nope"',
+    })
+    const hidden = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+
+    expect(blockedPut.statusCode).toBe(403)
+    expect(blockedPut.json()).toStrictEqual({ error: 'profile edits are disabled for this address' })
+    expect(malformed.statusCode).toBe(403)
+    expect(hidden.statusCode).toBe(404)
+    expect(hidden.json()).toStrictEqual({ error: 'profile not found' })
+    const { rows } = await testPool().query<{ display_name: string }>('SELECT display_name FROM profiles WHERE address = $1', [address])
+    expect(rows).toStrictEqual([{ display_name: 'Before' }])
+
+    await unblockAddress(address, testPool())
+    const restored = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+    expect(restored.statusCode).toBe(200)
   })
 
   it('partially updates and clears fields while keeping the stored email', async () => {

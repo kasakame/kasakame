@@ -7,7 +7,7 @@ type TakedownStatus = 'already-unpinned' | 'failed' | 'unpinned'
 type UploadKind = 'image' | 'metadata'
 
 /**
- * Whether uploads are disabled for an address.
+ * Whether an address is blocked from uploads and profile edits.
  *
  * @param address Wallet address.
  * @param pool Postgres pool.

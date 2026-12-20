@@ -78,7 +78,7 @@ projects/backend/src/
 ├── schemas.ts         TypeBox request/response schemas and Ajv formats
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
-├── moderation/        routes.ts
+├── moderation/        routes.ts, store.ts
 ├── profiles/          contacts.ts, routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
 ```

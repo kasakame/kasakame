@@ -1,11 +1,12 @@
 import type { BackendApp } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
-import { BlockedAddressesResponseSchema } from '../schemas.ts'
+import { ModerationResponseSchema } from '../schemas.ts'
+import { listBlockedAddresses, listHiddenCampaigns } from './store.ts'
 
 const MODERATION_CACHE_CONTROL = 'public, max-age=30'
 
 /**
- * Register the public moderation endpoint the browse catalog reads to hide blocked creators.
+ * Register the public moderation endpoint the browse catalog reads to hide blocked creators and campaigns.
  *
  * @param app Fastify instance.
  */
@@ -14,12 +15,12 @@ function registerModerationRoutes(app: BackendApp): void {
     '/moderation/blocked-addresses',
     {
       config: { rateLimit: routeRateLimit() },
-      schema: { response: { 200: BlockedAddressesResponseSchema } },
+      schema: { response: { 200: ModerationResponseSchema } },
     },
     async (_request, reply) => {
-      const { rows } = await app.pool.query<{ address: string }>('SELECT address FROM blocked_addresses ORDER BY address')
+      const [addresses, campaignIds] = await Promise.all([listBlockedAddresses(app.pool), listHiddenCampaigns(app.pool)])
       reply.header('cache-control', MODERATION_CACHE_CONTROL)
-      return { addresses: rows.map((row) => row.address) }
+      return { addresses, campaign_ids: campaignIds }
     },
   )
 }

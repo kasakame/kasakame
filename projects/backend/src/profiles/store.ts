@@ -55,14 +55,19 @@ export interface Settings {
 const SETTINGS_DEFAULTS = { notify_funded: true, notify_failed: true, theme: 'system' }
 
 /**
- * Fetch a public profile by address; the email is never selected.
+ * Fetch a public profile by address; the email is never selected and blocked profiles are hidden.
  *
  * @param address Wallet address.
  * @param pool Postgres pool.
- * @returns The public profile, or null when never set.
+ * @returns The public profile, or null when never set or blocked.
  */
 export async function getPublicProfile(address: string, pool: Pool): Promise<PublicProfile | null> {
-  const { rows } = await pool.query<PublicProfile>(`SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles WHERE address = $1`, [address])
+  const { rows } = await pool.query<PublicProfile>(
+    `SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles
+     WHERE profiles.address = $1
+       AND NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = profiles.address)`,
+    [address],
+  )
   const [profile] = rows
   return profile ?? null
 }
