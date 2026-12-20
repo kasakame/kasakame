@@ -4,8 +4,12 @@ import { isRecord } from './record.ts'
 const LOG_REDACTED = '[Redacted]'
 const EMAIL_PATTERN = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.[\p{L}\p{N}-]+/gu
 const SENSITIVE_KEY_PATTERN = /email|token/iu
-// Matches key-value pairs embedded in log messages and URLs, including quoted values.
-const ASSIGNMENT_PATTERN = /\b([\w-]+)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;]+)/gu
+// Matches sensitive key-value pairs embedded in log messages and URLs, including nested and quoted keys.
+// eslint-disable-next-line security/detect-non-literal-regexp -- constructed from SENSITIVE_KEY_PATTERN.source so the key vocabulary stays single-sourced.
+const SENSITIVE_ASSIGNMENT_PATTERN = new RegExp(
+  `(["']?)([\\w-]*(?:${SENSITIVE_KEY_PATTERN.source})[\\w-]*)\\1(\\s*[=:]\\s*)(?:"[^"]*"|'[^']*'|[^\\s&,;]+)`,
+  'giu',
+)
 // Standalone 32-byte base64url token value, e.g. an opaque session token outside a named field.
 const TOKEN_VALUE_PATTERN = /(?<![\w-])[\w-]{43}(?![\w-])/gu
 
@@ -17,9 +21,7 @@ const TOKEN_VALUE_PATTERN = /(?<![\w-])[\w-]{43}(?![\w-])/gu
  */
 function redactString(value: string): string {
   return value
-    .replaceAll(ASSIGNMENT_PATTERN, (match: string, key: string, separator: string) =>
-      isSensitiveKey(key) ? `${key}${separator}${LOG_REDACTED}` : match,
-    )
+    .replaceAll(SENSITIVE_ASSIGNMENT_PATTERN, `$1$2$1$3${LOG_REDACTED}`)
     .replaceAll(EMAIL_PATTERN, LOG_REDACTED)
     .replaceAll(TOKEN_VALUE_PATTERN, LOG_REDACTED)
 }

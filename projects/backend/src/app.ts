@@ -8,6 +8,7 @@ import Fastify from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { Pool } from 'pg'
+import type pino from 'pino'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { closePool } from './db.ts'
 import { PinningError } from './errors.ts'
@@ -42,14 +43,10 @@ declare module 'fastify' {
   }
 }
 
-interface LogStream {
-  write: (message: string) => void
-}
-
 interface AppOptions {
   config: BackendConfig
   pool: Pool
-  logStream?: LogStream
+  logStream?: pino.DestinationStream
 }
 
 /**
