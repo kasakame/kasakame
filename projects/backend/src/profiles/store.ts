@@ -7,6 +7,7 @@ import { decryptContact } from './contacts.ts'
 // The SQL placeholder offset (address is $1).
 const SQL_PARAM_OFFSET = 2
 const PUBLIC_PROFILE_COLUMNS = 'address, display_name, avatar_cid, bio'
+const PUBLIC_PROFILE_VISIBLE = 'NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = profiles.address)'
 const PROFILE_CONTACT_COLUMNS = `p.address, p.display_name, p.avatar_cid, p.bio,
   CASE WHEN c.address IS NULL THEN NULL ELSE json_build_object(
     'ciphertext', encode(c.email_ciphertext, 'hex'),
@@ -64,12 +65,28 @@ const SETTINGS_DEFAULTS = { notify_funded: true, notify_failed: true, theme: 'sy
 export async function getPublicProfile(address: string, pool: Pool): Promise<PublicProfile | null> {
   const { rows } = await pool.query<PublicProfile>(
     `SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles
-     WHERE profiles.address = $1
-       AND NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = profiles.address)`,
+     WHERE profiles.address = $1 AND ${PUBLIC_PROFILE_VISIBLE}`,
     [address],
   )
   const [profile] = rows
   return profile ?? null
+}
+
+/**
+ * Fetch public profiles for several addresses, hiding blocked profiles.
+ *
+ * @param addresses Wallet addresses to look up.
+ * @param pool Postgres pool.
+ * @returns Matching public profiles in address order.
+ */
+export async function getPublicProfiles(addresses: string[], pool: Pool): Promise<PublicProfile[]> {
+  const { rows } = await pool.query<PublicProfile>(
+    `SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles
+     WHERE profiles.address = ANY($1::text[]) AND ${PUBLIC_PROFILE_VISIBLE}
+     ORDER BY profiles.address`,
+    [addresses],
+  )
+  return rows
 }
 
 /**

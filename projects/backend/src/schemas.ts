@@ -7,6 +7,7 @@ const MAX_PROFILE_DISPLAY_NAME = 64
 const MAX_PROFILE_AVATAR_CID = 128
 const MAX_PROFILE_BIO = 1_000
 const MAX_PROFILE_EMAIL = 320
+const MAX_BATCH_PROFILE_ADDRESSES = 50
 // Matches the contract's title cap.
 const MAX_METADATA_NAME = 123
 const MAX_METADATA_DESCRIPTION = 2_000
@@ -74,6 +75,15 @@ const AddressResponseSchema = Type.Object({ address: Type.String() }, { addition
 const LogoutResponseSchema = Type.Object({ ok: Type.Literal(true) }, { additionalProperties: false })
 
 const ProfileQuerySchema = Type.Object({ address: AlgorandAddressSchema }, { additionalProperties: false })
+const BatchProfileQuerySchema = Type.Object(
+  {
+    addresses: Type.Union([
+      AlgorandAddressSchema,
+      Type.Array(AlgorandAddressSchema, { minItems: 1, maxItems: MAX_BATCH_PROFILE_ADDRESSES }),
+    ]),
+  },
+  { additionalProperties: false },
+)
 
 const ProfileBodySchema = Type.Object(
   {
@@ -95,6 +105,7 @@ const PublicProfileFields = {
 }
 
 const PublicProfileResponseSchema = Type.Object(PublicProfileFields, { additionalProperties: false })
+const PublicProfilesResponseSchema = Type.Object({ profiles: Type.Array(PublicProfileResponseSchema) }, { additionalProperties: false })
 const PrivateProfileResponseSchema = Type.Object(
   { ...PublicProfileFields, email: Type.Union([Type.String(), Type.Null()]) },
   { additionalProperties: false },
@@ -142,6 +153,7 @@ type MetadataInput = Static<typeof MetadataBodySchema>
 export {
   AddressResponseSchema,
   addSchemaFormats,
+  BatchProfileQuerySchema,
   ChallengeBodySchema,
   ChallengeResponseSchema,
   CidResponseSchema,
@@ -155,6 +167,7 @@ export {
   ProfileBodySchema,
   ProfileQuerySchema,
   PublicProfileResponseSchema,
+  PublicProfilesResponseSchema,
   SettingsBodySchema,
   SettingsResponseSchema,
   UploadImageQuerySchema,
