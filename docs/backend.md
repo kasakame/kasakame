@@ -24,7 +24,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    npm run dev          # listens on http://127.0.0.1:3001 (override with HOST and PORT)
    ```
 
-   Run `npm run db:rollback` to revert the latest migration. Migration commands run in single-transaction mode so migration `009`'s table lock, backfill, and rollback restore execute atomically. `npm run db:check` verifies the full migration round-trip against a throwaway `kasakame_migration_check_<suffix>` database: every migration runs up from an empty database, rolls all the way down to no application tables, runs up again, and a repeated up is a no-op before the database is dropped.
+   Run `npm run db:rollback` to revert the latest migration. Migration commands run in single-transaction mode so migration `009`'s table lock, backfill, and rollback restore execute atomically. `npm run db:check` verifies the full migration round-trip against a throwaway `kasakame_migration_check_<suffix>` database: every migration runs up from an empty database, rolls all the way down to no application schema objects, runs up again, and a repeated up is a no-op before the database is dropped.
 
 ## HTTP routes and rate limits
 

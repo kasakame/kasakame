@@ -73,33 +73,84 @@ async function migrationCount(client: Client, migrationsTable: string): Promise<
 }
 
 /**
- * List public application tables outside the migration history table.
+ * Assert the migration history row count matches expectation.
+ *
+ * @param client Connected client for the throwaway database.
+ * @param migrationsTable Migration history table name.
+ * @param expected Expected applied migration count.
+ * @param message Failure message.
+ */
+async function assertMigrationCount(client: Client, migrationsTable: string, expected: number, message: string): Promise<void> {
+  if ((await migrationCount(client, migrationsTable)) !== expected) throw new Error(message)
+}
+
+/**
+ * List user schema objects outside the migration history table and its owned objects.
  *
  * @param client Connected client for the throwaway database.
  * @param config Runner configuration carrying schema and history table names.
- * @returns Sorted table names.
+ * @returns Sorted object descriptors.
  */
-async function applicationTables(client: Client, config: MigrationRunnerConfig): Promise<string[]> {
-  const { rows } = await client.query<{ tablename: string }>(
-    'SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename <> $2 ORDER BY tablename',
-    [config.schema, config.migrationsTable],
+async function applicationObjects(client: Client, config: MigrationRunnerConfig): Promise<string[]> {
+  const historyPattern = `${config.migrationsTable}%`
+  const schemas = await client.query<{ name: string }>(
+    `SELECT nspname AS name
+     FROM pg_namespace
+     WHERE nspname NOT LIKE 'pg_%' AND nspname <> 'information_schema' AND nspname <> $1 AND nspname <> 'public'
+     ORDER BY nspname`,
+    [config.schema],
   )
-  return rows.map((row) => row.tablename)
+  const relations = await client.query<{ schema: string; name: string; kind: string }>(
+    `SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind
+     FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
+       AND NOT (n.nspname = $1 AND c.relname LIKE $2)
+     ORDER BY n.nspname, c.relname`,
+    [config.schema, historyPattern],
+  )
+  const types = await client.query<{ schema: string; name: string; kind: string }>(
+    `SELECT n.nspname AS schema, t.typname AS name, t.typtype AS kind
+     FROM pg_type t
+     JOIN pg_namespace n ON n.oid = t.typnamespace
+     WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
+       AND t.typrelid = 0 AND t.typtype IN ('e', 'd', 'c', 'r', 'm')
+       AND NOT (n.nspname = $1 AND t.typname LIKE $2)
+     ORDER BY n.nspname, t.typname`,
+    [config.schema, historyPattern],
+  )
+  const routines = await client.query<{ schema: string; name: string }>(
+    `SELECT n.nspname AS schema, p.proname AS name
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
+       AND NOT (n.nspname = $1 AND p.proname LIKE $2)
+     ORDER BY n.nspname, p.proname`,
+    [config.schema, historyPattern],
+  )
+  return [
+    ...schemas.rows.map((row) => `schema:${row.name}`),
+    ...relations.rows.map((row) => `${row.schema}.${row.kind}:${row.name}`),
+    ...types.rows.map((row) => `${row.schema}.${row.kind}:${row.name}`),
+    ...routines.rows.map((row) => `${row.schema}.routine:${row.name}`),
+  ].sort()
 }
 
-const databaseConfig = loadDatabaseConfig()
-const adminUrl = withDatabase(databaseConfig.databaseUrl, ADMIN_DATABASE)
-const migrationUrl = withDatabase(databaseConfig.databaseUrl, MIGRATION_DATABASE)
-const runnerConfig = migrationRunnerConfig(migrationUrl)
 let admin: Client | undefined
 let adminConnected = false
+let databaseCreated = false
 let checkClient: Client | undefined
 let failed = false
 try {
+  const databaseConfig = loadDatabaseConfig()
+  const adminUrl = withDatabase(databaseConfig.databaseUrl, ADMIN_DATABASE)
+  const migrationUrl = withDatabase(databaseConfig.databaseUrl, MIGRATION_DATABASE)
+  const runnerConfig = migrationRunnerConfig(migrationUrl)
   admin = new Client({ connectionString: adminUrl })
   await admin.connect()
   adminConnected = true
   await admin.query(`CREATE DATABASE "${MIGRATION_DATABASE}"`)
+  databaseCreated = true
   checkClient = new Client({ connectionString: migrationUrl })
   await checkClient.connect()
 
@@ -108,33 +159,25 @@ try {
 
   const applied = await runUp(runnerConfig)
   assertMigrationSet(applied, expected, 'initial up did not apply every migration file')
-  if ((await migrationCount(checkClient, runnerConfig.migrationsTable)) !== expected.length) {
-    throw new Error('migration history does not match initial up')
-  }
-  const tablesAfterUp = await applicationTables(checkClient, runnerConfig)
-  if (tablesAfterUp.length === 0) throw new Error('initial migrations created no tables')
+  await assertMigrationCount(checkClient, runnerConfig.migrationsTable, expected.length, 'migration history does not match initial up')
+  const objectsAfterUp = await applicationObjects(checkClient, runnerConfig)
+  if (objectsAfterUp.length === 0) throw new Error('initial migrations created no schema objects')
 
   const reverted = await runDown(runnerConfig)
   assertMigrationSet(reverted, expected, 'down did not revert every migration')
-  if ((await migrationCount(checkClient, runnerConfig.migrationsTable)) !== 0) {
-    throw new Error('migration history is not empty after rollback')
-  }
-  const tablesAfterDown = await applicationTables(checkClient, runnerConfig)
-  if (tablesAfterDown.length > 0) throw new Error(`rollback left tables: ${tablesAfterDown.join(', ')}`)
+  await assertMigrationCount(checkClient, runnerConfig.migrationsTable, 0, 'migration history is not empty after rollback')
+  const objectsAfterDown = await applicationObjects(checkClient, runnerConfig)
+  if (objectsAfterDown.length > 0) throw new Error(`rollback left objects: ${objectsAfterDown.join(', ')}`)
 
   const reapplied = await runUp(runnerConfig)
   assertMigrationSet(reapplied, expected, 'second up did not apply every migration')
-  if ((await migrationCount(checkClient, runnerConfig.migrationsTable)) !== expected.length) {
-    throw new Error('migration history does not match second up')
-  }
-  const tablesAfterReapply = await applicationTables(checkClient, runnerConfig)
-  if (tablesAfterReapply.join('\n') !== tablesAfterUp.join('\n')) throw new Error('second up created a different table set')
+  await assertMigrationCount(checkClient, runnerConfig.migrationsTable, expected.length, 'migration history does not match second up')
+  const objectsAfterReapply = await applicationObjects(checkClient, runnerConfig)
+  if (objectsAfterReapply.join('\n') !== objectsAfterUp.join('\n')) throw new Error('second up created a different schema object set')
 
   const rerun = await runUp(runnerConfig)
   if (rerun.length !== 0) throw new Error(`no-op up applied ${String(rerun.length)} migrations`)
-  if ((await migrationCount(checkClient, runnerConfig.migrationsTable)) !== expected.length) {
-    throw new Error('no-op up changed migration history')
-  }
+  await assertMigrationCount(checkClient, runnerConfig.migrationsTable, expected.length, 'no-op up changed migration history')
 
   console.log(`migration round-trip passed: ${String(expected.length)} migrations, rerun up was a no-op`)
 } catch (error) {
@@ -143,7 +186,7 @@ try {
 } finally {
   if (checkClient !== undefined) await checkClient.end().catch(() => undefined)
   if (admin !== undefined) {
-    if (adminConnected) {
+    if (adminConnected && databaseCreated) {
       try {
         await admin.query(`DROP DATABASE IF EXISTS "${MIGRATION_DATABASE}" WITH (FORCE)`)
       } catch (dropError) {

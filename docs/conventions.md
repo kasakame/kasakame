@@ -66,7 +66,7 @@ projects/backend/src/
 ├── app.ts             Fastify composer, DI, logging config, and route registration
 ├── index.ts           Process entry
 ├── cid.ts             CIDv0/CIDv1 guard
-├── db.ts              Postgres pool creation and drain
+├── db.ts              Postgres pool, database URL, and migration runner config
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed error classes mapped by the global handler
 ├── http.ts            Shared HTTP helpers and typed Fastify app instance

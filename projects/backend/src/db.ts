@@ -8,6 +8,7 @@ const QUERY_TIMEOUT_MS = 15_000
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
 const PUBLIC_SCHEMA = 'public'
 const MIGRATIONS_TABLE = 'pgmigrations'
+const DATABASE_NAME_PATTERN = /^\w+$/u
 
 interface DatabaseConfig {
   databaseUrl: string
@@ -63,6 +64,7 @@ function closePool(pool: Pool): Promise<void> {
  * @returns The rewritten URL.
  */
 function withDatabase(url: string, databaseName: string): string {
+  if (!DATABASE_NAME_PATTERN.test(databaseName)) throw new Error(`invalid database name: ${databaseName}`)
   const parsed = new URL(url)
   parsed.pathname = `/${databaseName}`
   return parsed.toString()

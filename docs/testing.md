@@ -156,7 +156,7 @@ Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist l
 
 ## Backend migration round-trip
 
-`npm run db:check` creates a throwaway `kasakame_migration_check_<suffix>` database from `DATABASE_URL`, applies every migration file up from an empty database, rolls every migration down to no application tables, applies them up again, and verifies a repeated up run is a no-op. It drops the throwaway database afterward; `check-backend` runs it after `db:migrate`.
+`npm run db:check` creates a throwaway `kasakame_migration_check_<suffix>` database from `DATABASE_URL`, applies every migration file up from an empty database, rolls every migration down to no application schema objects, applies them up again, and verifies a repeated up run is a no-op. It drops the throwaway database afterward; `check-backend` runs it after `db:migrate`.
 
 ## Backend HTTP integration
 

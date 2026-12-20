@@ -42,8 +42,9 @@ describe('withDatabase', () => {
     )
   })
 
-  it('rejects malformed URLs', () => {
+  it('rejects malformed URLs and database names', () => {
     expect(() => withDatabase('not-a-url', 'kasakame_test')).toThrow()
+    expect(() => withDatabase(DATABASE_URL, 'bad/name')).toThrow(/invalid database name/u)
   })
 })
 
