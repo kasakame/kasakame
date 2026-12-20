@@ -1,21 +1,6 @@
 import { Pool } from 'pg'
 import { testDatabaseUrl } from './server.ts'
 
-const TABLES = [
-  'notification_contacts',
-  'profiles',
-  'settings',
-  'auth_nonces',
-  'sessions',
-  'upload_quotas',
-  'upload_global_quotas',
-  'uploaded_cids',
-  'blocked_addresses',
-  'takedown_cids',
-  'hidden_campaigns',
-  'campaign_reports',
-]
-
 let pool: Pool | undefined
 
 /**
@@ -33,8 +18,11 @@ function testPool(): Pool {
  */
 async function resetTestDatabase(): Promise<void> {
   const current = testPool()
-  for (const table of TABLES) {
-    await current.query(`DELETE FROM ${table}`)
+  const { rows } = await current.query<{ tablename: string }>(
+    "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'pgmigrations'",
+  )
+  for (const { tablename } of rows) {
+    await current.query(`DELETE FROM "${tablename}"`)
   }
 }
 

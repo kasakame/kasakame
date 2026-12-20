@@ -14,12 +14,22 @@ describe('backend process lifecycle', () => {
     invalidPort.PORT = '0'
     const invalidPinata = backendEnv(await freePort())
     invalidPinata.PINATA_API_URL = 'not-a-url'
+    const missingPinataJwt = backendEnv(await freePort())
+    delete missingPinataJwt.PINATA_JWT
+    const invalidDatabase = backendEnv(await freePort())
+    invalidDatabase.DATABASE_URL = 'not-a-url'
+    const invalidEmailKey = backendEnv(await freePort())
+    invalidEmailKey.EMAIL_ENCRYPTION_KEY = 'not-base64'
 
-    const [missingResult, invalidPortResult, invalidPinataResult] = await Promise.all([
-      runEntry(missingDatabase),
-      runEntry(invalidPort),
-      runEntry(invalidPinata),
-    ])
+    const [missingResult, invalidPortResult, invalidPinataResult, missingPinataResult, invalidDatabaseResult, invalidEmailResult] =
+      await Promise.all([
+        runEntry(missingDatabase),
+        runEntry(invalidPort),
+        runEntry(invalidPinata),
+        runEntry(missingPinataJwt),
+        runEntry(invalidDatabase),
+        runEntry(invalidEmailKey),
+      ])
 
     expect(missingResult.code).toBe(1)
     expect(missingResult.signal).toBeNull()
@@ -30,6 +40,15 @@ describe('backend process lifecycle', () => {
     expect(invalidPinataResult.code).toBe(1)
     expect(invalidPinataResult.signal).toBeNull()
     expect(invalidPinataResult.stderr).toContain('PINATA_API_URL must be a valid http(s) URL')
+    expect(missingPinataResult.code).toBe(1)
+    expect(missingPinataResult.signal).toBeNull()
+    expect(missingPinataResult.stderr).toContain('PINATA_JWT is not set')
+    expect(invalidDatabaseResult.code).toBe(1)
+    expect(invalidDatabaseResult.signal).toBeNull()
+    expect(invalidDatabaseResult.stderr).toContain('DATABASE_URL must be a valid URL')
+    expect(invalidEmailResult.code).toBe(1)
+    expect(invalidEmailResult.signal).toBeNull()
+    expect(invalidEmailResult.stderr).toContain('EMAIL_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
   })
 
   it('reports readiness when Postgres is up and down', async () => {

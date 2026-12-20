@@ -30,7 +30,7 @@ interface FakePinata {
   unpinned: string[]
   mode: FakePinataMode
   delayMs: number
-  waitForRequests: (count: number, timeoutMs?: number) => Promise<void>
+  waitForRequests: (count: number) => Promise<void>
   close: () => Promise<void>
 }
 
@@ -116,8 +116,8 @@ async function closeServer(server: Server): Promise<void> {
   await closed
 }
 
-async function waitForRequestCount(requests: FakePinataRequest[], count: number, timeoutMs = WAIT_TIMEOUT_MS): Promise<void> {
-  const deadline = Date.now() + timeoutMs
+async function waitForRequestCount(requests: FakePinataRequest[], count: number): Promise<void> {
+  const deadline = Date.now() + WAIT_TIMEOUT_MS
   while (requests.length < count) {
     if (Date.now() > deadline) {
       throw new Error(`fake Pinata received ${String(requests.length)} of ${String(count)} expected requests`)
@@ -145,7 +145,7 @@ async function createFakePinata(): Promise<FakePinata> {
     unpinned: [],
     mode: 'ok',
     delayMs: 0,
-    waitForRequests: (count, timeoutMs) => waitForRequestCount(state.requests, count, timeoutMs),
+    waitForRequests: (count) => waitForRequestCount(state.requests, count),
     close: () => Promise.resolve(),
   }
   const server = createServer((request, response) => {

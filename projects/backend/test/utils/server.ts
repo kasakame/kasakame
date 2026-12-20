@@ -9,9 +9,10 @@ const BACKEND_DIR = fileURLToPath(new URL('../../', import.meta.url))
 const ENTRY = path.join(BACKEND_DIR, 'dist/index.js')
 const HOST = '127.0.0.1'
 const APP_DOMAIN = 'localhost'
-const APP_URI = 'http://localhost:5173'
-const APP_ORIGIN = 'http://localhost:5173'
+const APP_URI = `http://${APP_DOMAIN}:5173`
+const APP_ORIGIN = APP_URI
 const EMAIL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64')
+const TEST_PINATA_JWT = 'test-jwt'
 const READY_TIMEOUT_MS = 15_000
 const READY_INTERVAL_MS = 25
 const READY_PROBE_TIMEOUT_MS = 1_000
@@ -35,13 +36,15 @@ interface BackendEnvOptions {
 /** A spawned compiled backend server. */
 interface BackendHandle {
   baseUrl: string
-  stop: (signal?: NodeJS.Signals) => Promise<ProcessResult>
+  stop: () => Promise<ProcessResult>
 }
 
 interface TrackedProcess {
   child: ChildProcess
   stderr: () => string
   result: Promise<ProcessResult>
+  spawnError: () => Error | undefined
+  kill: () => void
 }
 
 /**
@@ -71,7 +74,7 @@ function backendEnv(port: number, options: BackendEnvOptions = {}): NodeJS.Proce
     APP_DOMAIN,
     APP_URI,
     EMAIL_ENCRYPTION_KEY,
-    PINATA_JWT: 'test-jwt',
+    PINATA_JWT: TEST_PINATA_JWT,
     PINATA_API_URL: options.pinataUrl ?? 'http://127.0.0.1:9',
     LOG_LEVEL: 'silent',
   }
@@ -102,10 +105,12 @@ async function freePort(): Promise<number> {
   })
 }
 
-function spawnTracked(command: string, args: string[], env: NodeJS.ProcessEnv): TrackedProcess {
-  const child = spawn(command, args, { cwd: BACKEND_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
+function spawnTracked(command: string, args: string[], env: NodeJS.ProcessEnv, isolatedGroup = false): TrackedProcess {
+  const detached = isolatedGroup && process.platform !== 'win32'
+  const child = spawn(command, args, { cwd: BACKEND_DIR, env, stdio: ['ignore', 'pipe', 'pipe'], detached })
   let stdout = ''
   let stderr = ''
+  let spawnError: Error | undefined
   child.stdout.setEncoding('utf8')
   child.stderr.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
@@ -115,17 +120,32 @@ function spawnTracked(command: string, args: string[], env: NodeJS.ProcessEnv): 
     stderr += chunk
   })
   const result = new Promise<ProcessResult>((resolve, reject) => {
-    child.once('error', reject)
+    child.once('error', (error) => {
+      spawnError = error
+      reject(error)
+    })
     child.once('close', (code, signal) => {
       resolve({ code, signal, stdout, stderr })
     })
   })
-  return { child, stderr: () => stderr, result }
+  void result.catch(() => undefined)
+  const kill = (): void => {
+    if (detached && child.pid !== undefined) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+        return
+      } catch (error) {
+        if (!(error instanceof Error) || !('code' in error) || error.code !== 'ESRCH') throw error
+      }
+    }
+    child.kill('SIGKILL')
+  }
+  return { child, stderr: () => stderr, result, spawnError: () => spawnError, kill }
 }
 
 async function waitForProcess(tracked: TrackedProcess, timeoutMs: number): Promise<ProcessResult> {
   const timer = setTimeout(() => {
-    tracked.child.kill('SIGKILL')
+    tracked.kill()
   }, timeoutMs)
   try {
     return await tracked.result
@@ -148,11 +168,10 @@ async function isLive(baseUrl: string): Promise<boolean> {
  * Run the compiled backend entry point to completion, for fail-fast startup checks.
  *
  * @param env Complete child environment.
- * @param timeoutMs Maximum wait before killing the process.
  * @returns The exit code, signal, and captured streams.
  */
-async function runEntry(env: NodeJS.ProcessEnv, timeoutMs = PROCESS_TIMEOUT_MS): Promise<ProcessResult> {
-  return waitForProcess(spawnTracked(process.execPath, [ENTRY], env), timeoutMs)
+async function runEntry(env: NodeJS.ProcessEnv): Promise<ProcessResult> {
+  return waitForProcess(spawnTracked(process.execPath, [ENTRY], env), PROCESS_TIMEOUT_MS)
 }
 
 /**
@@ -161,16 +180,13 @@ async function runEntry(env: NodeJS.ProcessEnv, timeoutMs = PROCESS_TIMEOUT_MS):
  * @param script npm script name.
  * @param args Script arguments after `--`.
  * @param env Environment overrides merged over the current process environment.
- * @param timeoutMs Maximum wait before killing the process.
  * @returns The exit code, signal, and captured streams.
  */
-async function runNpmScript(
-  script: string,
-  args: string[],
-  env: NodeJS.ProcessEnv,
-  timeoutMs = PROCESS_TIMEOUT_MS,
-): Promise<ProcessResult> {
-  return waitForProcess(spawnTracked('npm', ['run', '--silent', script, '--', ...args], { ...process.env, ...env }), timeoutMs)
+async function runNpmScript(script: string, args: string[], env: NodeJS.ProcessEnv): Promise<ProcessResult> {
+  return waitForProcess(
+    spawnTracked('npm', ['run', '--silent', script, '--', ...args], { ...process.env, ...env }, true),
+    PROCESS_TIMEOUT_MS,
+  )
 }
 
 /**
@@ -187,6 +203,8 @@ async function startBackend(options: BackendEnvOptions = {}): Promise<BackendHan
   const startedAt = Date.now()
   try {
     while (!(await isLive(baseUrl))) {
+      const spawnError = tracked.spawnError()
+      if (spawnError !== undefined) throw spawnError
       if (tracked.child.exitCode !== null || tracked.child.signalCode !== null) {
         const result = await tracked.result
         throw new Error(`backend exited before becoming ready (code ${String(result.code)}):\n${result.stderr}`)
@@ -197,16 +215,28 @@ async function startBackend(options: BackendEnvOptions = {}): Promise<BackendHan
       await delay(READY_INTERVAL_MS)
     }
   } catch (error) {
-    if (tracked.child.exitCode === null && tracked.child.signalCode === null) tracked.child.kill('SIGKILL')
+    if (tracked.child.exitCode === null && tracked.child.signalCode === null) tracked.kill()
     await tracked.result.catch(() => undefined)
     throw error
   }
-  const stop = async (signal: NodeJS.Signals = 'SIGTERM'): Promise<ProcessResult> => {
-    if (tracked.child.exitCode === null && tracked.child.signalCode === null) tracked.child.kill(signal)
+  const stop = async (): Promise<ProcessResult> => {
+    if (tracked.child.exitCode === null && tracked.child.signalCode === null) tracked.child.kill('SIGTERM')
     return waitForProcess(tracked, STOP_TIMEOUT_MS)
   }
   return { baseUrl, stop }
 }
 
-export { APP_DOMAIN, APP_ORIGIN, APP_URI, BACKEND_DIR, backendEnv, freePort, runEntry, runNpmScript, startBackend, testDatabaseUrl }
+export {
+  APP_DOMAIN,
+  APP_ORIGIN,
+  APP_URI,
+  BACKEND_DIR,
+  backendEnv,
+  freePort,
+  runEntry,
+  runNpmScript,
+  startBackend,
+  TEST_PINATA_JWT,
+  testDatabaseUrl,
+}
 export type { BackendEnvOptions, BackendHandle }

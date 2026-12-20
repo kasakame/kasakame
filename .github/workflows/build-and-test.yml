@@ -610,7 +610,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
-      postgres:
+      postgres: &postgres-service
         image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: postgres
@@ -673,18 +673,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
-      postgres:
-        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: kasakame
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+      postgres: *postgres-service
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kasakame
       EMAIL_ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=

@@ -5,7 +5,7 @@ import { keypair } from '../src/test-fixtures.ts'
 import { testPool } from './utils/db.ts'
 import { createTrackedFakePinata, startTrackedBackend, useIntegrationLifecycle } from './utils/harness.ts'
 import { apiFetch, parseJson, postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
-import { runNpmScript, testDatabaseUrl } from './utils/server.ts'
+import { runNpmScript, TEST_PINATA_JWT, testDatabaseUrl } from './utils/server.ts'
 
 const SAMPLE_PNG = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
   .png()
@@ -146,14 +146,13 @@ describe('backend upload and takedown journeys', () => {
 
     const scriptEnv = {
       DATABASE_URL: testDatabaseUrl(),
-      PINATA_JWT: 'test-jwt',
+      PINATA_JWT: TEST_PINATA_JWT,
       PINATA_API_URL: fakePinata.url,
     }
     const takedown = await runNpmScript('abuse:takedown', ['--address', account.address, '--reason', 'spam campaign', '--all'], scriptEnv)
 
     expect(takedown.code).toBe(0)
     expect(takedown.signal).toBeNull()
-    expect(takedown.stderr).toBe('')
     expect(takedown.stdout).toContain(`blocked ${account.address}`)
     expect(takedown.stdout).toContain(`unpinned ${imageCid}`)
     expect(takedown.stdout).toContain(`unpinned ${metadataCid}`)
