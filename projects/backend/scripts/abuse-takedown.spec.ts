@@ -77,7 +77,7 @@ describe('abuse:takedown script', () => {
 
     expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
     expect(vi.mocked(unpinCid)).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith(CID, 'test-jwt', 'http://127.0.0.1:9999')
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith(CID, { jwt: 'test-jwt', apiUrl: 'http://127.0.0.1:9999' })
     expect(vi.mocked(recordTakedown)).toHaveBeenCalledTimes(2)
     expect(process.exitCode).toBe(0)
   })

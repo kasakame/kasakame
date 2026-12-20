@@ -68,7 +68,7 @@ describe('upload unexpected failures', () => {
 
     expect(response.statusCode).toBe(500)
     expect(vi.mocked(recordUpload)).toHaveBeenCalledWith(address, 'QmTestCid', 'image', expect.any(Number), expect.anything())
-    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmTestCid', 'test-jwt', 'https://api.pinata.cloud')
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmTestCid', { jwt: 'test-jwt', apiUrl: 'https://api.pinata.cloud' })
   })
 
   it('unpins the CID and returns 500 when metadata attribution fails', async () => {
@@ -87,7 +87,7 @@ describe('upload unexpected failures', () => {
 
     expect(response.statusCode).toBe(500)
     expect(vi.mocked(recordUpload)).toHaveBeenCalledWith(address, 'QmMeta', 'metadata', expect.any(Number), expect.anything())
-    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmMeta', 'test-jwt', 'https://api.pinata.cloud')
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmMeta', { jwt: 'test-jwt', apiUrl: 'https://api.pinata.cloud' })
   })
 
   it('returns 500 when cleanup unpin also fails', async () => {
@@ -106,6 +106,6 @@ describe('upload unexpected failures', () => {
 
     expect(response.statusCode).toBe(500)
     expect(response.json()).toStrictEqual({ error: 'internal server error' })
-    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmTestCid', 'test-jwt', 'https://api.pinata.cloud')
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith('QmTestCid', { jwt: 'test-jwt', apiUrl: 'https://api.pinata.cloud' })
   })
 })

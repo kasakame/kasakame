@@ -54,6 +54,28 @@ describe('createShutdown', () => {
     expect(stub.forceExit).not.toHaveBeenCalled()
   })
 
+  it('reaps idle keepalive sockets until drain finishes and clears the interval', async () => {
+    vi.useFakeTimers()
+    let resolveClose: (() => void) | undefined
+    const stub = shutdownStub()
+    stub.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveClose = resolve
+        }),
+    )
+
+    const pending = stub.shutdown('SIGTERM')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(stub.closeIdleConnections).toHaveBeenCalledTimes(1)
+    resolveClose?.()
+    await pending
+    expect(vi.getTimerCount()).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(stub.closeIdleConnections).toHaveBeenCalledTimes(1)
+  })
+
   it('records failures and still closes Postgres', async () => {
     const stub = shutdownStub()
     const fastifyError = new Error('fastify failed')

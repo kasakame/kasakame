@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const BACKEND_DIR = fileURLToPath(new URL('../../', import.meta.url))
@@ -13,6 +14,7 @@ const APP_ORIGIN = 'http://localhost:5173'
 const EMAIL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64')
 const READY_TIMEOUT_MS = 15_000
 const READY_INTERVAL_MS = 25
+const READY_PROBE_TIMEOUT_MS = 1_000
 const PROCESS_TIMEOUT_MS = 15_000
 const STOP_TIMEOUT_MS = 15_000
 
@@ -51,12 +53,6 @@ function testDatabaseUrl(): string {
   const url = process.env.DATABASE_URL
   if (url === undefined || url === '') throw new Error('DATABASE_URL is not set for backend integration tests')
   return url
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 }
 
 /**
@@ -106,8 +102,8 @@ async function freePort(): Promise<number> {
   })
 }
 
-function spawnTracked(args: string[], env: NodeJS.ProcessEnv): TrackedProcess {
-  const child = spawn(process.execPath, args, { cwd: BACKEND_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
+function spawnTracked(command: string, args: string[], env: NodeJS.ProcessEnv): TrackedProcess {
+  const child = spawn(command, args, { cwd: BACKEND_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let stdout = ''
   let stderr = ''
   child.stdout.setEncoding('utf8')
@@ -140,7 +136,7 @@ async function waitForProcess(tracked: TrackedProcess, timeoutMs: number): Promi
 
 async function isLive(baseUrl: string): Promise<boolean> {
   try {
-    const response = await fetch(`${baseUrl}/health/live`)
+    const response = await fetch(`${baseUrl}/health/live`, { signal: AbortSignal.timeout(READY_PROBE_TIMEOUT_MS) })
     await response.text()
     return response.status === 200
   } catch {
@@ -156,25 +152,25 @@ async function isLive(baseUrl: string): Promise<boolean> {
  * @returns The exit code, signal, and captured streams.
  */
 async function runEntry(env: NodeJS.ProcessEnv, timeoutMs = PROCESS_TIMEOUT_MS): Promise<ProcessResult> {
-  return waitForProcess(spawnTracked([ENTRY], env), timeoutMs)
+  return waitForProcess(spawnTracked(process.execPath, [ENTRY], env), timeoutMs)
 }
 
 /**
- * Run a backend script subprocess with the given arguments and environment.
+ * Run an npm script subprocess in `projects/backend` with the given arguments and environment overrides.
  *
- * @param script Script path relative to `projects/backend`.
- * @param args Script arguments after the script path.
- * @param env Complete child environment.
+ * @param script npm script name.
+ * @param args Script arguments after `--`.
+ * @param env Environment overrides merged over the current process environment.
  * @param timeoutMs Maximum wait before killing the process.
  * @returns The exit code, signal, and captured streams.
  */
-async function runBackendScript(
+async function runNpmScript(
   script: string,
   args: string[],
   env: NodeJS.ProcessEnv,
   timeoutMs = PROCESS_TIMEOUT_MS,
 ): Promise<ProcessResult> {
-  return waitForProcess(spawnTracked([script, ...args], env), timeoutMs)
+  return waitForProcess(spawnTracked('npm', ['run', '--silent', script, '--', ...args], { ...process.env, ...env }), timeoutMs)
 }
 
 /**
@@ -186,7 +182,7 @@ async function runBackendScript(
 async function startBackend(options: BackendEnvOptions = {}): Promise<BackendHandle> {
   const port = await freePort()
   const env = backendEnv(port, options)
-  const tracked = spawnTracked([ENTRY], env)
+  const tracked = spawnTracked(process.execPath, [ENTRY], env)
   const baseUrl = `http://${HOST}:${String(port)}`
   const startedAt = Date.now()
   try {
@@ -212,5 +208,5 @@ async function startBackend(options: BackendEnvOptions = {}): Promise<BackendHan
   return { baseUrl, stop }
 }
 
-export { APP_DOMAIN, APP_ORIGIN, APP_URI, BACKEND_DIR, backendEnv, freePort, runBackendScript, runEntry, startBackend, testDatabaseUrl }
-export type { BackendHandle }
+export { APP_DOMAIN, APP_ORIGIN, APP_URI, BACKEND_DIR, backendEnv, freePort, runEntry, runNpmScript, startBackend, testDatabaseUrl }
+export type { BackendEnvOptions, BackendHandle }

@@ -79,7 +79,7 @@ try {
     for (const cid of targets) {
       let status: TakedownStatus
       try {
-        status = await unpinCid(cid, target.jwt, target.apiUrl)
+        status = await unpinCid(cid, target)
         console.log(`${status === 'unpinned' ? 'unpinned' : 'already unpinned'} ${cid}`)
       } catch (error) {
         status = 'failed'

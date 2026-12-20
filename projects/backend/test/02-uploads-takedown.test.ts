@@ -1,47 +1,22 @@
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { closeTestPool, resetTestDatabase, testPool } from './utils/db.ts'
-import type { FakePinata } from './utils/fake-pinata.ts'
-import { createFakePinata } from './utils/fake-pinata.ts'
-import { apiFetch, keypair, parseJson, postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
-import type { BackendHandle } from './utils/server.ts'
-import { runBackendScript, startBackend, testDatabaseUrl } from './utils/server.ts'
+import { describe, expect, it } from 'vitest'
+import { keypair } from '../src/test-fixtures.ts'
+import { testPool } from './utils/db.ts'
+import { createTrackedFakePinata, startTrackedBackend, useIntegrationLifecycle } from './utils/harness.ts'
+import { apiFetch, parseJson, postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
+import { runNpmScript, testDatabaseUrl } from './utils/server.ts'
 
 const SAMPLE_PNG = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
   .png()
   .toBuffer()
-const runningBackends: BackendHandle[] = []
-const runningFakePinatas: FakePinata[] = []
 
-beforeEach(async () => {
-  await resetTestDatabase()
-})
-
-afterEach(async () => {
-  const backends = runningBackends.splice(0)
-  const fakePinatas = runningFakePinatas.splice(0)
-  try {
-    await Promise.all(backends.map((server) => server.stop()))
-  } finally {
-    await Promise.all(fakePinatas.map((fake) => fake.close()))
-  }
-})
-
-afterAll(async () => {
-  try {
-    await resetTestDatabase()
-  } finally {
-    await closeTestPool()
-  }
-})
+useIntegrationLifecycle()
 
 describe('backend upload and takedown journeys', () => {
   it('uploads a real multipart WebP image and metadata JSON through the fake Pinata server', async () => {
-    const fakePinata = await createFakePinata()
-    runningFakePinatas.push(fakePinata)
-    const backend = await startBackend({ pinataUrl: fakePinata.url })
-    runningBackends.push(backend)
+    const fakePinata = await createTrackedFakePinata()
+    const backend = await startTrackedBackend({ pinataUrl: fakePinata.url })
     const account = keypair()
     const session = await signIn(backend.baseUrl, account)
 
@@ -106,12 +81,10 @@ describe('backend upload and takedown journeys', () => {
     ])
   })
 
-  it('maps a Pinata 500 to 502 without recording an upload', async () => {
-    const fakePinata = await createFakePinata()
-    runningFakePinatas.push(fakePinata)
+  it('maps a Pinata 502 to 502 without recording an upload', async () => {
+    const fakePinata = await createTrackedFakePinata()
     fakePinata.mode = 'error'
-    const backend = await startBackend({ pinataUrl: fakePinata.url })
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend({ pinataUrl: fakePinata.url })
     const session = await signIn(backend.baseUrl, keypair())
 
     const response = await postJson(
@@ -129,11 +102,9 @@ describe('backend upload and takedown journeys', () => {
   })
 
   it('maps a Pinata timeout to 502 after the configured deadline', async () => {
-    const fakePinata = await createFakePinata()
-    runningFakePinatas.push(fakePinata)
+    const fakePinata = await createTrackedFakePinata()
     fakePinata.mode = 'hang'
-    const backend = await startBackend({ pinataUrl: fakePinata.url })
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend({ pinataUrl: fakePinata.url })
     const session = await signIn(backend.baseUrl, keypair())
     const startedAt = Date.now()
 
@@ -153,10 +124,8 @@ describe('backend upload and takedown journeys', () => {
   })
 
   it('runs abuse:takedown to revoke sessions, block uploads, unpin CIDs, and update moderation reads', async () => {
-    const fakePinata = await createFakePinata()
-    runningFakePinatas.push(fakePinata)
-    const backend = await startBackend({ pinataUrl: fakePinata.url })
-    runningBackends.push(backend)
+    const fakePinata = await createTrackedFakePinata()
+    const backend = await startTrackedBackend({ pinataUrl: fakePinata.url })
     const account = keypair()
     const session = await signIn(backend.baseUrl, account)
 
@@ -180,11 +149,7 @@ describe('backend upload and takedown journeys', () => {
       PINATA_JWT: 'test-jwt',
       PINATA_API_URL: fakePinata.url,
     }
-    const takedown = await runBackendScript(
-      'scripts/abuse-takedown.ts',
-      ['--address', account.address, '--reason', 'spam campaign', '--all'],
-      scriptEnv,
-    )
+    const takedown = await runNpmScript('abuse:takedown', ['--address', account.address, '--reason', 'spam campaign', '--all'], scriptEnv)
 
     expect(takedown.code).toBe(0)
     expect(takedown.signal).toBeNull()

@@ -1,35 +1,10 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { closeTestPool, resetTestDatabase } from './utils/db.ts'
-import type { FakePinata } from './utils/fake-pinata.ts'
-import { createFakePinata } from './utils/fake-pinata.ts'
-import { keypair, postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
-import type { BackendHandle } from './utils/server.ts'
-import { backendEnv, freePort, runEntry, startBackend } from './utils/server.ts'
+import { describe, expect, it } from 'vitest'
+import { keypair } from '../src/test-fixtures.ts'
+import { createTrackedFakePinata, startTrackedBackend, useIntegrationLifecycle } from './utils/harness.ts'
+import { postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
+import { backendEnv, freePort, runEntry } from './utils/server.ts'
 
-const runningBackends: BackendHandle[] = []
-const runningFakePinatas: FakePinata[] = []
-
-beforeEach(async () => {
-  await resetTestDatabase()
-})
-
-afterEach(async () => {
-  const backends = runningBackends.splice(0)
-  const fakePinatas = runningFakePinatas.splice(0)
-  try {
-    await Promise.all(backends.map((server) => server.stop()))
-  } finally {
-    await Promise.all(fakePinatas.map((fake) => fake.close()))
-  }
-})
-
-afterAll(async () => {
-  try {
-    await resetTestDatabase()
-  } finally {
-    await closeTestPool()
-  }
-})
+useIntegrationLifecycle()
 
 describe('backend process lifecycle', () => {
   it('fails fast with exit code 1 for missing or invalid environment', async () => {
@@ -58,8 +33,7 @@ describe('backend process lifecycle', () => {
   })
 
   it('reports readiness when Postgres is up and down', async () => {
-    const up = await startBackend()
-    runningBackends.push(up)
+    const up = await startTrackedBackend()
     const live = await fetch(`${up.baseUrl}/health/live`)
     expect(live.status).toBe(200)
     expect(await live.json()).toStrictEqual({ status: 'ok' })
@@ -74,8 +48,7 @@ describe('backend process lifecycle', () => {
 
     const closedPort = await freePort()
     const downDatabase = `postgresql://postgres:postgres@127.0.0.1:${String(closedPort)}/kasakame`
-    const down = await startBackend({ databaseUrl: downDatabase })
-    runningBackends.push(down)
+    const down = await startTrackedBackend({ databaseUrl: downDatabase })
     const downLive = await fetch(`${down.baseUrl}/health/live`)
     expect(downLive.status).toBe(200)
     expect(await downLive.json()).toStrictEqual({ status: 'ok' })
@@ -88,11 +61,9 @@ describe('backend process lifecycle', () => {
   })
 
   it('drains an in-flight request before exiting on SIGTERM', async () => {
-    const fakePinata = await createFakePinata()
-    runningFakePinatas.push(fakePinata)
+    const fakePinata = await createTrackedFakePinata()
     fakePinata.delayMs = 250
-    const backend = await startBackend({ pinataUrl: fakePinata.url })
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend({ pinataUrl: fakePinata.url })
     const account = keypair()
     const session = await signIn(backend.baseUrl, account)
 

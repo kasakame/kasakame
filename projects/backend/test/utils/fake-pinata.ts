@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const PIN_FILE_PATH = '/pinning/pinFileToIPFS'
 const PIN_JSON_PATH = '/pinning/pinJSONToIPFS'
@@ -52,12 +53,6 @@ function readBody(request: IncomingMessage): Promise<Buffer> {
   })
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
 function sendJson(response: ServerResponse, status: number, body: Record<string, unknown>): void {
   response.writeHead(status, { 'content-type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -86,7 +81,7 @@ async function handleRequest(
   if (state.mode === 'hang') return
   if (state.delayMs > 0) await delay(state.delayMs)
   if (state.mode === 'error') {
-    response.writeHead(500, { 'content-type': 'text/plain' })
+    response.writeHead(502, { 'content-type': 'text/plain' })
     response.end('fake pinata failure')
     return
   }

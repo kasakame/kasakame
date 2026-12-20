@@ -1,33 +1,15 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { closeTestPool, resetTestDatabase } from './utils/db.ts'
-import { apiFetch, keypair, signIn } from './utils/http.ts'
-import type { BackendHandle } from './utils/server.ts'
-import { APP_ORIGIN, startBackend } from './utils/server.ts'
+import { describe, expect, it } from 'vitest'
+import { keypair } from '../src/test-fixtures.ts'
+import { startTrackedBackend, useIntegrationLifecycle } from './utils/harness.ts'
+import { apiFetch, signIn } from './utils/http.ts'
+import { APP_ORIGIN } from './utils/server.ts'
 
 const PROFILE_AVATAR_CID = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
-const runningBackends: BackendHandle[] = []
-
-beforeEach(async () => {
-  await resetTestDatabase()
-})
-
-afterEach(async () => {
-  const backends = runningBackends.splice(0)
-  await Promise.all(backends.map((server) => server.stop()))
-})
-
-afterAll(async () => {
-  try {
-    await resetTestDatabase()
-  } finally {
-    await closeTestPool()
-  }
-})
+useIntegrationLifecycle()
 
 describe('backend HTTP journeys', () => {
   it('issues a session cookie, authenticates /me, and revokes it on logout', async () => {
-    const backend = await startBackend()
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend()
     const account = keypair()
     const session = await signIn(backend.baseUrl, account)
 
@@ -54,7 +36,12 @@ describe('backend HTTP journeys', () => {
     })
     expect(logout.status).toBe(200)
     expect(await logout.json()).toStrictEqual({ ok: true })
-    expect(logout.headers.getSetCookie().some((header) => header.startsWith('session='))).toBe(true)
+    const clearedCookie = logout.headers.getSetCookie().find((header) => header.startsWith('session='))
+    expect(clearedCookie).toMatch(/^session=;/u)
+    expect(clearedCookie).toContain('Max-Age=0')
+    expect(clearedCookie).toContain('Path=/')
+    expect(clearedCookie).toContain('HttpOnly')
+    expect(clearedCookie).toContain('SameSite=Lax')
 
     const afterLogout = await apiFetch(backend.baseUrl, '/me', { headers: { cookie: session.cookie } })
     expect(afterLogout.status).toBe(401)
@@ -62,8 +49,7 @@ describe('backend HTTP journeys', () => {
   })
 
   it('serves CORS preflights, security headers, and rejects disallowed origins', async () => {
-    const backend = await startBackend()
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend()
 
     const preflight = await fetch(`${backend.baseUrl}/uploads`, {
       method: 'OPTIONS',
@@ -118,8 +104,7 @@ describe('backend HTTP journeys', () => {
   })
 
   it('supports profile and settings CRUD and account deletion over cookie sessions', async () => {
-    const backend = await startBackend()
-    runningBackends.push(backend)
+    const backend = await startTrackedBackend()
     const account = keypair()
     const session = await signIn(backend.baseUrl, account)
 
@@ -161,6 +146,44 @@ describe('backend HTTP journeys', () => {
       bio: 'Collector',
     })
 
+    const updateProfile = await apiFetch(backend.baseUrl, '/profiles', {
+      method: 'PUT',
+      headers: { cookie: session.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        display_name: 'Kyogre Primal',
+        avatar_cid: PROFILE_AVATAR_CID,
+        bio: 'Updated collector',
+        email: 'kyogre2@example.com',
+      }),
+    })
+    expect(updateProfile.status).toBe(200)
+    expect(await updateProfile.json()).toStrictEqual({
+      address: account.address,
+      display_name: 'Kyogre Primal',
+      avatar_cid: PROFILE_AVATAR_CID,
+      bio: 'Updated collector',
+      email: 'kyogre2@example.com',
+    })
+
+    const updatedOwnProfile = await apiFetch(backend.baseUrl, '/profiles/me', { headers: { cookie: session.cookie } })
+    expect(updatedOwnProfile.status).toBe(200)
+    expect(await updatedOwnProfile.json()).toStrictEqual({
+      address: account.address,
+      display_name: 'Kyogre Primal',
+      avatar_cid: PROFILE_AVATAR_CID,
+      bio: 'Updated collector',
+      email: 'kyogre2@example.com',
+    })
+
+    const updatedPublicProfile = await fetch(`${backend.baseUrl}/profiles?address=${account.address}`)
+    expect(updatedPublicProfile.status).toBe(200)
+    expect(await updatedPublicProfile.json()).toStrictEqual({
+      address: account.address,
+      display_name: 'Kyogre Primal',
+      avatar_cid: PROFILE_AVATAR_CID,
+      bio: 'Updated collector',
+    })
+
     const saveSettings = await apiFetch(backend.baseUrl, '/settings', {
       method: 'PUT',
       headers: { cookie: session.cookie, 'content-type': 'application/json' },
@@ -181,6 +204,28 @@ describe('backend HTTP journeys', () => {
       notify_funded: false,
       notify_failed: true,
       theme: 'dark',
+    })
+
+    const updateSettings = await apiFetch(backend.baseUrl, '/settings', {
+      method: 'PUT',
+      headers: { cookie: session.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ notify_funded: true, notify_failed: false, theme: 'light' }),
+    })
+    expect(updateSettings.status).toBe(200)
+    expect(await updateSettings.json()).toStrictEqual({
+      address: account.address,
+      notify_funded: true,
+      notify_failed: false,
+      theme: 'light',
+    })
+
+    const updatedSettings = await apiFetch(backend.baseUrl, '/settings', { headers: { cookie: session.cookie } })
+    expect(updatedSettings.status).toBe(200)
+    expect(await updatedSettings.json()).toStrictEqual({
+      address: account.address,
+      notify_funded: true,
+      notify_failed: false,
+      theme: 'light',
     })
 
     const deletion = await apiFetch(backend.baseUrl, '/profiles/me', {

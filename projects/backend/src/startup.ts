@@ -14,7 +14,6 @@ const DEFAULT_DB_POOL_MAX = 10
 const MIN_DB_POOL_MAX = 1
 const MAX_DB_POOL_MAX = 100
 const PINATA_API_PROTOCOLS = new Set(['http:', 'https:'])
-/** Default Pinata API base URL. */
 const DEFAULT_PINATA_API_URL = 'https://api.pinata.cloud'
 
 type LogLevel = (typeof LOG_LEVELS)[number]
@@ -191,5 +190,5 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   }
 }
 
-export { DEFAULT_PINATA_API_URL, loadConfig, loadDatabaseConfig, parsePinataApiUrl, parseTrustProxy }
+export { loadConfig, loadDatabaseConfig, parsePinataApiUrl, parseTrustProxy }
 export type { BackendConfig, LogLevel }

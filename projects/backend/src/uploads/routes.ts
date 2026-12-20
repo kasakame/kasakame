@@ -65,13 +65,14 @@ async function reserveOrReject(request: FastifyRequest, bytes: number): Promise<
  */
 function registerUploadRoutes(app: BackendApp): void {
   const { config, pool } = app
+  const pinataTarget = { jwt: config.pinataJwt, apiUrl: config.pinataApiUrl }
   // Remove the Pinata pin when attribution cannot be stored so --all never misses a charged upload.
   const recordPinned = async (request: FastifyRequest, address: string, cid: string, kind: UploadKind, bytes: number): Promise<void> => {
     try {
       await recordUpload(address, cid, kind, bytes, pool)
     } catch (error) {
       try {
-        await unpinCid(cid, config.pinataJwt, config.pinataApiUrl)
+        await unpinCid(cid, pinataTarget)
       } catch (unpinError) {
         request.log.error({ err: unpinError, cid, address }, 'failed to unpin upload after record failure')
       }
@@ -109,11 +110,7 @@ function registerUploadRoutes(app: BackendApp): void {
         processed.image.bytes,
         processed.image.contentType,
         imageFilename(safeFilename(request.query.filename), preset),
-        {
-          address,
-          jwt: config.pinataJwt,
-          apiUrl: config.pinataApiUrl,
-        },
+        { ...pinataTarget, address },
       )
       await recordPinned(request, address, cid, 'image', processed.image.bytes.length)
       return { cid }
@@ -134,7 +131,7 @@ function registerUploadRoutes(app: BackendApp): void {
       const bytes = Buffer.byteLength(JSON.stringify(metadata))
       await reserveOrReject(request, bytes)
       const address = authenticatedAddress(request)
-      const cid = await pinJson(metadata, address, config.pinataJwt, config.pinataApiUrl)
+      const cid = await pinJson(metadata, { ...pinataTarget, address })
       await recordPinned(request, address, cid, 'metadata', bytes)
       return { cid }
     },

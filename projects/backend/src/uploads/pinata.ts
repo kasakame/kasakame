@@ -1,6 +1,5 @@
 import { PinningError } from '../errors.ts'
 import { HTTP_NOT_FOUND } from '../http.ts'
-import { DEFAULT_PINATA_API_URL } from '../startup.ts'
 
 const PINATA_FILE_PATH = '/pinning/pinFileToIPFS'
 const PINATA_JSON_PATH = '/pinning/pinJSONToIPFS'
@@ -14,11 +13,15 @@ function pinataEndpoint(apiUrl: string, path: string): string {
   return `${apiUrl}${path}`
 }
 
-/** Target Pinata upload credentials and API base URL. */
-interface PinataUploadTarget {
-  address: string
+/** Pinata credentials and API base URL. */
+interface PinataTarget {
   jwt: string
   apiUrl: string
+}
+
+/** Target Pinata upload credentials, API base URL, and uploader address. */
+interface PinataUploadTarget extends PinataTarget {
+  address: string
 }
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
@@ -165,16 +168,15 @@ export async function pinImage(
  * Unpin a CID from Pinata; an unknown CID counts as already unpinned.
  *
  * @param cid IPFS CID to unpin.
- * @param jwt Pinata JWT.
- * @param apiUrl Pinata API base URL.
+ * @param target Pinata JWT and API base URL.
  * @returns Whether this run removed it or it was already gone.
  */
-export async function unpinCid(cid: string, jwt: string, apiUrl = DEFAULT_PINATA_API_URL): Promise<UnpinOutcome> {
+export async function unpinCid(cid: string, target: PinataTarget): Promise<UnpinOutcome> {
   const response = await pinataRequest(
-    pinataEndpoint(apiUrl, `${PINATA_UNPIN_PATH}/${encodeURIComponent(cid)}`),
+    pinataEndpoint(target.apiUrl, `${PINATA_UNPIN_PATH}/${encodeURIComponent(cid)}`),
     { method: 'DELETE' },
     true,
-    jwt,
+    target.jwt,
   )
   await drainResponse(response)
   return response.status === HTTP_NOT_FOUND ? 'already-unpinned' : 'unpinned'
@@ -184,17 +186,11 @@ export async function unpinCid(cid: string, jwt: string, apiUrl = DEFAULT_PINATA
  * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title and tagged with the uploader address.
  *
  * @param metadata String fields to pin (`name` and `image` required, the rest optional).
- * @param address Uploader wallet address.
- * @param jwt Pinata JWT.
- * @param apiUrl Pinata API base URL.
+ * @param target Uploader address, Pinata JWT, and API base URL.
  * @returns The IPFS CID of the pinned blob.
  */
-export async function pinJson(
-  metadata: Record<string, string>,
-  address: string,
-  jwt: string,
-  apiUrl = DEFAULT_PINATA_API_URL,
-): Promise<string> {
+export async function pinJson(metadata: Record<string, string>, target: PinataUploadTarget): Promise<string> {
+  const { address, jwt, apiUrl } = target
   return pinRequest(
     pinataEndpoint(apiUrl, PINATA_JSON_PATH),
     { 'content-type': 'application/json' },

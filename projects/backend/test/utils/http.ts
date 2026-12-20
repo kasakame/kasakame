@@ -1,15 +1,6 @@
-import algosdk from 'algosdk'
-import { createHash, createPrivateKey, sign } from 'node:crypto'
+import type { Keypair } from '../../src/test-fixtures.ts'
+import { arc60Sign, siwaData } from '../../src/test-fixtures.ts'
 import { APP_DOMAIN, APP_ORIGIN, APP_URI } from './server.ts'
-
-const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
-const ED25519_SEED_BYTES = 32
-
-/** A generated Algorand test account. */
-interface TestAccount {
-  address: string
-  sk: Uint8Array
-}
 
 /** Result of a real ARC-60 sign-in over HTTP. */
 interface SessionResult {
@@ -26,29 +17,6 @@ interface PostJsonOptions {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('base64')
-}
-
-function signEd25519(message: Uint8Array, sk: Uint8Array): Uint8Array {
-  const key = createPrivateKey({
-    key: Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(sk.subarray(0, ED25519_SEED_BYTES))]),
-    format: 'der',
-    type: 'pkcs8',
-  })
-  return sign(null, Buffer.from(message), key)
-}
-
-/**
- * Generate a wallet keypair for real HTTP authentication.
- *
- * @returns The Algorand address and signing key.
- */
-function keypair(): TestAccount {
-  const account = algosdk.generateAccount()
-  return { address: account.addr.toString(), sk: account.sk }
 }
 
 /**
@@ -122,27 +90,16 @@ async function postJson(baseUrl: string, path: string, payload: unknown, options
  * @param account Wallet keypair.
  * @returns The cookie pair, raw Set-Cookie header, and verify status.
  */
-async function signIn(baseUrl: string, account: TestAccount): Promise<SessionResult> {
+async function signIn(baseUrl: string, account: Keypair): Promise<SessionResult> {
   const challenge = await postJson(baseUrl, '/auth/challenge', { address: account.address })
   const nonce = readStringField(await readJsonObject(challenge), 'nonce')
-  const data = JSON.stringify({
-    domain: APP_DOMAIN,
-    chain_id: 'algorand:testnet',
-    account_address: account.address,
-    type: 'ed25519',
-    uri: APP_URI,
-    version: '1',
-    statement: 'test sign-in',
-    nonce,
-    'issued-at': new Date().toISOString(),
-  })
-  const authenticatorData = createHash('sha256').update(APP_DOMAIN).digest()
-  const toSign = Buffer.concat([createHash('sha256').update(data).digest(), createHash('sha256').update(authenticatorData).digest()])
+  const data = siwaData(nonce, account.address, APP_DOMAIN, APP_URI)
+  const { authenticatorData, signature } = arc60Sign(data, account.sk, APP_DOMAIN)
   const verified = await postJson(baseUrl, '/auth/verify', {
     address: account.address,
     data,
-    authenticatorData: bytesToBase64(authenticatorData),
-    signature: bytesToBase64(signEd25519(toSign, account.sk)),
+    authenticatorData,
+    signature,
   })
   const [setCookie] = verified.headers.getSetCookie()
   const verifiedBody = await verified.text()
@@ -156,4 +113,4 @@ async function signIn(baseUrl: string, account: TestAccount): Promise<SessionRes
   return { cookie, setCookie, status: verified.status }
 }
 
-export { apiFetch, keypair, parseJson, postJson, readJsonObject, readStringField, signIn }
+export { apiFetch, parseJson, postJson, readJsonObject, readStringField, signIn }
