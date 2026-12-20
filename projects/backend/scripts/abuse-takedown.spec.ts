@@ -9,6 +9,7 @@ vi.mock('../src/db.ts', () => ({
 }))
 vi.mock('../src/uploads/abuse.ts', () => ({
   blockAddress: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  listUploadedCids: vi.fn<() => Promise<string[]>>().mockResolvedValue([]),
   recordTakedown: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }))
 vi.mock('../src/uploads/pinata.ts', () => ({
@@ -76,6 +77,54 @@ describe('abuse:takedown script', () => {
     expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
     expect(vi.mocked(unpinCid)).toHaveBeenCalledTimes(2)
     expect(vi.mocked(recordTakedown)).toHaveBeenCalledTimes(2)
+    expect(process.exitCode).toBe(0)
+  })
+
+  it('rejects --all combined with --cid before touching the database', () => {
+    const result = spawnSync(process.execPath, [SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--all', '--cid', CID], {
+      encoding: 'utf8',
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('--all cannot be combined with --cid')
+    expect(result.stderr).toContain('usage: npm run abuse:takedown')
+  })
+
+  it('unpins every recorded CID for --all and records an audit row for each', async () => {
+    const secondCid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const { blockAddress, listUploadedCids, recordTakedown } = await import('../src/uploads/abuse.ts')
+    const { unpinCid } = await import('../src/uploads/pinata.ts')
+    vi.clearAllMocks()
+    vi.mocked(blockAddress).mockResolvedValue(undefined)
+    vi.mocked(listUploadedCids).mockResolvedValue([CID, secondCid])
+    vi.mocked(unpinCid).mockResolvedValue('unpinned')
+    vi.mocked(recordTakedown).mockResolvedValue(undefined)
+    process.argv = [process.execPath, SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--all']
+
+    await import('./abuse-takedown.ts')
+
+    expect(vi.mocked(listUploadedCids)).toHaveBeenCalledWith(VALID_ADDRESS, expect.anything())
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(recordTakedown)).toHaveBeenCalledWith(VALID_ADDRESS, CID, 'spam', 'unpinned', expect.anything())
+    expect(vi.mocked(recordTakedown)).toHaveBeenCalledWith(VALID_ADDRESS, secondCid, 'spam', 'unpinned', expect.anything())
+    expect(process.exitCode).toBe(0)
+  })
+
+  it('blocks an address with --all without unpinning when no uploads are recorded', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const { blockAddress, listUploadedCids } = await import('../src/uploads/abuse.ts')
+    const { unpinCid } = await import('../src/uploads/pinata.ts')
+    vi.clearAllMocks()
+    vi.mocked(blockAddress).mockResolvedValue(undefined)
+    vi.mocked(listUploadedCids).mockResolvedValue([])
+    process.argv = [process.execPath, SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--all']
+
+    await import('./abuse-takedown.ts')
+
+    expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
+    expect(vi.mocked(listUploadedCids)).toHaveBeenCalledWith(VALID_ADDRESS, expect.anything())
+    expect(vi.mocked(unpinCid)).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(0)
   })
 

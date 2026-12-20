@@ -6,9 +6,10 @@ import { authenticatedAddress, HTTP_FORBIDDEN } from '../http.ts'
 import { createIpRateLimitHook, createWalletRateLimitHook, UPLOAD_RATE_MESSAGE, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
 import type { MetadataInput } from '../schemas.ts'
 import { CidResponseSchema, MetadataBodySchema, UploadImageQuerySchema } from '../schemas.ts'
-import { isAddressBlocked } from './abuse.ts'
+import type { UploadKind } from './abuse.ts'
+import { isAddressBlocked, recordUpload } from './abuse.ts'
 import { coverFilename, processCover } from './cover.ts'
-import { pinImage, pinJson, safeFilename } from './pinata.ts'
+import { pinImage, pinJson, safeFilename, unpinCid } from './pinata.ts'
 import { remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
@@ -64,6 +65,19 @@ async function reserveOrReject(request: FastifyRequest, bytes: number): Promise<
  */
 function registerUploadRoutes(app: BackendApp): void {
   const { config, pool } = app
+  // Remove the Pinata pin when attribution cannot be stored so --all never misses a charged upload.
+  const recordPinned = async (request: FastifyRequest, address: string, cid: string, kind: UploadKind, bytes: number): Promise<void> => {
+    try {
+      await recordUpload(address, cid, kind, bytes, pool)
+    } catch (error) {
+      try {
+        await unpinCid(cid, config.pinataJwt)
+      } catch (unpinError) {
+        request.log.error({ err: unpinError, cid, address }, 'failed to unpin upload after record failure')
+      }
+      throw error
+    }
+  }
   // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
   const limitUploads = createWalletRateLimitHook(uploadRateLimit(), UPLOAD_RATE_MESSAGE)
   const limitUploadsByIp = createIpRateLimitHook(uploadIpRateLimit(), UPLOAD_RATE_MESSAGE)
@@ -82,21 +96,23 @@ function registerUploadRoutes(app: BackendApp): void {
     },
     async (request) => {
       if (!(request.body instanceof Uint8Array)) throw new ValidationError('an image body is required')
+      const address = authenticatedAddress(request)
       // Skip the Sharp decode when the wallet cannot cover the incoming body; the final reservation uses the encoded size.
-      if ((await remainingUploadBytes(authenticatedAddress(request), pool)) < request.body.byteLength) {
+      if ((await remainingUploadBytes(address, pool)) < request.body.byteLength) {
         throw new RateLimitError(DAILY_LIMIT_MESSAGE)
       }
       const cover = await processCover(request.body)
       if (!cover.ok) throw new ValidationError(cover.message)
       await reserveOrReject(request, cover.image.bytes.length)
-      return {
-        cid: await pinImage(
-          cover.image.bytes,
-          cover.image.contentType,
-          coverFilename(safeFilename(request.query.filename)),
-          config.pinataJwt,
-        ),
-      }
+      const cid = await pinImage(
+        cover.image.bytes,
+        cover.image.contentType,
+        coverFilename(safeFilename(request.query.filename)),
+        address,
+        config.pinataJwt,
+      )
+      await recordPinned(request, address, cid, 'image', cover.image.bytes.length)
+      return { cid }
     },
   )
 
@@ -111,8 +127,12 @@ function registerUploadRoutes(app: BackendApp): void {
     async (request) => {
       const metadata = normalizeMetadata(request.body)
       if (metadata === undefined) throw new ValidationError('metadata needs at least one field beyond name')
-      await reserveOrReject(request, Buffer.byteLength(JSON.stringify(metadata)))
-      return { cid: await pinJson(metadata, config.pinataJwt) }
+      const bytes = Buffer.byteLength(JSON.stringify(metadata))
+      await reserveOrReject(request, bytes)
+      const address = authenticatedAddress(request)
+      const cid = await pinJson(metadata, address, config.pinataJwt)
+      await recordPinned(request, address, cid, 'metadata', bytes)
+      return { cid }
     },
   )
 }

@@ -21,6 +21,7 @@
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up --single-transaction",
     "db:rollback": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate down 1 --single-transaction",
     "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
+    "abuse:unblock": "node --env-file-if-exists=.env scripts/abuse-unblock.ts",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
     "upload-image": "node --env-file-if-exists=.env scripts/upload-image.ts",
     "check-types": "tsc --noEmit",
