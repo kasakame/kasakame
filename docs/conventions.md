@@ -80,7 +80,7 @@ projects/backend/src/
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
 ├── moderation/        routes.ts, store.ts
 ├── profiles/          contacts.ts, routes.ts, store.ts
-└── uploads/           abuse.ts, cover.ts, pinata.ts, quota.ts, routes.ts
+└── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts
 ```
 
 `migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint.
