@@ -71,6 +71,108 @@ describe('profiles', () => {
     expect(own.json()).toMatchObject({ address, email: 'kyogre@example.com' })
   })
 
+  it('returns matching public profiles for a batch without emails or blocked profiles', async () => {
+    const app = testApp()
+    const first = keypair()
+    const second = keypair()
+    const blocked = keypair()
+    const missing = keypair()
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: { cookie: await sessionCookie(app, first.address, first.sk) },
+      payload: { display_name: 'Kyogre', bio: 'Collector', avatar_cid: AVATAR, email: 'kyogre@example.com' },
+    })
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: { cookie: await sessionCookie(app, second.address, second.sk) },
+      payload: { display_name: 'Groudon' },
+    })
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: { cookie: await sessionCookie(app, blocked.address, blocked.sk) },
+      payload: { display_name: 'Blocked' },
+    })
+    await blockAddress(blocked.address, 'spam campaign', testPool())
+    const query = [first.address, second.address, first.address, blocked.address, missing.address]
+      .map((address) => `addresses=${address}`)
+      .join('&')
+
+    const response = await app.inject({ method: 'GET', url: `/profiles/batch?${query}` })
+
+    expect(response.statusCode).toBe(200)
+    const { profiles } = response.json<{ profiles: { address: string }[] }>()
+    expect(profiles).toHaveLength(2)
+    const byAddress = new Map(profiles.map((profile) => [profile.address, profile]))
+    expect(byAddress.get(first.address)).toStrictEqual({
+      address: first.address,
+      display_name: 'Kyogre',
+      avatar_cid: AVATAR,
+      bio: 'Collector',
+    })
+    expect(byAddress.get(second.address)).toStrictEqual({
+      address: second.address,
+      display_name: 'Groudon',
+      avatar_cid: null,
+      bio: null,
+    })
+    expect(byAddress.has(blocked.address)).toBe(false)
+    expect(byAddress.has(missing.address)).toBe(false)
+  })
+
+  it('deduplicates batch addresses before querying Postgres', async () => {
+    const app = testApp()
+    const querySpy = vi.spyOn(testPool(), 'query')
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/profiles/batch?addresses=${VALID_ADDRESS}&addresses=${VALID_ADDRESS}`,
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toStrictEqual({ profiles: [] })
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(querySpy.mock.calls[0]?.[1]).toStrictEqual([[VALID_ADDRESS]])
+  })
+
+  it('rejects invalid, missing, and oversized batch address lists', async () => {
+    const app = testApp()
+    const fifty = Array.from({ length: 50 }, () => `addresses=${VALID_ADDRESS}`).join('&')
+    const fiftyOne = Array.from({ length: 51 }, () => `addresses=${VALID_ADDRESS}`).join('&')
+
+    const accepted = await app.inject({ method: 'GET', url: `/profiles/batch?${fifty}` })
+    const tooMany = await app.inject({ method: 'GET', url: `/profiles/batch?${fiftyOne}` })
+    const invalid = await app.inject({ method: 'GET', url: '/profiles/batch?addresses=not-an-address' })
+    const mixedInvalid = await app.inject({
+      method: 'GET',
+      url: `/profiles/batch?addresses=${VALID_ADDRESS}&addresses=not-an-address`,
+    })
+    const missing = await app.inject({ method: 'GET', url: '/profiles/batch' })
+    const empty = await app.inject({ method: 'GET', url: '/profiles/batch?addresses=' })
+
+    expect(accepted.statusCode).toBe(200)
+    expect(tooMany.statusCode).toBe(400)
+    expect(invalid.statusCode).toBe(400)
+    expect(mixedInvalid.statusCode).toBe(400)
+    expect(missing.statusCode).toBe(400)
+    expect(empty.statusCode).toBe(400)
+  })
+
+  it('rate-limits batch public profile reads by IP', async () => {
+    const app = testApp()
+    const url = `/profiles/batch?addresses=${VALID_ADDRESS}`
+
+    for (let index = 0; index < 30; index++) {
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(200)
+    }
+    const limited = await app.inject({ method: 'GET', url })
+
+    expect(limited.statusCode).toBe(429)
+    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
+  })
+
   it('rejects blocked profile edits and hides the public profile until unblocked', async () => {
     const app = testApp()
     const { address, sk } = keypair()

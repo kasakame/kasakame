@@ -4,17 +4,19 @@ import type { BackendApp } from '../http.ts'
 import { authenticatedAddress, HTTP_FORBIDDEN, HTTP_NO_CONTENT, HTTP_NOT_FOUND } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 import {
+  BatchProfileQuerySchema,
   ErrorResponseSchema,
   PrivateProfileResponseSchema,
   ProfileBodySchema,
   ProfileQuerySchema,
   PublicProfileResponseSchema,
+  PublicProfilesResponseSchema,
   SettingsBodySchema,
   SettingsResponseSchema,
 } from '../schemas.ts'
 import { isAddressBlocked } from '../uploads/abuse.ts'
 import { createEmailCipher } from './contacts.ts'
-import { deleteAccountData, getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
+import { deleteAccountData, getProfile, getPublicProfile, getPublicProfiles, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 const PROFILE_BODY_LIMIT = 8_192
 const SETTINGS_BODY_LIMIT = 1_024
@@ -53,6 +55,20 @@ function registerProfileRoutes(app: BackendApp): void {
         return
       }
       await reply.send(profile)
+    },
+  )
+
+  app.get(
+    '/profiles/batch',
+    {
+      config: { rateLimit: routeRateLimit() },
+      schema: { querystring: BatchProfileQuerySchema, response: { 200: PublicProfilesResponseSchema } },
+    },
+    async (request) => {
+      const { addresses } = request.query
+      const list = Array.isArray(addresses) ? addresses : [addresses]
+      const uniqueAddresses = [...new Set(list)]
+      return { profiles: await getPublicProfiles(uniqueAddresses, pool) }
     },
   )
 
