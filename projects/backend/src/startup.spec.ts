@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig, loadDatabaseConfig, parseTrustProxy } from './startup.ts'
 
+const EMAIL_KEY = Buffer.alloc(32, 7)
+
 function env(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/kasakame',
     APP_DOMAIN: 'localhost',
     APP_URI: 'http://localhost:5173',
+    EMAIL_ENCRYPTION_KEY: EMAIL_KEY.toString('base64'),
     PINATA_JWT: 'test-jwt',
     ...overrides,
   }
@@ -79,10 +82,12 @@ describe('loadConfig', () => {
       genesisHash: undefined,
       pinataJwt: 'test-jwt',
     })
+    expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(EMAIL_KEY)
   })
 
   it('reads every configured value', () => {
     const genesisHash = Buffer.alloc(32, 7)
+    const emailKey = Buffer.alloc(32, 9)
     const config = loadConfig(
       env({
         HOST: '0.0.0.0',
@@ -93,6 +98,7 @@ describe('loadConfig', () => {
         APP_DOMAIN: 'app.example',
         APP_URI: 'https://app.example',
         GENESIS_HASH: genesisHash.toString('base64'),
+        EMAIL_ENCRYPTION_KEY: emailKey.toString('base64'),
         PINATA_JWT: 'another-jwt',
       }),
     )
@@ -108,6 +114,7 @@ describe('loadConfig', () => {
       genesisHash,
       pinataJwt: 'another-jwt',
     })
+    expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(emailKey)
   })
 
   it('defaults blank HOST, PORT, and LOG_LEVEL values', () => {
@@ -139,6 +146,21 @@ describe('loadConfig', () => {
     expect(loadConfig(env({ GENESIS_HASH: '' })).genesisHash).toBeUndefined()
     for (const genesisHash of ['   ', 'short', `${Buffer.alloc(32).toString('base64')}!`]) {
       expect(() => loadConfig(env({ GENESIS_HASH: genesisHash }))).toThrow(/GENESIS_HASH must be a base64-encoded 32-byte hash/u)
+    }
+  })
+
+  it('rejects missing, placeholder, and malformed email encryption keys', () => {
+    expect(() => loadConfig(env({ EMAIL_ENCRYPTION_KEY: '' }))).toThrow(/EMAIL_ENCRYPTION_KEY is not set/u)
+    expect(() => loadConfig(env({ EMAIL_ENCRYPTION_KEY: 'change-me' }))).toThrow(/EMAIL_ENCRYPTION_KEY is a placeholder/u)
+    for (const emailKey of [
+      Buffer.alloc(31, 7).toString('base64'),
+      Buffer.alloc(33, 7).toString('base64'),
+      'not-base64',
+      `${EMAIL_KEY.toString('base64')}!`,
+    ]) {
+      expect(() => loadConfig(env({ EMAIL_ENCRYPTION_KEY: emailKey }))).toThrow(
+        /EMAIL_ENCRYPTION_KEY must be a base64-encoded 32-byte key/u,
+      )
     }
   })
 

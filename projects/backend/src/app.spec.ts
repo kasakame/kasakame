@@ -1,5 +1,7 @@
+import { Writable } from 'node:stream'
+import pino from 'pino'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp, requestIdFrom } from './app.ts'
+import { buildApp, LOG_FORMATTERS, LOG_REDACT_PATHS, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
 import { keypair, sessionCookie, testApp, testConfig, testPool } from './test-fixtures.ts'
 
@@ -245,6 +247,52 @@ describe('logging, request IDs, and pool lifecycle', () => {
     const app = buildApp({ config: testConfig({ logLevel: 'debug' }), pool: testPool() })
 
     expect(app.log.level).toBe('debug')
+  })
+
+  it('redacts cookies, email fields, and verification tokens from logs', () => {
+    const lines: string[] = []
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        lines.push(chunk.toString())
+        callback()
+      },
+    })
+    const logger = pino({ redact: LOG_REDACT_PATHS, formatters: LOG_FORMATTERS }, stream)
+    const cyclic: Record<string, unknown> = { email: 'cycle@example.com' }
+    cyclic.self = cyclic
+    const cyclicArray: unknown[] = []
+    cyclicArray.push(cyclicArray)
+    const nullPrototype: Record<string, unknown> = { __proto__: null, email: 'nullproto@example.com' }
+
+    logger.info(
+      {
+        req: { headers: { cookie: 'session=secret-cookie' } },
+        email: 'top@example.com',
+        contact: { email: 'nested@example.com' },
+        deep: { nested: { email: 'deep@example.com' } },
+        contacts: [{ email: 'array@example.com' }],
+        verification_token: 'verify-secret',
+        verificationToken: 'verify-camel-secret',
+        nested: { token: 'nested-token-secret' },
+        empty: null,
+        label: 'public',
+        count: 1,
+        createdAt: new Date(0),
+        err: new Error('boom'),
+        nullPrototype,
+        cyclic,
+        cyclicArray,
+      },
+      'sensitive log',
+    )
+
+    const output = lines.join('')
+    expect(output).not.toContain('secret-cookie')
+    expect(output).not.toContain('@example.com')
+    expect(output).not.toContain('verify-secret')
+    expect(output).not.toContain('verify-camel-secret')
+    expect(output).not.toContain('nested-token-secret')
+    expect(output).toContain('[Redacted]')
   })
 
   it('accepts a safe incoming request ID and generates UUIDs otherwise', async () => {

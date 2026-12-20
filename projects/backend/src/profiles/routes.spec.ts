@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
 import { CID_V0, keypair, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
@@ -5,12 +6,17 @@ import { CID_V0, keypair, sessionCookie, testApp, testPool } from '../test-fixtu
 const AVATAR = CID_V0
 const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
+async function resetProfileState(): Promise<void> {
+  await testPool().query('DELETE FROM notification_contacts')
+  await testPool().query('DELETE FROM profiles')
+  await testPool().query('DELETE FROM settings')
+  await testPool().query('DELETE FROM auth_nonces')
+}
+
 describe('profiles', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    await testPool().query('DELETE FROM profiles')
-    await testPool().query('DELETE FROM settings')
-    await testPool().query('DELETE FROM auth_nonces')
+    await resetProfileState()
   })
 
   it('returns null fields for a fresh address with 404', async () => {
@@ -62,19 +68,24 @@ describe('profiles', () => {
     expect(own.json()).toMatchObject({ address, email: 'kyogre@example.com' })
   })
 
-  it('partially updates and clears fields', async () => {
+  it('partially updates and clears fields while keeping the stored email', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const headers = { cookie: await sessionCookie(app, address, sk) }
 
-    await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Old', bio: 'Old bio' } })
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { display_name: 'Old', bio: 'Old bio', email: 'kyogre@example.com' },
+    })
     const updated = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'New', bio: null } })
 
     expect(updated.statusCode).toBe(200)
-    expect(updated.json()).toMatchObject({ display_name: 'New', bio: null })
+    expect(updated.json()).toMatchObject({ display_name: 'New', bio: null, email: 'kyogre@example.com' })
   })
 
-  it('normalizes empty profile fields to null', async () => {
+  it('normalizes empty profile fields to null and clears the encrypted contact', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const headers = { cookie: await sessionCookie(app, address, sk) }
@@ -98,9 +109,106 @@ describe('profiles', () => {
       display_name: string | null
       bio: string | null
       avatar_cid: string | null
-      email: string | null
-    }>('SELECT display_name, bio, avatar_cid, email FROM profiles WHERE address = $1', [address])
-    expect(rows).toStrictEqual([{ display_name: null, bio: null, avatar_cid: null, email: null }])
+    }>('SELECT display_name, bio, avatar_cid FROM profiles WHERE address = $1', [address])
+    expect(rows).toStrictEqual([{ display_name: null, bio: null, avatar_cid: null }])
+    const contacts = await testPool().query('SELECT 1 FROM notification_contacts WHERE address = $1', [address])
+    expect(contacts.rowCount).toBe(0)
+    const own = await app.inject({ method: 'GET', url: '/profiles/me', headers })
+    expect(own.statusCode).toBe(200)
+    expect(own.json()).toMatchObject({ address, email: null })
+  })
+
+  it('stores the notification email encrypted outside profiles with a fresh IV per write', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { display_name: 'Kyogre', email: 'kyogre@example.com' },
+    })
+
+    const profileEmailColumn = await testPool().query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'profiles' AND column_name = 'email'`,
+    )
+    expect(profileEmailColumn.rows).toStrictEqual([])
+
+    const readContact = async (): Promise<{
+      email_ciphertext: Buffer
+      email_iv: Buffer
+      email_auth_tag: Buffer
+      key_version: number
+    }> => {
+      const { rows } = await testPool().query<{
+        email_ciphertext: Buffer
+        email_iv: Buffer
+        email_auth_tag: Buffer
+        key_version: number
+      }>('SELECT email_ciphertext, email_iv, email_auth_tag, key_version FROM notification_contacts WHERE address = $1', [address])
+      expect(rows).toHaveLength(1)
+      const [row] = rows
+      assert(row !== undefined)
+      return row
+    }
+
+    const first = await readContact()
+    expect(first.email_iv).toHaveLength(12)
+    expect(first.email_auth_tag).toHaveLength(16)
+    expect(first.key_version).toBe(1)
+    expect(first.email_ciphertext.toString('utf8')).not.toContain('kyogre@example.com')
+    expect(JSON.stringify(first)).not.toContain('kyogre@example.com')
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { email: 'kyogre@example.com' },
+    })
+    expect(updated.statusCode).toBe(200)
+    expect(updated.json()).toMatchObject({ address, email: 'kyogre@example.com' })
+    const second = await readContact()
+    expect(second.email_iv.equals(first.email_iv)).toBe(false)
+    expect(second.email_ciphertext.equals(first.email_ciphertext)).toBe(false)
+
+    const own = await app.inject({ method: 'GET', url: '/profiles/me', headers })
+    expect(own.statusCode).toBe(200)
+    expect(own.json()).toMatchObject({ address, email: 'kyogre@example.com' })
+    const publicProfile = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+    expect(publicProfile.statusCode).toBe(200)
+    expect(publicProfile.json()).not.toHaveProperty('email')
+  })
+
+  it('creates a profile for an email-only write and clears it idempotently', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+
+    const created = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'solo@example.com' } })
+    expect(created.statusCode).toBe(200)
+    expect(created.json()).toStrictEqual({ address, display_name: null, avatar_cid: null, bio: null, email: 'solo@example.com' })
+    const publicProfile = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+    expect(publicProfile.statusCode).toBe(200)
+    expect(publicProfile.json()).not.toHaveProperty('email')
+
+    for (const email of ['', null] as const) {
+      const cleared = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email } })
+      expect(cleared.statusCode).toBe(200)
+      expect(cleared.json()).toMatchObject({ address, email: null })
+    }
+    expect((await testPool().query('SELECT 1 FROM notification_contacts WHERE address = $1', [address])).rowCount).toBe(0)
+  })
+
+  it('cascades encrypted contact deletion when the profile is deleted', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { email: 'delete@example.com' } })
+
+    const deleted = await testPool().query('DELETE FROM profiles WHERE address = $1', [address])
+    expect(deleted.rowCount).toBe(1)
+    expect((await testPool().query('SELECT 1 FROM notification_contacts WHERE address = $1', [address])).rowCount).toBe(0)
   })
 
   it('keeps standard multiline text in bio', async () => {
@@ -253,9 +361,7 @@ describe('profiles', () => {
 describe('settings', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
-    await testPool().query('DELETE FROM profiles')
-    await testPool().query('DELETE FROM settings')
-    await testPool().query('DELETE FROM auth_nonces')
+    await resetProfileState()
   })
 
   it('serves defaults before anything is saved', async () => {

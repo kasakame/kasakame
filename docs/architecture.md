@@ -90,7 +90,7 @@ If the contract does not need a piece of data to enforce an outcome, it stays of
 | Campaign description, image, category | Off-chain JSON (IPFS) | Rich content kept out of AVM state |
 | Pledge history and leaves | On-chain (Merkle tree + vault box) | Source of truth for refunds |
 | Display name, avatar, bio | Off-chain DB (optional backend) | Public profile; unneeded on-chain |
-| Email address, notification settings | Off-chain DB (private to owner) | Privacy; used for notifications only |
+| Email address, notification settings | Off-chain DB (private to owner) | Privacy; email encrypted at rest with AES-256-GCM and used for notifications only |
 
 ## Optional backend
 
