@@ -42,6 +42,43 @@ describe('abuse:takedown script', () => {
     expect(result.stderr).toContain('invalid CID: not-a-cid')
   })
 
+  it('rejects unknown flags, missing values, and ambiguous flag sequences clearly', () => {
+    const unknown = spawnSync(process.execPath, [SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--unknown'], {
+      encoding: 'utf8',
+    })
+    const missing = spawnSync(process.execPath, [SCRIPT, '--address', VALID_ADDRESS, '--reason'], { encoding: 'utf8' })
+    const ambiguous = spawnSync(process.execPath, [SCRIPT, '--address', '--reason', 'spam'], { encoding: 'utf8' })
+    const positional = spawnSync(process.execPath, [SCRIPT, 'unexpected'], { encoding: 'utf8' })
+
+    expect(unknown.status).toBe(1)
+    expect(unknown.stderr).toContain("Unknown option '--unknown'")
+    expect(unknown.stderr).toContain('usage: npm run abuse:takedown')
+    expect(missing.status).toBe(1)
+    expect(missing.stderr).toContain("Option '--reason <value>' argument missing")
+    expect(ambiguous.status).toBe(1)
+    expect(ambiguous.stderr).toContain("Option '--address' argument is ambiguous")
+    expect(positional.status).toBe(1)
+    expect(positional.stderr).toContain("Unexpected argument 'unexpected'")
+  })
+
+  it('accepts repeated --cid flags and --flag=value syntax', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    const { blockAddress, recordTakedown } = await import('../src/uploads/abuse.ts')
+    const { unpinCid } = await import('../src/uploads/pinata.ts')
+    vi.clearAllMocks()
+    vi.mocked(blockAddress).mockResolvedValue(undefined)
+    vi.mocked(recordTakedown).mockResolvedValue(undefined)
+    vi.mocked(unpinCid).mockResolvedValue('unpinned')
+    process.argv = [process.execPath, SCRIPT, `--address=${VALID_ADDRESS}`, '--reason=spam', '--cid', CID, `--cid=${CID}`]
+
+    await import('./abuse-takedown.ts')
+
+    expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(recordTakedown)).toHaveBeenCalledTimes(2)
+    expect(process.exitCode).toBe(0)
+  })
+
   it('blocks the address before unpinning and records the outcome', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
     const { blockAddress, recordTakedown } = await import('../src/uploads/abuse.ts')
