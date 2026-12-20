@@ -1,5 +1,6 @@
 import pino from 'pino'
 import { isRecord } from './record.ts'
+import type { LogLevel } from './startup.ts'
 
 const LOG_REDACTED = '[Redacted]'
 const EMAIL_PATTERN = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.[\p{L}\p{N}-]+/gu
@@ -83,7 +84,7 @@ const LOG_OPTIONS = {
  * @param stream Optional destination stream.
  * @returns The configured Pino logger.
  */
-function createLogger(level: string, stream?: pino.DestinationStream): pino.Logger {
+function createLogger(level: LogLevel, stream?: pino.DestinationStream): pino.Logger {
   return pino({ level, ...LOG_OPTIONS }, stream)
 }
 

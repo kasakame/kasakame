@@ -166,4 +166,4 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
 }
 
 export { loadConfig, loadDatabaseConfig, parseTrustProxy }
-export type { BackendConfig }
+export type { BackendConfig, LogLevel }
