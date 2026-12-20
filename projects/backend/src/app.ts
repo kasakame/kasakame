@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
+import type swaggerPlugin from '@fastify/swagger'
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox'
 import type { FastifyBaseLogger, FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import Fastify from 'fastify'
@@ -47,6 +48,7 @@ interface AppOptions {
   config: BackendConfig
   pool: Pool
   logStream?: pino.DestinationStream
+  swaggerPlugin?: typeof swaggerPlugin | undefined
 }
 
 /**
@@ -69,9 +71,10 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  * @param options.config Backend configuration.
  * @param options.pool Postgres pool.
  * @param options.logStream Optional Pino destination, used by tests to capture log output.
+ * @param options.swaggerPlugin Optional `@fastify/swagger` plugin used by the OpenAPI spec generator.
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp({ config, pool, logStream }: AppOptions): BackendApp {
+export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions): BackendApp {
   const logger: FastifyBaseLogger = createLogger(config.logLevel, logStream)
   const app = Fastify({
     loggerInstance: logger,
@@ -79,6 +82,15 @@ export function buildApp({ config, pool, logStream }: AppOptions): BackendApp {
     genReqId: (request) => requestIdFrom(request.headers),
     ajv: { onCreate: addSchemaFormats, customOptions: { coerceTypes: false } },
   }).withTypeProvider<TypeBoxTypeProvider>()
+
+  if (swaggerPlugin !== undefined) {
+    app.register(swaggerPlugin, {
+      openapi: {
+        openapi: '3.0.3',
+        info: { title: 'KasaKame backend API', version: '0.0.1' },
+      },
+    })
+  }
 
   app.decorate('config', config)
   app.decorate('pool', pool)

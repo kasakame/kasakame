@@ -68,7 +68,7 @@ Run in order on every touched package before opening or updating a PR:
    - **SDK:** `npm run spec:check`, `npm run test:pack`, and `npm run test:integration` for chain changes
    - **CLI:** `npm run build`, `npm run test:pack`, and `npm run test:integration` for chain changes
    - **Frontend:** `npm run build:localnet` (or `build:testnet`)
-   - **Backend:** `npm run build`, `npm run db:migrate`, `npm run db:check`, `npm run test:coverage`, `npm run test:integration`
+   - **Backend:** `npm run build`, `npm run db:migrate`, `npm run db:check`, `npm run test:coverage`, `npm run spec:check` (regenerate `openapi.yaml` with `npm run spec:report`), `npm run test:integration`
 3. Repo-wide checks:
    - Comments (every change): `node projects/utils/scripts/check-comments.ts`
    - Markdown/docs (any `.md` change): `npx --yes markdownlint-cli2@0.23.2` and `npm run lint:docs --prefix projects/utils`

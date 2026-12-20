@@ -30,7 +30,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, reap idle keep-alive sockets every 50 ms while Fastify closes, and drain the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s. `@fastify/cors` allows only `APP_URI` as the origin with `credentials: true`, adds `Vary: Origin`, allows `content-type` and `x-request-id` headers, exposes rate-limit and `x-request-id` headers, and caches preflight responses for 600 s with `Access-Control-Max-Age`. Every `POST`, `PUT`, and `DELETE` request must send `Origin` exactly equal to `APP_URI`; missing or mismatched origins return `403 { "error": "origin not allowed" }` before authentication or body parsing.
 
-Request bodies and query strings are validated by Fastify JSON Schemas built with TypeBox (`projects/backend/src/schemas.ts`), and response schemas serialize only declared fields with `fast-json-stringify`, stripping unmodeled fields from public profiles. JSON request bodies are capped per route: auth challenge `1 KiB`, auth verify routes `8 KiB`, profile writes `8 KiB`, settings writes `1 KiB`, report writes `4 KiB`, and metadata uploads `16 KiB`; image uploads keep the 5 MiB cap.
+Request bodies and query strings are validated by Fastify JSON Schemas built with TypeBox (`projects/backend/src/schemas.ts`), and response schemas serialize only declared fields with `fast-json-stringify`, stripping unmodeled fields from public profiles. The same route schemas generate the committed [`openapi.yaml`](../projects/backend/openapi.yaml) document through `@fastify/swagger`; run `npm run spec:report` in `projects/backend` to regenerate it, and `npm run spec:check` fails when the committed spec drifts. The offline contract spec (`src/frontend-contract.spec.ts`) checks the routes, methods, query and body fields, and response fields consumed by `projects/frontend/src/lib/backend/*` against the pinned spec. JSON request bodies are capped per route: auth challenge `1 KiB`, auth verify routes `8 KiB`, profile writes `8 KiB`, settings writes `1 KiB`, report writes `4 KiB`, and metadata uploads `16 KiB`; image uploads keep the 5 MiB cap.
 
 | Route | Auth | Limit | Purpose |
 | --- | --- | --- | --- |
@@ -125,7 +125,8 @@ Folder layout and import boundaries live in [`conventions.md#backend`](conventio
 
 ```bash
 cd projects/backend
-npm run format && npm run lint && npm run check-types && npm run build && npm run test:coverage
+npm run format && npm run lint && npm run check-types && npm run spec:check && npm run build && npm run test:coverage
+npm run spec:report   # regenerate openapi.yaml after route schema changes
 npm run db:check
 npm run test:integration
 ```

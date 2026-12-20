@@ -6,6 +6,7 @@ import { routeRateLimit } from '../rate-limit.ts'
 import {
   BatchProfileQuerySchema,
   ErrorResponseSchema,
+  NoContentSchema,
   PrivateProfileResponseSchema,
   ProfileBodySchema,
   ProfileQuerySchema,
@@ -103,10 +104,11 @@ function registerProfileRoutes(app: BackendApp): void {
     '/profiles/me',
     {
       onRequest: ownerGuards(),
+      schema: { response: { 204: NoContentSchema } },
     },
     async (request, reply) => {
       await deleteAccountData(authenticatedAddress(request), pool)
-      await reply.code(HTTP_NO_CONTENT).send()
+      await reply.code(HTTP_NO_CONTENT).send(null)
     },
   )
 
