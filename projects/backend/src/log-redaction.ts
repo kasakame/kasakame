@@ -45,7 +45,7 @@ function redactLogValue(value: unknown): unknown {
  * Redact email and verification-token fields from a stringified Pino JSON log line, preserving its line ending.
  *
  * @param line Stringified Pino log line.
- * @returns The redacted JSON line, or the original line when it is not a JSON object.
+ * @returns The redacted JSON line, or the email-redacted line when it is not valid JSON.
  */
 export function redactLogLine(line: string): string {
   const newline = /\r?\n$/u.exec(line)?.[0] ?? ''
@@ -54,7 +54,7 @@ export function redactLogLine(line: string): string {
   try {
     parsed = JSON.parse(body)
   } catch {
-    return line
+    return redactString(line)
   }
   return `${JSON.stringify(redactLogValue(parsed))}${newline}`
 }

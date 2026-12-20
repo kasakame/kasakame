@@ -31,6 +31,19 @@ interface ProfileWithContactRow extends PublicProfile {
   contact: StoredContact | null
 }
 
+/**
+ * Decrypt a profile row's contact projection for its owner.
+ *
+ * @param row Profile row with stored contact projection.
+ * @param address Wallet address used as AAD.
+ * @param cipher Notification email cipher.
+ * @returns The profile with its decrypted email.
+ */
+function profileWithDecryptedEmail(row: ProfileWithContactRow, address: string, cipher: EmailCipher): Profile {
+  const { contact, ...profile } = row
+  return { ...profile, email: decryptContact(contact, address, cipher) }
+}
+
 /** Notification and display settings; the backend serves defaults when no row exists. */
 export interface Settings {
   address: string
@@ -72,8 +85,7 @@ export async function getProfile(address: string, pool: Pool, cipher: EmailCiphe
   )
   const [row] = rows
   if (row === undefined) return null
-  const { contact, ...profile } = row
-  return { ...profile, email: decryptContact(contact, address, cipher) }
+  return profileWithDecryptedEmail(row, address, cipher)
 }
 
 /**
@@ -160,8 +172,7 @@ export async function upsertProfile(address: string, body: ProfileInput, pool: P
     const [row] = rows
     /* v8 ignore next - RETURNING yields one row on every successful upsert. */
     if (row === undefined) throw new Error('profile upsert returned no row')
-    const { contact, ...profile } = row
-    return { ...profile, email: decryptContact(contact, address, cipher) }
+    return profileWithDecryptedEmail(row, address, cipher)
   }
 
   const profileSql =

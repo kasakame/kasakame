@@ -69,6 +69,7 @@ describe('log redaction', () => {
     expect(redactLogLine('"a@b.com"\n')).toBe('"[Redacted]"\n')
     expect(redactLogLine('[]\r\n')).toBe('[]\r\n')
     expect(redactLogLine('not-json\n')).toBe('not-json\n')
+    expect(redactLogLine('plain a@b.com\n')).toBe('plain [Redacted]\n')
     expect(redactLogLine('{"email":"line@example.com"}\n')).toBe('{"email":"[Redacted]"}\n')
     expect(redactLogLine('{"msg":"josé@example.com and o\'brien@example.com"}\n')).toBe('{"msg":"[Redacted] and [Redacted]"}\n')
   })
