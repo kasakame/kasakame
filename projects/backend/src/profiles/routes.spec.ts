@@ -376,10 +376,49 @@ describe('profiles', () => {
     const put = await app.inject({ method: 'PUT', url: '/profiles', payload: { display_name: 'Ghost' } })
     const settings = await app.inject({ method: 'PUT', url: '/settings', payload: { theme: 'dark' } })
     const own = await app.inject({ method: 'GET', url: '/profiles/me' })
+    const deletion = await app.inject({ method: 'DELETE', url: '/profiles/me' })
 
     expect(put.statusCode).toBe(401)
     expect(settings.statusCode).toBe(401)
     expect(own.statusCode).toBe(401)
+    expect(deletion.statusCode).toBe(401)
+  })
+
+  it('deletes profile, encrypted contact, and settings idempotently', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    const other = keypair()
+    const otherHeaders = { cookie: await sessionCookie(app, other.address, other.sk) }
+    await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers,
+      payload: { display_name: 'Kyogre', bio: 'Collector', email: 'kyogre@example.com' },
+    })
+    await app.inject({ method: 'PUT', url: '/settings', headers, payload: { notify_funded: false, theme: 'dark' } })
+    await app.inject({ method: 'PUT', url: '/profiles', headers: otherHeaders, payload: { display_name: 'Keep' } })
+
+    const deleted = await app.inject({ method: 'DELETE', url: '/profiles/me', headers })
+    const repeated = await app.inject({ method: 'DELETE', url: '/profiles/me', headers })
+    const publicProfile = await app.inject({ method: 'GET', url: `/profiles?address=${address}` })
+    const ownProfile = await app.inject({ method: 'GET', url: '/profiles/me', headers })
+    const settings = await app.inject({ method: 'GET', url: '/settings', headers })
+    const kept = await app.inject({ method: 'GET', url: `/profiles?address=${other.address}` })
+
+    expect(deleted.statusCode).toBe(204)
+    expect(deleted.body).toBe('')
+    expect(repeated.statusCode).toBe(204)
+    expect(publicProfile.statusCode).toBe(404)
+    expect(ownProfile.statusCode).toBe(404)
+    expect(settings.statusCode).toBe(200)
+    expect(settings.json()).toStrictEqual({ address, notify_funded: true, notify_failed: true, theme: 'system' })
+    expect(kept.statusCode).toBe(200)
+    expect(kept.json()).toMatchObject({ address: other.address, display_name: 'Keep' })
+    for (const table of ['profiles', 'settings', 'notification_contacts']) {
+      const { rowCount } = await testPool().query(`SELECT 1 FROM ${table} WHERE address = $1`, [address])
+      expect(rowCount).toBe(0)
+    }
   })
 
   it('returns 404 for a missing owner profile', async () => {
@@ -425,6 +464,7 @@ describe('settings', () => {
 
       for (const request of [
         { method: 'GET' as const, url: '/profiles/me' },
+        { method: 'DELETE' as const, url: '/profiles/me' },
         { method: 'PUT' as const, url: '/profiles', payload: {} },
         { method: 'GET' as const, url: '/settings' },
         { method: 'PUT' as const, url: '/settings', payload: {} },
@@ -449,14 +489,19 @@ describe('settings', () => {
     }
   })
 
-  it('rate-limits unauthenticated profile writes by IP', async () => {
+  it('rate-limits unauthenticated owner profile routes by IP', async () => {
     const app = testApp()
     const headers = { cookie: 'session=bogus' }
 
-    for (let index = 0; index < 60; index++) {
-      expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(401)
+    for (const request of [
+      { method: 'PUT' as const, url: '/profiles', payload: {} },
+      { method: 'DELETE' as const, url: '/profiles/me' },
+    ]) {
+      for (let index = 0; index < 60; index++) {
+        expect((await app.inject({ ...request, headers })).statusCode).toBe(401)
+      }
+      expect((await app.inject({ ...request, headers })).statusCode).toBe(429)
     }
-    expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(429)
   })
 
   it('rate-limits and validates public profile reads', async () => {

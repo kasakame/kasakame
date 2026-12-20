@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ownerGuards } from '../auth/guards.ts'
 import type { BackendApp } from '../http.ts'
-import { authenticatedAddress, HTTP_FORBIDDEN, HTTP_NOT_FOUND } from '../http.ts'
+import { authenticatedAddress, HTTP_FORBIDDEN, HTTP_NO_CONTENT, HTTP_NOT_FOUND } from '../http.ts'
 import { routeRateLimit } from '../rate-limit.ts'
 import {
   ErrorResponseSchema,
@@ -14,7 +14,7 @@ import {
 } from '../schemas.ts'
 import { isAddressBlocked } from '../uploads/abuse.ts'
 import { createEmailCipher } from './contacts.ts'
-import { getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
+import { deleteAccountData, getProfile, getPublicProfile, getSettings, upsertProfile, upsertSettings } from './store.ts'
 
 const PROFILE_BODY_LIMIT = 8_192
 const SETTINGS_BODY_LIMIT = 1_024
@@ -81,6 +81,17 @@ function registerProfileRoutes(app: BackendApp): void {
       schema: { body: ProfileBodySchema, response: { 200: PrivateProfileResponseSchema } },
     },
     async (request) => upsertProfile(authenticatedAddress(request), request.body, pool, cipher),
+  )
+
+  app.delete(
+    '/profiles/me',
+    {
+      onRequest: ownerGuards(),
+    },
+    async (request, reply) => {
+      await deleteAccountData(authenticatedAddress(request), pool)
+      await reply.code(HTTP_NO_CONTENT).send()
+    },
   )
 
   app.get(

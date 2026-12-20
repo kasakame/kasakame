@@ -240,3 +240,17 @@ export async function upsertSettings(address: string, body: SettingsInput, pool:
   if (settings === undefined) throw new Error('settings upsert returned no row')
   return settings
 }
+
+/**
+ * Delete an address's profile, encrypted contact, and settings atomically.
+ *
+ * @param address Wallet address.
+ * @param pool Postgres pool.
+ */
+export async function deleteAccountData(address: string, pool: Pool): Promise<void> {
+  await pool.query(
+    `WITH removed_profile AS (DELETE FROM profiles WHERE address = $1)
+     DELETE FROM settings WHERE address = $1`,
+    [address],
+  )
+}
