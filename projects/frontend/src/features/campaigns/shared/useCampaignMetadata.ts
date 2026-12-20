@@ -35,22 +35,20 @@ export function clearCampaignMetadataCache(): void {
  * @returns The parsed metadata, or null.
  */
 export function useCampaignMetadata(metadataUri: string): CampaignMetadata | null {
-  const [metadata, setMetadata] = useState<CampaignMetadata | null>(null)
+  const [loaded, setLoaded] = useState<{ uri: string; metadata: CampaignMetadata } | null>(null)
 
   useEffect(() => {
-    if (metadataUri.trim() === '') {
-      setMetadata(null)
-      return
-    }
+    if (metadataUri.trim() === '') return
     let cancelled = false
     // fetchCampaignMetadata resolves null on every failure path, so no catch is needed.
     void loadMetadata(metadataUri).then((result) => {
-      if (!cancelled) setMetadata(result)
+      if (!cancelled && result !== null) setLoaded({ uri: metadataUri, metadata: result })
     })
     return () => {
       cancelled = true
     }
   }, [metadataUri])
 
-  return metadata
+  if (loaded?.uri !== metadataUri) return null
+  return loaded.metadata
 }

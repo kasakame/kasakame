@@ -94,6 +94,34 @@ describe('useCampaignMetadata', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('clears the previous blob while a new URI loads', async () => {
+    const nextUri = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    let resolveSecond: ((value: FetchResult) => void) | undefined
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(blob('First story'))
+      .mockReturnValueOnce(
+        new Promise<FetchResult>((resolve) => {
+          resolveSecond = resolve
+        }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, rerender } = renderHook(({ uri }) => useCampaignMetadata(uri), {
+      initialProps: { uri: URI },
+    })
+    await waitFor(() => {
+      expect(result.current?.description).toBe('First story')
+    })
+
+    rerender({ uri: nextUri })
+    expect(result.current).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    required(resolveSecond, 'second metadata fetch was not called')(blob('Second story'))
+    await waitFor(() => {
+      expect(result.current?.description).toBe('Second story')
+    })
+  })
+
   it('retries a failed URI on the next mount', async () => {
     const fetchMock = mockFetch().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(blob())
     vi.stubGlobal('fetch', fetchMock)
