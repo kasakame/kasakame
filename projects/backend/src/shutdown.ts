@@ -3,11 +3,13 @@ import type { FastifyInstance } from 'fastify'
 // Leave time to close Postgres before the hard shutdown deadline.
 const FASTIFY_CLOSE_TIMEOUT_MS = 5_000
 const SHUTDOWN_TIMEOUT_MS = 10_000
+const IDLE_CONNECTION_CLOSE_INTERVAL_MS = 50
 const FAILURE_EXIT_CODE = 1
 
 interface ShutdownDeps {
   app: Pick<FastifyInstance, 'close' | 'log'>
   closePool: () => Promise<void>
+  closeIdleConnections: () => void
   setExitCode: (code: number) => void
   forceExit: (code: number) => void
 }
@@ -23,7 +25,7 @@ function createShutdown(deps: ShutdownDeps): (signal: 'SIGTERM' | 'SIGINT') => P
   return async (signal) => {
     if (shuttingDown) return
     shuttingDown = true
-    const { app, closePool, setExitCode, forceExit } = deps
+    const { app, closePool, closeIdleConnections, setExitCode, forceExit } = deps
     app.log.info({ signal }, 'shutting down')
     let exited = false
     const forceExitOnce = (): void => {
@@ -35,6 +37,8 @@ function createShutdown(deps: ShutdownDeps): (signal: 'SIGTERM' | 'SIGINT') => P
       app.log.error({ signal, timeoutMs: SHUTDOWN_TIMEOUT_MS }, 'shutdown timed out; forcing exit')
       forceExitOnce()
     }, SHUTDOWN_TIMEOUT_MS)
+    // Reap keepalive sockets that become idle after their in-flight requests finish.
+    const idleTimer = setInterval(closeIdleConnections, IDLE_CONNECTION_CLOSE_INTERVAL_MS)
     try {
       let fastifyTimer: ReturnType<typeof setTimeout> | undefined
       const fastifyClose = (async (): Promise<boolean> => {
@@ -66,6 +70,7 @@ function createShutdown(deps: ShutdownDeps): (signal: 'SIGTERM' | 'SIGINT') => P
       }
       if (fastifyTimedOut) forceExitOnce()
     } finally {
+      clearInterval(idleTimer)
       clearTimeout(hardDeadline)
     }
   }

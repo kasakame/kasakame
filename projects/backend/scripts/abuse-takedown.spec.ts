@@ -64,6 +64,7 @@ describe('abuse:takedown script', () => {
 
   it('accepts repeated --cid flags and --flag=value syntax', async () => {
     vi.stubEnv('PINATA_JWT', 'test-jwt')
+    vi.stubEnv('PINATA_API_URL', 'http://127.0.0.1:9999/')
     const { blockAddress, recordTakedown } = await import('../src/uploads/abuse.ts')
     const { unpinCid } = await import('../src/uploads/pinata.ts')
     vi.clearAllMocks()
@@ -76,6 +77,7 @@ describe('abuse:takedown script', () => {
 
     expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
     expect(vi.mocked(unpinCid)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(unpinCid)).toHaveBeenCalledWith(CID, { jwt: 'test-jwt', apiUrl: 'http://127.0.0.1:9999' })
     expect(vi.mocked(recordTakedown)).toHaveBeenCalledTimes(2)
     expect(process.exitCode).toBe(0)
   })
@@ -165,6 +167,19 @@ describe('abuse:takedown script', () => {
     expect(vi.mocked(blockAddress)).toHaveBeenCalledWith(VALID_ADDRESS, 'spam', expect.anything())
     expect(vi.mocked(unpinCid)).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(0)
+  })
+
+  it('rejects an invalid PINATA_API_URL before blocking the address', async () => {
+    vi.stubEnv('PINATA_JWT', 'test-jwt')
+    vi.stubEnv('PINATA_API_URL', 'not-a-url')
+    const { blockAddress } = await import('../src/uploads/abuse.ts')
+    vi.clearAllMocks()
+    process.argv = [process.execPath, SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--all']
+
+    await import('./abuse-takedown.ts')
+
+    expect(vi.mocked(blockAddress)).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
   })
 
   it('records a failed unpin and exits non-zero', async () => {

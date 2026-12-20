@@ -83,7 +83,7 @@ projects/backend/src/
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts
 ```
 
-`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint.
+`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
 
 #### SDK
 
@@ -156,7 +156,7 @@ Enforced by `import/no-restricted-paths` (TypeScript resolver):
 | Frontend modules / hooks | `camelCase.ts`; hooks start with `use` (documented convention) |
 | Node package modules | `kebab-case.ts` (SDK, CLI, backend, contracts, utils); camelCase identifiers |
 | Contract programs & specs | `contract.algo.ts` / `contract.algo.spec.ts` under snake_case `smart_contracts/<name>/` |
-| LocalNet suites | `test/NN-*.test.ts` (numeric prefix reserved for LocalNet) |
+| Integration suites | `test/NN-*.test.ts` (sequential LocalNet and backend HTTP suites) |
 | Offline specs & fixtures | `*.spec.ts(x)` (unnumbered) and `test-fixtures.ts` |
 | Folders / constants | `kebab-case` folders; `UPPER_SNAKE_CASE` protocol constants; `*.d.ts` exempt |
 

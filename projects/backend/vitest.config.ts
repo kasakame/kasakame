@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globalSetup: ['./vitest.global-setup.ts'],
+    include: ['src/**/*.spec.ts', 'scripts/**/*.spec.ts'],
     // Shared throwaway DB cleaned with blanket DELETEs: concurrent files would wipe each other's rows.
     fileParallelism: false,
     coverage: {

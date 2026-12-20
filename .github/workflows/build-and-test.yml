@@ -610,7 +610,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
-      postgres:
+      postgres: &postgres-service
         image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: postgres
@@ -663,6 +663,34 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build
+        working-directory: projects/backend
+
+  # Backend black-box HTTP integration: built dist/index.js against Postgres, a local fake Pinata, and spawned operator scripts.
+  integration-test-backend:
+    name: Backend HTTP integration
+    needs: changes
+    if: needs.changes.outputs.run_check_backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: *postgres-service
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kasakame
+      EMAIL_ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
+          cache-dependency-path: projects/backend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+        working-directory: projects/backend
+      - name: Run backend HTTP integration tests
+        run: npm run test:integration
         working-directory: projects/backend
 
   # Shared constants package verification; public, but built and checked here before the consumer lanes install it.
@@ -927,6 +955,7 @@ jobs:
       - check-frontend
       - check-cli
       - check-backend
+      - integration-test-backend
       - check-utils
       - check-constants
       - integration-test-contracts

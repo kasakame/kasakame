@@ -9,6 +9,7 @@ function shutdownStub(): {
   error: ReturnType<typeof vi.fn<(context: Record<string, unknown>, message: string) => void>>
   close: ReturnType<typeof vi.fn<() => Promise<void>>>
   closePool: ReturnType<typeof vi.fn<() => Promise<void>>>
+  closeIdleConnections: ReturnType<typeof vi.fn<() => void>>
   setExitCode: ReturnType<typeof vi.fn<(code: number) => void>>
   forceExit: ReturnType<typeof vi.fn<(code: number) => void>>
 } {
@@ -23,12 +24,13 @@ function shutdownStub(): {
     order.push('postgres')
     return Promise.resolve()
   })
+  const closeIdleConnections = vi.fn<() => void>()
   const setExitCode = vi.fn<(code: number) => void>()
   const forceExit = vi.fn<(code: number) => void>()
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- fake Fastify app for shutdown tests
   const app = { close, log: { info, error } } as unknown as Pick<FastifyInstance, 'close' | 'log'>
-  const shutdown = createShutdown({ app, closePool, setExitCode, forceExit })
-  return { shutdown, order, info, error, close, closePool, setExitCode, forceExit }
+  const shutdown = createShutdown({ app, closePool, closeIdleConnections, setExitCode, forceExit })
+  return { shutdown, order, info, error, close, closePool, closeIdleConnections, setExitCode, forceExit }
 }
 
 describe('createShutdown', () => {
@@ -50,6 +52,28 @@ describe('createShutdown', () => {
     expect(stub.info).toHaveBeenCalledWith({ signal: 'SIGTERM' }, 'shutting down')
     expect(stub.setExitCode).not.toHaveBeenCalled()
     expect(stub.forceExit).not.toHaveBeenCalled()
+  })
+
+  it('reaps idle keepalive sockets until drain finishes and clears the interval', async () => {
+    vi.useFakeTimers()
+    let resolveClose: (() => void) | undefined
+    const stub = shutdownStub()
+    stub.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveClose = resolve
+        }),
+    )
+
+    const pending = stub.shutdown('SIGTERM')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(stub.closeIdleConnections).toHaveBeenCalledTimes(1)
+    resolveClose?.()
+    await pending
+    expect(vi.getTimerCount()).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(stub.closeIdleConnections).toHaveBeenCalledTimes(1)
   })
 
   it('records failures and still closes Postgres', async () => {

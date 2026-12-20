@@ -13,6 +13,8 @@ const EMAIL_ENCRYPTION_KEY_BYTES = 32
 const DEFAULT_DB_POOL_MAX = 10
 const MIN_DB_POOL_MAX = 1
 const MAX_DB_POOL_MAX = 100
+const PINATA_API_PROTOCOLS = new Set(['http:', 'https:'])
+const DEFAULT_PINATA_API_URL = 'https://api.pinata.cloud'
 
 type LogLevel = (typeof LOG_LEVELS)[number]
 type TrustProxy = false | string[]
@@ -27,6 +29,7 @@ interface BackendConfig extends DatabaseConfig {
   genesisHash: Uint8Array | undefined
   emailEncryptionKey: Uint8Array
   pinataJwt: string
+  pinataApiUrl: string
 }
 
 /**
@@ -105,6 +108,27 @@ function parseEmailEncryptionKey(env: NodeJS.ProcessEnv): Uint8Array {
 }
 
 /**
+ * Parse an optional Pinata API base URL, defaulting to the public API.
+ *
+ * @param value Raw `PINATA_API_URL` value.
+ * @returns Normalized base URL without a trailing slash.
+ */
+function parsePinataApiUrl(value: string | undefined): string {
+  if (value === undefined || value.trim() === '') return DEFAULT_PINATA_API_URL
+  const trimmed = value.trim()
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    throw new Error('PINATA_API_URL must be a valid http(s) URL')
+  }
+  if (!PINATA_API_PROTOCOLS.has(url.protocol) || url.search !== '' || url.hash !== '') {
+    throw new Error('PINATA_API_URL must be a valid http(s) URL')
+  }
+  return url.toString().replace(/\/+$/u, '')
+}
+
+/**
  * Parse and validate the `LOG_LEVEL` value.
  *
  * @param value Raw `LOG_LEVEL` value.
@@ -162,8 +186,9 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
     genesisHash: parseGenesisHash(env.GENESIS_HASH),
     emailEncryptionKey: parseEmailEncryptionKey(env),
     pinataJwt: requiredEnv('PINATA_JWT', env),
+    pinataApiUrl: parsePinataApiUrl(env.PINATA_API_URL),
   }
 }
 
-export { loadConfig, loadDatabaseConfig, parseTrustProxy }
+export { loadConfig, loadDatabaseConfig, parsePinataApiUrl, parseTrustProxy }
 export type { BackendConfig, LogLevel }

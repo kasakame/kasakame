@@ -13,7 +13,8 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
    - `GENESIS_HASH`: optional base64 32-byte hash that pins the transaction-signature fallback to one network.
    - `TRUST_PROXY`: comma-separated trusted proxy addresses/CIDRs (hop counts are rejected because they cannot validate the proxy). Required behind a reverse proxy; leave unset only for direct local access. List every proxy hop: `@fastify/proxy-addr` resolves the client from the socket inward and ignores entries beyond the first untrusted hop, so a proxy that overwrites or appends `X-Forwarded-For` is safe.
    - `IPFS_GATEWAY`: optional script-only IPFS gateway root printed in the `GATEWAY=` line by `npm run upload-image` (default `https://green-cooperative-koi-991.mypinata.cloud/ipfs/`); blank values fall back to the default and trailing slashes are normalized.
-   - Server startup parses and validates every server setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, encryption keys, proxy lists, log levels, ports, or pool caps stop the process before it listens.
+   - `PINATA_API_URL`: optional Pinata API base URL (default `https://api.pinata.cloud`); startup accepts http(s) URLs without query or fragment, strips trailing slashes, and `abuse:takedown` uses it for unpinning so integration tests can target a local fake server.
+   - Server startup parses and validates every server setting once into a typed config object injected into Fastify alongside the Postgres pool; blank required values, template placeholders such as `change-me`, malformed database URLs, hashes, encryption keys, proxy lists, log levels, ports, pool caps, or Pinata API URLs stop the process before it listens.
 2. Start Postgres and run migrations:
 
    ```bash
@@ -27,7 +28,7 @@ Optional Fastify + Postgres service (`projects/backend/`) for wallet-signature a
 
 ## HTTP routes and rate limits
 
-Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests and close Fastify, which drains the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s. `@fastify/cors` allows only `APP_URI` as the origin with `credentials: true`, adds `Vary: Origin`, allows `content-type` and `x-request-id` headers, exposes rate-limit and `x-request-id` headers, and caches preflight responses for 600 s with `Access-Control-Max-Age`. Every `POST`, `PUT`, and `DELETE` request must send `Origin` exactly equal to `APP_URI`; missing or mismatched origins return `403 { "error": "origin not allowed" }` before authentication or body parsing.
+Rate limits and keying live in `projects/backend/src/rate-limit.ts`; over-limit requests return `429` with `Retry-After`, `X-RateLimit-*` headers exposed through CORS, and an `{ "error": "..." }` body. All per-IP limits group IPv6 clients by `/64`; `ipaddr.js` normalizes addresses, including IPv4-mapped IPv6, zone IDs, and bracketed or port-suffixed inputs. Counters are in-memory per process, so they reset on restart and are not shared across instances. `SIGTERM` and `SIGINT` drain in-flight requests, reap idle keep-alive sockets every 50 ms while Fastify closes, and drain the Postgres pool through its `onClose` hook, force-exiting if Fastify drain exceeds 5 s or total shutdown exceeds 10 s. `@fastify/cors` allows only `APP_URI` as the origin with `credentials: true`, adds `Vary: Origin`, allows `content-type` and `x-request-id` headers, exposes rate-limit and `x-request-id` headers, and caches preflight responses for 600 s with `Access-Control-Max-Age`. Every `POST`, `PUT`, and `DELETE` request must send `Origin` exactly equal to `APP_URI`; missing or mismatched origins return `403 { "error": "origin not allowed" }` before authentication or body parsing.
 
 Request bodies and query strings are validated by Fastify JSON Schemas built with TypeBox (`projects/backend/src/schemas.ts`), and response schemas serialize only declared fields with `fast-json-stringify`, stripping unmodeled fields from public profiles. JSON request bodies are capped per route: auth challenge `1 KiB`, auth verify routes `8 KiB`, profile writes `8 KiB`, settings writes `1 KiB`, report writes `4 KiB`, and metadata uploads `16 KiB`; image uploads keep the 5 MiB cap.
 
@@ -71,7 +72,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 
 Authenticated wallets submit reports to `POST /moderation/reports` with `{ "appId": "<appId>", "reason": "spam" | "scam" | "abuse" | "other", "note": "..." }`; `note` is optional, up to 500 characters, and empty notes store `null`. A repeat report from the same wallet for the same campaign updates `reason`, `note`, and `updated_at` instead of adding a row. Reports stay in `campaign_reports` for operator review without blocking creators or hiding campaigns automatically; inspect them with `SELECT app_id, reporter, reason, note, created_at, updated_at FROM campaign_reports ORDER BY updated_at DESC;` and run takedown or campaign moderation after review.
 
-Block an uploader with one operator command; pass `--all` to unpin every recorded upload from that wallet, or repeat `--cid` to unpin specific CIDs (needs `DATABASE_URL`, plus `PINATA_JWT` whenever `--cid` or `--all` is passed):
+Block an uploader with one operator command; pass `--all` to unpin every recorded upload from that wallet, or repeat `--cid` to unpin specific CIDs (needs `DATABASE_URL`, plus `PINATA_JWT` whenever `--cid` or `--all` is passed; optional `PINATA_API_URL` overrides the Pinata API base URL):
 
 ```bash
 cd projects/backend
@@ -115,7 +116,7 @@ npm run abuse:campaign -- --app-id <appId> --unhide
 
 - **Postgres:** the pool is created from the validated startup config and registered on Fastify so `app.close()` drains it; it defaults to 10 connections (`DB_POOL_MAX`, 1..100), a 5 s connection timeout, a 10 s server-side statement timeout, and a 15 s client-side query timeout. Idle client errors log through Pino as structured `postgres pool error` entries instead of crashing the process. Failed quota transactions keep the original error when `ROLLBACK` also fails and discard that client from the pool. `compose.yaml` publishes Postgres on `127.0.0.1:5432` only.
 - **Errors:** one global error handler returns `{ "error": "..." }` for every failure: Fastify schema and body validation or `ValidationError` maps to `400` with client-safe detail, rate and quota limits map to `429`, `PinningError` maps to generic `502 { "error": "pinning failed" }`, and unexpected errors map to `500 { "error": "internal server error" }` without internal details. Server faults are logged with the request context; profile and settings writes return validation detail without leaking internal errors.
-- **Pinata:** every pin and unpin call times out after 30 s; unpin and error response bodies are drained or cancelled. Pinata failures return `502 { "error": "pinning failed" }`, and server logs include a bounded, single-line upstream error snippet.
+- **Pinata:** requests target `PINATA_API_URL` (default `https://api.pinata.cloud`); every pin and unpin call times out after 30 s; unpin and error response bodies are drained or cancelled. Pinata failures return `502 { "error": "pinning failed" }`, and server logs include a bounded, single-line upstream error snippet.
 - **Logging and headers:** `LOG_LEVEL` configures Pino (default `info`); a safe incoming `x-request-id` is reused and request logs carry the correlation ID, otherwise a UUID is generated, and responses echo the ID in `x-request-id` (exposed via CORS). Pino redacts the request `Cookie` header, email and token fields at any depth (including child-logger bindings), and email-like addresses, email/token assignments, and standalone 32-byte base64url tokens inside log strings. `@fastify/helmet` supplies `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none';frame-ancestors 'none'`, and `Cross-Origin-Resource-Policy: cross-origin`. Responses default to `Cache-Control: no-store`; `GET /moderation/blocked-addresses` uses `Cache-Control: public, max-age=30`.
 
 ## Layout and verification
@@ -125,9 +126,10 @@ Folder layout and import boundaries live in [`conventions.md#backend`](conventio
 ```bash
 cd projects/backend
 npm run format && npm run lint && npm run check-types && npm run build && npm run test:coverage
+npm run test:integration
 ```
 
-Tests create and migrate a throwaway `kasakame_test` database using `DATABASE_URL` against a running Postgres instance (100% coverage; exclusions in [`testing.md#coverage`](testing.md#coverage)).
+Tests create and migrate a throwaway `kasakame_test` database using `DATABASE_URL` against a running Postgres instance (100% coverage; exclusions in [`testing.md#coverage`](testing.md#coverage)). `npm run test:integration` rebuilds `dist/` and runs the black-box HTTP suite against the migrated test database and a local fake Pinata server ([`testing.md#backend-http-integration`](testing.md#backend-http-integration)).
 
 ## Related docs
 

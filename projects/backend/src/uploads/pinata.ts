@@ -1,13 +1,28 @@
 import { PinningError } from '../errors.ts'
 import { HTTP_NOT_FOUND } from '../http.ts'
 
-const PINATA_FILE_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS'
-const PINATA_JSON_URL = 'https://api.pinata.cloud/pinning/pinJSONToIPFS'
-const PINATA_UNPIN_URL = 'https://api.pinata.cloud/pinning/unpin'
+const PINATA_FILE_PATH = '/pinning/pinFileToIPFS'
+const PINATA_JSON_PATH = '/pinning/pinJSONToIPFS'
+const PINATA_UNPIN_PATH = '/pinning/unpin'
 const PINATA_TIMEOUT_MS = 30_000
 
 const MAX_FILENAME_LENGTH = 100
 const MAX_UPSTREAM_ERROR_LENGTH = 200
+
+function pinataEndpoint(apiUrl: string, path: string): string {
+  return `${apiUrl}${path}`
+}
+
+/** Pinata credentials and API base URL. */
+interface PinataTarget {
+  jwt: string
+  apiUrl: string
+}
+
+/** Target Pinata upload credentials, API base URL, and uploader address. */
+interface PinataUploadTarget extends PinataTarget {
+  address: string
+}
 
 // eslint-disable-next-line no-control-regex -- intentional: strip control characters from display names
 const CONTROL_CHARS = /[\0-\x1F\x7F]/gu
@@ -133,32 +148,36 @@ async function pinRequest(url: string, headers: Record<string, string>, body: Fo
  * @param bytes Image bytes.
  * @param contentType Image MIME type (for example `image/png`).
  * @param filename Display name for the pin (never touches disk).
- * @param address Uploader wallet address.
- * @param jwt Pinata JWT.
+ * @param target Uploader address, Pinata JWT, and API base URL.
  * @returns The IPFS CID of the pinned file.
  */
 export async function pinImage(
   bytes: Uint8Array<ArrayBuffer>,
   contentType: string,
   filename: string,
-  address: string,
-  jwt: string,
+  target: PinataUploadTarget,
 ): Promise<string> {
+  const { address, jwt, apiUrl } = target
   const form = new FormData()
   form.append('file', new Blob([bytes], { type: contentType }), filename)
   form.append('pinataMetadata', JSON.stringify({ name: filename, keyvalues: { address } }))
-  return pinRequest(PINATA_FILE_URL, {}, form, jwt)
+  return pinRequest(pinataEndpoint(apiUrl, PINATA_FILE_PATH), {}, form, jwt)
 }
 
 /**
  * Unpin a CID from Pinata; an unknown CID counts as already unpinned.
  *
  * @param cid IPFS CID to unpin.
- * @param jwt Pinata JWT.
+ * @param target Pinata JWT and API base URL.
  * @returns Whether this run removed it or it was already gone.
  */
-export async function unpinCid(cid: string, jwt: string): Promise<UnpinOutcome> {
-  const response = await pinataRequest(`${PINATA_UNPIN_URL}/${encodeURIComponent(cid)}`, { method: 'DELETE' }, true, jwt)
+export async function unpinCid(cid: string, target: PinataTarget): Promise<UnpinOutcome> {
+  const response = await pinataRequest(
+    pinataEndpoint(target.apiUrl, `${PINATA_UNPIN_PATH}/${encodeURIComponent(cid)}`),
+    { method: 'DELETE' },
+    true,
+    target.jwt,
+  )
   await drainResponse(response)
   return response.status === HTTP_NOT_FOUND ? 'already-unpinned' : 'unpinned'
 }
@@ -167,13 +186,13 @@ export async function unpinCid(cid: string, jwt: string): Promise<UnpinOutcome> 
  * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title and tagged with the uploader address.
  *
  * @param metadata String fields to pin (`name` and `image` required, the rest optional).
- * @param address Uploader wallet address.
- * @param jwt Pinata JWT.
+ * @param target Uploader address, Pinata JWT, and API base URL.
  * @returns The IPFS CID of the pinned blob.
  */
-export async function pinJson(metadata: Record<string, string>, address: string, jwt: string): Promise<string> {
+export async function pinJson(metadata: Record<string, string>, target: PinataUploadTarget): Promise<string> {
+  const { address, jwt, apiUrl } = target
   return pinRequest(
-    PINATA_JSON_URL,
+    pinataEndpoint(apiUrl, PINATA_JSON_PATH),
     { 'content-type': 'application/json' },
     JSON.stringify({ pinataContent: metadata, pinataMetadata: { name: metadata.name, keyvalues: { address } } }),
     jwt,
