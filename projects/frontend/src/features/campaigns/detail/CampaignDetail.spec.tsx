@@ -380,6 +380,65 @@ describe('CampaignDetail', () => {
     expect(screen.getByText('Second campaign')).toBeInTheDocument()
   })
 
+  it('keeps the new campaign busy when a previous campaign action settles', async () => {
+    getCampaignMock.mockResolvedValueOnce(viewModel('successful', { creator: 'ADDRESS' }))
+    let resolveFirst: ((value: WriteConfirmation) => void) | undefined
+    claimMock
+      .mockReturnValueOnce(
+        new Promise<WriteConfirmation>((resolve) => {
+          resolveFirst = resolve
+        }),
+      )
+      .mockReturnValueOnce(new Promise<WriteConfirmation>(() => {}))
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByText('Claim funds'))
+
+    getCampaignMock.mockResolvedValue({ ...viewModel('successful', { creator: 'ADDRESS' }), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Claim funds' }))
+    expect(await screen.findByRole('button', { name: 'Claiming…' })).toBeDisabled()
+
+    await act(async () => {
+      required(resolveFirst, 'first claim was not submitted')({ txIds: ['CLAIMTX'], confirmedRound: 99n })
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('button', { name: 'Claiming…' })).toBeDisabled()
+    expect(screen.queryByText('Claim submitted!')).not.toBeInTheDocument()
+  })
+
+  it('keeps a new action busy after returning to the same campaign', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
+    let resolveFirst: ((value: WriteConfirmation) => void) | undefined
+    claimMock
+      .mockReturnValueOnce(
+        new Promise<WriteConfirmation>((resolve) => {
+          resolveFirst = resolve
+        }),
+      )
+      .mockReturnValueOnce(new Promise<WriteConfirmation>(() => {}))
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByText('Claim funds'))
+
+    getCampaignMock.mockResolvedValue({ ...viewModel('successful', { creator: 'ADDRESS' }), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    getCampaignMock.mockResolvedValue(viewModel('successful', { creator: 'ADDRESS' }))
+    rerender(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    await user.click(await screen.findByRole('button', { name: 'Claim funds' }))
+    expect(await screen.findByRole('button', { name: 'Claiming…' })).toBeDisabled()
+
+    await act(async () => {
+      required(resolveFirst, 'first claim was not submitted')({ txIds: ['CLAIMTX'], confirmedRound: 99n })
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('button', { name: 'Claiming…' })).toBeDisabled()
+    expect(screen.queryByText('Claim submitted!')).not.toBeInTheDocument()
+  })
+
   it('drops a refresh started for a campaign the user already left', async () => {
     getCampaignMock.mockResolvedValueOnce(viewModel('open', { title: 'First campaign' }))
     const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
