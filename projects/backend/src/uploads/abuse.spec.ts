@@ -60,12 +60,12 @@ describe('abuse controls', () => {
     expect(await listUploadedCids(first.address, testPool())).toStrictEqual([CID_V0, CID_V1])
     expect(await listUploadedCids(second.address, testPool())).toStrictEqual([CID_V1])
     const { rows } = await testPool().query<{ cid: string; kind: string; bytes: string; has_created_at: boolean }>(
-      'SELECT cid, kind, bytes::text AS bytes, created_at IS NOT NULL AS has_created_at FROM uploaded_cids WHERE address = $1 ORDER BY cid',
+      'SELECT cid, kind, bytes::text AS bytes, created_at IS NOT NULL AS has_created_at FROM uploaded_cids WHERE address = $1 ORDER BY uploaded_cids.bytes',
       [first.address],
     )
     expect(rows).toStrictEqual([
-      { cid: CID_V0, kind: 'image', bytes: '1234', has_created_at: true },
       { cid: CID_V1, kind: 'metadata', bytes: '56', has_created_at: true },
+      { cid: CID_V0, kind: 'image', bytes: '1234', has_created_at: true },
     ])
   })
 
