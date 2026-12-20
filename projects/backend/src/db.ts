@@ -1,13 +1,27 @@
+import { fileURLToPath } from 'node:url'
 import { Pool } from 'pg'
 
 const CONNECTION_TIMEOUT_MS = 5_000
 const STATEMENT_TIMEOUT_MS = 10_000
 // Client fallback sits above the server timeout so normal statement cancellations win.
 const QUERY_TIMEOUT_MS = 15_000
+const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
+const PUBLIC_SCHEMA = 'public'
+const MIGRATIONS_TABLE = 'pgmigrations'
+const DATABASE_NAME_PATTERN = /^\w+$/u
 
 interface DatabaseConfig {
   databaseUrl: string
   dbPoolMax: number
+}
+
+interface MigrationRunnerConfig {
+  databaseUrl: string
+  dir: string
+  schema: string
+  migrationsTable: string
+  verbose: boolean
+  singleTransaction: boolean
 }
 
 const closings = new WeakMap<Pool, Promise<void>>()
@@ -42,5 +56,36 @@ function closePool(pool: Pool): Promise<void> {
   return closing
 }
 
-export { closePool, createPool }
-export type { DatabaseConfig }
+/**
+ * Swap the database name in a Postgres URL while preserving credentials, host, port, and query parameters.
+ *
+ * @param url Full Postgres connection URL.
+ * @param databaseName Database name to use.
+ * @returns The rewritten URL.
+ */
+function withDatabase(url: string, databaseName: string): string {
+  if (!DATABASE_NAME_PATTERN.test(databaseName)) throw new Error(`invalid database name: ${databaseName}`)
+  const parsed = new URL(url)
+  parsed.pathname = `/${databaseName}`
+  return parsed.toString()
+}
+
+/**
+ * Build the shared node-pg-migrate runner options for one database.
+ *
+ * @param databaseUrl Postgres connection URL.
+ * @returns Runner options without direction.
+ */
+function migrationRunnerConfig(databaseUrl: string): MigrationRunnerConfig {
+  return {
+    databaseUrl,
+    dir: MIGRATIONS_DIR,
+    schema: PUBLIC_SCHEMA,
+    migrationsTable: MIGRATIONS_TABLE,
+    verbose: false,
+    singleTransaction: true,
+  }
+}
+
+export { closePool, createPool, migrationRunnerConfig, withDatabase }
+export type { DatabaseConfig, MigrationRunnerConfig }

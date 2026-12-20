@@ -17,6 +17,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
 | Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
 | Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
+| Backend migration round-trip | `migrations/*.cjs` | `npm run db:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`); creates and drops throwaway `kasakame_migration_check_<suffix>` |
 | Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
@@ -152,6 +153,10 @@ cd ../cli && npm install --no-save --install-links "file:../sdk" && CLI_SPECS=lo
 ```
 
 Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist lives in [#126](https://github.com/kasakame/kasakame/issues/126). Browser E2E acceptance tests are planned in [#121](https://github.com/kasakame/kasakame/issues/121) and [#370](https://github.com/kasakame/kasakame/issues/370).
+
+## Backend migration round-trip
+
+`npm run db:check` creates a throwaway `kasakame_migration_check_<suffix>` database from `DATABASE_URL`, applies every migration file up from an empty database, rolls every migration down to no application schema objects, applies them up again, and verifies a repeated up run is a no-op. It drops the throwaway database afterward; `check-backend` runs it after `db:migrate`.
 
 ## Backend HTTP integration
 

@@ -66,7 +66,7 @@ projects/backend/src/
 ├── app.ts             Fastify composer, DI, logging config, and route registration
 ├── index.ts           Process entry
 ├── cid.ts             CIDv0/CIDv1 guard
-├── db.ts              Postgres pool creation and drain
+├── db.ts              Postgres pool, database URL, and migration runner config
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed error classes mapped by the global handler
 ├── http.ts            Shared HTTP helpers and typed Fastify app instance
@@ -83,7 +83,7 @@ projects/backend/src/
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts
 ```
 
-`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
+`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. `scripts/` holds operator commands and the `db:check` migration round-trip verifier. HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
 
 #### SDK
 
