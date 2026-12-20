@@ -1,5 +1,6 @@
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { closePool, createPool } from './db.ts'
+import { closePool, createPool, migrationRunnerConfig, withDatabase } from './db.ts'
 
 const DATABASE_URL = 'postgresql://user:pass@localhost:5432/kasakame'
 
@@ -31,5 +32,30 @@ describe('closePool', () => {
     expect(first).toBe(second)
     await first
     expect(end).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('withDatabase', () => {
+  it('replaces the database name while preserving connection parameters', () => {
+    expect(withDatabase('postgresql://user:pass@localhost:5432/kasakame?sslmode=require', 'kasakame_test')).toBe(
+      'postgresql://user:pass@localhost:5432/kasakame_test?sslmode=require',
+    )
+  })
+
+  it('rejects malformed URLs', () => {
+    expect(() => withDatabase('not-a-url', 'kasakame_test')).toThrow()
+  })
+})
+
+describe('migrationRunnerConfig', () => {
+  it('points node-pg-migrate at the package migrations directory', () => {
+    expect(migrationRunnerConfig(DATABASE_URL)).toStrictEqual({
+      databaseUrl: DATABASE_URL,
+      dir: fileURLToPath(new URL('../migrations/', import.meta.url)),
+      schema: 'public',
+      migrationsTable: 'pgmigrations',
+      verbose: false,
+      singleTransaction: true,
+    })
   })
 })

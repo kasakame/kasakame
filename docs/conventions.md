@@ -83,7 +83,7 @@ projects/backend/src/
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts
 ```
 
-`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
+`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. `scripts/` holds operator commands and the `db:check` migration round-trip verifier. HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
 
 #### SDK
 

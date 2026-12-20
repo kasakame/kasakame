@@ -655,6 +655,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run db:migrate
         working-directory: projects/backend
+      - name: Check migration round-trip
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run db:check
+        working-directory: projects/backend
       - name: Run unit tests with coverage
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.migrate.outcome == 'success' }}
         run: npm run test:coverage

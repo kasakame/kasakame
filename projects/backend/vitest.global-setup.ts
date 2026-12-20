@@ -1,21 +1,9 @@
 import { existsSync } from 'node:fs'
 import { Client } from 'pg'
+import { migrationRunnerConfig, withDatabase } from './src/db.ts'
 
 // Node 24 loads .env natively; CI provides DATABASE_URL directly.
 if (existsSync('.env')) process.loadEnvFile()
-
-/**
- * Swap the database path segment of a Postgres URL, preserving credentials, host, port, and query string.
- *
- * @param url Full Postgres connection URL.
- * @param db Database name to point at.
- * @returns The rewritten URL.
- */
-function withDatabase(url: string, db: string): string {
-  const parsed = new URL(url)
-  parsed.pathname = `/${db}`
-  return parsed.toString()
-}
 
 /**
  * Prepare the throwaway test database: create it, point the app at it, and migrate.
@@ -38,13 +26,5 @@ export async function setup(): Promise<void> {
   // eslint-disable-next-line require-atomic-updates -- global setup runs once before any test worker.
   process.env.DATABASE_URL = testUrl
   const { runner } = await import('node-pg-migrate')
-  await runner({
-    databaseUrl: testUrl,
-    dir: 'migrations',
-    direction: 'up',
-    schema: 'public',
-    migrationsTable: 'pgmigrations',
-    verbose: false,
-    singleTransaction: true,
-  })
+  await runner({ ...migrationRunnerConfig(testUrl), direction: 'up' })
 }
