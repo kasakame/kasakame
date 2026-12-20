@@ -69,6 +69,7 @@ describe('ConnectWallet', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('renders provider buttons when disconnected', () => {
@@ -105,6 +106,7 @@ describe('ConnectWallet', () => {
   it('skips pre-warming without an account address', async () => {
     const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     useWalletMock.mockReturnValue({ wallets, activeAddress: null })
     wallets[0]?.connect.mockResolvedValueOnce([{ address: '' }])
     const user = userEvent.setup()
@@ -112,6 +114,25 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Pera Wallet'))
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
+  })
+
+  it('skips pre-warming when no backend URL is configured', async () => {
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    const signData = vi.fn<WalletSignData>()
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
+    wallets[0]?.connect.mockResolvedValueOnce([{ address: 'ADDRESS' }])
+    const user = userEvent.setup()
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Pera Wallet'))
+    await waitFor(() => {
+      expect(wallets[0]?.connect).toHaveBeenCalled()
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(signData).not.toHaveBeenCalled()
     expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
   })
 
@@ -124,6 +145,7 @@ describe('ConnectWallet', () => {
       authenticatorData: new Uint8Array([2]),
     })
     useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
       'fetch',
       mockFetch()
@@ -145,6 +167,7 @@ describe('ConnectWallet', () => {
     const signData = vi.fn<WalletSignData>().mockRejectedValue(failure)
     wallets[0]?.connect.mockResolvedValueOnce([{ address: 'PREWARM-FAIL-ADDRESS' }])
     useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) }))
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)

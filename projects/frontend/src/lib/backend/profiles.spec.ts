@@ -359,6 +359,15 @@ describe('saveProfile', () => {
     ).rejects.toThrow('Signature rejected in your wallet.')
   })
 
+  it('reports a wallet dismissal as cancelled', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveProfile(profileInput({ address: 'DISMISSED', sign: () => Promise.reject(new Error('modal_closed')) })),
+    ).rejects.toThrow('Transaction cancelled.')
+  })
+
   it('throws on a malformed save response', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal(
@@ -620,6 +629,15 @@ describe('saveSettings', () => {
     await expect(
       saveSettings(settingsInput({ address: 'REJECTED', sign: () => Promise.reject(new Error('Transaction rejected by user')) })),
     ).rejects.toThrow('Signature rejected in your wallet.')
+  })
+
+  it('reports a wallet dismissal as cancelled', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce(okJson({ nonce: 'abc123' })))
+
+    await expect(
+      saveSettings(settingsInput({ address: 'DISMISSED', sign: () => Promise.reject(new Error('modal_closed')) })),
+    ).rejects.toThrow('Transaction cancelled.')
   })
 
   it('throws when nothing to update', async () => {

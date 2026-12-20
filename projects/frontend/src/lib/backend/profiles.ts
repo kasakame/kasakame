@@ -79,13 +79,13 @@ function textField(value: unknown): string | null {
  * Turn a sign-in failure into the right user copy: a wallet rejection is not a network problem.
  *
  * @param error Failure from `ensureSession`.
- * @param fallback Copy for every non-wallet failure.
+ * @param fallback Copy for every non-wallet failure; omit to keep the original error.
  * @returns The error to throw.
  */
-function sessionFailure(error: unknown, fallback: string): Error {
+function sessionFailure(error: unknown, fallback?: string): unknown {
   if (error instanceof Error && error.message === WALLET_REJECTION_COPY.signIn) return error
   if (classifyError(error).code === WALLET_CODES.dismissed) return new Error(WALLET_DISMISSAL_COPY, { cause: error })
-  return new Error(fallback, { cause: error })
+  return fallback === undefined ? error : new Error(fallback, { cause: error })
 }
 
 /**
@@ -242,16 +242,21 @@ async function requestSaveProfile({
 
   const base = backendUrl()
   if (base === '') throw new Error('Profiles need the backend configured (VITE_BACKEND_URL).')
-  const token = await ensureSession({
-    baseUrl: base,
-    address,
-    chainId,
-    sign,
-    signTxn,
-    onFallback,
-    statement: 'Sign in to kasakame to manage your profile.',
-    action: 'profile update',
-  })
+  let token: string
+  try {
+    token = await ensureSession({
+      baseUrl: base,
+      address,
+      chainId,
+      sign,
+      signTxn,
+      onFallback,
+      statement: 'Sign in to kasakame to manage your profile.',
+      action: 'profile update',
+    })
+  } catch (error) {
+    throw sessionFailure(error)
+  }
 
   let response: Response
   try {
@@ -314,16 +319,21 @@ async function requestSaveSettings({
 
   const base = backendUrl()
   if (base === '') throw new Error('Settings need the backend configured (VITE_BACKEND_URL).')
-  const token = await ensureSession({
-    baseUrl: base,
-    address,
-    chainId,
-    sign,
-    signTxn,
-    onFallback,
-    statement: 'Sign in to kasakame to manage your settings.',
-    action: 'settings update',
-  })
+  let token: string
+  try {
+    token = await ensureSession({
+      baseUrl: base,
+      address,
+      chainId,
+      sign,
+      signTxn,
+      onFallback,
+      statement: 'Sign in to kasakame to manage your settings.',
+      action: 'settings update',
+    })
+  } catch (error) {
+    throw sessionFailure(error)
+  }
 
   let response: Response
   try {
