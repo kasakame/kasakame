@@ -1,5 +1,5 @@
 import { isRecord } from '../../utils/isRecord'
-import { backendUrl, HTTP_OK, readJson } from './client'
+import { backendFetch, backendUrl, HTTP_OK, readJson } from './client'
 
 const MODERATION_TIMEOUT_MS = 5_000
 
@@ -12,7 +12,9 @@ export async function fetchBlockedCreators(): Promise<ReadonlySet<string> | unde
   const base = backendUrl()
   if (base === '') return undefined
   try {
-    const response = await fetch(`${base}/moderation/blocked-addresses`, { signal: AbortSignal.timeout(MODERATION_TIMEOUT_MS) })
+    const response = await backendFetch(`${base}/moderation/blocked-addresses`, {
+      signal: AbortSignal.timeout(MODERATION_TIMEOUT_MS),
+    })
     if (response.status !== HTTP_OK) return undefined
     const json = await readJson(response)
     if (!isRecord(json) || !Array.isArray(json.addresses)) return undefined

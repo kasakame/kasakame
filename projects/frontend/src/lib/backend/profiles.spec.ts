@@ -70,7 +70,7 @@ describe('fetchMyProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -83,17 +83,18 @@ describe('fetchMyProfile', () => {
     })
     const { calls } = fetchMock.mock
     expect(calls[2]?.[0]).toBe('http://backend/profiles/me')
-    expect(calls[2]?.[1]).toMatchObject({ headers: { authorization: 'Bearer session' } })
+    expect(calls[2]?.[1]).toMatchObject({ credentials: 'include' })
+    expect(calls[2]?.[1]?.headers).toBeUndefined()
   })
 
   it('clears the session on 401 and signs in again on retry', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(401))
       .mockResolvedValueOnce(okJson({ nonce: 'b' }))
-      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -105,7 +106,7 @@ describe('fetchMyProfile', () => {
       display_name: 'Kyogre Fan',
     })
     const { calls } = fetchMock.mock
-    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(calls[5]?.[1]).toMatchObject({ credentials: 'include' })
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
@@ -115,7 +116,7 @@ describe('fetchMyProfile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(notOkJson(404)),
     )
 
@@ -126,7 +127,7 @@ describe('fetchMyProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
     vi.stubGlobal('fetch', fetchMock)
     const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
@@ -145,7 +146,7 @@ describe('fetchMyProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(404))
     vi.stubGlobal('fetch', fetchMock)
     const input = { address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() }
@@ -159,7 +160,7 @@ describe('fetchMyProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'b' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson('oops'))
       .mockRejectedValueOnce(new Error('offline'))
     vi.stubGlobal('fetch', fetchMock)
@@ -173,7 +174,7 @@ describe('fetchMyProfile', () => {
     )
     fetchMock
       .mockResolvedValueOnce(okJson({ nonce: 'c' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockRejectedValueOnce(new Error('offline'))
     clearSession()
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
@@ -181,7 +182,7 @@ describe('fetchMyProfile', () => {
     )
     fetchMock
       .mockResolvedValueOnce(okJson({ nonce: 'd' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(500))
     clearSession()
     await expect(fetchMyProfile({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
@@ -239,7 +240,7 @@ describe('saveProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -252,6 +253,8 @@ describe('saveProfile', () => {
     })
     const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
+    expect(saveInit).toMatchObject({ credentials: 'include', headers: { 'content-type': 'application/json' } })
+    expect(saveInit?.headers).toStrictEqual({ 'content-type': 'application/json' })
     expect(saveInit?.body).toStrictEqual(
       JSON.stringify({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }),
     )
@@ -262,17 +265,17 @@ describe('saveProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(401))
       .mockResolvedValueOnce(okJson({ nonce: 'b' }))
-      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'Kyogre Fan' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(saveProfile(profileInput())).rejects.toThrow('Session expired. Try again.')
     await expect(saveProfile(profileInput())).resolves.toMatchObject({ address: 'ADDRESS', display_name: 'Kyogre Fan' })
     const { calls } = fetchMock.mock
-    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(calls[5]?.[1]).toMatchObject({ credentials: 'include' })
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
@@ -280,7 +283,7 @@ describe('saveProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: null, bio: null, avatar_cid: null, email: null }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -300,7 +303,7 @@ describe('saveProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ display_name: 'New Name', bio: 'Kept', avatar_cid: 'QmKept', email: 'kept@example.com' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -330,7 +333,7 @@ describe('saveProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve({}) })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -343,7 +346,7 @@ describe('saveProfile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(saveProfile(profileInput())).rejects.toThrow('Is the backend reachable?')
@@ -374,7 +377,7 @@ describe('saveProfile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson('oops')),
     )
     await expect(saveProfile(profileInput())).rejects.toThrow('Saving failed. Try again.')
@@ -393,7 +396,7 @@ describe('fetchSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -404,16 +407,17 @@ describe('fetchSettings', () => {
       theme: 'dark',
     })
     expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls[2]?.[1]).toStrictEqual({ credentials: 'include' })
   })
 
   it('clears the session on 401 and signs in again on retry', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(401))
       .mockResolvedValueOnce(okJson({ nonce: 'b' }))
-      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -425,7 +429,7 @@ describe('fetchSettings', () => {
       theme: 'dark',
     })
     const { calls } = fetchMock.mock
-    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(calls[5]?.[1]).toMatchObject({ credentials: 'include' })
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
@@ -433,10 +437,10 @@ describe('fetchSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -460,7 +464,7 @@ describe('fetchSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson('oops'))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -471,7 +475,7 @@ describe('fetchSettings', () => {
     clearSession()
     fetchMock
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
 
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
@@ -489,7 +493,7 @@ describe('fetchSettings', () => {
     )
     fetchMock
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockRejectedValueOnce(new Error('offline'))
 
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).rejects.toThrow(
@@ -523,7 +527,7 @@ describe('saveSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -535,6 +539,8 @@ describe('saveSettings', () => {
     })
     const { calls } = fetchMock.mock
     const saveInit = calls[2]?.[1]
+    expect(saveInit).toMatchObject({ credentials: 'include', headers: { 'content-type': 'application/json' } })
+    expect(saveInit?.headers).toStrictEqual({ 'content-type': 'application/json' })
     expect(saveInit?.body).toStrictEqual(JSON.stringify({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     await expect(fetchSettings({ address: 'ADDRESS', chainId: 'algorand:testnet', sign: testSign() })).resolves.toStrictEqual({
       address: 'ADDRESS',
@@ -549,17 +555,17 @@ describe('saveSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'a' }))
-      .mockResolvedValueOnce(okJson({ token: 'expired' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(notOkJson(401))
       .mockResolvedValueOnce(okJson({ nonce: 'b' }))
-      .mockResolvedValueOnce(okJson({ token: 'fresh' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce(okJson({ notify_funded: false, notify_failed: true, theme: 'dark' }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(saveSettings(settingsInput())).rejects.toThrow('Session expired. Try again.')
     await expect(saveSettings(settingsInput())).resolves.toMatchObject({ address: 'ADDRESS', theme: 'dark' })
     const { calls } = fetchMock.mock
-    expect(calls[5]?.[1]).toMatchObject({ headers: { authorization: 'Bearer fresh' } })
+    expect(calls[5]?.[1]).toMatchObject({ credentials: 'include' })
     expect(fetchMock).toHaveBeenCalledTimes(6)
   })
 
@@ -578,7 +584,7 @@ describe('saveSettings', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const fetchMock = mockFetch()
       .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-      .mockResolvedValueOnce(okJson({ token: 'session' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
       .mockResolvedValueOnce({ status: 400, json: () => Promise.resolve({}) })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -591,7 +597,7 @@ describe('saveSettings', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockRejectedValueOnce(new Error('offline')),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Is the backend reachable?')
@@ -604,7 +610,7 @@ describe('saveSettings', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson('oops')),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')
@@ -616,7 +622,7 @@ describe('saveSettings', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
-        .mockResolvedValueOnce(okJson({ token: 'session' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
         .mockResolvedValueOnce(okJson({ notify_funded: 'yes', notify_failed: true, theme: 'dark' })),
     )
     await expect(saveSettings(settingsInput({}))).rejects.toThrow('Saving failed. Try again.')

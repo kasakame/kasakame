@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { clearAccountCaches } from '../lib/backend'
+import { logout } from '../lib/backend'
 import { WALLET_NETWORK_COPY } from '../lib/errors'
 import type * as Log from '../lib/log'
 import { logDebug, logError } from '../lib/log'
@@ -67,7 +68,8 @@ describe('ConnectWallet', () => {
     useNetworkMock.mockReturnValue({ activeNetworkConfig: { caipChainId: 'algorand:testnet' } })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await logout('')
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
@@ -146,12 +148,11 @@ describe('ConnectWallet', () => {
     })
     useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal(
-      'fetch',
-      mockFetch()
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) })
-        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ token: 't' }) }),
-    )
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) })
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+    vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
@@ -159,7 +160,57 @@ describe('ConnectWallet', () => {
     await waitFor(() => {
       expect(signData).toHaveBeenCalled()
     })
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://backend/me')
+    expect(fetchMock.mock.calls[0]?.[1]).toStrictEqual({ credentials: 'include' })
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ credentials: 'include' })
     expect(screen.queryByText(/Couldn't connect/u)).not.toBeInTheDocument()
+  })
+
+  it('skips sign-in on connect when GET /me already has a session', async () => {
+    const signData = vi.fn<WalletSignData>()
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch().mockResolvedValue({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Pera Wallet'))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+    expect(signData).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks GET /me on load and does not prompt when no session exists', async () => {
+    const signData = vi.fn<WalletSignData>()
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS', signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch().mockResolvedValue({ status: 401, json: () => Promise.resolve({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+    expect(signData).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('detects an existing session on load without prompting the wallet', async () => {
+    const signData = vi.fn<WalletSignData>()
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS', signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch().mockResolvedValue({ status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+    expect(signData).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('logs a backend prewarm failure at debug without failing connect', async () => {
@@ -168,7 +219,12 @@ describe('ConnectWallet', () => {
     wallets[0]?.connect.mockResolvedValueOnce([{ address: 'PREWARM-FAIL-ADDRESS' }])
     useWalletMock.mockReturnValue({ wallets, activeAddress: null, signData })
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) }))
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+        .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ nonce: 'n' }) }),
+    )
     const user = userEvent.setup()
     render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
 
@@ -218,8 +274,167 @@ describe('ConnectWallet', () => {
 
     await user.click(screen.getByText('Logout'))
     expect(removeItemSpy).toHaveBeenCalledWith('@txnlab/use-wallet:v5')
-    expect(reloadSpy).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(reloadSpy).toHaveBeenCalled()
+    })
     expect(clearAccountCachesMock).toHaveBeenCalled()
+  })
+
+  it('posts to /auth/logout with credentials on explicit logout', async () => {
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const disconnect = vi.fn<() => Promise<void>>()
+    const activeWallet = { ...pera, isActive: true, disconnect }
+    useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS' })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Logout'))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/logout', { method: 'POST', credentials: 'include' })
+    })
+    expect(disconnect).toHaveBeenCalled()
+    expect(clearAccountCachesMock).toHaveBeenCalled()
+  })
+
+  it('cancels prewarm sign-in when the account disconnects first', async () => {
+    const signData = vi.fn<WalletSignData>()
+    let resolveMe: ((value: { status: number; json: () => Promise<unknown> }) => void) | undefined
+    const fetchMock = mockFetch()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveMe = resolve
+        }),
+      )
+      .mockResolvedValueOnce({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const disconnect = vi.fn<() => Promise<void>>().mockResolvedValue()
+    const activeWallet = { ...pera, isActive: true, disconnect }
+    useWalletMock.mockReturnValue({ wallets: [pera], activeAddress: null, signData })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const user = userEvent.setup()
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Pera Wallet'))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+    useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS', signData })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    await user.click(screen.getByText('Logout'))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/logout', { method: 'POST', credentials: 'include' })
+    })
+    required(resolveMe, 'session check was not requested')({ status: 401, json: () => Promise.resolve({}) })
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+
+    expect(signData).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toStrictEqual(['http://backend/me', 'http://backend/auth/logout'])
+  })
+
+  it('logs disconnect failures on logout and posts logout again on the next switch', async () => {
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const failure = new Error('disconnect failed')
+    const disconnect = vi.fn<() => Promise<void>>().mockRejectedValue(failure)
+    const activeWallet = { ...pera, isActive: true, disconnect }
+    useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS-A' })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+
+    await user.click(screen.getByText('Logout'))
+    await waitFor(() => {
+      expect(logErrorMock).toHaveBeenCalledWith('logout', failure)
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/logout', { method: 'POST', credentials: 'include' })
+    })
+
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-B' })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    await waitFor(() => {
+      const logoutCalls = fetchMock.mock.calls.filter(([url]) => url === 'http://backend/auth/logout')
+      expect(logoutCalls).toHaveLength(2)
+    })
+  })
+
+  it('does not post /auth/logout twice when the wallet disconnects after explicit logout', async () => {
+    const pera = required(wallets[0], 'pera wallet missing from mock')
+    const disconnect = vi.fn<() => Promise<void>>().mockResolvedValue()
+    const activeWallet = { ...pera, isActive: true, disconnect }
+    useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: 'ADDRESS' })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await user.click(screen.getByText('Logout'))
+    await waitFor(() => {
+      expect(disconnect).toHaveBeenCalled()
+    })
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    useWalletMock.mockReturnValue({ wallets: [activeWallet], activeAddress: null })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    const logoutCalls = fetchMock.mock.calls.filter(([url]) => url === 'http://backend/auth/logout')
+    expect(logoutCalls).toHaveLength(1)
+  })
+
+  it('logs out when the active address switches', async () => {
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-A' })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-B' })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/logout', { method: 'POST', credentials: 'include' })
+    })
+  })
+
+  it('logs out when the active address disconnects', async () => {
+    useWalletMock.mockReturnValue({ wallets, activeAddress: 'ADDRESS-B' })
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValue({ status: 200, json: () => Promise.resolve({ ok: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { rerender } = render(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/me', { credentials: 'include' })
+    })
+
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null })
+    rerender(<ConnectWallet openModal onHide={() => {}} onShow={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('http://backend/auth/logout', { method: 'POST', credentials: 'include' })
+    })
   })
 
   it('clears account caches when the active address changes or disconnects', () => {

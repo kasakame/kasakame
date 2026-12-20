@@ -9,24 +9,19 @@ import { getCaipChainIdFromViteEnvironment } from '../../utils/network/getAlgoCl
 import { algorand } from '../algorand'
 import { SESSION_COPY, TRANSACTION_FALLBACK_NOTICE, WALLET_REJECTION_COPY } from '../errors'
 import { logDebug, logError } from '../log'
-import { bytesToBase64, HTTP_OK, HTTP_UNAUTHORIZED, postJson } from './client'
+import { backendFetch, backendUrl, bytesToBase64, HTTP_OK, HTTP_UNAUTHORIZED, postJson, readJson, statusFailure } from './client'
 
 /**
- * Optional wallet sign-in: challenge, ARC-60 signature, transaction-proof fallback, and the cached session token.
+ * Optional wallet sign-in: challenge, ARC-60 signature, transaction-proof fallback, and the HttpOnly cookie session.
  */
 
 function challengeNonce(json: unknown, action: string): string {
-  if (!isRecord(json) || typeof json.nonce !== 'string' || json.nonce === '') {
-    throw new Error(`Could not start the ${action}. Try again.`)
-  }
+  if (!isRecord(json) || typeof json.nonce !== 'string' || json.nonce === '') throw new Error(`Could not start the ${action}. Try again.`)
   return json.nonce
 }
 
-function sessionToken(json: unknown): string {
-  if (!isRecord(json) || typeof json.token !== 'string' || json.token === '') {
-    throw new Error('Sign-in failed. Try again.')
-  }
-  return json.token
+function confirmSignedIn(json: unknown, address: string): void {
+  if (!isRecord(json) || json.address !== address) throw new Error('Sign-in failed. Try again.')
 }
 
 /**
@@ -76,59 +71,70 @@ type WalletSignTransactions = ReturnType<typeof useWallet>['signTransactions']
 export function adaptSignTransaction(signTransactions: WalletSignTransactions): (unsignedTxn: Uint8Array) => Promise<Uint8Array> {
   return async (unsignedTxn) => {
     const [signed] = await signTransactions([unsignedTxn], [0])
-    if (!(signed instanceof Uint8Array) || signed.length === 0) {
-      throw new Error('Sign-in failed. Try again.')
-    }
+    if (!(signed instanceof Uint8Array) || signed.length === 0) throw new Error('Sign-in failed. Try again.')
     return signed
   }
 }
 
-const sessions = new Map<string, string>()
+function abortable<T>(start: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return start()
+  if (signal.aborted) return Promise.reject(new Error('Sign-in cancelled.'))
+  const aborted = new Promise<never>((_resolve, reject) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        reject(new Error('Sign-in cancelled.'))
+      },
+      { once: true },
+    )
+  })
+  return Promise.race([start(), aborted])
+}
+
+interface InFlightSignIn {
+  request: Promise<void>
+  controller: AbortController
+}
+
+let sessionAddress: string | null = null
 let latestAddress: string | null = null
+let logoutInFlight: Promise<void> | null = null
 let globalGeneration = 0
 const addressGenerations = new Map<string, number>()
-const inFlight = new Map<string, Promise<string>>()
-
-const PROOF_KINDS = ['arc60', 'txn'] as const
-type ProofKind = (typeof PROOF_KINDS)[number]
-
-function proofKind(input: SignIn): ProofKind {
-  return input.signTxn === undefined ? 'arc60' : 'txn'
-}
-
-function inFlightKey(address: string, input: SignIn): string {
-  return `${address}:${proofKind(input)}`
-}
+const inFlight = new Map<string, InFlightSignIn>()
+const sessionChecks = new Map<string, Promise<boolean>>()
 
 function clearInFlight(address?: string): void {
-  if (address === undefined) {
-    inFlight.clear()
-    return
+  for (const [key, entry] of inFlight) {
+    if (address !== undefined && !key.startsWith(`${address}:`)) continue
+    entry.controller.abort()
+    inFlight.delete(key)
   }
-  for (const kind of PROOF_KINDS) inFlight.delete(`${address}:${kind}`)
 }
 
 /**
- * Clear the cached session, the last requested address, and any in-flight sign-ins (wallet disconnect; tests).
+ * Clear the cached session address and any in-flight sign-ins or session checks (wallet disconnect; tests).
  *
- * @param address When set, clear only that address's session and in-flight sign-ins.
+ * @param address When set, clear only that address's session and in-flight requests.
  */
 export function clearSession(address?: string): void {
   if (address === undefined) {
-    sessions.clear()
+    sessionAddress = null
     latestAddress = null
     globalGeneration += 1
     addressGenerations.clear()
     clearInFlight()
+    sessionChecks.clear()
     return
   }
-  sessions.delete(address)
+  if (sessionAddress === address) sessionAddress = null
   addressGenerations.set(address, (addressGenerations.get(address) ?? 0) + 1)
   clearInFlight(address)
+  for (const key of sessionChecks.keys()) if (key.endsWith(`\n${address}`)) sessionChecks.delete(key)
 }
 
 /**
- * Clear the cached session for the request's address and fail when the backend rejects the token.
+ * Clear the cached session for the request's address and fail when the backend rejects the cookie session.
  *
  * @param response Backend response.
  * @param address Address the request was made for.
@@ -139,36 +145,81 @@ export function requireSession(response: Response, address: string): void {
   throw new Error(SESSION_COPY.expired)
 }
 
-const JWT_PAYLOAD_PART = 1
-const BASE64_QUANTUM = 4
-const MILLIS_PER_SECOND = 1000
+function checkIsCurrent(address: string, global: number, addressGeneration: number): boolean {
+  return (
+    global === globalGeneration &&
+    addressGeneration === (addressGenerations.get(address) ?? 0) &&
+    (latestAddress === null || latestAddress === address)
+  )
+}
 
-/**
- * Whether a cached JWT is past its expiry; opaque tokens are left for the backend to reject.
- *
- * @param token Session token.
- * @returns True when the token carries an `exp` in the past.
- */
-function sessionExpired(token: string): boolean {
-  const payload = token.split('.')[JWT_PAYLOAD_PART]
-  if (payload === undefined) return false
+interface SessionProbe {
+  address: string | null
+  definitive: boolean
+}
+
+const NO_SESSION: SessionProbe = { address: null, definitive: false }
+
+async function readSessionAddress(baseUrl: string): Promise<SessionProbe> {
   try {
-    // eslint-disable-next-line unicorn/prefer-string-replace-all -- the frontend TS lib predates replaceAll.
-    const base64 = payload.replace(/-/gu, '+').replace(/_/gu, '/')
-    const padded = base64.padEnd(Math.ceil(base64.length / BASE64_QUANTUM) * BASE64_QUANTUM, '=')
-    const claims: unknown = JSON.parse(atob(padded))
-    return isRecord(claims) && typeof claims.exp === 'number' && claims.exp * MILLIS_PER_SECOND <= Date.now()
-  } catch {
-    return false
+    const response = await backendFetch(`${baseUrl}/me`)
+    if (response.status === HTTP_UNAUTHORIZED) return { address: null, definitive: true }
+    if (response.status !== HTTP_OK) {
+      logDebug('auth-session', statusFailure(response.status))
+      return NO_SESSION
+    }
+    const json = await readJson(response, 'auth-session')
+    if (isRecord(json) && typeof json.address === 'string' && json.address !== '') return { address: json.address, definitive: true }
+    return NO_SESSION
+  } catch (error) {
+    logDebug('auth-session', error)
+    return NO_SESSION
   }
 }
 
 /**
- * Rethrow a wallet rejection as user copy; every other failure keeps its own error.
+ * Check whether the backend cookie already holds a session for an address (`GET /me`).
+ *
+ * @param baseUrl Backend base URL.
+ * @param address Connected wallet address.
+ * @returns Resolves to true when the backend confirms a live session for that address.
+ */
+export async function checkSession(baseUrl: string, address: string): Promise<boolean> {
+  if (baseUrl === '' || address === '') return false
+  if (logoutInFlight !== null) await logoutInFlight
+  const key = `${baseUrl}\n${address}`
+  const pending = sessionChecks.get(key)
+  if (pending !== undefined) return pending
+  const global = globalGeneration
+  const addressGeneration = addressGenerations.get(address) ?? 0
+  const priorSession = sessionAddress
+  const request = readSessionAddress(baseUrl)
+    .then(async (probe) => {
+      if (!checkIsCurrent(address, global, addressGeneration)) return false
+      if (probe.address === address) {
+        sessionAddress = address
+        return true
+      }
+      if (probe.address !== null) {
+        sessionAddress = null
+        await sendLogout(baseUrl)
+      } else if (probe.definitive && priorSession === address) sessionAddress = null
+      return false
+    })
+    .finally(() => {
+      if (sessionChecks.get(key) === request) sessionChecks.delete(key)
+    })
+  sessionChecks.set(key, request)
+  return request
+}
+
+/**
+ * Log a sign-in failure and rethrow wallet rejections as user copy; every other failure keeps its own error.
  *
  * @param error Failure from a sign-in attempt.
  */
-function rethrowWalletRejection(error: unknown): never {
+function failSignIn(error: unknown): never {
+  logDebug('auth-sign-in', error)
   const classified = classifyError(error)
   if (classified.code !== WALLET_CODES.rejected) throw error
   logError('wallet-sign', error)
@@ -176,7 +227,7 @@ function rethrowWalletRejection(error: unknown): never {
 }
 
 /**
- * Sign in with the wallet: challenge, ARC-60 signature over the SIWA request, verify.
+ * Sign in with the wallet: challenge, ARC-60 signature over the SIWA request, verify the backend cookie.
  *
  * @param input Sign-in inputs.
  * @param input.baseUrl Backend base URL.
@@ -185,10 +236,11 @@ function rethrowWalletRejection(error: unknown): never {
  * @param input.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
  * @param input.statement SIWA statement shown in the wallet.
  * @param input.action Action noun for user-facing messages.
- * @returns The session JWT.
+ * @param signal Optional abort signal.
+ * @returns Resolves when the session cookie is set.
  */
-export async function signIn({ baseUrl, address, chainId, sign, statement, action }: SignIn): Promise<string> {
-  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge')
+export async function signIn({ baseUrl, address, chainId, sign, statement, action }: SignIn, signal?: AbortSignal): Promise<void> {
+  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge', signal)
   if (challenge.status !== HTTP_OK) {
     throw new Error(`Could not start the ${action}. Is the backend reachable?`, { cause: challenge.error })
   }
@@ -208,7 +260,7 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
   })
   /* v8 ignore next - canonify of the plain sign-in object always returns a string. */
   if (data === undefined) throw new Error('Could not build the sign-in request.')
-  const { signature, authenticatorData } = await sign(bytesToBase64(utf8Bytes(data)))
+  const { signature, authenticatorData } = await abortable(() => sign(bytesToBase64(utf8Bytes(data))), signal)
   const verified = await postJson(
     `${baseUrl}/auth/verify`,
     {
@@ -218,49 +270,44 @@ export async function signIn({ baseUrl, address, chainId, sign, statement, actio
       signature: bytesToBase64(signature),
     },
     'auth-verify',
+    signal,
   )
   if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.', { cause: verified.error })
-  return sessionToken(verified.json)
+  confirmSignedIn(verified.json, address)
 }
 
 /**
- * Cached session token: sign in on first use per address (one popup, keyed by address so switching wallets never reuses a token), ARC-60 first then the transaction proof fallback.
+ * Ensure the backend cookie holds a session for the address: reuse a known session, await an in-flight check, or sign in once per address and proof path.
  *
  * @param input Sign-in inputs.
- * @returns The session JWT.
+ * @returns Resolves when the session cookie is active.
  */
-export async function ensureSession(input: SignIn): Promise<string> {
+export async function ensureSession(input: SignIn): Promise<void> {
+  if (logoutInFlight !== null) await logoutInFlight
   latestAddress = input.address
-  const cached = sessions.get(input.address)
-  if (cached !== undefined && !sessionExpired(cached)) return cached
-  sessions.delete(input.address)
-
-  const key = inFlightKey(input.address, input)
-  const pending = inFlight.get(key)
-  if (pending !== undefined) return pending
-
   const global = globalGeneration
+  if (sessionAddress === input.address) return
+  const check = sessionChecks.get(`${input.baseUrl}\n${input.address}`)
+  if (check !== undefined && (await check)) return
+  if (logoutInFlight !== null) await logoutInFlight
+  if (globalGeneration !== global || latestAddress !== input.address) return
+  if (sessionAddress === input.address) return
+
+  const key = `${input.address}:${input.signTxn === undefined ? 'arc60' : 'txn'}`
+  const pending = inFlight.get(key)
+  if (pending !== undefined) return pending.request
   const addressGeneration = addressGenerations.get(input.address) ?? 0
-  const request = signInWithFallback(input)
-    .then((token) => {
-      // Only the active address with its current generation may cache; late or cleared sign-ins must not overwrite it.
-      if (
-        global === globalGeneration &&
-        addressGeneration === (addressGenerations.get(input.address) ?? 0) &&
-        latestAddress === input.address
-      ) {
-        sessions.set(input.address, token)
-      }
-      return token
+  const controller = new AbortController()
+  const request = signInWithFallback(input, controller.signal)
+    .then(() => {
+      // Only the active address with its current generation may become the known session.
+      if (checkIsCurrent(input.address, global, addressGeneration)) sessionAddress = input.address
     })
-    .catch((error: unknown) => {
-      logDebug('auth-sign-in', error)
-      rethrowWalletRejection(error)
-    })
+    .catch(failSignIn)
     .finally(() => {
-      if (inFlight.get(key) === request) inFlight.delete(key)
+      if (inFlight.get(key)?.request === request) inFlight.delete(key)
     })
-  inFlight.set(key, request)
+  inFlight.set(key, { request, controller })
   return request
 }
 
@@ -273,19 +320,14 @@ const CAPABILITY_PATTERN = new RegExp(
   'iu',
 )
 
-async function signInWithFallback(input: SignIn): Promise<string> {
+async function signInWithFallback(input: SignIn, signal: AbortSignal): Promise<void> {
   try {
-    return await signIn(input)
+    await signIn(input, signal)
   } catch (error) {
     if (input.signTxn === undefined || !isCapabilityError(error)) throw error
     input.onFallback?.(TRANSACTION_FALLBACK_NOTICE)
-    return await signInWithTransaction({
-      baseUrl: input.baseUrl,
-      address: input.address,
-      signTxn: input.signTxn,
-      action: input.action,
-      getParams: input.getParams,
-    })
+    const { baseUrl, address, signTxn, action, getParams } = input
+    await signInWithTransaction({ baseUrl, address, signTxn, action, getParams }, signal)
   }
 }
 
@@ -300,10 +342,7 @@ function isCapabilityError(error: unknown): boolean {
  * @returns The bytes.
  */
 function utf8Bytes(text: string): Uint8Array {
-  const encoded = new TextEncoder().encode(text)
-  const bytes = new Uint8Array(encoded.length)
-  bytes.set(encoded)
-  return bytes
+  return Uint8Array.from(new TextEncoder().encode(text))
 }
 
 /** Inputs for a transaction-signature sign-in (see `signInWithTransaction`). */
@@ -325,10 +364,12 @@ export interface TxnSignIn {
  * @param input.signTxn Transaction signer (receives the unsigned payment bytes), returning signed bytes.
  * @param input.action Action noun for user-facing messages.
  * @param input.getParams Suggested-params source (live algod values by default; injectable for tests).
- * @returns The session JWT.
+ * @param signal Optional abort signal.
+ * @returns Resolves when the session cookie is set.
  */
-export async function signInWithTransaction({ baseUrl, address, signTxn, action, getParams }: TxnSignIn): Promise<string> {
-  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge')
+export async function signInWithTransaction(input: TxnSignIn, signal?: AbortSignal): Promise<void> {
+  const { baseUrl, address, signTxn, action, getParams } = input
+  const challenge = await postJson(`${baseUrl}/auth/challenge`, { address }, 'auth-challenge', signal)
   if (challenge.status !== HTTP_OK) {
     throw new Error(`Could not start the ${action}. Is the backend reachable?`, { cause: challenge.error })
   }
@@ -343,7 +384,7 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
     // Zero fee keeps the signed login payment unbroadcastable; the backend rejects broadcastable parameters.
     suggestedParams: { ...params, fee: BigInt(0), flatFee: true },
   })
-  const signed = await signTxn(algosdk.encodeUnsignedTransaction(unsigned))
+  const signed = await abortable(() => signTxn(algosdk.encodeUnsignedTransaction(unsigned)), signal)
   const verified = await postJson(
     `${baseUrl}/auth/verify-txn`,
     {
@@ -351,7 +392,35 @@ export async function signInWithTransaction({ baseUrl, address, signTxn, action,
       signedTxn: bytesToBase64(signed),
     },
     'auth-verify-txn',
+    signal,
   )
   if (verified.status !== HTTP_OK) throw new Error('Sign-in failed. Try again.', { cause: verified.error })
-  return sessionToken(verified.json)
+  confirmSignedIn(verified.json, address)
+}
+
+async function sendLogout(baseUrl: string): Promise<void> {
+  try {
+    const response = await backendFetch(`${baseUrl}/auth/logout`, { method: 'POST' })
+    if (response.status !== HTTP_OK) logDebug('auth-logout', statusFailure(response.status))
+  } catch (error) {
+    logDebug('auth-logout', error)
+  }
+}
+
+/**
+ * Clear the local session and revoke the backend cookie session with `POST /auth/logout`, best effort.
+ *
+ * @param baseUrl Backend base URL; defaults to the configured URL.
+ * @returns Resolves after the logout request settles.
+ */
+export function logout(baseUrl = backendUrl()): Promise<void> {
+  const pending = [...inFlight.values()].map((entry) => entry.request.catch(() => undefined))
+  clearSession()
+  if (logoutInFlight !== null) return logoutInFlight
+  if (baseUrl === '') return Promise.resolve()
+  logoutInFlight = Promise.all(pending).then(async () => {
+    await sendLogout(baseUrl)
+    logoutInFlight = null
+  })
+  return logoutInFlight
 }

@@ -1,7 +1,7 @@
 import { isRecord } from '../../utils/isRecord'
 import type { SignTxn } from './auth'
 import { ensureSession, requireSession } from './auth'
-import { HTTP_OK, readJson, statusFailure, withFailureLog } from './client'
+import { backendFetch, HTTP_OK, readJson, statusFailure, withFailureLog } from './client'
 
 /**
  * Optional backend pinning: cover images and campaign metadata blobs, authenticated with the cached session.
@@ -47,7 +47,7 @@ export function uploadCover(upload: CoverUpload): Promise<string> {
 async function requestCoverUpload({ baseUrl, address, chainId, sign, signTxn, onFallback, file }: CoverUpload): Promise<string> {
   if (baseUrl === '') throw new Error('Image upload needs the backend configured (VITE_BACKEND_URL).')
 
-  const token = await ensureSession({
+  await ensureSession({
     baseUrl,
     address,
     chainId,
@@ -60,9 +60,9 @@ async function requestCoverUpload({ baseUrl, address, chainId, sign, signTxn, on
 
   let upload: Response
   try {
-    upload = await fetch(`${baseUrl}/uploads?filename=${encodeURIComponent(file.name)}`, {
+    upload = await backendFetch(`${baseUrl}/uploads?filename=${encodeURIComponent(file.name)}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': file.type },
+      headers: { 'content-type': file.type },
       body: file,
     })
   } catch (error) {
@@ -125,7 +125,7 @@ async function requestMetadataUpload({
 }: MetadataUpload): Promise<string> {
   if (baseUrl === '') throw new Error('Metadata upload needs the backend configured (VITE_BACKEND_URL).')
 
-  const token = await ensureSession({
+  await ensureSession({
     baseUrl,
     address,
     chainId,
@@ -141,9 +141,9 @@ async function requestMetadataUpload({
   if (category !== '') metadata.category = category
   let upload: Response
   try {
-    upload = await fetch(`${baseUrl}/uploads/metadata`, {
+    upload = await backendFetch(`${baseUrl}/uploads/metadata`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(metadata),
     })
   } catch (error) {

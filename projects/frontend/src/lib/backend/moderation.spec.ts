@@ -30,6 +30,7 @@ describe('fetchBlockedCreators', () => {
 
     expect(await fetchBlockedCreators()).toStrictEqual(new Set(['A', 'B']))
     expect(fetchMock).toHaveBeenCalledWith('http://backend/moderation/blocked-addresses', expect.anything())
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include' })
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
   })
 

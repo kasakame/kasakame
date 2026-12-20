@@ -70,7 +70,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
@@ -91,7 +91,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
     )
     render(<Profile onBack={() => {}} />)
@@ -107,14 +107,14 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'a' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'a' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
           json: () => Promise.resolve({ display_name: 'Wallet A', bio: 'A bio', avatar_cid: 'QmA', email: 'a@example.com' }),
         })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'b' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'b' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS_B' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
     )
     const { rerender } = render(<Profile onBack={() => {}} />)
@@ -135,7 +135,7 @@ describe('Profile', () => {
     const fetchMock = mockFetch()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -159,7 +159,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ bio: 'Collector' }) }),
     )
     render(<Profile onBack={() => {}} />)
@@ -173,7 +173,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
         .mockResolvedValueOnce({
           ok: true,
@@ -199,7 +199,7 @@ describe('Profile', () => {
   it('saves only the fields the user changed', async () => {
     const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -230,7 +230,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
     )
     const user = userEvent.setup()
@@ -249,7 +249,7 @@ describe('Profile', () => {
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
         .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
         .mockResolvedValueOnce({ ok: false, status: 400, json: () => Promise.resolve({}) }),
     )
@@ -277,7 +277,7 @@ describe('Profile', () => {
     let resolveProfile: ((value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void) | undefined
     const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
       .mockReturnValueOnce(
         new Promise<FetchResult>((resolve) => {
           resolveProfile = resolve
@@ -303,7 +303,7 @@ describe('Profile', () => {
     let rejectProfile: ((reason: unknown) => void) | undefined
     const fetchMock = mockFetch()
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ token: 'session' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
       .mockReturnValueOnce(
         new Promise<FetchResult>((_resolve, reject) => {
           rejectProfile = reject

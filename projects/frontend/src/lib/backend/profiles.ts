@@ -4,7 +4,7 @@ import { WALLET_DISMISSAL_COPY, WALLET_REJECTION_COPY } from '../errors'
 import { profileCache, settingsCache } from './accountCache'
 import type { SignTxn } from './auth'
 import { ensureSession, requireSession } from './auth'
-import { backendUrl, readJson, statusFailure, withFailureLog } from './client'
+import { backendFetch, backendUrl, readJson, statusFailure, withFailureLog } from './client'
 
 const HTTP_OK = 200
 const HTTP_NOT_FOUND = 404
@@ -108,9 +108,8 @@ async function requestMyProfile({ address, chainId, sign, signTxn, onFallback }:
   if (base === '' || address === '') return null
   const cached = profileCache.get(address)
   if (cached !== undefined) return cached
-  let token: string
   try {
-    token = await ensureSession({
+    await ensureSession({
       baseUrl: base,
       address,
       chainId,
@@ -125,7 +124,7 @@ async function requestMyProfile({ address, chainId, sign, signTxn, onFallback }:
   }
   let response: Response
   try {
-    response = await fetch(`${base}/profiles/me`, { headers: { authorization: `Bearer ${token}` } })
+    response = await backendFetch(`${base}/profiles/me`)
   } catch (error) {
     throw new Error('Could not load the profile. Check your connection and try again.', { cause: error })
   }
@@ -168,9 +167,8 @@ async function requestSettings({ address, chainId, sign, signTxn, onFallback }: 
   if (base === '' || address === '') return null
   const cached = settingsCache.get(address)
   if (cached !== undefined) return cached
-  let token: string
   try {
-    token = await ensureSession({
+    await ensureSession({
       baseUrl: base,
       address,
       chainId,
@@ -185,7 +183,7 @@ async function requestSettings({ address, chainId, sign, signTxn, onFallback }: 
   }
   let response: Response
   try {
-    response = await fetch(`${base}/settings`, { headers: { authorization: `Bearer ${token}` } })
+    response = await backendFetch(`${base}/settings`)
   } catch (error) {
     throw new Error('Could not load settings. Check your connection and try again.', { cause: error })
   }
@@ -242,9 +240,8 @@ async function requestSaveProfile({
 
   const base = backendUrl()
   if (base === '') throw new Error('Profiles need the backend configured (VITE_BACKEND_URL).')
-  let token: string
   try {
-    token = await ensureSession({
+    await ensureSession({
       baseUrl: base,
       address,
       chainId,
@@ -260,9 +257,9 @@ async function requestSaveProfile({
 
   let response: Response
   try {
-    response = await fetch(`${base}/profiles`, {
+    response = await backendFetch(`${base}/profiles`, {
       method: 'PUT',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
   } catch (error) {
@@ -319,9 +316,8 @@ async function requestSaveSettings({
 
   const base = backendUrl()
   if (base === '') throw new Error('Settings need the backend configured (VITE_BACKEND_URL).')
-  let token: string
   try {
-    token = await ensureSession({
+    await ensureSession({
       baseUrl: base,
       address,
       chainId,
@@ -337,9 +333,9 @@ async function requestSaveSettings({
 
   let response: Response
   try {
-    response = await fetch(`${base}/settings`, {
+    response = await backendFetch(`${base}/settings`, {
       method: 'PUT',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
   } catch (error) {
