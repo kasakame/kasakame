@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { coverBytes, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from './abuse.ts'
@@ -56,6 +57,65 @@ describe('POST /uploads', () => {
     expect(rows).toStrictEqual([{ address, cid: 'QmTestCid', kind: 'image', bytes: String(file.size), has_created_at: true }])
   })
 
+  it('pins an avatar upload as a 256px square WebP', async () => {
+    const files: File[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: unknown, init: { body?: unknown }) => {
+        assert(init.body instanceof FormData)
+        const file = init.body.get('file')
+        assert(file instanceof File)
+        files.push(file)
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmAvatarCid' }) })
+      }),
+    )
+    const app = testApp()
+    const { address, sk } = keypair()
+    const wide = await sharp({ create: { width: 300, height: 100, channels: 3, background: '#00f' } })
+      .png()
+      .toBuffer()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads?kind=avatar&filename=me.png',
+      headers: { cookie: await sessionCookie(app, address, sk), 'content-type': 'image/png' },
+      payload: wide,
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toStrictEqual({ cid: 'QmAvatarCid' })
+    const [file] = files
+    assert(file)
+    expect(file.name).toBe('me.webp')
+    expect(file.type).toBe('image/webp')
+    const metadata = await sharp(Buffer.from(await file.arrayBuffer())).metadata()
+    expect(metadata.format).toBe('webp')
+    expect(metadata.width).toBe(256)
+    expect(metadata.height).toBe(256)
+    expect(metadata.exif).toBeUndefined()
+    const { rows } = await testPool().query<{ kind: string; bytes: string }>(
+      'SELECT kind, bytes::text AS bytes FROM uploaded_cids WHERE address = $1',
+      [address],
+    )
+    expect(rows).toStrictEqual([{ kind: 'image', bytes: String(file.size) }])
+  })
+
+  it('accepts explicit cover kind and rejects unknown kinds before pinning', async () => {
+    const fetchMock = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmCoverCid' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const app = testApp()
+    const headers = { cookie: await sessionCookie(app), 'content-type': 'image/png' }
+
+    const cover = await app.inject({ method: 'POST', url: '/uploads?kind=cover', headers, payload: PNG_BYTES })
+    const unknown = await app.inject({ method: 'POST', url: '/uploads?kind=banner', headers, payload: PNG_BYTES })
+
+    expect(cover.statusCode).toBe(200)
+    expect(unknown.statusCode).toBe(400)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('pins under the given filename, sanitized', async () => {
     const names: string[] = []
     vi.stubGlobal(
@@ -103,6 +163,12 @@ describe('POST /uploads', () => {
       headers: { cookie: freshCookie, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
+    const avatar = await app.inject({
+      method: 'POST',
+      url: '/uploads?kind=avatar',
+      headers: { cookie: freshCookie, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
     const metadata = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
@@ -111,6 +177,7 @@ describe('POST /uploads', () => {
     })
 
     expect(image.statusCode).toBe(403)
+    expect(avatar.statusCode).toBe(403)
     expect(metadata.statusCode).toBe(403)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -139,20 +206,23 @@ describe('POST /uploads', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('rejects an SVG cover before pinning', async () => {
+  it.each([
+    ['/uploads', 'Covers must be PNG, JPEG, WebP, or GIF. SVG is not supported.'],
+    ['/uploads?kind=avatar', 'Avatars must be PNG, JPEG, WebP, or GIF. SVG is not supported.'],
+  ])('rejects an SVG before pinning for %s', async (url, error) => {
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
     const app = testApp()
 
     const response = await app.inject({
       method: 'POST',
-      url: '/uploads',
+      url,
       headers: { cookie: await sessionCookie(app), 'content-type': 'image/svg+xml' },
       payload: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
     })
 
     expect(response.statusCode).toBe(400)
-    expect(response.json()).toStrictEqual({ error: 'Covers must be PNG, JPEG, WebP, or GIF. SVG is not supported.' })
+    expect(response.json()).toStrictEqual({ error })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

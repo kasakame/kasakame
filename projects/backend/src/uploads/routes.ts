@@ -8,7 +8,7 @@ import type { MetadataInput } from '../schemas.ts'
 import { CidResponseSchema, MetadataBodySchema, UploadImageQuerySchema } from '../schemas.ts'
 import type { UploadKind } from './abuse.ts'
 import { isAddressBlocked, recordUpload } from './abuse.ts'
-import { coverFilename, processCover } from './cover.ts'
+import { imageFilename, processImage } from './cover.ts'
 import { pinImage, pinJson, safeFilename, unpinCid } from './pinata.ts'
 import { remainingUploadBytes, reserveUpload } from './quota.ts'
 
@@ -101,17 +101,18 @@ function registerUploadRoutes(app: BackendApp): void {
       if ((await remainingUploadBytes(address, pool)) < request.body.byteLength) {
         throw new RateLimitError(DAILY_LIMIT_MESSAGE)
       }
-      const cover = await processCover(request.body)
-      if (!cover.ok) throw new ValidationError(cover.message)
-      await reserveOrReject(request, cover.image.bytes.length)
+      const preset = request.query.kind ?? 'cover'
+      const processed = await processImage(request.body, preset)
+      if (!processed.ok) throw new ValidationError(processed.message)
+      await reserveOrReject(request, processed.image.bytes.length)
       const cid = await pinImage(
-        cover.image.bytes,
-        cover.image.contentType,
-        coverFilename(safeFilename(request.query.filename)),
+        processed.image.bytes,
+        processed.image.contentType,
+        imageFilename(safeFilename(request.query.filename), preset),
         address,
         config.pinataJwt,
       )
-      await recordPinned(request, address, cid, 'image', cover.image.bytes.length)
+      await recordPinned(request, address, cid, 'image', processed.image.bytes.length)
       return { cid }
     },
   )

@@ -141,7 +141,13 @@ const MetadataBodySchema = Type.Object(
 )
 
 const CidResponseSchema = Type.Object({ cid: Type.String() }, { additionalProperties: false })
-const UploadImageQuerySchema = Type.Object({ filename: Type.Optional(Type.String()) }, { additionalProperties: false })
+const UploadImageQuerySchema = Type.Object(
+  {
+    filename: Type.Optional(Type.String()),
+    kind: Type.Optional(Type.Union([Type.Literal('cover'), Type.Literal('avatar')])),
+  },
+  { additionalProperties: false },
+)
 const ErrorResponseSchema = Type.Object({ error: Type.String() }, { additionalProperties: false })
 const HealthOkSchema = Type.Object({ status: Type.Literal('ok') }, { additionalProperties: false })
 const HealthUnavailableSchema = Type.Object({ status: Type.Literal('unavailable') }, { additionalProperties: false })

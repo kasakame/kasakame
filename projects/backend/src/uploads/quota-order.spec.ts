@@ -3,8 +3,8 @@ import { keypair, resetUploadState, sessionCookie, testApp, testPool } from '../
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 vi.mock('./cover.ts', () => ({
-  coverFilename: (name: string) => name,
-  processCover: vi
+  imageFilename: (name: string) => name,
+  processImage: vi
     .fn<() => Promise<{ ok: true; image: { bytes: Uint8Array; contentType: 'image/webp' } }>>()
     .mockResolvedValue({ ok: true, image: { bytes: new Uint8Array(1_000), contentType: 'image/webp' } }),
 }))
