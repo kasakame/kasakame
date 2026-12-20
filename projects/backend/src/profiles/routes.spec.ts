@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
-import { CID_V0, keypair, testApp, testPool, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 
 const AVATAR = CID_V0
 const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
@@ -41,12 +41,12 @@ describe('profiles', () => {
   it('creates and reads a profile', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
 
     const put = await app.inject({
       method: 'PUT',
       url: '/profiles',
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { cookie: auth },
       payload: { display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR, email: 'kyogre@example.com' },
     })
     expect(put.statusCode).toBe(200)
@@ -57,7 +57,7 @@ describe('profiles', () => {
     expect(get.json()).toStrictEqual({ address, display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: AVATAR })
     expect(get.json()).not.toHaveProperty('email')
 
-    const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { authorization: `Bearer ${auth}` } })
+    const own = await app.inject({ method: 'GET', url: '/profiles/me', headers: { cookie: auth } })
     expect(own.statusCode).toBe(200)
     expect(own.json()).toMatchObject({ address, email: 'kyogre@example.com' })
   })
@@ -65,7 +65,7 @@ describe('profiles', () => {
   it('partially updates and clears fields', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Old', bio: 'Old bio' } })
     const updated = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'New', bio: null } })
@@ -77,7 +77,7 @@ describe('profiles', () => {
   it('normalizes empty profile fields to null', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     await app.inject({
       method: 'PUT',
@@ -106,7 +106,7 @@ describe('profiles', () => {
   it('keeps standard multiline text in bio', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
     const bio = 'First line\nSecond line\r\nThird line'
 
     const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { bio } })
@@ -118,7 +118,7 @@ describe('profiles', () => {
   it('rejects NUL and control characters in every profile text field', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     for (const [field, payload] of [
       ['display_name', { display_name: 'Bad\u0000Name' }],
@@ -138,7 +138,7 @@ describe('profiles', () => {
   it('rejects empty and malformed profiles', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     const empty = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })
     const badType = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 7 } })
@@ -195,7 +195,7 @@ describe('profiles', () => {
   it('caps profile and settings JSON bodies', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     const profile = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { bio: 'x'.repeat(8_300) } })
     const settings = await app.inject({
@@ -214,7 +214,7 @@ describe('profiles', () => {
   it('returns 500 when the profile write fails', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
     const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
 
     const response = await app.inject({ method: 'PUT', url: '/profiles', headers, payload: { display_name: 'Kyogre' } })
@@ -243,7 +243,7 @@ describe('profiles', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/profiles/me',
-      headers: { authorization: `Bearer ${await token(app, address, sk)}` },
+      headers: { cookie: await sessionCookie(app, address, sk) },
     })
 
     expect(response.statusCode).toBe(404)
@@ -265,7 +265,7 @@ describe('settings', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/settings',
-      headers: { authorization: `Bearer ${await token(app, address, sk)}` },
+      headers: { cookie: await sessionCookie(app, address, sk) },
     })
 
     expect(response.statusCode).toBe(200)
@@ -277,7 +277,7 @@ describe('settings', () => {
     try {
       const app = testApp()
       const { address, sk } = keypair()
-      const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+      const headers = { cookie: await sessionCookie(app, address, sk) }
 
       for (const request of [
         { method: 'GET' as const, url: '/profiles/me' },
@@ -292,7 +292,7 @@ describe('settings', () => {
       }
 
       const second = keypair()
-      const secondHeaders = { authorization: `Bearer ${await token(app, second.address, second.sk)}` }
+      const secondHeaders = { cookie: await sessionCookie(app, second.address, second.sk) }
       expect((await app.inject({ method: 'GET', url: '/settings', headers: secondHeaders })).statusCode).toBe(200)
 
       const publicRead = await app.inject({ method: 'GET', url: `/profiles?address=${VALID_ADDRESS}` })
@@ -307,7 +307,7 @@ describe('settings', () => {
 
   it('rate-limits unauthenticated profile writes by IP', async () => {
     const app = testApp()
-    const headers = { authorization: 'Bearer bogus' }
+    const headers = { cookie: 'session=bogus' }
 
     for (let index = 0; index < 60; index++) {
       expect((await app.inject({ method: 'PUT', url: '/profiles', headers, payload: {} })).statusCode).toBe(401)
@@ -340,7 +340,7 @@ describe('settings', () => {
   it('saves and reads settings', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     const put = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { notify_funded: false, theme: 'dark' } })
     expect(put.statusCode).toBe(200)
@@ -353,7 +353,7 @@ describe('settings', () => {
   it('saves notify_failed and every theme', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     for (const theme of ['light', 'dark', 'system'] as const) {
       const put = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { notify_failed: false, theme } })
@@ -365,7 +365,7 @@ describe('settings', () => {
   it('rejects empty and malformed settings', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     const empty = await app.inject({ method: 'PUT', url: '/settings', headers, payload: {} })
     const badBool = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { notify_funded: 'yes' } })
@@ -393,7 +393,7 @@ describe('settings', () => {
   it('returns 500 when the settings write fails', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
     const failure = vi.spyOn(testPool(), 'query').mockRejectedValueOnce(new Error('relation missing'))
 
     const response = await app.inject({ method: 'PUT', url: '/settings', headers, payload: { theme: 'dark' } })

@@ -70,8 +70,8 @@ const VerifyBodySchema = Type.Object(
 )
 
 const VerifyTxnBodySchema = Type.Object({ address: AlgorandAddressSchema, signedTxn: Type.String() }, { additionalProperties: false })
-const TokenResponseSchema = Type.Object({ token: Type.String() }, { additionalProperties: false })
-const MeResponseSchema = Type.Object({ address: Type.String() }, { additionalProperties: false })
+const AddressResponseSchema = Type.Object({ address: Type.String() }, { additionalProperties: false })
+const LogoutResponseSchema = Type.Object({ ok: Type.Literal(true) }, { additionalProperties: false })
 
 const ProfileQuerySchema = Type.Object({ address: AlgorandAddressSchema }, { additionalProperties: false })
 
@@ -137,6 +137,7 @@ type SettingsInput = Static<typeof SettingsBodySchema>
 type MetadataInput = Static<typeof MetadataBodySchema>
 
 export {
+  AddressResponseSchema,
   addSchemaFormats,
   BlockedAddressesResponseSchema,
   ChallengeBodySchema,
@@ -145,7 +146,7 @@ export {
   ErrorResponseSchema,
   HealthOkSchema,
   HealthUnavailableSchema,
-  MeResponseSchema,
+  LogoutResponseSchema,
   MetadataBodySchema,
   PrivateProfileResponseSchema,
   ProfileBodySchema,
@@ -153,7 +154,6 @@ export {
   PublicProfileResponseSchema,
   SettingsBodySchema,
   SettingsResponseSchema,
-  TokenResponseSchema,
   UploadImageQuerySchema,
   VerifyBodySchema,
   VerifyTxnBodySchema,

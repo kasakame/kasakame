@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
-import { CID_V0, keypair, resetUploadState, testApp, testPool, token } from '../test-fixtures.ts'
+import { CID_V0, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 import { DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const COVER = `ipfs://${CID_V0}`
@@ -22,12 +22,12 @@ describe('POST /uploads/metadata', () => {
       }),
     )
     const app = testApp()
-    const auth = await token(app)
+    const auth = await sessionCookie(app)
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { cookie: auth },
       payload: { name: 'Kyogre', description: 'A story', image: COVER, category: 'Games' },
     })
 
@@ -57,7 +57,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { name: 'Kyogre', image: COVER },
     })
 
@@ -91,8 +91,8 @@ describe('POST /uploads/metadata', () => {
 
   it('rejects missing names and empty metadata', async () => {
     const app = testApp()
-    const auth = await token(app)
-    const headers = { authorization: `Bearer ${auth}` }
+    const auth = await sessionCookie(app)
+    const headers = { cookie: auth }
 
     const noName = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { image: COVER } })
     const noImage = await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload: { name: 'Kyogre' } })
@@ -114,8 +114,8 @@ describe('POST /uploads/metadata', () => {
 
   it('rejects oversized metadata fields', async () => {
     const app = testApp()
-    const auth = await token(app)
-    const headers = { authorization: `Bearer ${auth}` }
+    const auth = await sessionCookie(app)
+    const headers = { cookie: auth }
 
     const tooLongName = await app.inject({
       method: 'POST',
@@ -157,7 +157,7 @@ describe('POST /uploads/metadata', () => {
 
   it('rejects non-ipfs image values', async () => {
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
     const images = [
       'https://example.com/x.png',
       'http://example.com/x.png',
@@ -175,7 +175,7 @@ describe('POST /uploads/metadata', () => {
 
   it('rejects unsafe ipfs image paths', async () => {
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
     const images = [
       'ipfs://',
       'ipfs://QmCover',
@@ -207,7 +207,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { name: 'Kyogre', image: `  ${COVER}  ` },
     })
 
@@ -227,7 +227,7 @@ describe('POST /uploads/metadata', () => {
       }),
     )
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
 
     const descriptionOnly = await app.inject({
       method: 'POST',
@@ -257,7 +257,7 @@ describe('POST /uploads/metadata', () => {
 
   it('caps metadata JSON request bodies', async () => {
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
 
     const response = await app.inject({
       method: 'POST',
@@ -272,7 +272,7 @@ describe('POST /uploads/metadata', () => {
 
   it('rejects missing and null bodies', async () => {
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
 
     const missing = await app.inject({ method: 'POST', url: '/uploads/metadata', headers })
     const nullBody = await app.inject({
@@ -289,7 +289,7 @@ describe('POST /uploads/metadata', () => {
   it('returns 429 when the address daily budget is spent', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
     await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
@@ -297,7 +297,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { cookie: auth },
       payload: { name: 'Kyogre', image: COVER },
     })
 
@@ -313,7 +313,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { name: 'Kyogre', image: COVER },
     })
 
@@ -328,7 +328,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { name: 'Kyogre', image: COVER },
     })
 
@@ -350,7 +350,7 @@ describe('POST /uploads/metadata', () => {
       })
     vi.stubGlobal('fetch', fetchMock)
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
 
     const malformed = await app.inject({
       method: 'POST',
@@ -376,7 +376,7 @@ describe('POST /uploads/metadata', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { name: 'Kyogre', image: COVER },
     })
 

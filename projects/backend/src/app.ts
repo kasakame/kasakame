@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -11,7 +12,14 @@ import { registerAuthRoutes } from './auth/routes.ts'
 import { closePool } from './db.ts'
 import { PinningError } from './errors.ts'
 import type { BackendApp } from './http.ts'
-import { HTTP_BAD_GATEWAY, HTTP_BAD_REQUEST, HTTP_INTERNAL_SERVER_ERROR, HTTP_SERVICE_UNAVAILABLE } from './http.ts'
+import {
+  HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
+  HTTP_FORBIDDEN,
+  HTTP_INTERNAL_SERVER_ERROR,
+  HTTP_SERVICE_UNAVAILABLE,
+  STATE_CHANGING_METHODS,
+} from './http.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
 import { registerProfileRoutes } from './profiles/routes.ts'
 import { createIpRateLimitHook, ipKey, ROUTE_RATE_MESSAGE, routeRateLimit } from './rate-limit.ts'
@@ -22,8 +30,8 @@ import { registerUploadRoutes } from './uploads/routes.ts'
 const REQUEST_ID_HEADER = 'x-request-id'
 const REQUEST_ID_PATTERN = /^[\w.:-]{1,128}$/u
 const CORS_MAX_AGE_SECONDS = 600
-const CORS_METHODS = ['GET', 'POST', 'PUT', 'OPTIONS']
-const CORS_ALLOWED_HEADERS = ['authorization', 'content-type', 'x-request-id']
+const CORS_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+const CORS_ALLOWED_HEADERS = ['content-type', 'x-request-id']
 const CORS_EXPOSED_HEADERS = ['retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'x-request-id']
 
 declare module 'fastify' {
@@ -61,7 +69,7 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  */
 export function buildApp({ config, pool }: AppOptions): BackendApp {
   const app = Fastify({
-    logger: { level: config.logLevel, redact: ['req.headers.authorization'] },
+    logger: { level: config.logLevel, redact: ['req.headers.cookie'] },
     trustProxy: config.trustProxy,
     genReqId: (request) => requestIdFrom(request.headers),
     ajv: { onCreate: addSchemaFormats, customOptions: { coerceTypes: false } },
@@ -97,6 +105,7 @@ export function buildApp({ config, pool }: AppOptions): BackendApp {
 
   const frontendOrigin = new URL(config.appUri).origin
 
+  app.register(cookie)
   app.register(helmet, {
     contentSecurityPolicy: {
       useDefaults: false,
@@ -110,6 +119,7 @@ export function buildApp({ config, pool }: AppOptions): BackendApp {
   })
   app.register(cors, {
     origin: [frontendOrigin],
+    credentials: true,
     methods: CORS_METHODS,
     allowedHeaders: CORS_ALLOWED_HEADERS,
     exposedHeaders: CORS_EXPOSED_HEADERS,
@@ -130,6 +140,12 @@ export function buildApp({ config, pool }: AppOptions): BackendApp {
 
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {
+    scope.addHook('onRequest', async (request, reply) => {
+      if (!STATE_CHANGING_METHODS.has(request.method)) return
+      if (request.headers.origin !== frontendOrigin) {
+        await reply.code(HTTP_FORBIDDEN).send({ error: 'origin not allowed' })
+      }
+    })
     await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
     registerAuthRoutes(scope)
     registerModerationRoutes(scope)

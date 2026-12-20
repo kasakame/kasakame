@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { arc60Sign, keypair, loginPaymentBlob, siwaData, testApp, testPool, token } from '../test-fixtures.ts'
+import { arc60Sign, keypair, loginPaymentBlob, sessionCookie, siwaData, testApp, testPool } from '../test-fixtures.ts'
 
 describe('auth routes', () => {
   afterEach(() => {
@@ -242,7 +242,7 @@ describe('auth routes', () => {
   it('rate-limits /me per wallet', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const headers = { authorization: `Bearer ${await token(app, address, sk)}` }
+    const headers = { cookie: await sessionCookie(app, address, sk) }
 
     for (let index = 0; index < 30; index++) {
       expect((await app.inject({ method: 'GET', url: '/me', headers })).statusCode).toBe(200)
@@ -253,21 +253,21 @@ describe('auth routes', () => {
     expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
 
     const other = keypair()
-    const otherHeaders = { authorization: `Bearer ${await token(app, other.address, other.sk)}` }
+    const otherHeaders = { cookie: await sessionCookie(app, other.address, other.sk) }
     expect((await app.inject({ method: 'GET', url: '/me', headers: otherHeaders })).statusCode).toBe(200)
   })
 
   it('rate-limits /me per IP across wallets', async () => {
     const app = testApp()
     for (const wallet of [keypair(), keypair()]) {
-      const headers = { authorization: `Bearer ${await token(app, wallet.address, wallet.sk)}` }
+      const headers = { cookie: await sessionCookie(app, wallet.address, wallet.sk) }
       for (let index = 0; index < 30; index++) {
         expect((await app.inject({ method: 'GET', url: '/me', headers })).statusCode).toBe(200)
       }
     }
 
     const third = keypair()
-    const headers = { authorization: `Bearer ${await token(app, third.address, third.sk)}` }
+    const headers = { cookie: await sessionCookie(app, third.address, third.sk) }
     const limited = await app.inject({ method: 'GET', url: '/me', headers })
     expect(limited.statusCode).toBe(429)
     expect(limited.json()).toStrictEqual({ error: 'Too many requests. Wait a minute and try again.' })

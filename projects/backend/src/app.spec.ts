@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
-import { keypair, testApp, testConfig, testPool, token } from './test-fixtures.ts'
+import { keypair, sessionCookie, testApp, testConfig, testPool } from './test-fixtures.ts'
 
 describe('buildApp trustProxy', () => {
   it('uses the forwarded client IP from a trusted proxy', async () => {
@@ -143,9 +143,46 @@ describe('error handling and health', () => {
     })
 
     expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true')
     expect(String(allowed.headers.vary)).toContain('Origin')
     expect(denied.headers['access-control-allow-origin']).toBeUndefined()
     expect(String(denied.headers.vary)).toContain('Origin')
+  })
+
+  it('enforces the configured Origin on state-changing routes', async () => {
+    const app = buildApp({ config: testConfig(), pool: testPool() })
+    const { address } = keypair()
+
+    const missing = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
+    expect(missing.statusCode).toBe(403)
+    expect(missing.json()).toStrictEqual({ error: 'origin not allowed' })
+
+    const evil = await app.inject({
+      method: 'POST',
+      url: '/auth/challenge',
+      headers: { origin: 'https://evil.example' },
+      payload: { address },
+    })
+    expect(evil.statusCode).toBe(403)
+    expect(evil.json()).toStrictEqual({ error: 'origin not allowed' })
+
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/profiles',
+      headers: { origin: 'https://evil.example' },
+      payload: { display_name: 'Ghost' },
+    })
+    expect(put.statusCode).toBe(403)
+
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/auth/challenge',
+      headers: { origin: 'http://localhost:5173' },
+      payload: { address },
+    })
+    expect(allowed.statusCode).toBe(200)
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true')
   })
 
   it('normalizes APP_URI to its origin for CORS', async () => {
@@ -169,14 +206,15 @@ describe('error handling and health', () => {
       headers: {
         origin: 'http://localhost:5173',
         'access-control-request-method': 'POST',
-        'access-control-request-headers': 'authorization, content-type, x-request-id',
+        'access-control-request-headers': 'content-type, x-request-id',
       },
     })
 
     expect(preflight.statusCode).toBe(204)
     expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173')
-    expect(preflight.headers['access-control-allow-methods']).toBe('GET, POST, PUT, OPTIONS')
-    expect(preflight.headers['access-control-allow-headers']).toBe('authorization, content-type, x-request-id')
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true')
+    expect(preflight.headers['access-control-allow-methods']).toBe('GET, POST, PUT, DELETE, OPTIONS')
+    expect(preflight.headers['access-control-allow-headers']).toBe('content-type, x-request-id')
     expect(preflight.headers['access-control-expose-headers']).toBe(
       'retry-after, x-ratelimit-limit, x-ratelimit-remaining, x-ratelimit-reset, x-request-id',
     )
@@ -188,9 +226,9 @@ describe('error handling and health', () => {
   it('keeps auth and authenticated responses uncached', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
 
-    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${auth}` } })
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { cookie: auth } })
     const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
 
     expect(me.headers['cache-control']).toBe('no-store')

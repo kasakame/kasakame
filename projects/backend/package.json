@@ -21,7 +21,7 @@
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up",
     "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
     "mint-token": "node --env-file=.env scripts/mint-token.ts",
-    "upload-image": "node scripts/upload-image.ts",
+    "upload-image": "node --env-file-if-exists=.env scripts/upload-image.ts",
     "check-types": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -55,6 +55,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.0",
@@ -63,7 +64,6 @@
     "algosdk": "^3.8.0",
     "fastify": "^5.12.8",
     "ipaddr.js": "^2.5.0",
-    "jose": "^6.3.0",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.6"

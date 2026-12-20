@@ -1,4 +1,4 @@
-// Upload a cover image through POST /uploads (export a token with scripts/mint-token.ts first); prints the CID, ipfs:// URI, and gateway URL.
+// Upload a cover image through POST /uploads (export a session cookie with scripts/mint-token.ts first); prints the CID, ipfs:// URI, and gateway URL.
 import { open } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 
@@ -37,11 +37,12 @@ async function readImage(file: string): Promise<Uint8Array<ArrayBuffer>> {
 }
 
 const base = process.env.BASE_URL ?? 'http://localhost:3001'
-const token = process.env.TOKEN
+const { origin } = new URL(process.env.APP_URI ?? 'http://localhost:5173')
+const cookie = process.env.COOKIE
 const [file] = process.argv.slice(2)
 
-if (!token) {
-  console.error('TOKEN is not set: run `export $(node --env-file=.env scripts/mint-token.ts)` first.')
+if (!cookie) {
+  console.error('COOKIE is not set: run `export $(node --env-file=.env scripts/mint-token.ts)` first.')
   process.exit(1)
 }
 if (!file) {
@@ -61,7 +62,7 @@ const body = await readImage(file).catch((error: unknown) => {
 
 const response = await fetch(`${base}/uploads?filename=${encodeURIComponent(basename(file))}`, {
   method: 'POST',
-  headers: { authorization: `Bearer ${token}`, 'content-type': contentType },
+  headers: { cookie, origin, 'content-type': contentType },
   // codeql[js/file-access-to-http] -- intentional upload of the user-selected cover image to the configured backend.
   body,
 })

@@ -6,7 +6,6 @@ import { isRecord } from '../record.ts'
 import type { BackendConfig } from '../startup.ts'
 import { consumeNonce, decodeLoginPayment, isNonce, parseLoginNote } from './challenge.ts'
 import { verifyEd25519 } from './ed25519.ts'
-import { issueSessionToken } from './token.ts'
 
 interface AuthRuntime {
   config: BackendConfig
@@ -31,7 +30,6 @@ function sha256(bytes: Uint8Array): Buffer {
  * @param authenticatorData Base64 ARC-60 authenticator data.
  * @param signature Base64 signature over the ARC-60 signing input.
  * @param runtime Backend configuration and Postgres pool.
- * @returns Session JWT (Bearer token, seven days).
  */
 async function verifyChallenge(
   address: string,
@@ -39,7 +37,7 @@ async function verifyChallenge(
   authenticatorData: string,
   signature: string,
   runtime: AuthRuntime,
-): Promise<string> {
+): Promise<void> {
   let siwa: unknown
   try {
     siwa = JSON.parse(data) as unknown
@@ -77,7 +75,6 @@ async function verifyChallenge(
     throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address, runtime.pool)
-  return issueSessionToken(address, runtime.config.sessionSecret)
 }
 
 /**
@@ -86,9 +83,8 @@ async function verifyChallenge(
  * @param address Claimed Algorand address.
  * @param signedTxn Base64 signed payment bytes (sender and receiver are the address, amount zero).
  * @param runtime Backend configuration and Postgres pool.
- * @returns Session JWT (Bearer token, seven days).
  */
-async function verifyTransactionChallenge(address: string, signedTxn: string, runtime: AuthRuntime): Promise<string> {
+async function verifyTransactionChallenge(address: string, signedTxn: string, runtime: AuthRuntime): Promise<void> {
   const { txn, sig } = decodeLoginPayment(signedTxn, runtime.config.genesisHash)
   if (txn.sender.toString() !== address) {
     throw new ValidationError('transaction is not from the claimed address')
@@ -103,7 +99,6 @@ async function verifyTransactionChallenge(address: string, signedTxn: string, ru
     throw new ValidationError('invalid signature')
   }
   await consumeNonce(nonce, address, runtime.pool)
-  return issueSessionToken(address, runtime.config.sessionSecret)
 }
 
 export { verifyChallenge, verifyTransactionChallenge }

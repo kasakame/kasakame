@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { authenticate } from '../auth/token.ts'
+import { authenticate } from '../auth/session.ts'
 import { RateLimitError, ValidationError } from '../errors.ts'
 import type { BackendApp } from '../http.ts'
 import { authenticatedAddress, HTTP_FORBIDDEN } from '../http.ts'

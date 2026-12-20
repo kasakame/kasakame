@@ -11,7 +11,7 @@ describe('transaction-signature auth', () => {
     await testPool().query('DELETE FROM auth_nonces')
   })
 
-  it('issues a token for a correctly signed login payment', async () => {
+  it('sets a session cookie for a correctly signed login payment', async () => {
     const app = testApp()
     const { address, sk } = keypair()
 
@@ -20,10 +20,12 @@ describe('transaction-signature auth', () => {
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
     expect(verified.statusCode).toBe(200)
-    const { token } = verified.json<{ token: string }>()
-    expect(typeof token).toBe('string')
+    expect(verified.json()).toStrictEqual({ address })
+    const rawSetCookie = verified.headers['set-cookie']
+    const setCookie = Array.isArray(rawSetCookie) ? rawSetCookie[0] : rawSetCookie
+    expect(setCookie).toContain('HttpOnly')
 
-    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { cookie: setCookie?.split(';')[0] } })
     expect(me.statusCode).toBe(200)
     expect(me.json()).toStrictEqual({ address })
   })

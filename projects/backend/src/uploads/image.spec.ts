@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { coverBytes, keypair, resetUploadState, testApp, testPool, token } from '../test-fixtures.ts'
+import { coverBytes, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from './abuse.ts'
 import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
@@ -30,7 +30,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
+      headers: { cookie: await sessionCookie(app), 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -59,7 +59,7 @@ describe('POST /uploads', () => {
       }),
     )
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' }
+    const headers = { cookie: await sessionCookie(app), 'content-type': 'image/png' }
 
     await app.inject({ method: 'POST', url: '/uploads?filename=Kyogre.png', headers, payload: PNG_BYTES })
     await app.inject({ method: 'POST', url: '/uploads?filename=..%2F..%2Fevil.png', headers, payload: PNG_BYTES })
@@ -70,24 +70,33 @@ describe('POST /uploads', () => {
     expect(names).toStrictEqual(['Kyogre.webp', 'evil.webp', 'upload.webp', "Rayquaza's cover.webp", `${'a'.repeat(100)}.webp`])
   })
 
-  it('rejects both upload routes for a blocked address', async () => {
+  it('revokes the blocked address session and rejects both upload routes', async () => {
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const revokedCookie = await sessionCookie(app, address, sk)
     await blockAddress(address, 'spam campaign', testPool())
 
+    const revoked = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { cookie: revokedCookie, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+    expect(revoked.statusCode).toBe(401)
+
+    const freshCookie = await sessionCookie(app, address, sk)
     const image = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: freshCookie, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
     const metadata = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { cookie: freshCookie },
       payload: { name: 'Kyogre', description: 'spam' },
     })
 
@@ -113,7 +122,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}` },
+      headers: { cookie: await sessionCookie(app) },
       payload: { not: 'an image' },
     })
 
@@ -128,7 +137,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/svg+xml' },
+      headers: { cookie: await sessionCookie(app), 'content-type': 'image/svg+xml' },
       payload: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
     })
 
@@ -144,7 +153,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
+      headers: { cookie: await sessionCookie(app), 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -158,7 +167,7 @@ describe('POST /uploads', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: '' }) })
     vi.stubGlobal('fetch', fetchMock)
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' }
+    const headers = { cookie: await sessionCookie(app), 'content-type': 'image/png' }
 
     const missing = await app.inject({ method: 'POST', url: '/uploads', headers, payload: PNG_BYTES })
     const empty = await app.inject({ method: 'POST', url: '/uploads', headers, payload: PNG_BYTES })
@@ -174,7 +183,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${await token(app)}`, 'content-type': 'image/png' },
+      headers: { cookie: await sessionCookie(app), 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -184,7 +193,7 @@ describe('POST /uploads', () => {
   it('returns 429 when the address daily budget is spent', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
     await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
@@ -192,7 +201,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: auth, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -204,7 +213,7 @@ describe('POST /uploads', () => {
   it('rejects an exhausted wallet before decoding the image', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
     await reserveUpload(address, DAILY_UPLOAD_BYTES, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
@@ -212,7 +221,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: auth, 'content-type': 'image/png' },
       payload: Buffer.from('not an image'),
     })
 
@@ -223,7 +232,7 @@ describe('POST /uploads', () => {
   it('returns 429 when the processed cover no longer fits', async () => {
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
     await reserveUpload(address, DAILY_UPLOAD_BYTES - 1, testPool())
     const fetchMock = vi.fn<() => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
@@ -231,7 +240,7 @@ describe('POST /uploads', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: auth, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -243,13 +252,13 @@ describe('POST /uploads', () => {
     pinOk('QmTestCid')
     const app = testApp()
     const { address, sk } = keypair()
-    const auth = await token(app, address, sk)
+    const auth = await sessionCookie(app, address, sk)
     await reserveUpload(address, ALERT_UPLOAD_BYTES - 1, testPool())
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: auth, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -271,7 +280,7 @@ describe('POST /uploads', () => {
       headers: {
         origin,
         'access-control-request-method': 'POST',
-        'access-control-request-headers': 'authorization, content-type, x-request-id',
+        'access-control-request-headers': 'content-type, x-request-id',
       },
     })
     expect(preflight.statusCode).toBe(204)
