@@ -71,7 +71,7 @@ function registerUploadRoutes(app: BackendApp): void {
       await recordUpload(address, cid, kind, bytes, pool)
     } catch (error) {
       try {
-        await unpinCid(cid, config.pinataJwt)
+        await unpinCid(cid, config.pinataJwt, config.pinataApiUrl)
       } catch (unpinError) {
         request.log.error({ err: unpinError, cid, address }, 'failed to unpin upload after record failure')
       }
@@ -109,8 +109,11 @@ function registerUploadRoutes(app: BackendApp): void {
         processed.image.bytes,
         processed.image.contentType,
         imageFilename(safeFilename(request.query.filename), preset),
-        address,
-        config.pinataJwt,
+        {
+          address,
+          jwt: config.pinataJwt,
+          apiUrl: config.pinataApiUrl,
+        },
       )
       await recordPinned(request, address, cid, 'image', processed.image.bytes.length)
       return { cid }
@@ -131,7 +134,7 @@ function registerUploadRoutes(app: BackendApp): void {
       const bytes = Buffer.byteLength(JSON.stringify(metadata))
       await reserveOrReject(request, bytes)
       const address = authenticatedAddress(request)
-      const cid = await pinJson(metadata, address, config.pinataJwt)
+      const cid = await pinJson(metadata, address, config.pinataJwt, config.pinataApiUrl)
       await recordPinned(request, address, cid, 'metadata', bytes)
       return { cid }
     },

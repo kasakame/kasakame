@@ -21,5 +21,5 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src", "scripts", "vitest.global-setup.ts"]
+  "include": ["src", "scripts", "test", "vitest.global-setup.ts"]
 }

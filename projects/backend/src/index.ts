@@ -13,6 +13,9 @@ if (config.trustProxy === false) {
 const shutdown = createShutdown({
   app,
   closePool: () => closePool(pool),
+  closeIdleConnections: () => {
+    app.server.closeIdleConnections()
+  },
   setExitCode: (code) => {
     process.exitCode = code
   },

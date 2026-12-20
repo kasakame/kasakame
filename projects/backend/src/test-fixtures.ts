@@ -56,6 +56,7 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
     genesisHash: undefined,
     emailEncryptionKey: TEST_EMAIL_ENCRYPTION_KEY,
     pinataJwt: 'test-jwt',
+    pinataApiUrl: 'https://api.pinata.cloud',
     ...overrides,
   }
 }

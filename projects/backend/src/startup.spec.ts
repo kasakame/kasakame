@@ -81,6 +81,7 @@ describe('loadConfig', () => {
       appUri: 'http://localhost:5173',
       genesisHash: undefined,
       pinataJwt: 'test-jwt',
+      pinataApiUrl: 'https://api.pinata.cloud',
     })
     expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(EMAIL_KEY)
   })
@@ -100,6 +101,7 @@ describe('loadConfig', () => {
         GENESIS_HASH: genesisHash.toString('base64'),
         EMAIL_ENCRYPTION_KEY: emailKey.toString('base64'),
         PINATA_JWT: 'another-jwt',
+        PINATA_API_URL: 'http://127.0.0.1:9999/',
       }),
     )
 
@@ -113,6 +115,7 @@ describe('loadConfig', () => {
       appUri: 'https://app.example',
       genesisHash,
       pinataJwt: 'another-jwt',
+      pinataApiUrl: 'http://127.0.0.1:9999',
     })
     expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(emailKey)
   })
@@ -140,6 +143,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig(env({ APP_URI: '' }))).toThrow(/APP_URI is not set/u)
     expect(() => loadConfig(env({ PINATA_JWT: '' }))).toThrow(/PINATA_JWT is not set/u)
     expect(() => loadConfig(env({ PINATA_JWT: 'change-me' }))).toThrow(/PINATA_JWT is a placeholder/u)
+  })
+
+  it('defaults blank Pinata API URLs and rejects invalid ones', () => {
+    expect(loadConfig(env({ PINATA_API_URL: '   ' })).pinataApiUrl).toBe('https://api.pinata.cloud')
+    for (const value of ['not-a-url', 'ftp://pinata.example', 'https://api.pinata.cloud/?x=1', 'https://api.pinata.cloud/#fragment']) {
+      expect(() => loadConfig(env({ PINATA_API_URL: value }))).toThrow(/PINATA_API_URL must be a valid http\(s\) URL/u)
+    }
   })
 
   it('rejects malformed genesis hashes and accepts empty values as unset', () => {

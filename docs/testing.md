@@ -17,6 +17,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
 | Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
 | Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
+| Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + built `dist/index.js` + local fake Pinata |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
 
@@ -44,7 +45,7 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 
 - `*.spec.ts` / `*.spec.tsx` — offline unit tests colocated with source (`test/formulas.spec.ts` and `test/size-budget.spec.ts` stay in `projects/contracts/test/`).
 - `contract.algo.spec.ts` — required suffix so `puyaTsTransformer` transforms the spec alongside `contract.algo.ts` (plain `.spec.ts` fails contract creation).
-- `test/NN-*.test.ts` — LocalNet integration tests (plain `.test.ts` so Puya skips them), executed sequentially (`--no-file-parallelism`) in path order because dev-mode `advanceTime` shifts chain time globally.
+- `test/NN-*.test.ts` — integration tests (LocalNet for contracts/SDK/CLI, built HTTP server for backend; plain `.test.ts` so Puya skips them), executed one file at a time; LocalNet files use `--no-file-parallelism` because dev-mode `advanceTime` shifts chain time globally.
 - `test/utils/` — fixtures and helpers (no test suffix).
 
 ## Test logging
@@ -151,6 +152,16 @@ cd ../cli && npm install --no-save --install-links "file:../sdk" && CLI_SPECS=lo
 ```
 
 Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist lives in [#126](https://github.com/kasakame/kasakame/issues/126). Browser E2E acceptance tests are planned in [#121](https://github.com/kasakame/kasakame/issues/121) and [#370](https://github.com/kasakame/kasakame/issues/370).
+
+## Backend HTTP integration
+
+`projects/backend/test/` spawns the compiled `node dist/index.js` on an ephemeral port against the migrated `kasakame_test` database (created by `vitest.global-setup.ts`) and a local HTTP fake Pinata server selected through `PINATA_API_URL`; `npm run test:integration` builds `dist/` first and runs the files sequentially with `vitest.integration.config.ts`. Helpers in `test/utils/` spawn the built server and operator scripts, run real `fetch` authentication and upload requests, manage the test Postgres pool, and run the fake Pinata server. The timeout case waits for the real 30 s Pinata cutoff.
+
+| File | Covers |
+| --- | --- |
+| `test/00-startup.test.ts` | Fail-fast missing/invalid env exit codes, `/health` readiness with Postgres up/down, graceful `SIGTERM` draining an in-flight upload |
+| `test/01-sessions-profiles.test.ts` | Real `Set-Cookie`/`Cookie` sessions and logout, CORS preflights and security headers, profile/settings CRUD and deletion |
+| `test/02-uploads-takedown.test.ts` | Real image/metadata uploads (multipart image to fake Pinata), Pinata `502`/timeout handling, `abuse:takedown` subprocess revoking sessions, blocking uploads, unpinning CIDs, and moderation reads |
 
 ## AVM emulator cheat sheet
 

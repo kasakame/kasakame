@@ -25,6 +25,7 @@ flowchart TD
     frontend["Check frontend<br/>(checks + bundle)"]
     cli["Check CLI<br/>(checks + build + pack)"]
     backend["Check backend<br/>(checks + Postgres + build)"]
+    integrationbackend["Backend HTTP integration"]
     utils["Check utils<br/>(format/lint/types/coverage)"]
     constants["Check constants<br/>(build/format/lint/types/coverage/pack)"]
     integrationcontracts["Contracts LocalNet integration"]
@@ -32,18 +33,18 @@ flowchart TD
     integrationcli["CLI LocalNet integration"]
     gate["Gate<br/>(single required check)"]
 
-    changes --> repo & deps & buildc & contracts & buildsdk & sdk & frontend & cli & backend & utils & constants & integrationcontracts & integrationsdk & integrationcli & gate
+    changes --> repo & deps & buildc & contracts & buildsdk & sdk & frontend & cli & backend & integrationbackend & utils & constants & integrationcontracts & integrationsdk & integrationcli & gate
     comments --> gate
     buildc -->|"contracts-artifacts"| buildsdk & integrationcontracts & integrationcli
     contracts -->|"verification finished"| integrationcontracts
     buildsdk -->|"sdk-generated"| sdk & integrationsdk
     buildsdk -->|"sdk-dist"| frontend & cli & utils & integrationcli
-    repo & deps & buildc & contracts & buildsdk & sdk & frontend & cli & backend & utils & constants & integrationcontracts & integrationsdk & integrationcli --> gate
+    repo & deps & buildc & contracts & buildsdk & sdk & frontend & cli & backend & integrationbackend & utils & constants & integrationcontracts & integrationsdk & integrationcli --> gate
 ```
 
 ## Workflow: build-and-test
 
-Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/build-and-test.yml) (17 jobs; `Gate` is the single required branch-protection check). Filter definitions (`contracts`, `contracts_artifacts`, `contracts_test`, `contracts_deploy`, `sdk`, `sdk_source`, `sdk_test`, `cli`, `cli_chain`, `packaging`, `frontend`, `backend`, `utils`, `utils_core`, `constants`, `dependencies`, `ci`, `ci_support`, `markdown`, `shell`, `workspace`) live in the `changes` job:
+Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/build-and-test.yml) (18 jobs; `Gate` is the single required branch-protection check). Filter definitions (`contracts`, `contracts_artifacts`, `contracts_test`, `contracts_deploy`, `sdk`, `sdk_source`, `sdk_test`, `cli`, `cli_chain`, `packaging`, `frontend`, `backend`, `utils`, `utils_core`, `constants`, `dependencies`, `ci`, `ci_support`, `markdown`, `shell`, `workspace`) live in the `changes` job:
 
 - `contracts_artifacts` covers compiled contract sources and manifests (`smart_contracts/**` minus `*.spec.ts`, `package*.json`, `tsconfig*.json`); `contracts_test` covers `projects/contracts/test/**` (minus `formulas.spec.ts`) and Vitest config/setup. Only `contracts_artifacts` cascades into downstream SDK, CLI, frontend, and utils lanes.
 - `sdk_source` covers SDK runtime source, codegen/build scripts, and manifests (`src/**` minus specs/vectors/fixtures, `scripts/**`, `package*.json`, `tsconfig*.json`); `sdk_test` covers `projects/sdk/test/**` and Vitest config/setup. Only `sdk_source` cascades into downstream CLI, frontend, and utils lanes.
@@ -64,6 +65,7 @@ Implemented at [`.github/workflows/build-and-test.yml`](../.github/workflows/bui
 | `check-frontend` | `contracts_artifacts \|\| sdk_source \|\| constants \|\| frontend \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist` (`use_local_sdk`); checks, coverage, `vite build` |
 | `check-cli` | `contracts_artifacts \|\| sdk_source \|\| constants \|\| cli \|\| utils_core \|\| workspace \|\| packaging \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist` (`use_local_sdk`); checks, coverage, `build`, `test:pack` |
 | `check-backend` | `backend \|\| workspace \|\| ci_support` | Node, Postgres | Format, lint, types, `db:migrate`, `test:coverage`, `build` |
+| `integration-test-backend` | `backend \|\| workspace \|\| ci_support` | Node, Postgres | Runs `npm run test:integration`: built `dist/index.js`, migrated test Postgres, local fake Pinata, startup/health/SIGTERM, HTTP journeys, uploads, and takedown |
 | `check-utils` | `utils \|\| contracts_artifacts \|\| sdk_source \|\| constants \|\| workspace \|\| ci_support` | Node | Installs published SDK or packed `sdk-dist` (`use_local_sdk`); format, lint, types, `test:coverage`, work-tracking `--help` smoke |
 | `check-constants` | `constants \|\| workspace \|\| packaging \|\| ci_support` | Node | `build` + `git status --porcelain -- projects/constants/dist`, checks, `test:coverage`, `test:pack` |
 | `integration-test-contracts` | `contracts_artifacts \|\| contracts_test \|\| contracts_deploy \|\| utils_core \|\| constants` | Node, AlgoKit, Docker | Consumes `contracts-artifacts`; runs `00`–`08` (or `01` alone on deploy-only changes) even if `check-contracts` failed |

@@ -31,6 +31,20 @@ describe('pinJson', () => {
 
     await expect(pinJson({ name: 'Kyogre' }, ADDRESS, 'test-jwt')).rejects.toBeInstanceOf(PinningError)
   })
+
+  it('uses a configured API base URL', async () => {
+    const seen: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: unknown) => {
+        seen.push(url)
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: CID_V0 }) })
+      }),
+    )
+
+    await expect(pinJson({ name: 'Kyogre' }, ADDRESS, 'test-jwt', 'http://127.0.0.1:9999')).resolves.toBe(CID_V0)
+    expect(seen[0]).toBe('http://127.0.0.1:9999/pinning/pinJSONToIPFS')
+  })
 })
 
 describe('unpinCid', () => {
@@ -49,6 +63,20 @@ describe('unpinCid', () => {
     expect(seen[0]?.url).toBe(`https://api.pinata.cloud/pinning/unpin/${CID_V0}`)
     expect(seen[0]?.init).toMatchObject({ method: 'DELETE', headers: { Authorization: 'Bearer test-jwt' } })
     expect(seen[0]?.init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('uses a configured API base URL', async () => {
+    const seen: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: unknown) => {
+        seen.push(url)
+        return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('') })
+      }),
+    )
+
+    await expect(unpinCid(CID_V0, 'test-jwt', 'http://127.0.0.1:9999')).resolves.toBe('unpinned')
+    expect(seen[0]).toBe(`http://127.0.0.1:9999/pinning/unpin/${CID_V0}`)
   })
 
   it('treats an unknown CID as already unpinned', async () => {

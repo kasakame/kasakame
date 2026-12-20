@@ -1,6 +1,6 @@
 ---
 name: kasakame-testing
-description: Running, writing, or triaging KasaKame tests and verification lanes (offline coverage, LocalNet integration, contract size/opcode measure, SDK spec/pack checks).
+description: Running, writing, or triaging KasaKame tests and verification lanes (offline coverage, Postgres-backed backend HTTP integration, LocalNet integration, contract size/opcode measure, SDK spec/pack checks).
 ---
 
 # KasaKame testing
@@ -19,7 +19,7 @@ Full lane inventory lives in [`docs/testing.md`](../../../docs/testing.md); CI t
 | SDK LocalNet | `algokit localnet start`; `npm run test:integration` | Files `test/NN-*.test.ts`. For unreleased contracts: build `projects/contracts`, then `SDK_SPECS=local npm run codegen`. |
 | Frontend | `cd projects/frontend && npm run test:coverage` | 100% coverage across `src/**/*.{ts,tsx}`. Verify bundle with `npm run build:localnet` or `npm run build:testnet`. |
 | CLI | `cd projects/cli && npm run test:coverage && npm run build && npm run test:pack` | Offline 100% on `src`; LocalNet via `npm run test:integration` (set `CLI_SPECS=local` against unreleased contracts). |
-| Backend | `cd projects/backend && npm run build && npm run db:migrate && npm run test:coverage` | Postgres via `docker compose` and `projects/backend/.env` present; 100% coverage. |
+| Backend | `cd projects/backend && npm run build && npm run db:migrate && npm run test:coverage`; `npm run test:integration` | Postgres via `docker compose` and `projects/backend/.env` present; 100% coverage. Integration rebuilds `dist/` and spawns it against migrated `kasakame_test` and a local fake Pinata. |
 | Utils & constants | `format`, `lint`, `check-types`, `test:coverage` (+ `build` & `test:pack` for constants) | 100% coverage for shared testing helpers, `program-hash`, `check-comments`, and `testing/claim-tree/reference.ts`. |
 
 ## Verification order
@@ -31,7 +31,7 @@ Full lane inventory lives in [`docs/testing.md`](../../../docs/testing.md); CI t
 ## Test naming and finding tests
 
 - `*.spec.ts` / `*.spec.tsx` — offline unit specs colocated with source (`contract.algo.spec.ts` for contracts so Puya transforms them).
-- `test/NN-*.test.ts` — sequential LocalNet integration suites; `test/utils/` holds fixtures and helpers.
+- `test/NN-*.test.ts` — sequential integration suites (LocalNet for contracts/SDK/CLI, built HTTP server for backend); `test/utils/` holds fixtures and helpers.
 - Tags: `smoke`, `happy`, `bad`, `scale`. Contract integration titles start with a stable `CON-<NNN>` ID.
 
 ```bash

@@ -5,7 +5,7 @@ import type { Pool } from 'pg'
 import { isCid } from '../src/cid.ts'
 import { closePool, createPool } from '../src/db.ts'
 import { requiredEnv } from '../src/env.ts'
-import { loadDatabaseConfig } from '../src/startup.ts'
+import { loadDatabaseConfig, parsePinataApiUrl } from '../src/startup.ts'
 import type { TakedownStatus } from '../src/uploads/abuse.ts'
 import { blockAddress, listUploadedCids, recordTakedown } from '../src/uploads/abuse.ts'
 import { unpinCid } from '../src/uploads/pinata.ts'
@@ -65,20 +65,21 @@ for (const cid of cids) {
 let failed = false
 let pool: Pool | undefined
 try {
-  const jwt = all || cids.length > 0 ? requiredEnv('PINATA_JWT') : undefined
+  const target =
+    all || cids.length > 0 ? { jwt: requiredEnv('PINATA_JWT'), apiUrl: parsePinataApiUrl(process.env.PINATA_API_URL) } : undefined
   pool = createPool(loadDatabaseConfig())
   pool.on('error', (error) => {
     console.error(`postgres pool error: ${error.message}`)
   })
   await blockAddress(address, reason, pool)
   console.log(`blocked ${address}`)
-  if (jwt !== undefined) {
+  if (target !== undefined) {
     const targets = all ? await listUploadedCids(address, pool) : cids
     if (all && targets.length === 0) console.log(`no recorded uploads for ${address}`)
     for (const cid of targets) {
       let status: TakedownStatus
       try {
-        status = await unpinCid(cid, jwt)
+        status = await unpinCid(cid, target.jwt, target.apiUrl)
         console.log(`${status === 'unpinned' ? 'unpinned' : 'already unpinned'} ${cid}`)
       } catch (error) {
         status = 'failed'
