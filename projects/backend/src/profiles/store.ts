@@ -1,11 +1,19 @@
 import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
 import type { ProfileInput, SettingsInput } from '../schemas.ts'
-import { encryptEmail, readContactEmail } from './contacts.ts'
+import type { EmailCipher, StoredContact } from './contacts.ts'
+import { decryptContact } from './contacts.ts'
 
 // The SQL placeholder offset (address is $1).
 const SQL_PARAM_OFFSET = 2
 const PUBLIC_PROFILE_COLUMNS = 'address, display_name, avatar_cid, bio'
+const PROFILE_CONTACT_COLUMNS = `p.address, p.display_name, p.avatar_cid, p.bio,
+  CASE WHEN c.address IS NULL THEN NULL ELSE json_build_object(
+    'ciphertext', encode(c.email_ciphertext, 'hex'),
+    'iv', encode(c.email_iv, 'hex'),
+    'authTag', encode(c.email_auth_tag, 'hex'),
+    'keyVersion', c.key_version
+  ) END AS contact`
 
 /** A creator profile; nullable fields are unset. */
 export interface Profile {
@@ -18,6 +26,10 @@ export interface Profile {
 
 /** A public creator profile; the email stays private to the owner. */
 export type PublicProfile = Omit<Profile, 'email'>
+
+interface ProfileWithContactRow extends PublicProfile {
+  contact: StoredContact | null
+}
 
 /** Notification and display settings; the backend serves defaults when no row exists. */
 export interface Settings {
@@ -47,14 +59,21 @@ export async function getPublicProfile(address: string, pool: Pool): Promise<Pub
  *
  * @param address Wallet address.
  * @param pool Postgres pool.
- * @param emailKey 32-byte email encryption key.
+ * @param cipher Notification email cipher.
  * @returns The profile with decrypted email, or null when the profile row is missing.
  */
-export async function getProfile(address: string, pool: Pool, emailKey: Uint8Array): Promise<Profile | null> {
-  const { rows } = await pool.query<PublicProfile>(`SELECT ${PUBLIC_PROFILE_COLUMNS} FROM profiles WHERE address = $1`, [address])
-  const [profile] = rows
-  if (profile === undefined) return null
-  return { ...profile, email: await readContactEmail(address, pool, emailKey) }
+export async function getProfile(address: string, pool: Pool, cipher: EmailCipher): Promise<Profile | null> {
+  const { rows } = await pool.query<ProfileWithContactRow>(
+    `SELECT ${PROFILE_CONTACT_COLUMNS}
+     FROM profiles p
+     LEFT JOIN notification_contacts c ON c.address = p.address
+     WHERE p.address = $1`,
+    [address],
+  )
+  const [row] = rows
+  if (row === undefined) return null
+  const { contact, ...profile } = row
+  return { ...profile, email: decryptContact(contact, address, cipher) }
 }
 
 /**
@@ -78,20 +97,20 @@ function upsertSql(table: string, columns: readonly string[], returning: string)
  *
  * @param address Wallet address used as AAD.
  * @param email Next plaintext email, or null to delete the contact.
- * @param emailKey 32-byte email encryption key.
+ * @param cipher Notification email cipher.
  * @param ciphertextParam First SQL parameter index for the encrypted values.
  * @returns Contact SQL and values to append after the existing parameters.
  */
 function contactMutationSql(
   address: string,
   email: string | null,
-  emailKey: Uint8Array,
+  cipher: EmailCipher,
   ciphertextParam: number,
 ): { sql: string; values: (Buffer | number)[] } {
   if (email === null) {
     return { sql: 'DELETE FROM notification_contacts WHERE address = $1 RETURNING address', values: [] }
   }
-  const encrypted = encryptEmail(email, address, emailKey)
+  const encrypted = cipher.encrypt(email, address)
   const values = [encrypted.ciphertext, encrypted.iv, encrypted.authTag, encrypted.keyVersion]
   const placeholders = values.map((_value, index) => `$${String(ciphertextParam + index)}`).join(', ')
   return {
@@ -114,10 +133,10 @@ function contactMutationSql(
  * @param address Wallet address (from the session, never the body).
  * @param body Validated request body with optional profile fields.
  * @param pool Postgres pool.
- * @param emailKey 32-byte email encryption key.
+ * @param cipher Notification email cipher.
  * @returns The updated profile with its decrypted email.
  */
-export async function upsertProfile(address: string, body: ProfileInput, pool: Pool, emailKey: Uint8Array): Promise<Profile> {
+export async function upsertProfile(address: string, body: ProfileInput, pool: Pool, cipher: EmailCipher): Promise<Profile> {
   const fields: [string, string | null][] = []
   for (const field of ['display_name', 'avatar_cid', 'bio'] as const) {
     const value = body[field]
@@ -131,12 +150,18 @@ export async function upsertProfile(address: string, body: ProfileInput, pool: P
   const columns = fields.map(([column]) => column)
   const values = fields.map(([, value]) => value)
   if (email === undefined) {
-    const currentEmail = await readContactEmail(address, pool, emailKey)
-    const { rows } = await pool.query<PublicProfile>(upsertSql('profiles', columns, PUBLIC_PROFILE_COLUMNS), [address, ...values])
-    const [profile] = rows
+    const { rows } = await pool.query<ProfileWithContactRow>(
+      `WITH profile AS (${upsertSql('profiles', columns, PUBLIC_PROFILE_COLUMNS)})
+       SELECT ${PROFILE_CONTACT_COLUMNS}
+       FROM profile p
+       LEFT JOIN notification_contacts c ON c.address = p.address`,
+      [address, ...values],
+    )
+    const [row] = rows
     /* v8 ignore next - RETURNING yields one row on every successful upsert. */
-    if (profile === undefined) throw new Error('profile upsert returned no row')
-    return { ...profile, email: currentEmail }
+    if (row === undefined) throw new Error('profile upsert returned no row')
+    const { contact, ...profile } = row
+    return { ...profile, email: decryptContact(contact, address, cipher) }
   }
 
   const profileSql =
@@ -145,7 +170,7 @@ export async function upsertProfile(address: string, body: ProfileInput, pool: P
       : upsertSql('profiles', columns, PUBLIC_PROFILE_COLUMNS)
   const params: (string | Buffer | number | null)[] = [address, ...values]
   const nextEmail = email === '' ? null : email
-  const contact = contactMutationSql(address, nextEmail, emailKey, params.length + 1)
+  const contact = contactMutationSql(address, nextEmail, cipher, params.length + 1)
   params.push(...contact.values)
   const { rows } = await pool.query<PublicProfile>(
     `WITH profile AS (${profileSql}), contact AS (${contact.sql})

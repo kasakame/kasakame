@@ -1,11 +1,13 @@
 /** Move private notification email into an encrypted notification_contacts table. */
 
-const { createCipheriv, randomBytes } = require('node:crypto')
+const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto')
 
+// This migration keeps its own crypto and key-validation rules so replaying the snapshot never depends on later app changes.
 const EMAIL_ALGORITHM = 'aes-256-gcm'
 const EMAIL_IV_BYTES = 12
 const EMAIL_KEY_BYTES = 32
 const EMAIL_KEY_VERSION = 1
+const PLACEHOLDER_VALUES = new Set(['change-me', 'changeme', 'replace-me', 'secret', 'test-secret', 'your-secret-here'])
 
 /**
  * Escape a text value for a migration SQL literal.
@@ -27,6 +29,9 @@ function parseEmailKey(raw) {
   const value = raw?.trim() ?? ''
   if (value === '') {
     throw new Error('EMAIL_ENCRYPTION_KEY is required to migrate stored notification emails')
+  }
+  if (PLACEHOLDER_VALUES.has(value.toLowerCase())) {
+    throw new Error('EMAIL_ENCRYPTION_KEY is a placeholder (see .env.template)')
   }
   const bytes = Buffer.from(value, 'base64')
   if (bytes.length !== EMAIL_KEY_BYTES || bytes.toString('base64') !== value) {
@@ -53,11 +58,29 @@ function encryptedEmailSql(email, address, key) {
 }
 
 /**
+ * Decrypt a notification_contacts row for rollback restoration.
+ *
+ * @param row Stored contact row.
+ * @param key 32-byte encryption key.
+ * @returns Plaintext email.
+ */
+function decryptEmail(row, key) {
+  if (row.key_version !== EMAIL_KEY_VERSION) {
+    throw new Error(`unsupported notification email key version ${String(row.key_version)}`)
+  }
+  const decipher = createDecipheriv(EMAIL_ALGORITHM, key, row.email_iv)
+  decipher.setAAD(Buffer.from(row.address, 'utf8'))
+  decipher.setAuthTag(row.email_auth_tag)
+  return Buffer.concat([decipher.update(row.email_ciphertext), decipher.final()]).toString('utf8')
+}
+
+/**
  * Create notification_contacts, backfill existing emails encrypted, cascade contact deletion with profiles, and drop profiles.email.
  *
  * @param pgm Migration builder.
  */
 exports.up = async (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => {
+  await pgm.db.query('LOCK TABLE profiles IN ACCESS EXCLUSIVE MODE')
   const existing = await pgm.db.select("SELECT address, email FROM profiles WHERE email IS NOT NULL AND email <> ''")
   const inserts = []
   if (existing.length > 0) {
@@ -86,11 +109,23 @@ exports.up = async (/** @type {import('node-pg-migrate').MigrationBuilder} */ pg
 }
 
 /**
- * Drop notification_contacts and restore the legacy profiles.email column.
+ * Drop notification_contacts and restore stored emails to profiles.email before dropping the table.
  *
  * @param pgm Migration builder.
  */
-exports.down = (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => {
-  pgm.dropTable('notification_contacts')
+exports.down = async (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => {
+  await pgm.db.query('LOCK TABLE notification_contacts, profiles IN ACCESS EXCLUSIVE MODE')
+  const contacts = await pgm.db.select(
+    'SELECT address, email_ciphertext, email_iv, email_auth_tag, key_version FROM notification_contacts ORDER BY address',
+  )
+  const restores = []
+  if (contacts.length > 0) {
+    const key = parseEmailKey(process.env.EMAIL_ENCRYPTION_KEY)
+    for (const row of contacts) {
+      restores.push(`UPDATE profiles SET email = ${sqlText(decryptEmail(row, key))} WHERE address = ${sqlText(row.address)}`)
+    }
+  }
   pgm.addColumn('profiles', { email: { type: 'text' } })
+  for (const restore of restores) pgm.sql(restore)
+  pgm.dropTable('notification_contacts')
 }

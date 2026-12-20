@@ -94,7 +94,7 @@ If the contract does not need a piece of data to enforce an outcome, it stays of
 
 ## Optional backend
 
-The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, and the blocked-creator list the browse catalog reads; the campaign catalog ([Catalog](https://github.com/kasakame/kasakame/issues/56)), creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)), and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no keys, funds, or outcome authority.
+The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, and the blocked-creator list the browse catalog reads; the campaign catalog ([Catalog](https://github.com/kasakame/kasakame/issues/56)), creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)), and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no wallet keys, funds, or outcome authority; its server-side secrets (Postgres credentials, `PINATA_JWT`, and `EMAIL_ENCRYPTION_KEY`) serve database access, IPFS pinning, and notification-email encryption only.
 
 ## Tech stack
 

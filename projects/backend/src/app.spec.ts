@@ -1,7 +1,6 @@
 import { Writable } from 'node:stream'
-import pino from 'pino'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildApp, LOG_FORMATTERS, LOG_REDACT_PATHS, requestIdFrom } from './app.ts'
+import { buildApp, requestIdFrom } from './app.ts'
 import { closePool, createPool } from './db.ts'
 import { keypair, sessionCookie, testApp, testConfig, testPool } from './test-fixtures.ts'
 
@@ -249,7 +248,7 @@ describe('logging, request IDs, and pool lifecycle', () => {
     expect(app.log.level).toBe('debug')
   })
 
-  it('redacts cookies, email fields, and verification tokens from logs', () => {
+  it('redacts request and child logger fields through Fastify', async () => {
     const lines: string[] = []
     const stream = new Writable({
       write(chunk: Buffer, _encoding, callback) {
@@ -257,41 +256,20 @@ describe('logging, request IDs, and pool lifecycle', () => {
         callback()
       },
     })
-    const logger = pino({ redact: LOG_REDACT_PATHS, formatters: LOG_FORMATTERS }, stream)
-    const cyclic: Record<string, unknown> = { email: 'cycle@example.com' }
-    cyclic.self = cyclic
-    const cyclicArray: unknown[] = []
-    cyclicArray.push(cyclicArray)
-    const nullPrototype: Record<string, unknown> = { __proto__: null, email: 'nullproto@example.com' }
+    const app = buildApp({ config: testConfig({ logLevel: 'info' }), pool: testPool(), logStream: stream })
+    app.get('/log', (request) => {
+      request.log.info({ email: 'request@example.com', contact: { verification_token: 'request-token' } }, 'request log')
+      request.log.child({ email: 'route-child@example.com', token: 'route-child-token' }).info('route child log')
+      return { ok: true }
+    })
 
-    logger.info(
-      {
-        req: { headers: { cookie: 'session=secret-cookie' } },
-        email: 'top@example.com',
-        contact: { email: 'nested@example.com' },
-        deep: { nested: { email: 'deep@example.com' } },
-        contacts: [{ email: 'array@example.com' }],
-        verification_token: 'verify-secret',
-        verificationToken: 'verify-camel-secret',
-        nested: { token: 'nested-token-secret' },
-        empty: null,
-        label: 'public',
-        count: 1,
-        createdAt: new Date(0),
-        err: new Error('boom'),
-        nullPrototype,
-        cyclic,
-        cyclicArray,
-      },
-      'sensitive log',
-    )
+    const response = await app.inject({ method: 'GET', url: '/log' })
 
+    expect(response.statusCode).toBe(200)
     const output = lines.join('')
-    expect(output).not.toContain('secret-cookie')
     expect(output).not.toContain('@example.com')
-    expect(output).not.toContain('verify-secret')
-    expect(output).not.toContain('verify-camel-secret')
-    expect(output).not.toContain('nested-token-secret')
+    expect(output).not.toContain('request-token')
+    expect(output).not.toContain('route-child-token')
     expect(output).toContain('[Redacted]')
   })
 

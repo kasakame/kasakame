@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
 import { CID_V0, keypair, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
+import { EMAIL_AUTH_TAG_BYTES, EMAIL_IV_BYTES, EMAIL_KEY_VERSION } from './contacts.ts'
 
 const AVATAR = CID_V0
 const VALID_ADDRESS = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
@@ -154,9 +155,9 @@ describe('profiles', () => {
     }
 
     const first = await readContact()
-    expect(first.email_iv).toHaveLength(12)
-    expect(first.email_auth_tag).toHaveLength(16)
-    expect(first.key_version).toBe(1)
+    expect(first.email_iv).toHaveLength(EMAIL_IV_BYTES)
+    expect(first.email_auth_tag).toHaveLength(EMAIL_AUTH_TAG_BYTES)
+    expect(first.key_version).toBe(EMAIL_KEY_VERSION)
     expect(first.email_ciphertext.toString('utf8')).not.toContain('kyogre@example.com')
     expect(JSON.stringify(first)).not.toContain('kyogre@example.com')
 

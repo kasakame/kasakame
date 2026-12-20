@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import type { Pool } from 'pg'
 
 const ALGORITHM = 'aes-256-gcm'
-const IV_BYTES = 12
+const EMAIL_IV_BYTES = 12
+const EMAIL_AUTH_TAG_BYTES = 16
 // Stored with each ciphertext so future key rotations can select the right key.
 const EMAIL_KEY_VERSION = 1
 
@@ -14,58 +14,67 @@ interface EncryptedEmail {
   keyVersion: number
 }
 
-/**
- * Encrypt a notification email with AES-256-GCM using a fresh IV and the wallet address as AAD.
- *
- * @param email Plaintext email address.
- * @param address Wallet address used as AAD.
- * @param key 32-byte encryption key.
- * @returns Ciphertext, IV, authentication tag, and key version.
- */
-function encryptEmail(email: string, address: string, key: Uint8Array): EncryptedEmail {
-  const iv = randomBytes(IV_BYTES)
-  const cipher = createCipheriv(ALGORITHM, key, iv)
-  cipher.setAAD(Buffer.from(address, 'utf8'))
-  const ciphertext = Buffer.concat([cipher.update(email, 'utf8'), cipher.final()])
-  return { ciphertext, iv, authTag: cipher.getAuthTag(), keyVersion: EMAIL_KEY_VERSION }
+/** Encrypted contact fields as hex strings in a SQL JSON projection. */
+interface StoredContact {
+  ciphertext: string
+  iv: string
+  authTag: string
+  keyVersion: number
+}
+
+/** AES-256-GCM encrypt/decrypt operations bound to the configured notification email key. */
+interface EmailCipher {
+  encrypt: (email: string, address: string) => EncryptedEmail
+  decrypt: (encrypted: EncryptedEmail, address: string) => string
 }
 
 /**
- * Decrypt a stored notification email; wrong AAD, key, ciphertext, or key version fails authentication.
+ * Create a notification email cipher bound to the 32-byte key.
  *
- * @param encrypted Encrypted email fields.
- * @param address Wallet address used as AAD.
  * @param key 32-byte encryption key.
- * @returns Plaintext email address.
+ * @returns The encrypt and decrypt operations.
  */
-function decryptEmail(encrypted: EncryptedEmail, address: string, key: Uint8Array): string {
-  if (encrypted.keyVersion !== EMAIL_KEY_VERSION) {
-    throw new Error(`unsupported notification email key version ${String(encrypted.keyVersion)}`)
+function createEmailCipher(key: Uint8Array): EmailCipher {
+  return {
+    encrypt(email, address) {
+      const iv = randomBytes(EMAIL_IV_BYTES)
+      const cipher = createCipheriv(ALGORITHM, key, iv)
+      cipher.setAAD(Buffer.from(address, 'utf8'))
+      const ciphertext = Buffer.concat([cipher.update(email, 'utf8'), cipher.final()])
+      return { ciphertext, iv, authTag: cipher.getAuthTag(), keyVersion: EMAIL_KEY_VERSION }
+    },
+    decrypt(encrypted, address) {
+      if (encrypted.keyVersion !== EMAIL_KEY_VERSION) {
+        throw new Error(`unsupported notification email key version ${String(encrypted.keyVersion)}`)
+      }
+      const decipher = createDecipheriv(ALGORITHM, key, encrypted.iv)
+      decipher.setAAD(Buffer.from(address, 'utf8'))
+      decipher.setAuthTag(encrypted.authTag)
+      return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString('utf8')
+    },
   }
-  const decipher = createDecipheriv(ALGORITHM, key, encrypted.iv)
-  decipher.setAAD(Buffer.from(address, 'utf8'))
-  decipher.setAuthTag(encrypted.authTag)
-  return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString('utf8')
 }
 
 /**
- * Read and decrypt the wallet's notification email, or null when no contact row exists.
+ * Decrypt a stored contact projection, or null when the profile has no contact row.
  *
- * @param address Wallet address.
- * @param pool Postgres pool.
- * @param key 32-byte encryption key.
+ * @param contact Stored contact projection.
+ * @param address Wallet address used as AAD.
+ * @param cipher Notification email cipher.
  * @returns Plaintext email address, or null when unset.
  */
-async function readContactEmail(address: string, pool: Pool, key: Uint8Array): Promise<string | null> {
-  const { rows } = await pool.query<EncryptedEmail>(
-    `SELECT email_ciphertext AS "ciphertext", email_iv AS "iv", email_auth_tag AS "authTag", key_version AS "keyVersion"
-     FROM notification_contacts WHERE address = $1`,
-    [address],
+function decryptContact(contact: StoredContact | null, address: string, cipher: EmailCipher): string | null {
+  if (contact === null) return null
+  return cipher.decrypt(
+    {
+      ciphertext: Buffer.from(contact.ciphertext, 'hex'),
+      iv: Buffer.from(contact.iv, 'hex'),
+      authTag: Buffer.from(contact.authTag, 'hex'),
+      keyVersion: contact.keyVersion,
+    },
+    address,
   )
-  const [contact] = rows
-  if (contact === undefined) return null
-  return decryptEmail(contact, address, key)
 }
 
-export { decryptEmail, EMAIL_KEY_VERSION, encryptEmail, readContactEmail }
-export type { EncryptedEmail }
+export { createEmailCipher, decryptContact, EMAIL_AUTH_TAG_BYTES, EMAIL_IV_BYTES, EMAIL_KEY_VERSION }
+export type { EmailCipher, EncryptedEmail, StoredContact }
