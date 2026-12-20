@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig, loadDatabaseConfig, parseTrustProxy } from './startup.ts'
 
-const SECRET = 'test-secret-0123456789abcdef0123456789'
-
 function env(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/kasakame',
     APP_DOMAIN: 'localhost',
     APP_URI: 'http://localhost:5173',
-    SESSION_SECRET: SECRET,
     PINATA_JWT: 'test-jwt',
     ...overrides,
   }
@@ -82,7 +79,6 @@ describe('loadConfig', () => {
       genesisHash: undefined,
       pinataJwt: 'test-jwt',
     })
-    expect(Buffer.from(config.sessionSecret)).toStrictEqual(Buffer.from(SECRET))
   })
 
   it('reads every configured value', () => {
@@ -132,10 +128,7 @@ describe('loadConfig', () => {
     )
   })
 
-  it('rejects missing, placeholder, and short secrets and app settings', () => {
-    expect(() => loadConfig(env({ SESSION_SECRET: '' }))).toThrow(/SESSION_SECRET is not set/u)
-    expect(() => loadConfig(env({ SESSION_SECRET: 'change-me' }))).toThrow(/SESSION_SECRET is a placeholder/u)
-    expect(() => loadConfig(env({ SESSION_SECRET: 'x'.repeat(31) }))).toThrow(/32 bytes/u)
+  it('rejects missing and placeholder app settings', () => {
     expect(() => loadConfig(env({ APP_DOMAIN: '' }))).toThrow(/APP_DOMAIN is not set/u)
     expect(() => loadConfig(env({ APP_URI: '' }))).toThrow(/APP_URI is not set/u)
     expect(() => loadConfig(env({ PINATA_JWT: '' }))).toThrow(/PINATA_JWT is not set/u)

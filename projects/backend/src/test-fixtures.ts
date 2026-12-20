@@ -1,4 +1,5 @@
 import algosdk from 'algosdk'
+import type { LightMyRequestResponse } from 'fastify'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import sharp from 'sharp'
@@ -7,12 +8,13 @@ import { buildApp } from './app.ts'
 import { signEd25519 } from './auth/ed25519.ts'
 import { closePool, createPool } from './db.ts'
 import type { BackendApp } from './http.ts'
+import { STATE_CHANGING_METHODS } from './http.ts'
+import { isRecord } from './record.ts'
 import type { BackendConfig } from './startup.ts'
 import { loadDatabaseConfig } from './startup.ts'
 
 const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const TEST_SESSION_SECRET = 'test-secret-0123456789abcdef0123456789'
 const TEST_POOL_MAX = 10
 
 let sharedPool: Pool | undefined
@@ -51,7 +53,6 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
     appDomain: 'localhost',
     appUri: 'http://localhost:5173',
     genesisHash: undefined,
-    sessionSecret: new TextEncoder().encode(TEST_SESSION_SECRET),
     pinataJwt: 'test-jwt',
     ...overrides,
   }
@@ -64,7 +65,26 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
  * @returns The Fastify instance.
  */
 function testApp(overrides: Partial<BackendConfig> = {}): BackendApp {
-  return buildApp({ config: testConfig(overrides), pool: testPool() })
+  const config = testConfig(overrides)
+  const app = buildApp({ config, pool: testPool() })
+  const { origin } = new URL(config.appUri)
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the Proxy invokes the method with the app as receiver.
+  const originalInject = app.inject
+  // Test clients act like browsers: state-changing requests carry the configured APP_URI Origin unless overridden.
+  app.inject = new Proxy(originalInject, {
+    apply(target, _thisArg, argArray: unknown[]): Promise<LightMyRequestResponse> {
+      const [options] = argArray
+      if (isRecord(options) && STATE_CHANGING_METHODS.has(String(options['method']).toUpperCase())) {
+        const headers = isRecord(options['headers']) ? options['headers'] : {}
+        if (headers['origin'] === undefined) {
+          argArray[0] = { ...options, headers: { ...headers, origin } }
+        }
+      }
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Reflect.apply is typed as any by the TypeScript lib.
+      return Reflect.apply(target, app, argArray) as Promise<LightMyRequestResponse>
+    },
+  })
+  return app
 }
 
 afterAll(async () => {
@@ -105,15 +125,16 @@ function bytesToBase64(bytes: Uint8Array): string {
  * @param nonce Challenge nonce from `createChallenge`.
  * @param address Signer address.
  * @param domain Deployment domain.
+ * @param uri Deployment URI.
  * @returns SIWA JSON string.
  */
-function siwaData(nonce: string, address: string, domain = 'localhost'): string {
+function siwaData(nonce: string, address: string, domain = 'localhost', uri = 'http://localhost:5173'): string {
   return JSON.stringify({
     domain,
     chain_id: 'algorand:testnet',
     account_address: address,
     type: 'ed25519',
-    uri: 'http://localhost:5173',
+    uri,
     version: '1',
     statement: 'test sign-in',
     nonce,
@@ -136,14 +157,14 @@ function arc60Sign(data: string, sk: Uint8Array, domain = 'localhost'): { authen
 }
 
 /**
- * Sign in through the ARC-60 route and return the bearer token.
+ * Sign in through the ARC-60 route and return the Cookie header pair for the new session.
  *
  * @param app Fastify instance.
  * @param address Signer address; generated when omitted.
  * @param sk Signing key; generated with the address when omitted.
- * @returns The session token.
+ * @returns The `name=value` cookie pair.
  */
-async function token(app: BackendApp, address?: string, sk?: Uint8Array): Promise<string> {
+async function sessionCookie(app: BackendApp, address?: string, sk?: Uint8Array): Promise<string> {
   const account = address === undefined || sk === undefined ? keypair() : { address, sk }
   const challenge = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address: account.address } })
   const { nonce } = challenge.json<{ nonce: string }>()
@@ -154,7 +175,11 @@ async function token(app: BackendApp, address?: string, sk?: Uint8Array): Promis
     url: '/auth/verify',
     payload: { address: account.address, data, authenticatorData, signature },
   })
-  return verified.json<{ token: string }>().token
+  const rawSetCookie = verified.headers['set-cookie']
+  const setCookie = Array.isArray(rawSetCookie) ? rawSetCookie[0] : rawSetCookie
+  const cookie = setCookie?.split(';')[0]
+  if (verified.statusCode !== 200 || cookie === undefined) throw new Error('test sign-in failed')
+  return cookie
 }
 
 /**
@@ -238,6 +263,7 @@ async function coverBytes(format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png'): Prom
 async function resetUploadState(): Promise<void> {
   const pool = testPool()
   await pool.query('DELETE FROM auth_nonces')
+  await pool.query('DELETE FROM sessions')
   await pool.query('DELETE FROM upload_quotas')
   await pool.query('DELETE FROM upload_global_quotas')
   await pool.query('DELETE FROM blocked_addresses')
@@ -253,10 +279,10 @@ export {
   keypair,
   loginPaymentBlob,
   resetUploadState,
+  sessionCookie,
   siwaData,
   testApp,
   testConfig,
   testPool,
-  token,
 }
 export type { Keypair }

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { arc60Sign, keypair, siwaData, testApp, testPool } from '../test-fixtures.ts'
 import { createChallenge } from './challenge.ts'
@@ -8,7 +9,7 @@ describe('wallet-signature auth', () => {
     await testPool().query('DELETE FROM auth_nonces')
   })
 
-  it('issues a token for a correctly signed challenge', async () => {
+  it('sets a session cookie for a correctly signed challenge', async () => {
     const app = testApp()
     const { address, sk } = keypair()
 
@@ -20,10 +21,14 @@ describe('wallet-signature auth', () => {
 
     const verified = await app.inject({ method: 'POST', url: '/auth/verify', payload: { address, data, authenticatorData, signature } })
     expect(verified.statusCode).toBe(200)
-    const { token } = verified.json<{ token: string }>()
-    expect(typeof token).toBe('string')
+    expect(verified.json()).toStrictEqual({ address })
+    const rawSetCookie = verified.headers['set-cookie']
+    const setCookie = Array.isArray(rawSetCookie) ? rawSetCookie[0] : rawSetCookie
+    assert(setCookie !== undefined)
+    expect(setCookie).toContain('HttpOnly')
+    expect(setCookie).toContain('SameSite=Lax')
 
-    const me = await app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${token}` } })
+    const me = await app.inject({ method: 'GET', url: '/me', headers: { cookie: setCookie.split(';')[0] } })
     expect(me.statusCode).toBe(200)
     expect(me.json()).toStrictEqual({ address })
   })

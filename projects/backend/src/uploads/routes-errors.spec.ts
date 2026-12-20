@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { coverBytes, resetUploadState, testApp, token } from '../test-fixtures.ts'
+import { coverBytes, resetUploadState, sessionCookie, testApp } from '../test-fixtures.ts'
 
 vi.mock('./pinata.ts', () => ({
   pinImage: vi.fn<() => Promise<string>>().mockRejectedValue(new Error('unexpected image failure')),
@@ -16,12 +16,12 @@ describe('upload unexpected pin failures', () => {
 
   it('returns 500 when image pinning throws an unexpected error', async () => {
     const app = testApp()
-    const auth = await token(app)
+    const auth = await sessionCookie(app)
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads',
-      headers: { authorization: `Bearer ${auth}`, 'content-type': 'image/png' },
+      headers: { cookie: auth, 'content-type': 'image/png' },
       payload: PNG_BYTES,
     })
 
@@ -31,12 +31,12 @@ describe('upload unexpected pin failures', () => {
 
   it('returns 500 when metadata pinning throws an unexpected error', async () => {
     const app = testApp()
-    const auth = await token(app)
+    const auth = await sessionCookie(app)
 
     const response = await app.inject({
       method: 'POST',
       url: '/uploads/metadata',
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { cookie: auth },
       payload: { name: 'Kyogre', description: 'a story' },
     })
 

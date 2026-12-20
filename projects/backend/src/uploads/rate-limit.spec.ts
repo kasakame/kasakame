@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CID_V0, coverBytes, resetUploadState, testApp, token } from '../test-fixtures.ts'
+import { CID_V0, coverBytes, resetUploadState, sessionCookie, testApp } from '../test-fixtures.ts'
 
 const PNG_BYTES = await coverBytes()
 const COVER = `ipfs://${CID_V0}`
@@ -8,8 +8,8 @@ function pinOk(): void {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmTestCid' }) }))
 }
 
-function imageHeaders(auth: string): { authorization: string; 'content-type': string } {
-  return { authorization: `Bearer ${auth}`, 'content-type': 'image/png' }
+function imageHeaders(auth: string): { cookie: string; 'content-type': string } {
+  return { cookie: auth, 'content-type': 'image/png' }
 }
 
 describe('upload rate limit', () => {
@@ -21,7 +21,7 @@ describe('upload rate limit', () => {
   it('limits one address to ten uploads per minute', async () => {
     pinOk()
     const app = testApp()
-    const headers = imageHeaders(await token(app))
+    const headers = imageHeaders(await sessionCookie(app))
 
     for (let index = 0; index < 10; index++) {
       expect((await app.inject({ method: 'POST', url: '/uploads', headers, payload: PNG_BYTES })).statusCode).toBe(200)
@@ -38,8 +38,8 @@ describe('upload rate limit', () => {
   it('shares one budget across both upload endpoints', async () => {
     pinOk()
     const app = testApp()
-    const auth = await token(app)
-    const headers = { authorization: `Bearer ${auth}` }
+    const auth = await sessionCookie(app)
+    const headers = { cookie: auth }
 
     for (let index = 0; index < 5; index++) {
       expect((await app.inject({ method: 'POST', url: '/uploads', headers: imageHeaders(auth), payload: PNG_BYTES })).statusCode).toBe(200)
@@ -67,17 +67,17 @@ describe('upload rate limit', () => {
   it('limits uploads per IP across wallets', async () => {
     pinOk()
     const app = testApp()
-    const wallets = await Promise.all([token(app), token(app), token(app)])
+    const wallets = await Promise.all([sessionCookie(app), sessionCookie(app), sessionCookie(app)])
     const payload = { name: 'Kyogre', description: 'A story' }
 
     for (const auth of wallets) {
-      const headers = { authorization: `Bearer ${auth}` }
+      const headers = { cookie: auth }
       for (let index = 0; index < 10; index++) {
         expect((await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload })).statusCode).toBe(200)
       }
     }
 
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
     expect((await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload })).statusCode).toBe(429)
     expect(
       (await app.inject({ method: 'POST', url: '/uploads/metadata', headers, payload, remoteAddress: '203.0.113.9' })).statusCode,
@@ -87,7 +87,7 @@ describe('upload rate limit', () => {
   it('rejects an over-limit body before JSON parsing', async () => {
     pinOk()
     const app = testApp()
-    const headers = { authorization: `Bearer ${await token(app)}` }
+    const headers = { cookie: await sessionCookie(app) }
     const payload = { name: 'Kyogre', description: 'A story' }
 
     for (let index = 0; index < 10; index++) {
@@ -105,14 +105,14 @@ describe('upload rate limit', () => {
   it('keeps separate budgets per address', async () => {
     pinOk()
     const app = testApp()
-    const first = imageHeaders(await token(app))
+    const first = imageHeaders(await sessionCookie(app))
 
     for (let index = 0; index < 10; index++) {
       expect((await app.inject({ method: 'POST', url: '/uploads', headers: first, payload: PNG_BYTES })).statusCode).toBe(200)
     }
     expect((await app.inject({ method: 'POST', url: '/uploads', headers: first, payload: PNG_BYTES })).statusCode).toBe(429)
 
-    const second = imageHeaders(await token(app))
+    const second = imageHeaders(await sessionCookie(app))
     expect((await app.inject({ method: 'POST', url: '/uploads', headers: second, payload: PNG_BYTES })).statusCode).toBe(200)
   })
 })

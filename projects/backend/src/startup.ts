@@ -9,7 +9,6 @@ const MAX_PORT = 65_535
 const DEFAULT_LOG_LEVEL: LogLevel = 'info'
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 const GENESIS_HASH_BYTES = 32
-const MIN_SECRET_BYTES = 32
 const DEFAULT_DB_POOL_MAX = 10
 const MIN_DB_POOL_MAX = 1
 const MAX_DB_POOL_MAX = 100
@@ -25,7 +24,6 @@ interface BackendConfig extends DatabaseConfig {
   appDomain: string
   appUri: string
   genesisHash: Uint8Array | undefined
-  sessionSecret: Uint8Array
   pinataJwt: string
 }
 
@@ -80,20 +78,6 @@ function parseGenesisHash(value: string | undefined): Uint8Array | undefined {
     throw new Error('GENESIS_HASH must be a base64-encoded 32-byte hash')
   }
   return bytes
-}
-
-/**
- * Read and validate the session secret used to sign JWTs.
- *
- * @param env Environment source.
- * @returns The secret bytes.
- */
-function parseSessionSecret(env: NodeJS.ProcessEnv): Uint8Array {
-  const secret = requiredEnv('SESSION_SECRET', env)
-  if (Buffer.byteLength(secret, 'utf8') < MIN_SECRET_BYTES) {
-    throw new Error('SESSION_SECRET must be at least 32 bytes (generate one with: openssl rand -hex 32)')
-  }
-  return new TextEncoder().encode(secret)
 }
 
 /**
@@ -152,7 +136,6 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
     appDomain: requiredEnv('APP_DOMAIN', env),
     appUri: requiredEnv('APP_URI', env),
     genesisHash: parseGenesisHash(env.GENESIS_HASH),
-    sessionSecret: parseSessionSecret(env),
     pinataJwt: requiredEnv('PINATA_JWT', env),
   }
 }

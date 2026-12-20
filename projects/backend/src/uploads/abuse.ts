@@ -23,7 +23,14 @@ export async function isAddressBlocked(address: string, pool: Pool): Promise<boo
  * @param pool Postgres pool.
  */
 export async function blockAddress(address: string, reason: string, pool: Pool): Promise<void> {
-  await pool.query('INSERT INTO blocked_addresses (address, reason) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING', [address, reason])
+  // Single statement keeps blocking and session revocation atomic.
+  await pool.query(
+    `WITH blocked AS (
+       INSERT INTO blocked_addresses (address, reason) VALUES ($1, $2) ON CONFLICT (address) DO NOTHING
+     )
+     DELETE FROM sessions WHERE address = $1`,
+    [address, reason],
+  )
 }
 
 /**
