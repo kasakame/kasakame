@@ -1,8 +1,9 @@
 // Hide or unhide one campaign app id in the public browse catalog.
 import { parseArgs } from 'node:util'
 import type { Pool } from 'pg'
+import { isValidCampaignAppId } from '../src/campaign-id.ts'
 import { closePool, createPool } from '../src/db.ts'
-import { hideCampaign, isValidCampaignAppId, unhideCampaign } from '../src/moderation/store.ts'
+import { hideCampaign, unhideCampaign } from '../src/moderation/store.ts'
 import { loadDatabaseConfig } from '../src/startup.ts'
 
 const USAGE = 'usage: npm run abuse:campaign -- --app-id <appId> --hide|--unhide'

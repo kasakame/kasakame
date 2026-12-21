@@ -154,6 +154,293 @@ paths:
                 properties:
                   address:
                     type: string
+  /campaigns:
+    get:
+      parameters:
+        - schema:
+            format: catalog-limit
+            type: string
+          in: query
+          name: limit
+          required: false
+        - schema:
+            format: catalog-offset
+            type: string
+          in: query
+          name: offset
+          required: false
+        - schema:
+            anyOf:
+              - type: string
+                enum:
+                  - live
+              - type: string
+                enum:
+                  - ended
+              - type: string
+                enum:
+                  - deleted
+              - type: string
+                enum:
+                  - funded
+              - type: string
+                enum:
+                  - failed
+          in: query
+          name: status
+          required: false
+        - schema:
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+            format: single-line-text
+            type: string
+          in: query
+          name: category
+          required: false
+        - schema:
+            minLength: 1
+            maxLength: 100
+            pattern: \S
+            format: single-line-text
+            type: string
+          in: query
+          name: search
+          required: false
+        - schema:
+            anyOf:
+              - type: string
+                enum:
+                  - newest
+              - type: string
+                enum:
+                  - ending-soon
+              - type: string
+                enum:
+                  - most-funded
+          in: query
+          name: sort
+          required: false
+      responses:
+        '200':
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                required:
+                  - campaigns
+                  - next_offset
+                properties:
+                  campaigns:
+                    type: array
+                    items:
+                      additionalProperties: false
+                      type: object
+                      required:
+                        - app_id
+                        - creator
+                        - title
+                        - metadata_uri
+                        - description
+                        - category
+                        - image
+                        - goal
+                        - hard_cap
+                        - starts_at
+                        - deadline
+                        - status
+                        - outcome
+                        - raised
+                        - backer_count
+                        - created_at
+                        - updated_at
+                      properties:
+                        app_id:
+                          type: string
+                        creator:
+                          type: string
+                        title:
+                          type: string
+                        metadata_uri:
+                          type: string
+                        description:
+                          type: string
+                          nullable: true
+                        category:
+                          type: string
+                          nullable: true
+                        image:
+                          type: string
+                          nullable: true
+                        goal:
+                          type: string
+                        hard_cap:
+                          type: string
+                          nullable: true
+                        starts_at:
+                          type: string
+                          nullable: true
+                        deadline:
+                          type: string
+                        status:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - live
+                            - type: string
+                              enum:
+                                - ended
+                            - type: string
+                              enum:
+                                - deleted
+                        outcome:
+                          anyOf:
+                            - anyOf:
+                                - type: string
+                                  enum:
+                                    - funded
+                                - type: string
+                                  enum:
+                                    - failed
+                                - type: string
+                                  enum:
+                                    - aborted
+                                - type: string
+                                  enum:
+                                    - claimed
+                            - type: object
+                              nullable: true
+                              enum:
+                                - null
+                        raised:
+                          type: string
+                        backer_count:
+                          minimum: 0
+                          type: integer
+                        created_at:
+                          type: string
+                        updated_at:
+                          type: string
+                  next_offset:
+                    minimum: 0
+                    type: integer
+                    nullable: true
+  /campaigns/{appId}:
+    get:
+      parameters:
+        - schema:
+            format: campaign-app-id
+            type: string
+          in: path
+          name: appId
+          required: true
+      responses:
+        '200':
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                required:
+                  - app_id
+                  - creator
+                  - title
+                  - metadata_uri
+                  - description
+                  - category
+                  - image
+                  - goal
+                  - hard_cap
+                  - starts_at
+                  - deadline
+                  - status
+                  - outcome
+                  - raised
+                  - backer_count
+                  - created_at
+                  - updated_at
+                properties:
+                  app_id:
+                    type: string
+                  creator:
+                    type: string
+                  title:
+                    type: string
+                  metadata_uri:
+                    type: string
+                  description:
+                    type: string
+                    nullable: true
+                  category:
+                    type: string
+                    nullable: true
+                  image:
+                    type: string
+                    nullable: true
+                  goal:
+                    type: string
+                  hard_cap:
+                    type: string
+                    nullable: true
+                  starts_at:
+                    type: string
+                    nullable: true
+                  deadline:
+                    type: string
+                  status:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - live
+                      - type: string
+                        enum:
+                          - ended
+                      - type: string
+                        enum:
+                          - deleted
+                  outcome:
+                    anyOf:
+                      - anyOf:
+                          - type: string
+                            enum:
+                              - funded
+                          - type: string
+                            enum:
+                              - failed
+                          - type: string
+                            enum:
+                              - aborted
+                          - type: string
+                            enum:
+                              - claimed
+                      - type: object
+                        nullable: true
+                        enum:
+                          - null
+                  raised:
+                    type: string
+                  backer_count:
+                    minimum: 0
+                    type: integer
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+        '404':
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
   /moderation/blocked-addresses:
     get:
       responses:
@@ -190,8 +477,7 @@ paths:
                 - reason
               properties:
                 appId:
-                  minLength: 1
-                  maxLength: 20
+                  format: campaign-app-id
                   type: string
                 reason:
                   anyOf:
