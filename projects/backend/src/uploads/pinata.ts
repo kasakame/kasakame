@@ -225,11 +225,12 @@ export async function unpinCid(cid: string, target: PinataTarget): Promise<Unpin
 /**
  * Pin a metadata JSON blob to IPFS via Pinata, named after the campaign title and tagged with the uploader address.
  *
- * @param metadata String fields to pin (`name` and `image` required, the rest optional).
+ * @param metadata Metadata object to pin (`name` is required, the rest optional).
+ * @param metadata.name Campaign title used for the Pinata pin name.
  * @param target Uploader address, Pinata JWT, and API base URL.
  * @returns The IPFS CID of the pinned blob.
  */
-export async function pinJson(metadata: Record<string, string>, target: PinataUploadTarget): Promise<string> {
+export async function pinJson(metadata: { name: string; [key: string]: unknown }, target: PinataUploadTarget): Promise<string> {
   const { address, jwt, apiUrl } = target
   return pinRequest(
     pinataEndpoint(apiUrl, PINATA_JSON_PATH),

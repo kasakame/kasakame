@@ -28,7 +28,7 @@ Lightweight state-based navigation in `Home.tsx` (no router dependency). Browse 
 
 ## Campaign metadata and backend auth
 
-On-chain `title` (≤ 123 bytes) and `metadataUri` (≤ 117 bytes) lock at `create` (checked via `TextEncoder`). Off-chain JSON (`{ name, description, image, category }`, `features/campaigns/shared/metadata.ts`) is pinned through the optional backend ([`backend.md`](backend.md)):
+On-chain `title` (≤ 123 bytes) and `metadataUri` (≤ 117 bytes) lock at `create` (checked via `TextEncoder`). Off-chain JSON (`{ name, description, image, category }`, plus optional `tiers`, `faq`, and `links` accepted by the backend schema, `features/campaigns/shared/metadata.ts`) is pinned through the optional backend ([`backend.md`](backend.md)):
 
 - Creating a campaign requires `VITE_BACKEND_URL`, title, cover image (PNG/JPEG/WebP/GIF, ≤ 5 MiB checked before prompting the wallet), description, goal, and end date (category optional). Upload quotas, image re-encoding, and route rate limits live in [`backend.md#upload-rules-and-quotas`](backend.md#upload-rules-and-quotas).
 - Backend sign-in (`lib/backend/auth.ts`) uses canonified SIWA, pre-warmed at connect when `VITE_BACKEND_URL` is configured and deduplicated per address and proof path while in flight. Sessions live in the backend's `HttpOnly` cookie: `GET /me` detects an existing session on app load and connect, every backend request sends `credentials: 'include'`, and `POST /auth/logout` clears the session on explicit sign out, external disconnect, or account switch. It tries ARC-60 `signData` first and discloses the zero-fee self-payment proof in the UI before asking the wallet to sign it.

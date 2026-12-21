@@ -24,18 +24,28 @@ const MAX_UPLOAD_BYTES = 5_242_880
 const MAX_METADATA_BODY_BYTES = 16_384
 const DAILY_LIMIT_MESSAGE = 'Daily upload limit reached. Try again tomorrow.'
 
+type MetadataTierInput = NonNullable<MetadataInput['tiers']>[number]
+
 /**
- * Normalize the metadata body for pinning; blanks are omitted.
+ * Normalize the metadata body for pinning; blanks and empty arrays are omitted.
  *
  * @param body Validated metadata request body.
  * @returns The metadata to pin, or undefined when nothing beyond the name remains.
  */
-function normalizeMetadata(body: MetadataInput): Record<string, string> | undefined {
-  const { name, description, image, category } = body
-  const metadata: Record<string, string> = { name }
+function normalizeMetadata(body: MetadataInput): MetadataInput | undefined {
+  const { name, description, image, category, tiers, faq, links } = body
+  const metadata: MetadataInput = { name }
   if (description !== undefined && description !== '') metadata.description = description
   if (image !== undefined && image !== '') metadata.image = image.trim()
   if (category !== undefined && category !== '') metadata.category = category
+  const normalizedTiers = tiers?.map((tier) => {
+    const normalized: MetadataTierInput = { amount: tier.amount, label: tier.label }
+    if (tier.description !== undefined && tier.description !== '') normalized.description = tier.description
+    return normalized
+  })
+  if (normalizedTiers !== undefined && normalizedTiers.length > 0) metadata.tiers = normalizedTiers
+  if (faq !== undefined && faq.length > 0) metadata.faq = faq
+  if (links !== undefined && links.length > 0) metadata.links = links.map((link) => ({ label: link.label, url: link.url.trim() }))
   return Object.keys(metadata).length === 1 ? undefined : metadata
 }
 

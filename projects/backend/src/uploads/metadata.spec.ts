@@ -47,6 +47,62 @@ describe('POST /uploads/metadata', () => {
     ])
   })
 
+  it('pins optional tiers, FAQ, and links and charges their serialized bytes', async () => {
+    const seen: { body?: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: unknown, init: { body?: unknown }) => {
+        seen.push({ body: init.body })
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
+      }),
+    )
+    const app = testApp()
+    const { address, sk } = keypair()
+    const auth = await sessionCookie(app, address, sk)
+    const payload = {
+      name: 'Kyogre',
+      image: COVER,
+      tiers: [
+        { amount: 10, label: 'Supporter', description: 'A shout-out' },
+        { amount: 50, label: 'Sponsor', description: '' },
+        { amount: 100, label: 'Patron' },
+      ],
+      faq: [{ question: 'When?', answer: 'Soon\nMaybe' }],
+      links: [{ label: 'Site', url: `  https://example.com/kyogre  ` }],
+    }
+    const pinned = {
+      name: 'Kyogre',
+      image: COVER,
+      tiers: [
+        { amount: 10, label: 'Supporter', description: 'A shout-out' },
+        { amount: 50, label: 'Sponsor' },
+        { amount: 100, label: 'Patron' },
+      ],
+      faq: payload.faq,
+      links: [{ label: 'Site', url: 'https://example.com/kyogre' }],
+    }
+
+    const response = await app.inject({ method: 'POST', url: '/uploads/metadata', headers: { cookie: auth }, payload })
+
+    expect(response.statusCode).toBe(200)
+    const body: unknown = JSON.parse(String(seen[0]?.body))
+    assert(isRecord(body))
+    expect(body).toStrictEqual({
+      pinataContent: pinned,
+      pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
+    })
+    const expectedBytes = String(Buffer.byteLength(JSON.stringify(pinned)))
+    const uploaded = await testPool().query<{ bytes: string }>('SELECT bytes::text AS bytes FROM uploaded_cids WHERE address = $1', [
+      address,
+    ])
+    const quota = await testPool().query<{ bytes: string }>(
+      "SELECT bytes::text AS bytes FROM upload_quotas WHERE address = $1 AND day = (now() AT TIME ZONE 'UTC')::date",
+      [address],
+    )
+    expect(uploaded.rows).toStrictEqual([{ bytes: expectedBytes }])
+    expect(quota.rows).toStrictEqual([{ bytes: expectedBytes }])
+  })
+
   it('omits blank optional fields', async () => {
     const seen: { body?: unknown }[] = []
     vi.stubGlobal(
@@ -73,6 +129,43 @@ describe('POST /uploads/metadata', () => {
       pinataContent: { name: 'Kyogre', image: COVER },
       pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
     })
+  })
+
+  it('omits empty optional arrays', async () => {
+    const seen: { body?: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: unknown, init: { body?: unknown }) => {
+        seen.push({ body: init.body })
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ IpfsHash: 'QmMeta' }) })
+      }),
+    )
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+
+    const withDescription = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', description: 'A story', tiers: [], faq: [], links: [] },
+    })
+    const onlyEmptyArrays = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'Kyogre', tiers: [], faq: [], links: [] },
+    })
+
+    expect(withDescription.statusCode).toBe(200)
+    const body: unknown = JSON.parse(String(seen[0]?.body))
+    assert(isRecord(body))
+    expect(body).toStrictEqual({
+      pinataContent: { name: 'Kyogre', description: 'A story' },
+      pinataMetadata: { name: 'Kyogre', keyvalues: { address } },
+    })
+    expect(onlyEmptyArrays.statusCode).toBe(400)
+    expect(onlyEmptyArrays.json()).toStrictEqual({ error: 'metadata needs at least one field beyond name' })
   })
 
   it('rejects unauthenticated bodies before JSON parsing', async () => {
@@ -168,6 +261,77 @@ describe('POST /uploads/metadata', () => {
     expect(tooLongImage.statusCode).toBe(400)
     expect(tooLongCategory.statusCode).toBe(400)
     expect(badImage.statusCode).toBe(400)
+  })
+
+  it('rejects malformed tier amounts and URLs', async () => {
+    const app = testApp()
+    const invalid = [
+      { name: 'Kyogre', tiers: [{ amount: -1, label: 'Supporter' }] },
+      { name: 'Kyogre', tiers: [{ amount: 0, label: 'Supporter' }] },
+      { name: 'Kyogre', tiers: [{ amount: 0.05, label: 'Supporter' }] },
+      { name: 'Kyogre', tiers: [{ amount: '10', label: 'Supporter' }] },
+      { name: 'Kyogre', tiers: [{ amount: 'abc', label: 'Supporter' }] },
+      { name: 'Kyogre', tiers: [{ amount: 10 }] },
+      { name: 'Kyogre', links: [{ label: 'Site', url: 'http://example.com' }] },
+      // eslint-disable-next-line no-script-url -- the test asserts that this scheme is rejected
+      { name: 'Kyogre', links: [{ label: 'Site', url: 'javascript:alert(1)' }] },
+      { name: 'Kyogre', links: [{ label: 'Site', url: 'data:text/html,hi' }] },
+      { name: 'Kyogre', links: [{ label: 'Site', url: 'https://' }] },
+      { name: 'Kyogre', links: [{ label: 'Site', url: 'https:example.com' }] },
+      { name: 'Kyogre', links: [{ label: 'Site', url: '/relative' }] },
+      { name: 'Kyogre', links: [{ label: 'Site' }] },
+      { name: 'Kyogre', tiers: [{ amount: 10, label: '   ' }] },
+      { name: 'Kyogre', faq: [{ question: '   ', answer: 'Soon' }] },
+      { name: 'Kyogre', faq: [{ question: 'When?', answer: '   ' }] },
+      { name: 'Kyogre', links: [{ label: '   ', url: 'https://example.com' }] },
+    ]
+
+    for (const payload of invalid) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/uploads/metadata',
+        headers: { cookie: await sessionCookie(app) },
+        payload,
+      })
+      expect(response.statusCode).toBe(400)
+    }
+  })
+
+  it('rejects control characters and oversized optional metadata', async () => {
+    const app = testApp()
+    const tier = { amount: 10, label: 'Supporter' }
+    const faq = { question: 'When?', answer: 'Soon' }
+    const link = { label: 'Site', url: 'https://example.com' }
+    const invalid = [
+      { name: 'Bad\u0000Name', image: COVER },
+      { name: 'Kyogre', description: 'Bad\u0000Story', image: COVER },
+      { name: 'Kyogre', category: 'Bad\u0000Category', image: COVER },
+      { name: 'Kyogre', tiers: [{ ...tier, label: 'Bad\u0000Label' }] },
+      { name: 'Kyogre', tiers: [{ ...tier, description: 'Bad\u0007Description' }] },
+      { name: 'Kyogre', faq: [{ ...faq, question: 'Bad\u0000Question' }] },
+      { name: 'Kyogre', faq: [{ ...faq, answer: 'Bad\u0007Answer' }] },
+      { name: 'Kyogre', links: [{ ...link, label: 'Bad\u0000Label' }] },
+      { name: 'Kyogre', links: [{ ...link, url: 'https://example.com/\u0000' }] },
+      { name: 'Kyogre', tiers: Array.from({ length: 11 }, () => tier) },
+      { name: 'Kyogre', faq: Array.from({ length: 11 }, () => faq) },
+      { name: 'Kyogre', links: Array.from({ length: 11 }, () => link) },
+      { name: 'Kyogre', tiers: [{ ...tier, label: 'x'.repeat(65) }] },
+      { name: 'Kyogre', tiers: [{ ...tier, description: 'x'.repeat(201) }] },
+      { name: 'Kyogre', faq: [{ ...faq, question: 'x'.repeat(201) }] },
+      { name: 'Kyogre', faq: [{ ...faq, answer: 'x'.repeat(1_001) }] },
+      { name: 'Kyogre', links: [{ ...link, label: 'x'.repeat(65) }] },
+      { name: 'Kyogre', links: [{ ...link, url: `https://example.com/${'x'.repeat(513)}` }] },
+    ]
+
+    for (const payload of invalid) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/uploads/metadata',
+        headers: { cookie: await sessionCookie(app) },
+        payload,
+      })
+      expect(response.statusCode).toBe(400)
+    }
   })
 
   it('rejects non-ipfs image values', async () => {
