@@ -4,14 +4,21 @@ import { authenticate } from '../auth/session.ts'
 import { RateLimitError, ValidationError } from '../errors.ts'
 import type { BackendApp } from '../http.ts'
 import { authenticatedAddress, HTTP_FORBIDDEN } from '../http.ts'
-import { createIpRateLimitHook, createWalletRateLimitHook, UPLOAD_RATE_MESSAGE, uploadIpRateLimit, uploadRateLimit } from '../rate-limit.ts'
+import {
+  createIpRateLimitHook,
+  createWalletRateLimitHook,
+  secondsUntilUtcMidnight,
+  UPLOAD_RATE_MESSAGE,
+  uploadIpRateLimit,
+  uploadRateLimit,
+} from '../rate-limit.ts'
 import type { MetadataInput } from '../schemas.ts'
 import { CidResponseSchema, MetadataBodySchema, UploadImageQuerySchema } from '../schemas.ts'
 import type { UploadKind } from './abuse.ts'
 import { isAddressBlocked, recordUpload } from './abuse.ts'
 import { imageFilename, processImage } from './cover.ts'
 import { pinImage, pinJson, safeFilename, unpinCid } from './pinata.ts'
-import { remainingUploadBytes, reserveUpload, secondsUntilUtcMidnight } from './quota.ts'
+import { remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
 const MAX_METADATA_BODY_BYTES = 16_384

@@ -1,14 +1,7 @@
 import type { PoolClient } from 'pg'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetUploadState, testPool } from '../test-fixtures.ts'
-import {
-  ALERT_UPLOAD_BYTES,
-  DAILY_UPLOAD_BYTES,
-  GLOBAL_DAILY_UPLOAD_BYTES,
-  remainingUploadBytes,
-  reserveUpload,
-  secondsUntilUtcMidnight,
-} from './quota.ts'
+import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, GLOBAL_DAILY_UPLOAD_BYTES, remainingUploadBytes, reserveUpload } from './quota.ts'
 
 const ADDRESS = 'QUOTA_TEST_ADDRESS'
 
@@ -125,17 +118,5 @@ describe('reserveUpload', () => {
     expect(await reserveUpload(rejected, 1, testPool())).toStrictEqual({ allowed: false, alert: false })
     const { rows } = await testPool().query('SELECT 1 FROM upload_quotas WHERE address = $1', [rejected])
     expect(rows).toHaveLength(0)
-  })
-})
-
-describe('secondsUntilUtcMidnight', () => {
-  it('returns whole seconds until the next UTC midnight reset', () => {
-    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 0, 0, 0, 0))).toBe(86_400)
-    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 12, 0, 0, 0))).toBe(43_200)
-    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 23, 59, 59, 1))).toBe(1)
-    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 23, 59, 58, 500))).toBe(2)
-    const live = secondsUntilUtcMidnight()
-    expect(live).toBeGreaterThanOrEqual(1)
-    expect(live).toBeLessThanOrEqual(86_400)
   })
 })
