@@ -2,7 +2,7 @@ import { MAX_PLEDGE_MICRO_ALGOS, MAX_TITLE_BYTES, MICRO_ALGOS_PER_ALGO, MIN_PLED
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
-import { isValidCampaignAppId, MAX_CAMPAIGN_APP_ID_LENGTH } from './campaign-id.ts'
+import { isValidCampaignAppId } from './campaign-id.ts'
 import { isCid } from './cid.ts'
 
 const MAX_PROFILE_DISPLAY_NAME = 64
@@ -164,7 +164,7 @@ const ModerationResponseSchema = Type.Object(
 )
 const ReportBodySchema = Type.Object(
   {
-    appId: Type.String({ minLength: 1, maxLength: MAX_CAMPAIGN_APP_ID_LENGTH }),
+    appId: Type.String({ format: 'campaign-app-id' }),
     reason: Type.Union([Type.Literal('spam'), Type.Literal('scam'), Type.Literal('abuse'), Type.Literal('other')]),
     note: Type.Optional(Type.String({ maxLength: MAX_REPORT_NOTE, format: 'multiline-text' })),
   },
@@ -240,6 +240,7 @@ export {
   HealthUnavailableSchema,
   LogoutResponseSchema,
   MAX_METADATA_CATEGORY,
+  MAX_METADATA_DESCRIPTION,
   MetadataBodySchema,
   ModerationResponseSchema,
   NoContentSchema,

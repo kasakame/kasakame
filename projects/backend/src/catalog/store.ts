@@ -1,27 +1,31 @@
 import type { Pool } from 'pg'
 import type { CatalogCampaign, CatalogSort, CatalogStatusFilter } from './schemas.ts'
 
+const FUNDED_OUTCOMES = "('funded', 'claimed')"
+const FAILED_OUTCOMES = "('failed', 'aborted')"
 const CATALOG_COLUMNS = `app_id, creator, title, metadata_uri, description, category, image,
   goal::text AS goal, hard_cap::text AS hard_cap, starts_at::text AS starts_at, deadline::text AS deadline,
   status, outcome, raised::text AS raised, backer_count, created_at, updated_at`
-// Moderation hides non-deleted rows; deleted refundable rows stay visible so backers keep refund access.
+// Moderation hides live rows; ended rows stay visible and deleted refundable rows bypass moderation.
 const VISIBLE_CATALOG_ROW = `(
-  (
+  campaign_catalog.status = 'ended'
+  OR (
     NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = campaign_catalog.creator)
     AND NOT EXISTS (SELECT 1 FROM hidden_campaigns WHERE hidden_campaigns.app_id = campaign_catalog.app_id)
   )
   OR (
     campaign_catalog.status = 'deleted'
     AND campaign_catalog.raised > 0
-    AND campaign_catalog.outcome IN ('failed', 'aborted')
+    AND campaign_catalog.outcome IN ${FAILED_OUTCOMES}
   )
 )`
+const SEARCH_EXPRESSION = `lower(campaign_catalog.title || ' ' || COALESCE(campaign_catalog.description, '') || ' ' || COALESCE(campaign_catalog.category, ''))`
 const STATUS_FILTERS: Record<CatalogStatusFilter, string> = {
   live: "campaign_catalog.status = 'live'",
   ended: "campaign_catalog.status = 'ended'",
   deleted: "campaign_catalog.status = 'deleted'",
-  funded: "campaign_catalog.status = 'ended' AND campaign_catalog.outcome IN ('funded', 'claimed')",
-  failed: "campaign_catalog.status = 'ended' AND campaign_catalog.outcome IN ('failed', 'aborted')",
+  funded: `campaign_catalog.status = 'ended' AND campaign_catalog.outcome IN ${FUNDED_OUTCOMES}`,
+  failed: `campaign_catalog.status = 'ended' AND campaign_catalog.outcome IN ${FAILED_OUTCOMES}`,
 }
 const SORT_ORDERS: Record<CatalogSort, string> = {
   newest: 'campaign_catalog.created_at DESC, length(campaign_catalog.app_id) DESC, campaign_catalog.app_id DESC',
@@ -51,6 +55,10 @@ interface CatalogRow extends Omit<CatalogCampaign, 'created_at' | 'updated_at'> 
   updated_at: Date
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')
+}
+
 function mapCatalogRow(row: CatalogRow): CatalogCampaign {
   return {
     ...row,
@@ -78,11 +86,8 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
     clauses.push(`lower(campaign_catalog.category) = lower(${addParam(options.category)})`)
   }
   if (options.search !== undefined) {
-    const placeholder = addParam(options.search)
-    // Substring search scans the catalog; add a trigram index when the catalog grows.
-    clauses.push(`(strpos(lower(campaign_catalog.title), lower(${placeholder})) > 0
-      OR strpos(lower(COALESCE(campaign_catalog.description, '')), lower(${placeholder})) > 0
-      OR strpos(lower(COALESCE(campaign_catalog.category, '')), lower(${placeholder})) > 0)`)
+    const pattern = `%${escapeLikePattern(options.search.toLowerCase())}%`
+    clauses.push(`${SEARCH_EXPRESSION} LIKE ${addParam(pattern)} ESCAPE '\\'`)
   }
   const limitPlaceholder = addParam(options.limit + 1)
   const offsetPlaceholder = addParam(options.offset)
@@ -102,7 +107,7 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
 }
 
 /**
- * Fetch one visible catalog campaign by app ID; moderation-hidden rows return null except deleted campaigns.
+ * Fetch one visible catalog campaign by app ID; moderation-hidden live rows return null, while ended and refundable deleted rows stay visible.
  *
  * @param appId Decimal campaign app ID.
  * @param pool Postgres pool.

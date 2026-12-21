@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { hideCampaign } from '../moderation/store.ts'
-import { testApp, testPool } from '../test-fixtures.ts'
+import { MAX_METADATA_CATEGORY, MAX_METADATA_DESCRIPTION } from '../schemas.ts'
+import { CID_V0, CID_V1, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from '../uploads/abuse.ts'
 
 const CID = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -149,6 +150,7 @@ describe('campaign catalog', () => {
       ['search=DRAGON', ['1']],
       ['search=water', ['2']],
       ['search=books', ['2', '5', '7', '8']],
+      ['search=%25', []],
       ['search=missing', []],
     ]
 
@@ -190,15 +192,19 @@ describe('campaign catalog', () => {
     await seedCampaign({ appId: '10', creator: CREATOR_A, status: 'deleted' })
     await seedCampaign({ appId: '11', creator: CREATOR_A, status: 'deleted', outcome: 'aborted', raised: '100' })
     await seedCampaign({ appId: '12', creator: CREATOR_B, status: 'deleted', outcome: 'failed', raised: '0' })
+    await seedCampaign({ appId: '13', creator: CREATOR_A, status: 'ended', outcome: 'claimed' })
     await blockAddress(CREATOR_B, 'spam campaign', testPool())
     await hideCampaign('3', testPool())
     await hideCampaign('7', testPool())
     await hideCampaign('10', testPool())
+    await hideCampaign('13', testPool())
 
     const listed = await app.inject({ method: 'GET', url: '/campaigns' })
     const deleted = await app.inject({ method: 'GET', url: '/campaigns?status=deleted' })
     const blockedDetail = await app.inject({ method: 'GET', url: '/campaigns/2' })
     const hiddenDetail = await app.inject({ method: 'GET', url: '/campaigns/3' })
+    const endedBlockedDetail = await app.inject({ method: 'GET', url: '/campaigns/5' })
+    const endedHiddenDetail = await app.inject({ method: 'GET', url: '/campaigns/13' })
     const deletedBlockedDetail = await app.inject({ method: 'GET', url: '/campaigns/6' })
     const deletedHiddenDetail = await app.inject({ method: 'GET', url: '/campaigns/7' })
     const visibleDetail = await app.inject({ method: 'GET', url: '/campaigns/4' })
@@ -209,12 +215,14 @@ describe('campaign catalog', () => {
     const missingDetail = await app.inject({ method: 'GET', url: '/campaigns/999' })
 
     expect(listed.statusCode).toBe(200)
-    expect(campaignIds(listed.json()).sort()).toStrictEqual(['1', '11', '4', '6', '7', '8'])
+    expect(campaignIds(listed.json()).sort()).toStrictEqual(['1', '11', '13', '4', '5', '6', '7', '8'])
     expect(deleted.statusCode).toBe(200)
     expect(campaignIds(deleted.json()).sort()).toStrictEqual(['11', '6', '7', '8'])
     expect(blockedDetail.statusCode).toBe(404)
     expect(blockedDetail.json()).toStrictEqual({ error: 'campaign not found' })
     expect(hiddenDetail.statusCode).toBe(404)
+    expect(endedBlockedDetail.statusCode).toBe(200)
+    expect(endedHiddenDetail.statusCode).toBe(200)
     expect(deletedBlockedDetail.statusCode).toBe(200)
     expect(deletedBlockedDetail.json()).toMatchObject({ app_id: '6', status: 'deleted', outcome: 'failed', raised: '500' })
     expect(deletedHiddenDetail.statusCode).toBe(200)
@@ -228,9 +236,19 @@ describe('campaign catalog', () => {
   })
 
   it('enforces cached metadata bounds at the database boundary', async () => {
-    await expect(seedCampaign({ description: 'x'.repeat(2_001) })).rejects.toThrow()
-    await expect(seedCampaign({ category: 'x'.repeat(65) })).rejects.toThrow()
-    await expect(seedCampaign({ image: 'ipfs://QmCover' })).rejects.toThrow()
+    await seedCampaign({
+      appId: '1',
+      description: 'x'.repeat(MAX_METADATA_DESCRIPTION),
+      category: 'x'.repeat(MAX_METADATA_CATEGORY),
+      image: `ipfs://${CID_V0}`,
+    })
+    await seedCampaign({ appId: '2', image: `ipfs://${CID_V1}` })
+    await expect(seedCampaign({ appId: '3', description: 'x'.repeat(MAX_METADATA_DESCRIPTION + 1) })).rejects.toThrow()
+    await expect(seedCampaign({ appId: '4', category: 'x'.repeat(MAX_METADATA_CATEGORY + 1) })).rejects.toThrow()
+    await expect(seedCampaign({ appId: '5', image: 'ipfs://QmCover' })).rejects.toThrow()
+
+    const { rows } = await testPool().query<{ app_id: string }>('SELECT app_id FROM campaign_catalog ORDER BY app_id')
+    expect(rows.map((row) => row.app_id)).toStrictEqual(['1', '2'])
   })
 
   it('validates paging, filters, and campaign app IDs', async () => {

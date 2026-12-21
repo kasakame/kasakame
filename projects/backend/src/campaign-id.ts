@@ -3,9 +3,6 @@ import { MAX_UINT64 } from '@kasakame/constants'
 const MAX_APP_ID = MAX_UINT64.toString()
 const APP_ID_PATTERN = /^[1-9]\d*$/u
 
-/** Maximum decimal length of a canonical campaign app ID. */
-export const MAX_CAMPAIGN_APP_ID_LENGTH = MAX_APP_ID.length
-
 /**
  * Whether a value is a canonical positive decimal uint64 campaign app ID.
  *

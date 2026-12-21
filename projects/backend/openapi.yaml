@@ -477,8 +477,7 @@ paths:
                 - reason
               properties:
                 appId:
-                  minLength: 1
-                  maxLength: 20
+                  format: campaign-app-id
                   type: string
                 reason:
                   anyOf:

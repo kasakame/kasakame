@@ -42,6 +42,7 @@ exports.up = (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => 
     check:
       "(description IS NULL OR char_length(description) <= 2000) AND (category IS NULL OR char_length(category) <= 64) AND (image IS NULL OR image ~ '^ipfs://(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58})$')",
   })
+  pgm.sql('CREATE EXTENSION IF NOT EXISTS pg_trgm')
   pgm.createIndex('campaign_catalog', ['status', 'deadline'])
   pgm.createIndex('campaign_catalog', ['creator'])
   pgm.sql('CREATE INDEX "campaign_catalog_category_lower_index" ON "campaign_catalog" (lower(category))')
@@ -50,13 +51,17 @@ exports.up = (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => 
   pgm.sql(
     'CREATE INDEX "campaign_catalog_ending_soon_index" ON "campaign_catalog" ((CASE WHEN status = \'live\' THEN 0 ELSE 1 END), deadline ASC)',
   )
+  pgm.sql(
+    `CREATE INDEX "campaign_catalog_search_trgm_index" ON "campaign_catalog" USING gin (lower(title || ' ' || COALESCE(description, '') || ' ' || COALESCE(category, '')) gin_trgm_ops)`,
+  )
 }
 
 /**
- * Drop the campaign catalog table.
+ * Drop the campaign catalog table and its trigram extension.
  *
  * @param pgm Migration builder.
  */
 exports.down = (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => {
   pgm.dropTable('campaign_catalog')
+  pgm.sql('DROP EXTENSION IF EXISTS pg_trgm')
 }
