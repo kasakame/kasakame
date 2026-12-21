@@ -6,10 +6,9 @@ const FAILED_OUTCOMES = "('failed', 'aborted')"
 const CATALOG_COLUMNS = `app_id, creator, title, metadata_uri, description, category, image,
   goal::text AS goal, hard_cap::text AS hard_cap, starts_at::text AS starts_at, deadline::text AS deadline,
   status, outcome, raised::text AS raised, backer_count, created_at, updated_at`
-// Moderation hides live rows; ended rows stay visible and deleted refundable rows bypass moderation.
+// Moderation hides non-deleted rows; deleted refundable rows stay visible so backers keep refund access.
 const VISIBLE_CATALOG_ROW = `(
-  campaign_catalog.status = 'ended'
-  OR (
+  (
     NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = campaign_catalog.creator)
     AND NOT EXISTS (SELECT 1 FROM hidden_campaigns WHERE hidden_campaigns.app_id = campaign_catalog.app_id)
   )
@@ -107,7 +106,7 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
 }
 
 /**
- * Fetch one visible catalog campaign by app ID; moderation-hidden live rows return null, while ended and refundable deleted rows stay visible.
+ * Fetch one visible catalog campaign by app ID; moderation-hidden non-deleted rows return null, while refundable deleted rows stay visible.
  *
  * @param appId Decimal campaign app ID.
  * @param pool Postgres pool.
