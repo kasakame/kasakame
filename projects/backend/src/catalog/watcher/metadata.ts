@@ -22,7 +22,7 @@ interface CampaignCid {
 }
 
 function optionalText(value: unknown, maxLength: number, isValid: (candidate: string) => boolean): string | null {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= maxLength && isValid(value) ? value : null
+  return typeof value === 'string' && value.trim() !== '' && Array.from(value).length <= maxLength && isValid(value) ? value : null
 }
 
 /**

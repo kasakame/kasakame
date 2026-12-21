@@ -10,7 +10,10 @@ const SELECTOR_CLAIM = 'f1577726'
 const SELECTOR_ABORT = '3441bbdf'
 const SELECTOR_DELETE = '24378d3c'
 const SELECTOR_VAULT_REFUND = '283adcab'
+const SELECTOR_REGISTER = 'a64fe32b'
 const VAULT_APP_ID = 900n
+const REGISTRY_APP_ID = 901n
+const DEPLOYMENT = { vaultAppId: VAULT_APP_ID, registryAppId: REGISTRY_APP_ID }
 
 function selectorArg(hex: string): Uint8Array {
   return Buffer.from(hex, 'hex')
@@ -45,10 +48,11 @@ describe('collectRoundActivity', () => {
         { id: 'abort', ...appCall(42n, SELECTOR_ABORT) },
         { id: 'delete', ...appCall(42n, SELECTOR_DELETE, [], 'delete') },
         { id: 'vault-refund', ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [uint64Arg(42n), uint64Arg(0n)]) },
+        { id: 'register', ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [uint64Arg(42n)]) },
       ],
       7n,
       1_234n,
-      VAULT_APP_ID,
+      DEPLOYMENT,
     )
 
     expect(events).toStrictEqual([
@@ -60,11 +64,12 @@ describe('collectRoundActivity', () => {
       { appId: 42n, type: 'aborted', txId: 'abort', round: 7n, timestamp: 1_234n },
       { appId: 42n, type: 'deleted', txId: 'delete', round: 7n, timestamp: 1_234n },
       { appId: 42n, type: 'refunded', txId: 'vault-refund', round: 7n, timestamp: 1_234n },
+      { appId: 42n, type: 'registered', txId: 'register', round: 7n, timestamp: 1_234n },
     ])
   })
 
   it('synthesizes ids for id-less transactions', () => {
-    const events = collectRoundActivity([{ ...appCall(42n, SELECTOR_PLEDGE) }], 7n, 1_234n, VAULT_APP_ID)
+    const events = collectRoundActivity([{ ...appCall(42n, SELECTOR_PLEDGE) }], 7n, 1_234n, DEPLOYMENT)
     expect(events).toStrictEqual([{ appId: 42n, type: 'pledged', txId: 'round-7-0', round: 7n, timestamp: 1_234n }])
   })
 
@@ -83,10 +88,12 @@ describe('collectRoundActivity', () => {
         { ...appCall(42n, SELECTOR_ABORT, [], 'clear') },
         { ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [new Uint8Array(7)]) },
         { ...appCall(43n, SELECTOR_VAULT_REFUND, [uint64Arg(42n)]) },
+        { ...appCall(43n, SELECTOR_REGISTER, [uint64Arg(42n)]) },
+        { ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [new Uint8Array(7)]) },
       ],
       7n,
       1_234n,
-      VAULT_APP_ID,
+      DEPLOYMENT,
     )
     expect(events).toStrictEqual([])
   })

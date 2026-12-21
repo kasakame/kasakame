@@ -26,6 +26,7 @@ if (watcher !== undefined) {
     {
       pool,
       chain: createSdkChain({ registryAppId: watcher.registryAppId, vaultAppId: watcher.vaultAppId, indexer: watcher.indexer }),
+      registryAppId: watcher.registryAppId,
       vaultAppId: watcher.vaultAppId,
       metadata: (uri, signal) => fetchCampaignMetadata(uri, config.ipfsGateway, signal),
       log: app.log,

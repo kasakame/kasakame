@@ -148,6 +148,9 @@ async function deletedWithoutHistory(
     outcome = 'aborted'
   } else if (outcome === null && raised > 0n) {
     outcome = 'failed'
+  } else if (outcome === null && header.status === 'failed') {
+    const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
+    if (deleteTimestamp !== null && deleteTimestamp >= existing.deadline) outcome = 'failed'
   }
   const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
   return {

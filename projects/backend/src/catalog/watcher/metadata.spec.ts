@@ -42,6 +42,16 @@ describe('parseCachedMetadata', () => {
         image: `ipfs://${CID_V1}`,
       }),
     ).toStrictEqual({ description: null, category: null, image: `ipfs://${CID_V1}` })
+    expect(parseCachedMetadata({ description: '😀'.repeat(MAX_METADATA_DESCRIPTION), category: 'Games', image: null })).toStrictEqual({
+      description: '😀'.repeat(MAX_METADATA_DESCRIPTION),
+      category: 'Games',
+      image: null,
+    })
+    expect(parseCachedMetadata({ description: '😀'.repeat(MAX_METADATA_DESCRIPTION + 1), category: 'Games', image: null })).toStrictEqual({
+      description: null,
+      category: 'Games',
+      image: null,
+    })
     expect(
       parseCachedMetadata({ description: 'bad\u0000text', category: 'bad\u0000text', image: 'https://example.com/a.png' }),
     ).toStrictEqual({

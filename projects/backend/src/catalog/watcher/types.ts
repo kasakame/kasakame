@@ -20,6 +20,7 @@ interface CampaignDeps {
 /** Dependencies for one catalog watcher step. */
 interface CatalogWatcherDeps extends CampaignDeps {
   pool: Pool
+  registryAppId: bigint
   vaultAppId: bigint
 }
 

@@ -131,6 +131,7 @@ async function getCheckpoint(pool: Pool): Promise<bigint | null> {
 async function withWatcherLock<T>(pool: Pool, run: () => Promise<T>): Promise<T | undefined> {
   const client = await pool.connect()
   let locked = false
+  let destroy = false
   try {
     const { rows } = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked', [
       WATCHER_LOCK_KEY,
@@ -138,8 +139,13 @@ async function withWatcherLock<T>(pool: Pool, run: () => Promise<T>): Promise<T 
     locked = rows[0]?.locked === true
     if (!locked) return undefined
     return await run()
+  } catch (error) {
+    if (!locked) destroy = true
+    throw error
   } finally {
-    if (locked) {
+    if (destroy) {
+      client.release(true)
+    } else if (locked) {
       try {
         await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [WATCHER_LOCK_KEY])
         client.release()
@@ -276,6 +282,16 @@ async function insertCatalogEvent(client: PoolClient, event: CatalogEventInput):
 }
 
 /**
+ * Remove one structured catalog event by dedupe key.
+ *
+ * @param client Transaction client.
+ * @param eventKey Event dedupe key.
+ */
+async function deleteCatalogEvent(client: PoolClient, eventKey: string): Promise<void> {
+  await client.query('DELETE FROM catalog_events WHERE event_key = $1', [eventKey])
+}
+
+/**
  * Persist the watcher checkpoint round without ever moving it backwards.
  *
  * @param client Transaction client.
@@ -293,6 +309,7 @@ async function saveCheckpoint(client: PoolClient, lastRound: bigint): Promise<vo
 }
 
 export {
+  deleteCatalogEvent,
   getCheckpoint,
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,

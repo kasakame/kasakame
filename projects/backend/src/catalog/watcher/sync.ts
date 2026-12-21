@@ -7,6 +7,7 @@ import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
 import type { CatalogEventInput, CatalogOutcome, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
 import {
+  deleteCatalogEvent,
   getCheckpoint,
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,
@@ -82,7 +83,7 @@ function derivedEvents(
   return events
 }
 
-function lifecycleEventInput(event: LifecycleEvent): CatalogEventInput {
+function lifecycleEventInput(event: Exclude<LifecycleEvent, { type: 'registered' }>): CatalogEventInput {
   return {
     key: `${event.appId.toString()}:${event.type}:${event.txId}`,
     appId: event.appId.toString(),
@@ -92,9 +93,9 @@ function lifecycleEventInput(event: LifecycleEvent): CatalogEventInput {
 }
 
 async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emitDerived: boolean): Promise<void> {
-  const deferredDeletes: LifecycleEvent[] = []
+  const deferredDeletes: Extract<LifecycleEvent, { type: 'deleted' }>[] = []
   for (const event of update.lifecycle) {
-    if (event.type === 'aborted') continue
+    if (event.type === 'registered' || event.type === 'aborted') continue
     if (event.type === 'deleted') {
       deferredDeletes.push(event)
       continue
@@ -102,6 +103,9 @@ async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emit
     await insertCatalogEvent(client, lifecycleEventInput(event))
   }
   if (emitDerived) {
+    if (update.row.outcome === 'aborted' && update.existing?.outcome === 'failed') {
+      await deleteCatalogEvent(client, `${update.row.appId}:failed`)
+    }
     for (const event of derivedEvents(update.row, update.existing, update.lifecycle)) {
       await insertCatalogEvent(client, event)
     }
@@ -160,7 +164,12 @@ async function collectLifecycleEvents(
     const block = await deps.chain.getBlock(round)
     const { timestamp: blockTimestamp } = block
     timestamp = blockTimestamp
-    lifecycle.push(...collectRoundActivity(block.transactions, round, blockTimestamp, deps.vaultAppId))
+    lifecycle.push(
+      ...collectRoundActivity(block.transactions, round, blockTimestamp, {
+        vaultAppId: deps.vaultAppId,
+        registryAppId: deps.registryAppId,
+      }),
+    )
   }
   return { lifecycle, timestamp }
 }
@@ -172,14 +181,14 @@ async function resolveCreatedIds(
 ): Promise<Set<string>> {
   const createdIds = new Set<string>()
   for (const event of lifecycle) {
-    if (event.type !== 'created') continue
+    if (event.type !== 'created' && event.type !== 'registered') continue
     const id = event.appId.toString()
     if (existing.has(id)) {
       createdIds.add(id)
       continue
     }
     const isDeployment = await deps.chain.isDeploymentCampaign(event.appId)
-    if (isDeployment === undefined) throw new Error(`catalog campaign ${id} header unavailable`)
+    if (isDeployment === undefined) throw new Error(`catalog campaign ${id} not indexed yet`)
     if (isDeployment) createdIds.add(id)
   }
   return createdIds

@@ -13,6 +13,7 @@ import { runCatalogWatcherStep } from './sync.ts'
 import type { CatalogWatcherDeps, WatcherLogger } from './types.ts'
 
 const VAULT_APP_ID = 900n
+const REGISTRY_APP_ID = 901n
 const SELECTORS = {
   create: 'e33b9637',
   pledge: 'a4030bd2',
@@ -21,6 +22,7 @@ const SELECTORS = {
   claim: 'f1577726',
   abort: '3441bbdf',
   delete: '24378d3c',
+  register: 'a64fe32b',
 } as const
 
 interface FakeChainState {
@@ -123,6 +125,7 @@ function watcherDeps(
   return {
     pool: testPool(),
     chain: createChain(state),
+    registryAppId: REGISTRY_APP_ID,
     vaultAppId: VAULT_APP_ID,
     metadata,
     log,
@@ -841,9 +844,71 @@ describe('catalog watcher sync', () => {
     state.unindexedDeployment.add(133n)
     state.headers.set(133n, campaignHeader({ id: 133n }))
     state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-133', 133n)] })
-    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/header unavailable/u)
+    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/not indexed yet/u)
     expect(await checkpoint()).toBe('10')
     expect(await catalogRow('133')).toBeUndefined()
+  })
+
+  it('discovers a campaign registered after bootstrap without emitting a registered event', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.headers.set(170n, campaignHeader({ id: 170n }))
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [appCallTx('register-170', SELECTORS.register, REGISTRY_APP_ID, [uint64Arg(170n)])],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('170')).toMatchObject({ status: 'live', outcome: null })
+    expect(await eventTypes('170')).toStrictEqual([])
+  })
+
+  it('replaces a failed event when a cap-saturated campaign is aborted', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [171n] })
+    state.headers.set(171n, campaignHeader({ id: 171n, n: MAX_TREE_SIZE, raisedMicroAlgos: 500n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.headers.set(171n, campaignHeader({ id: 171n, status: 'failed', raisedMicroAlgos: 500n }))
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [appCallTx('abort-171', SELECTORS.abort, 171n)] })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('171')).toMatchObject({ status: 'ended', outcome: 'aborted' })
+    expect(await eventTypes('171')).toStrictEqual(['aborted'])
+  })
+
+  it('classifies a deleted campaign without recovered fields by delete timing', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [172n] })
+    state.headers.set(172n, campaignHeader({ id: 172n, deadlineSeconds: 1_500n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.headers.set(
+      172n,
+      campaignHeader({ id: 172n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n, deleted: true, status: 'failed' }),
+    )
+    state.deleteTimestamps.set(172n, 1_500n)
+    state.blocks.set(11n, { timestamp: 1_500n, transactions: [appCallTx('delete-172', SELECTORS.delete, 172n, [], 'delete')] })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('172')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+  })
+
+  it('leaves a deleted campaign without recovered fields or delete timing outcome null', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [173n] })
+    state.headers.set(173n, campaignHeader({ id: 173n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.headers.set(
+      173n,
+      campaignHeader({ id: 173n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n, deleted: true, status: 'failed' }),
+    )
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('173')).toMatchObject({ status: 'deleted', outcome: null })
   })
 
   it('resumes from a persisted checkpoint with a fresh watcher instance', async () => {
@@ -860,6 +925,7 @@ describe('catalog watcher sync', () => {
     const deps: CatalogWatcherDeps = {
       pool: testPool(),
       chain: createChain(restartedState),
+      registryAppId: REGISTRY_APP_ID,
       vaultAppId: VAULT_APP_ID,
       metadata: vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata()),
       log: createLogger(),
@@ -897,6 +963,15 @@ describe('catalog watcher sync', () => {
       releaseClient.release()
     }
     expect(await checkpoint()).toBe('10')
+  })
+
+  it('destroys the lock connection when the lock query fails', async () => {
+    const release = vi.fn<(error?: Error | boolean) => void>()
+    const query = vi.fn<() => Promise<unknown>>().mockRejectedValueOnce(new Error('lock failed'))
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- minimal pool stub for the lock failure path
+    const pool = { connect: () => Promise.resolve({ query, release }) } as unknown as Pool
+    await expect(withWatcherLock(pool, () => Promise.resolve('ok'))).rejects.toThrow(/lock failed/u)
+    expect(release).toHaveBeenCalledWith(true)
   })
 
   it('destroys the lock connection when unlocking fails', async () => {

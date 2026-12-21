@@ -2,6 +2,7 @@ import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchPledges, fetchSpends, LOOKUP_CODES, SdkError } from '@kasakame/sdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
 import { createHash } from 'node:crypto'
+import type { WatcherEndpointConfig } from '../../startup.ts'
 import { resolveEndpointPort } from '../../startup.ts'
 import type { IndexerTransaction } from './events.ts'
 import { isAbortCall } from './events.ts'
@@ -72,7 +73,7 @@ interface CatalogChain {
 interface WatcherChainConfig {
   registryAppId: bigint
   vaultAppId: bigint
-  indexer: { server: string; port?: string; token?: string }
+  indexer: WatcherEndpointConfig
 }
 
 function createIndexerClient(endpoint: WatcherChainConfig['indexer']): IndexerClientLike {
@@ -110,7 +111,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
   return {
     async listCampaignIds() {
       const ids = await fetchCampaignIds()
-      return [...ids].sort((left, right) => (left < right ? -1 : 1))
+      return [...ids].sort((left, right) => Number(left > right) - Number(left < right))
     },
     async fetchHeader(appId) {
       try {
