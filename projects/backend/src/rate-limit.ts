@@ -13,7 +13,9 @@ const IPV6_PREFIX_HEXTETS = 4
 const HEXTET_HEX_DIGITS = 4
 const HEX_RADIX = 16
 const MS_PER_SECOND = 1_000
+const MS_PER_DAY = 86_400_000
 const UPLOAD_RATE_MESSAGE = 'Too many uploads. Wait a minute and try again.'
+const REPORT_RATE_MESSAGE = 'Too many reports. Wait a minute and try again.'
 const ROUTE_RATE_MESSAGE = 'Too many requests. Wait a minute and try again.'
 
 /**
@@ -41,6 +43,25 @@ function uploadRateLimit(): RouteRateLimit {
  */
 function uploadIpRateLimit(): RouteRateLimit {
   return { max: 30, timeWindow: 60_000 }
+}
+
+/**
+ * Build the per-address limit applied to campaign report submissions.
+ *
+ * @returns The report rate-limit options.
+ */
+function reportRateLimit(): RouteRateLimit {
+  return { max: 5, timeWindow: 60_000 }
+}
+
+/**
+ * Whole seconds remaining until the next UTC midnight reset (at least 1).
+ *
+ * @param nowMs Current epoch timestamp in milliseconds.
+ * @returns Positive integer seconds for a `Retry-After` header.
+ */
+function secondsUntilUtcMidnight(nowMs = Date.now()): number {
+  return Math.ceil((MS_PER_DAY - (nowMs % MS_PER_DAY)) / MS_PER_SECOND)
 }
 
 /**
@@ -188,8 +209,11 @@ export {
   createWalletRateLimitHook,
   ipKey,
   ownerIpRateLimit,
+  REPORT_RATE_MESSAGE,
+  reportRateLimit,
   ROUTE_RATE_MESSAGE,
   routeRateLimit,
+  secondsUntilUtcMidnight,
   UPLOAD_RATE_MESSAGE,
   uploadIpRateLimit,
   uploadRateLimit,

@@ -1,9 +1,13 @@
 import type { Pool } from 'pg'
+import { withTransaction } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 import type { ReportInput } from '../schemas.ts'
 
 const MAX_APP_ID = '18446744073709551615'
 const APP_ID_PATTERN = /^[1-9]\d*$/u
+export const MAX_DAILY_REPORTS_PER_WALLET = 20
+// Distinct advisory-lock salt from auth_nonces (0) so per-address locks never contend across subsystems.
+const REPORT_LOCK_NAMESPACE = 1
 
 /**
  * Whether a value is a canonical positive decimal uint64 campaign app ID.
@@ -64,24 +68,37 @@ export async function unhideCampaign(appId: string, pool: Pool): Promise<void> {
 }
 
 /**
- * Store a wallet's report for a campaign, updating the existing row on repeat reports.
+ * Store a wallet's report for a campaign, updating existing rows and capping distinct new reports per UTC day.
  *
  * @param reporter Reporting wallet address (from the session, never the body).
  * @param body Validated report body; blank notes are stored as null.
  * @param pool Postgres pool.
+ * @returns True when stored or updated, false when the wallet's daily report cap is reached.
  */
-export async function reportCampaign(reporter: string, body: ReportInput, pool: Pool): Promise<void> {
+export async function reportCampaign(reporter: string, body: ReportInput, pool: Pool): Promise<boolean> {
   const { appId, reason, note } = body
   if (!isValidCampaignAppId(appId)) {
     throw new ValidationError(`invalid campaign app id: ${appId}`)
   }
-  await pool.query(
-    `INSERT INTO campaign_reports (app_id, reporter, reason, note)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (app_id, reporter) DO UPDATE SET
-       reason = EXCLUDED.reason,
-       note = EXCLUDED.note,
-       updated_at = now()`,
-    [appId, reporter, reason, note === undefined || note === '' ? null : note],
-  )
+  return withTransaction(pool, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, $2))', [reporter, REPORT_LOCK_NAMESPACE])
+    const { rowCount } = await client.query(
+      `INSERT INTO campaign_reports (app_id, reporter, reason, note)
+       SELECT $1, $2, $3, $4
+       WHERE EXISTS (
+         SELECT 1 FROM campaign_reports WHERE app_id = $1 AND reporter = $2
+       ) OR (
+         SELECT count(*) FROM campaign_reports
+         WHERE reporter = $2
+           AND created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+       ) < $5
+       ON CONFLICT (app_id, reporter) DO UPDATE SET
+         reason = EXCLUDED.reason,
+         note = EXCLUDED.note,
+         updated_at = now()
+       RETURNING app_id`,
+      [appId, reporter, reason, note === undefined || note === '' ? null : note, MAX_DAILY_REPORTS_PER_WALLET],
+    )
+    return rowCount === 1
+  })
 }

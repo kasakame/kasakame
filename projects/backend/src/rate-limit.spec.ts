@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- request/reply test doubles */
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createIpRateLimitHook, ipKey, UPLOAD_RATE_MESSAGE } from './rate-limit.ts'
+import { createIpRateLimitHook, ipKey, secondsUntilUtcMidnight, UPLOAD_RATE_MESSAGE } from './rate-limit.ts'
 
 function request(ip: string): FastifyRequest {
   return { ip } as unknown as FastifyRequest
@@ -119,5 +119,17 @@ describe('createIpRateLimitHook', () => {
     vi.setSystemTime(start + 72_000)
     await hook(request('4.4.4.4'), replyStub().reply)
     await expect(hook(request('1.1.1.1'), replyStub().reply)).resolves.toBeUndefined()
+  })
+})
+
+describe('secondsUntilUtcMidnight', () => {
+  it('returns whole seconds until the next UTC midnight reset', () => {
+    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 0, 0, 0, 0))).toBe(86_400)
+    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 12, 0, 0, 0))).toBe(43_200)
+    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 23, 59, 59, 1))).toBe(1)
+    expect(secondsUntilUtcMidnight(Date.UTC(2026, 5, 1, 23, 59, 58, 500))).toBe(2)
+    const live = secondsUntilUtcMidnight()
+    expect(live).toBeGreaterThanOrEqual(1)
+    expect(live).toBeLessThanOrEqual(86_400)
   })
 })

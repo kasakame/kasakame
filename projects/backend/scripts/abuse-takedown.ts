@@ -38,11 +38,12 @@ function parseTakedownArgs(argv: string[]): { address: string; reason: string; c
     process.exit(1)
   }
   const { address, reason, cid, all } = values
-  if (address === undefined || reason === undefined) {
+  const trimmedReason = reason?.trim()
+  if (address === undefined || trimmedReason === undefined || trimmedReason === '') {
     console.error(USAGE)
     process.exit(1)
   }
-  return { address, reason, cids: cid ?? [], all: all ?? false }
+  return { address, reason: trimmedReason, cids: cid ?? [], all: all ?? false }
 }
 
 const { address, reason, cids, all } = parseTakedownArgs(process.argv.slice(2))

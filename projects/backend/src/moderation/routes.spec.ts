@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { keypair, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from '../uploads/abuse.ts'
-import { hideCampaign } from './store.ts'
+import { hideCampaign, MAX_DAILY_REPORTS_PER_WALLET, reportCampaign } from './store.ts'
 
 describe('moderation', () => {
   afterEach(async () => {
@@ -133,9 +133,29 @@ describe('moderation', () => {
     expect(rowCount).toBe(0)
   })
 
+  it('rejects reports from blocked addresses with 403 without storing a row', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    await blockAddress(address, 'spam campaign', testPool())
+    const freshHeaders = { cookie: await sessionCookie(app, address, sk) }
+
+    const revoked = await app.inject({ method: 'POST', url: '/moderation/reports', headers, payload: { appId: '42', reason: 'spam' } })
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/moderation/reports',
+      headers: freshHeaders,
+      payload: { appId: '42', reason: 'spam' },
+    })
+
+    expect(revoked.statusCode).toBe(401)
+    expect(blocked.statusCode).toBe(403)
+    expect(blocked.json()).toStrictEqual({ error: 'reports are disabled for this address' })
+    expect((await testPool().query('SELECT 1 FROM campaign_reports')).rowCount).toBe(0)
+  })
+
   it('rejects invalid report bodies and oversized notes', async () => {
     const app = testApp()
-    const headers = { cookie: await sessionCookie(app) }
     const base = { appId: '42', reason: 'spam' }
     const invalid = [
       { ...base, appId: '0' },
@@ -148,8 +168,10 @@ describe('moderation', () => {
     ]
 
     for (const payload of invalid) {
+      const headers = { cookie: await sessionCookie(app) }
       expect((await app.inject({ method: 'POST', url: '/moderation/reports', headers, payload })).statusCode).toBe(400)
     }
+    const headers = { cookie: await sessionCookie(app) }
     const oversized = await app.inject({
       method: 'POST',
       url: '/moderation/reports',
@@ -173,13 +195,51 @@ describe('moderation', () => {
     const headers = { cookie: await sessionCookie(app, address, sk) }
     const payload = { appId: '42', reason: 'spam' }
 
-    for (let index = 0; index < 30; index++) {
+    for (let index = 0; index < 5; index++) {
       expect((await app.inject({ method: 'POST', url: '/moderation/reports', headers, payload })).statusCode).toBe(200)
     }
-    const limited = await app.inject({ method: 'POST', url: '/moderation/reports', headers, payload })
+    const limited = await app.inject({
+      method: 'POST',
+      url: '/moderation/reports',
+      headers,
+      payload: { appId: '99', reason: 'spam' },
+    })
 
     expect(limited.statusCode).toBe(429)
-    expect(limited.headers['retry-after']).toMatch(/^\d+$/u)
+    expect(limited.json()).toStrictEqual({ error: 'Too many reports. Wait a minute and try again.' })
+    expect(limited.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect((await testPool().query('SELECT 1 FROM campaign_reports WHERE app_id = $1', ['99'])).rowCount).toBe(0)
+  })
+
+  it('returns 429 with Retry-After when a wallet hits its daily report cap', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const headers = { cookie: await sessionCookie(app, address, sk) }
+    for (let index = 0; index < MAX_DAILY_REPORTS_PER_WALLET; index++) {
+      await reportCampaign(address, { appId: String(index + 1), reason: 'spam' }, testPool())
+    }
+
+    const capped = await app.inject({
+      method: 'POST',
+      url: '/moderation/reports',
+      headers,
+      payload: { appId: '999', reason: 'spam' },
+    })
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/moderation/reports',
+      headers,
+      payload: { appId: '1', reason: 'scam' },
+    })
+
+    expect(capped.statusCode).toBe(429)
+    expect(capped.json()).toStrictEqual({ error: 'Daily report limit reached. Try again tomorrow.' })
+    expect(capped.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(capped.headers['retry-after'])).toBeLessThanOrEqual(86_400)
+    expect(updated.statusCode).toBe(200)
+    expect((await testPool().query('SELECT 1 FROM campaign_reports WHERE reporter = $1', [address])).rowCount).toBe(
+      MAX_DAILY_REPORTS_PER_WALLET,
+    )
   })
 
   it('rate-limits unauthenticated reports by IP', async () => {

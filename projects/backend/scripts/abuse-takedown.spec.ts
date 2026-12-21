@@ -34,6 +34,16 @@ describe('abuse:takedown script', () => {
     expect(result.stderr).toContain('usage: npm run abuse:takedown')
   })
 
+  it('rejects empty or whitespace-only --reason before touching the database', () => {
+    for (const reason of ['', '   ', '\t\n']) {
+      const result = spawnSync(process.execPath, [SCRIPT, '--address', VALID_ADDRESS, '--reason', reason], {
+        encoding: 'utf8',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('usage: npm run abuse:takedown')
+    }
+  })
+
   it('rejects an invalid CID before touching Pinata', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--address', VALID_ADDRESS, '--reason', 'spam', '--cid', 'not-a-cid'], {
       encoding: 'utf8',

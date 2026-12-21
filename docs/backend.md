@@ -45,7 +45,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
 | `GET /profiles/batch?addresses=` | Public | 30 req/min | Batch public profiles for up to 50 addresses (email excluded; duplicates deduplicated) |
 | `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator `addresses` and hidden campaign `campaign_ids` the browse catalog reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
-| `POST /moderation/reports` | Session | 30/min per wallet + 60/min per IP | Record or update a campaign abuse report for operator review (no automatic blocking or hiding) |
+| `POST /moderation/reports` | Session | 5/min per wallet + 60/min per IP; 20 new reports/UTC day per wallet | Record or update a campaign abuse report for operator review (no automatic blocking or hiding) |
 | `GET /profiles/me`, `PUT /profiles`, `DELETE /profiles/me` | Session | 30/min per wallet + 60/min per IP, per route | Owner profile read/write/delete (`GET` includes decrypted private email; `DELETE` removes profile, contact, and settings) |
 | `GET /settings`, `PUT /settings` | Session | 30/min per wallet + 60/min per IP, per route | Owner notification settings read/write |
 | `POST /uploads` | Session | 10/min per wallet + 30/min per IP; 50 MiB/day per wallet + 1 GiB/day global | Validate, re-encode, and pin cover (`kind=cover`, default) or avatar (`kind=avatar`) image to IPFS |
@@ -70,7 +70,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 
 ## Abuse takedown
 
-Authenticated wallets submit reports to `POST /moderation/reports` with `{ "appId": "<appId>", "reason": "spam" | "scam" | "abuse" | "other", "note": "..." }`; `note` is optional, up to 500 characters, and empty notes store `null`. A repeat report from the same wallet for the same campaign updates `reason`, `note`, and `updated_at` instead of adding a row. Reports stay in `campaign_reports` for operator review without blocking creators or hiding campaigns automatically; inspect them with `SELECT app_id, reporter, reason, note, created_at, updated_at FROM campaign_reports ORDER BY updated_at DESC;` and run takedown or campaign moderation after review.
+Authenticated wallets submit reports to `POST /moderation/reports` with `{ "appId": "<appId>", "reason": "spam" | "scam" | "abuse" | "other", "note": "..." }`; `note` is optional, up to 500 characters, and empty notes store `null`. Blocked addresses receive `403` after authentication, before per-wallet rate limiting or body parsing. Reports are limited to **5 req/min per wallet** (60 req/min per IP) and **20 distinct new reports per UTC day per wallet** (`429` with `Retry-After` when exceeded). A repeat report from the same wallet for the same campaign updates `reason`, `note`, and `updated_at` instead of adding a row, even when the wallet has reached its daily new-report cap. Reports stay in `campaign_reports` for operator review without blocking creators or hiding campaigns automatically; inspect them with `SELECT app_id, reporter, reason, note, created_at, updated_at FROM campaign_reports ORDER BY updated_at DESC;` and run takedown or campaign moderation after review.
 
 Block an uploader with one operator command; pass `--all` to unpin every recorded upload from that wallet, or repeat `--cid` to unpin specific CIDs (needs `DATABASE_URL`, plus `PINATA_JWT` whenever `--cid` or `--all` is passed; optional `PINATA_API_URL` overrides the Pinata API base URL):
 
@@ -80,10 +80,10 @@ npm run abuse:takedown -- --address <wallet> --reason "spam campaign" [--cid <ci
 ```
 
 - The address is inserted into `blocked_addresses` and its `sessions` rows are deleted in one statement before unpinning, so uploads and existing cookies stop working immediately; the first reason is kept if the address is blocked again.
-- Blocking also rejects profile edits and hides the creator's public profile until unblocked, and hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
+- Blocking also rejects profile edits and campaign reports, hides the creator's public profile until unblocked, and hides the creator's live campaigns from browse: the catalog reads the blocked list on load. Deleted campaigns stay listed so backers keep refund access, and on-chain registration stays permissionless.
 - Each targeted CID is deleted from Pinata; a CID Pinata no longer knows about (404) counts as already unpinned. `--all` looks up every CID recorded for the address in `uploaded_cids`; combining `--all` with `--cid` is rejected.
 - Every targeted CID gets a `takedown_cids` row with status `unpinned`, `already-unpinned`, or `failed`; re-running updates the latest outcome, so failed rows show which CIDs may still be pinned.
-- Unknown flags, positional arguments, missing flag values, and `--all` combined with `--cid` fail with a clear error and usage before any database or Pinata work.
+- Unknown flags, positional arguments, missing or blank `--reason` values, missing flag values, and `--all` combined with `--cid` fail with a clear error and usage before any database or Pinata work.
 - The script prints `blocked <address>` and the per-CID outcome (or `no recorded uploads for <address>` for `--all` with none), and exits non-zero when any unpin or audit write fails after processing the remaining CIDs.
 - Verify the state and audit trail with:
 
