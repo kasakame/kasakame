@@ -297,7 +297,7 @@ describe('POST /uploads/metadata', () => {
     expect(nullBody.statusCode).toBe(400)
   })
 
-  it('returns 429 when the address daily budget is spent', async () => {
+  it('returns 429 with Retry-After when the address daily budget is spent', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const auth = await sessionCookie(app, address, sk)
@@ -314,6 +314,8 @@ describe('POST /uploads/metadata', () => {
 
     expect(response.statusCode).toBe(429)
     expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(response.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86_400)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

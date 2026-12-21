@@ -150,8 +150,9 @@ describe('error handling and health', () => {
     expect(String(denied.headers.vary)).toContain('Origin')
   })
 
-  it('enforces the configured Origin on state-changing routes', async () => {
+  it('enforces the configured Origin on all non-safe methods and exempts safe methods', async () => {
     const app = buildApp({ config: testConfig(), pool: testPool() })
+    app.patch('/patch-check', () => ({ ok: true }))
     const { address } = keypair()
 
     const missing = await app.inject({ method: 'POST', url: '/auth/challenge', payload: { address } })
@@ -175,6 +176,20 @@ describe('error handling and health', () => {
     })
     expect(put.statusCode).toBe(403)
 
+    const del = await app.inject({ method: 'DELETE', url: '/profiles/me' })
+    expect(del.statusCode).toBe(403)
+
+    const patchMissing = await app.inject({ method: 'PATCH', url: '/patch-check' })
+    expect(patchMissing.statusCode).toBe(403)
+    const patchEvil = await app.inject({ method: 'PATCH', url: '/patch-check', headers: { origin: 'https://evil.example' } })
+    expect(patchEvil.statusCode).toBe(403)
+    const patchAllowed = await app.inject({ method: 'PATCH', url: '/patch-check', headers: { origin: 'http://localhost:5173' } })
+    expect(patchAllowed.statusCode).toBe(200)
+
+    expect((await app.inject({ method: 'GET', url: '/health/live' })).statusCode).toBe(200)
+    expect((await app.inject({ method: 'HEAD', url: '/health/live' })).statusCode).toBe(200)
+    expect((await app.inject({ method: 'OPTIONS', url: '/health/live' })).statusCode).not.toBe(403)
+
     const allowed = await app.inject({
       method: 'POST',
       url: '/auth/challenge',
@@ -184,6 +199,28 @@ describe('error handling and health', () => {
     expect(allowed.statusCode).toBe(200)
     expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:5173')
     expect(allowed.headers['access-control-allow-credentials']).toBe('true')
+  })
+
+  it('rejects image/* bodies with 415 on non-image routes', async () => {
+    const app = testApp()
+    const auth = await sessionCookie(app)
+    const body = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+
+    const challenge = await app.inject({
+      method: 'POST',
+      url: '/auth/challenge',
+      headers: { 'content-type': 'image/png' },
+      payload: body,
+    })
+    const metadata = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers: { cookie: auth, 'content-type': 'image/png' },
+      payload: body,
+    })
+
+    expect(challenge.statusCode).toBe(415)
+    expect(metadata.statusCode).toBe(415)
   })
 
   it('normalizes APP_URI to its origin for CORS', async () => {

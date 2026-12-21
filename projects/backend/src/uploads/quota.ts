@@ -7,6 +7,18 @@ export const ALERT_UPLOAD_BYTES = 26_214_400
 export const GLOBAL_DAILY_UPLOAD_BYTES = 1_073_741_824
 
 const QUOTA_DAY_SQL = "(now() AT TIME ZONE 'UTC')::date"
+const MS_PER_SECOND = 1_000
+const MS_PER_DAY = 86_400_000
+
+/**
+ * Whole seconds remaining until the next UTC midnight quota reset (at least 1).
+ *
+ * @param nowMs Current epoch timestamp in milliseconds.
+ * @returns Positive integer seconds for a `Retry-After` header.
+ */
+export function secondsUntilUtcMidnight(nowMs = Date.now()): number {
+  return Math.ceil((MS_PER_DAY - (nowMs % MS_PER_DAY)) / MS_PER_SECOND)
+}
 
 /** Whether a reservation fits the daily budget and crosses the alert threshold. */
 export interface UploadReservation {

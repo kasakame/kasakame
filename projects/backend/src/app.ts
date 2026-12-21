@@ -20,7 +20,7 @@ import {
   HTTP_FORBIDDEN,
   HTTP_INTERNAL_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
-  STATE_CHANGING_METHODS,
+  SAFE_METHODS,
 } from './http.ts'
 import { createLogger } from './log-redaction.ts'
 import { registerModerationRoutes } from './moderation/routes.ts'
@@ -144,6 +144,13 @@ export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions)
     cacheControl: CORS_MAX_AGE_SECONDS,
   })
 
+  app.addHook('onRequest', async (request, reply) => {
+    if (SAFE_METHODS.has(request.method)) return
+    if (request.headers.origin !== frontendOrigin) {
+      await reply.code(HTTP_FORBIDDEN).send({ error: 'origin not allowed' })
+    }
+  })
+
   const readiness = async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       await pool.query('SELECT 1')
@@ -157,17 +164,11 @@ export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions)
 
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {
-    scope.addHook('onRequest', async (request, reply) => {
-      if (!STATE_CHANGING_METHODS.has(request.method)) return
-      if (request.headers.origin !== frontendOrigin) {
-        await reply.code(HTTP_FORBIDDEN).send({ error: 'origin not allowed' })
-      }
-    })
     await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
     registerAuthRoutes(scope)
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
-    registerUploadRoutes(scope)
+    await registerUploadRoutes(scope)
     scope.get('/health/live', { schema: { response: { 200: HealthOkSchema } } }, () => {
       return { status: 'ok' }
     })
