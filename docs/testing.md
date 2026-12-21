@@ -16,7 +16,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | CLI offline | `src/**/*.spec.ts` | `npm run test:coverage && npm run build && npm run test:pack` | Node only (mocked SDK & WalletConnect) |
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
 | Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
-| Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
+| Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage && npm run spec:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
 | Backend migration round-trip | `migrations/*.cjs` | `npm run db:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`); creates and drops throwaway `kasakame_migration_check_<suffix>` |
 | Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
@@ -153,6 +153,10 @@ cd ../cli && npm install --no-save --install-links "file:../sdk" && CLI_SPECS=lo
 ```
 
 Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist lives in [#126](https://github.com/kasakame/kasakame/issues/126). Browser E2E acceptance tests are planned in [#121](https://github.com/kasakame/kasakame/issues/121) and [#370](https://github.com/kasakame/kasakame/issues/370).
+
+## Backend OpenAPI contract
+
+`projects/backend/openapi.yaml` is generated from the Fastify TypeBox route schemas through `@fastify/swagger`; run `npm run spec:report` in `projects/backend` after route schema changes, and `npm run spec:check` fails in CI when the committed spec drifts. The offline contract spec (`src/frontend-contract.spec.ts`, run by `npm run test:coverage`) parses `projects/frontend/src/lib/backend/*` and checks the consumed routes, methods, query and body fields, and response fields against the pinned `openapi.yaml`.
 
 ## Backend migration round-trip
 

@@ -22,6 +22,8 @@
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up --single-transaction",
     "db:rollback": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate down 1 --single-transaction",
     "db:check": "node --env-file-if-exists=.env scripts/check-migrations.ts",
+    "spec:report": "node scripts/spec.ts --report",
+    "spec:check": "node scripts/spec.ts --check",
     "abuse:takedown": "node --env-file-if-exists=.env scripts/abuse-takedown.ts",
     "abuse:unblock": "node --env-file-if-exists=.env scripts/abuse-unblock.ts",
     "abuse:campaign": "node --env-file-if-exists=.env scripts/abuse-campaign.ts",
@@ -36,6 +38,7 @@
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
+    "@fastify/swagger": "^9.10.0",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
@@ -57,7 +60,8 @@
     "prettier-plugin-organize-imports": "^4.3.0",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

@@ -159,6 +159,7 @@ const UploadImageQuerySchema = Type.Object(
   { additionalProperties: false },
 )
 const ErrorResponseSchema = Type.Object({ error: Type.String() }, { additionalProperties: false })
+const NoContentSchema = Type.Null()
 const HealthOkSchema = Type.Object({ status: Type.Literal('ok') }, { additionalProperties: false })
 const HealthUnavailableSchema = Type.Object({ status: Type.Literal('unavailable') }, { additionalProperties: false })
 
@@ -180,6 +181,7 @@ export {
   LogoutResponseSchema,
   MetadataBodySchema,
   ModerationResponseSchema,
+  NoContentSchema,
   PrivateProfileResponseSchema,
   ProfileBodySchema,
   ProfileQuerySchema,

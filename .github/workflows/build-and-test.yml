@@ -92,6 +92,7 @@ jobs:
               - '!**/LICENSE'
             backend:
               - 'projects/backend/**'
+              - 'projects/frontend/src/lib/backend/**'
               - '!**/*.md'
               - '!**/LICENSE'
             utils:
@@ -649,6 +650,10 @@ jobs:
       - name: Type-check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check-types
+        working-directory: projects/backend
+      - name: Check the generated OpenAPI spec
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run spec:check
         working-directory: projects/backend
       - name: Run migrations
         id: migrate
