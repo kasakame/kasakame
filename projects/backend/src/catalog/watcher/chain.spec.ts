@@ -227,11 +227,11 @@ describe('createSdkChain', () => {
       chainConfig({ server: 'http://localhost' }),
       indexer({ lookupApplications: () => applicationResponse({ params: { globalState: [] } }) }),
     )
-    await expect(noRegistryHash.isDeploymentCampaign(42n)).resolves.toBe(false)
+    await expect(noRegistryHash.isDeploymentCampaign(42n)).resolves.toBeUndefined()
     const noRegistryParams = createSdkChain(
       chainConfig({ server: 'http://localhost' }),
       indexer({ lookupApplications: () => applicationResponse({}) }),
     )
-    await expect(noRegistryParams.isDeploymentCampaign(42n)).resolves.toBe(false)
+    await expect(noRegistryParams.isDeploymentCampaign(42n)).resolves.toBeUndefined()
   })
 })

@@ -896,6 +896,22 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('172')).toMatchObject({ status: 'deleted', outcome: 'failed' })
   })
 
+  it('fails a step when the Registry program hash is unavailable and retries on the next poll', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.unindexedDeployment.add(174n)
+    state.headers.set(174n, campaignHeader({ id: 174n }))
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-174', 174n)] })
+    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/not indexed yet/u)
+    expect(await checkpoint()).toBe('10')
+    state.unindexedDeployment.delete(174n)
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('174')).toMatchObject({ status: 'live' })
+  })
+
   it('leaves a deleted campaign without recovered fields or delete timing outcome null', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [173n] })
     state.headers.set(173n, campaignHeader({ id: 173n }))

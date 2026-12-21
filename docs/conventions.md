@@ -66,7 +66,7 @@ projects/backend/src/
 ├── app.ts             Fastify composer, DI, logging config, and route registration
 ├── index.ts           Process entry
 ├── campaign-id.ts     Canonical campaign app ID validation
-├── cid.ts             CIDv0/CIDv1 guard
+├── cid.ts             CID guard and ipfs:// URI helpers
 ├── db.ts              Postgres pool, transaction helper, database URL, and migration runner config
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed error classes mapped by the global handler
@@ -76,7 +76,7 @@ projects/backend/src/
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying
 ├── record.ts          Shared record guard
-├── schemas.ts         Shared TypeBox request/response schemas and Ajv formats
+├── schemas.ts         Shared TypeBox request/response schemas, Ajv formats, and metadata text validators
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
 ├── catalog/           routes.ts, schemas.ts, store.ts, watcher/ (campaign.ts, chain.ts, events.ts, loop.ts, metadata.ts, store.ts, sync.ts, types.ts)

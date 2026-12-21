@@ -160,7 +160,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
     async isDeploymentCampaign(appId) {
       const registry = await indexer.lookupApplications(config.registryAppId).includeAll(true).do()
       const expected = globalBytes(registry.application?.params?.globalState, REGISTRY_PROGRAM_HASH_KEY)
-      if (expected === undefined) return false
+      if (expected === undefined) return
       const candidate = await indexer.lookupApplications(appId).includeAll(true).do()
       const params = candidate.application?.params
       if (params?.approvalProgram === undefined || params.clearStateProgram === undefined) return
