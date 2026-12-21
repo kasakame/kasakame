@@ -3,7 +3,7 @@ import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
 import { isValidCampaignAppId, POSITIVE_DECIMAL_PATTERN } from './campaign-id.ts'
-import { isCid } from './cid.ts'
+import { cidFromIpfsUri, isCid } from './cid.ts'
 
 const MAX_PROFILE_DISPLAY_NAME = 64
 const MAX_PROFILE_AVATAR_CID = 128
@@ -27,7 +27,6 @@ const MAX_METADATA_LINK_URL = 512
 // Tier amounts are ALGO numbers bounded by the contract's pledge range.
 const MIN_TIER_AMOUNT_ALGO = Number(MIN_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS_PER_ALGO)
 const MAX_TIER_AMOUNT_ALGO = Number(MAX_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS_PER_ALGO)
-const IPFS_PREFIX = 'ipfs://'
 const HTTPS_PREFIX = 'https://'
 const HTTPS_PROTOCOL = 'https:'
 const CATALOG_OFFSET_PATTERN = /^(?:0|[1-9]\d*)$/u
@@ -44,14 +43,33 @@ interface FormatRegistrar {
 }
 
 /**
+ * Whether a value is a single-line text field without control characters.
+ *
+ * @param value Candidate text.
+ * @returns True when the value has no control characters.
+ */
+function isSingleLineText(value: string): boolean {
+  return !CONTROL_CHARS.test(value)
+}
+
+/**
+ * Whether a value is multiline text without control characters other than LF and CR.
+ *
+ * @param value Candidate text.
+ * @returns True when the value has no disallowed control characters.
+ */
+function isMultilineText(value: string): boolean {
+  return !MULTILINE_CONTROL_CHARS.test(value)
+}
+
+/**
  * True for an `ipfs://` URI carrying a CID; stricter than the frontend cover renderer, which also accepts safe paths on externally pinned metadata.
  *
  * @param value Image field value.
  * @returns True for an IPFS image URI.
  */
 function isIpfsImage(value: string): boolean {
-  const trimmed = value.trim()
-  return trimmed.startsWith(IPFS_PREFIX) && isCid(trimmed.slice(IPFS_PREFIX.length))
+  return cidFromIpfsUri(value) !== undefined
 }
 
 function isEmail(value: string): boolean {
@@ -83,8 +101,8 @@ function addSchemaFormats(ajv: FormatRegistrar): void {
   ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))
   ajv.addFormat('cid-or-empty', (value) => value === '' || isCid(value))
   ajv.addFormat('email-or-empty', (value) => value === '' || isEmail(value))
-  ajv.addFormat('single-line-text', (value) => !CONTROL_CHARS.test(value))
-  ajv.addFormat('multiline-text', (value) => !MULTILINE_CONTROL_CHARS.test(value))
+  ajv.addFormat('single-line-text', (value) => isSingleLineText(value))
+  ajv.addFormat('multiline-text', (value) => isMultilineText(value))
 }
 
 const AlgorandAddressSchema = Type.String({ format: 'algorand-address' })
@@ -237,6 +255,8 @@ export {
   ErrorResponseSchema,
   HealthOkSchema,
   HealthUnavailableSchema,
+  isMultilineText,
+  isSingleLineText,
   LogoutResponseSchema,
   MAX_METADATA_CATEGORY,
   MAX_METADATA_DESCRIPTION,

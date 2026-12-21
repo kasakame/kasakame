@@ -52,7 +52,7 @@ jobs:
       run_check_sdk: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
-      run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.contracts_test == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
@@ -606,8 +606,8 @@ jobs:
   # Backend verification against a throwaway Postgres: static checks run before migrations, and a failed check does not prevent migrations, tests, or the build.
   check-backend:
     name: Check backend
-    needs: changes
-    if: needs.changes.outputs.run_check_backend == 'true'
+    needs: [changes, compile-contracts, build-sdk]
+    if: always() && !failure() && !cancelled() && needs.changes.outputs.run_check_backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -635,9 +635,18 @@ jobs:
         uses: ./.github/actions/setup-node-project
         with:
           cache-dependency-path: projects/backend/package-lock.json
+      - name: Download the local SDK
+        if: needs.changes.outputs.use_local_sdk == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: sdk-dist
+          path: projects/sdk/dist
       - name: Install dependencies
         id: install
-        run: npm ci
+        env:
+          LOCAL_SDK: ${{ needs.changes.outputs.use_local_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/backend
       - name: Check formatting
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -677,8 +686,8 @@ jobs:
   # Backend black-box HTTP integration: built dist/index.js against Postgres, a local fake Pinata, and spawned operator scripts.
   integration-test-backend:
     name: Backend HTTP integration
-    needs: changes
-    if: needs.changes.outputs.run_check_backend == 'true'
+    needs: [changes, compile-contracts, build-sdk]
+    if: always() && !failure() && !cancelled() && needs.changes.outputs.run_check_backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -695,8 +704,17 @@ jobs:
         uses: ./.github/actions/setup-node-project
         with:
           cache-dependency-path: projects/backend/package-lock.json
+      - name: Download the local SDK
+        if: needs.changes.outputs.use_local_sdk == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: sdk-dist
+          path: projects/sdk/dist
       - name: Install dependencies
-        run: npm ci
+        env:
+          LOCAL_SDK: ${{ needs.changes.outputs.use_local_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
         working-directory: projects/backend
       - name: Run backend HTTP integration tests
         run: npm run test:integration

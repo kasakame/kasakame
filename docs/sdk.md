@@ -1,6 +1,6 @@
 # SDK
 
-`@kasakame/sdk` is the framework-free Algorand chain layer shared by the frontend and CLI: claim-tree math and indexer replay, campaign reads, and atomic transaction assembly. Callers pass a `WalletSession` (`{ address, signer }`); the SDK builds unsigned groups and holds no keys or funds.
+`@kasakame/sdk` is the framework-free Algorand chain layer shared by the frontend, CLI, and backend: claim-tree math and indexer replay, campaign reads, and atomic transaction assembly. Callers pass a `WalletSession` (`{ address, signer }`); the SDK builds unsigned groups and holds no keys or funds.
 
 Full export signatures, parameters, return types, event definitions, and error mappings are pinned in [`projects/sdk/sdk-spec.yaml`](../projects/sdk/sdk-spec.yaml) (`npm run spec:report` / `npm run spec:check`) and [`projects/sdk/src/index.ts`](../projects/sdk/src/index.ts).
 
@@ -87,7 +87,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 
 ## Errors and vocabulary
 
-Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`, `src/chain/vault.ts`, `src/transactions/confirmation.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `VAULT_BOX_STATUS`, `REGISTRATION_SKIP_REASONS`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI).
+Runtime vocabulary lives in committed TypeScript modules (`src/events.ts`, `src/codes.ts`, `src/operations.ts`, `src/chain/vault.ts`, `src/transactions/confirmation.ts`) plus generated `src/generated/contract-errors.ts` (`CONTRACT_ERRORS`, `CONTRACT_CODES`, `CONTRACT_ERROR_CODES_BY_METHOD`). Consumers compare exported symbols (`CONTRACT_CODES`, `LOOKUP_CODES`, `VALIDATION_CODES`, `STATE_CODES`, `REGISTRY_CODES`, `WALLET_CODES`, `SESSION_CODES`, `NETWORK_CODES`, `VAULT_BOX_STATUS`, `REGISTRATION_SKIP_REASONS`, `isCreatorOnlyErrorCode`) rather than string literals (`spec/consumer-literals.spec.ts` enforces zero raw error literals in frontend and CLI; the backend also imports `LOOKUP_CODES`).
 
 `SdkError` is the sole public error class (`type`, `code?`, `operation?`, `appId?`, `txId?`, `pc?`, `trace?` capped at 20 TEAL lines, `cause?`, `details?`). `classifyError` normalizes chain, indexer, network, wallet, session, and `LogicError` failures from `Error` instances, plain objects carrying a non-empty string `message` or `name`, structured HTTP statuses, and stable message patterns; plain HTTP `Request aborted` errors classify as network failures so reads can rotate endpoints.
 

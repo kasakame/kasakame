@@ -1,0 +1,183 @@
+import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
+import { getApplicationAddress } from 'algosdk'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { IndexerClientLike, SearchTransactionsLike } from './chain.ts'
+import { createSdkChain } from './chain.ts'
+import type { IndexerTransaction } from './events.ts'
+
+const sdkMocks = vi.hoisted(() => {
+  class SdkError extends Error {
+    readonly code: string | undefined
+    constructor(message: string, code?: string) {
+      super(message)
+      this.name = 'SdkError'
+      this.code = code
+    }
+  }
+  return {
+    campaignStatus: vi.fn<(header: unknown, now: bigint) => CampaignStatus>(),
+    fetchCampaignHeader: vi.fn<(appId: bigint) => Promise<CampaignHeader>>(),
+    fetchCampaignIds: vi.fn<() => Promise<Set<bigint>>>(),
+    fetchPledges: vi.fn<(appId: bigint, vaultAddress: string) => Promise<{ backer: string }[]>>(),
+    fetchSpends: vi.fn<(appId: bigint, vaultId: bigint) => Promise<{ position: number }[]>>(),
+    isRegistered: vi.fn<(appId: bigint) => Promise<boolean>>(),
+    LOOKUP_CODES: {
+      campaignNotFound: 'campaign-not-found',
+      campaignNotIndexed: 'campaign-not-indexed',
+    },
+    SdkError,
+  }
+})
+
+vi.mock('@kasakame/sdk', () => sdkMocks)
+
+const VAULT_APP_ID = 900n
+const ABORT_SELECTOR = Buffer.from('3441bbdf', 'hex')
+
+function header(overrides: Partial<CampaignHeader> = {}): CampaignHeader {
+  return {
+    id: 42n,
+    creator: 'CREATOR',
+    title: 'Kyogre',
+    metadataUri: 'ipfs://QmMeta',
+    goalMicroAlgos: 1_000n,
+    deadlineSeconds: 2_000n,
+    raisedMicroAlgos: 0n,
+    status: 'open',
+    deleted: false,
+    ...overrides,
+  }
+}
+
+function searchBuilder(pages: { transactions?: IndexerTransaction[]; nextToken?: string }[]): SearchTransactionsLike {
+  let page = 0
+  const builder: SearchTransactionsLike = {
+    applicationID: () => builder,
+    txType: () => builder,
+    limit: () => builder,
+    nextToken: () => {
+      page += 1
+      return builder
+    },
+    do: () => Promise.resolve(pages[page] ?? {}),
+  }
+  return builder
+}
+
+function indexer(overrides: Partial<IndexerClientLike> = {}): IndexerClientLike {
+  return {
+    makeHealthCheck: () => ({ do: () => Promise.resolve({ round: 7n }) }),
+    lookupBlock: (round) => ({
+      do: () =>
+        Promise.resolve(round === 7n ? { timestamp: 123, transactions: [{ id: 'tx', createdApplicationIndex: 42n }] } : { timestamp: 124 }),
+      headerOnly: () => ({ do: () => Promise.resolve({ timestamp: 125 }) }),
+    }),
+    lookupApplications: () => ({
+      includeAll: () => ({ do: () => Promise.resolve({ application: { deletedAtRound: 7n } }) }),
+    }),
+    searchForTransactions: () => searchBuilder([{ transactions: [] }]),
+    ...overrides,
+  }
+}
+
+describe('createSdkChain', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('builds the default indexer client without defaulting to port 8080', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify({ round: 7 }), { status: 200, headers: { 'content-type': 'application/json' } })),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    for (const [server, port, expected] of [
+      ['https://indexer.example', undefined, 'https://indexer.example/health'],
+      ['http://localhost', undefined, 'http://localhost/health'],
+      ['http://localhost:8980', undefined, 'http://localhost:8980/health'],
+      ['http://localhost', '8980', 'http://localhost:8980/health'],
+    ] as const) {
+      const chain = createSdkChain({
+        vaultAppId: VAULT_APP_ID,
+        indexer: port === undefined ? { server } : { server, port },
+      })
+      await expect(chain.getIndexerRound()).resolves.toBe(7n)
+      const [url] = fetchMock.mock.calls.at(-1) ?? []
+      expect(url).toBe(expected)
+    }
+  })
+
+  it('reads and sorts campaign ids, headers, pledges, spends, status, and timestamps', async () => {
+    sdkMocks.fetchCampaignIds.mockResolvedValueOnce(new Set([3n, 1n, 2n]))
+    sdkMocks.fetchCampaignHeader.mockResolvedValueOnce(header())
+    sdkMocks.fetchPledges.mockResolvedValueOnce([{ backer: 'A' }])
+    sdkMocks.fetchSpends.mockResolvedValueOnce([{ position: 0 }])
+    sdkMocks.campaignStatus.mockReturnValueOnce('successful')
+
+    const chain = createSdkChain({ vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } }, indexer())
+
+    await expect(chain.listCampaignIds()).resolves.toStrictEqual([1n, 2n, 3n])
+    await expect(chain.fetchHeader(42n)).resolves.toStrictEqual(header())
+    await expect(chain.fetchPledges(42n)).resolves.toStrictEqual([{ backer: 'A' }])
+    await expect(chain.fetchSpends(42n)).resolves.toStrictEqual([{ position: 0 }])
+    expect(chain.statusOf(header(), 2_000n)).toBe('successful')
+    await expect(chain.getIndexerRound()).resolves.toBe(7n)
+    await expect(chain.getBlock(7n)).resolves.toStrictEqual({ timestamp: 123n, transactions: [{ id: 'tx', createdApplicationIndex: 42n }] })
+    await expect(chain.getBlock(8n)).resolves.toStrictEqual({ timestamp: 124n, transactions: [] })
+    await expect(chain.getBlockTimestamp(7n)).resolves.toBe(125n)
+    expect(sdkMocks.fetchPledges).toHaveBeenCalledWith(42n, getApplicationAddress(VAULT_APP_ID).toString())
+    expect(sdkMocks.fetchSpends).toHaveBeenCalledWith(42n, VAULT_APP_ID)
+    expect(sdkMocks.campaignStatus).toHaveBeenCalledWith(header(), 2_000n)
+  })
+
+  it('returns null for missing campaign lookups and rethrows other failures', async () => {
+    const chain = createSdkChain({ vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } }, indexer())
+    for (const code of ['campaign-not-found', 'campaign-not-indexed']) {
+      sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(new sdkMocks.SdkError('missing', code))
+      await expect(chain.fetchHeader(42n)).resolves.toBeNull()
+    }
+    const failure = new Error('indexer down')
+    sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(failure)
+    await expect(chain.fetchHeader(42n)).rejects.toBe(failure)
+    sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(new sdkMocks.SdkError('unknown', 'other'))
+    await expect(chain.fetchHeader(42n)).rejects.toMatchObject({ code: 'other' })
+  })
+
+  it('pages abort history, bounds scans, checks registration, and reads delete timestamps', async () => {
+    const abortTx: IndexerTransaction = {
+      applicationTransaction: { applicationId: 42n, onCompletion: 'noop', applicationArgs: [ABORT_SELECTOR] },
+    }
+    const pages = [
+      {
+        transactions: [{ applicationTransaction: { applicationId: 42n, onCompletion: 'noop', applicationArgs: [new Uint8Array(4)] } }],
+        nextToken: 'p2',
+      },
+      { transactions: [abortTx] },
+    ]
+    const chain = createSdkChain(
+      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      indexer({ searchForTransactions: () => searchBuilder(pages) }),
+    )
+    await expect(chain.hasAbortCall(42n)).resolves.toBe(true)
+    const noAbort = createSdkChain(
+      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      indexer({ searchForTransactions: () => searchBuilder([{ transactions: [] }]) }),
+    )
+    await expect(noAbort.hasAbortCall(42n)).resolves.toBe(false)
+    const endlessPages = Array.from({ length: 25 }, () => ({ transactions: [], nextToken: 'more' }))
+    const bounded = createSdkChain(
+      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      indexer({ searchForTransactions: () => searchBuilder(endlessPages) }),
+    )
+    await expect(bounded.hasAbortCall(42n)).resolves.toBe(false)
+    await expect(chain.getDeleteTimestamp(42n)).resolves.toBe(125n)
+    sdkMocks.isRegistered.mockResolvedValueOnce(true)
+    await expect(chain.isRegistered(42n)).resolves.toBe(true)
+    const live = createSdkChain(
+      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      indexer({ lookupApplications: () => ({ includeAll: () => ({ do: () => Promise.resolve({ application: {} }) }) }) }),
+    )
+    await expect(live.getDeleteTimestamp(42n)).resolves.toBeNull()
+  })
+})

@@ -1,4 +1,5 @@
 import ipaddr from 'ipaddr.js'
+import { isValidCampaignAppId } from './campaign-id.ts'
 import type { DatabaseConfig } from './db.ts'
 import { integerEnv, requiredEnv } from './env.ts'
 
@@ -13,11 +14,32 @@ const EMAIL_ENCRYPTION_KEY_BYTES = 32
 const DEFAULT_DB_POOL_MAX = 10
 const MIN_DB_POOL_MAX = 1
 const MAX_DB_POOL_MAX = 100
+const MIN_WATCHER_DB_POOL_MAX = 2
 const HTTP_PROTOCOLS = new Set(['http:', 'https:'])
 const DEFAULT_PINATA_API_URL = 'https://api.pinata.cloud'
+const DEFAULT_IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
+const DEFAULT_WATCHER_POLL_INTERVAL_MS = 5_000
+const MIN_WATCHER_POLL_INTERVAL_MS = 100
+const MAX_WATCHER_POLL_INTERVAL_MS = 300_000
 
 type LogLevel = (typeof LOG_LEVELS)[number]
 type TrustProxy = false | string[]
+
+/** HTTP endpoint settings for the watcher's algod or indexer client. */
+interface WatcherEndpointConfig {
+  server: string
+  port: string
+  token?: string
+}
+
+/** Catalog watcher settings; absent when `WATCHER_ENABLED` is not true. */
+interface WatcherConfig {
+  pollIntervalMs: number
+  algod: WatcherEndpointConfig
+  indexer: WatcherEndpointConfig
+  registryAppId: bigint
+  vaultAppId: bigint
+}
 
 interface BackendConfig extends DatabaseConfig {
   host: string
@@ -30,6 +52,8 @@ interface BackendConfig extends DatabaseConfig {
   emailEncryptionKey: Uint8Array
   pinataJwt: string
   pinataApiUrl: string
+  ipfsGateway: string
+  watcher: WatcherConfig | undefined
 }
 
 /**
@@ -151,6 +175,72 @@ function parsePinataApiUrl(value: string | undefined): string {
 }
 
 /**
+ * Parse an optional IPFS gateway root, defaulting to the Pinata gateway.
+ *
+ * @param value Raw `IPFS_GATEWAY` value.
+ * @returns Normalized gateway root ending in one slash.
+ */
+function parseIpfsGateway(value: string | undefined): string {
+  if (value === undefined || value.trim() === '') return DEFAULT_IPFS_GATEWAY
+  return `${parseHttpUrl('IPFS_GATEWAY', value.trim()).toString().replace(/\/+$/u, '')}/`
+}
+
+function parseWatcherEnabled(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase()
+  if (normalized === undefined || normalized === '') return false
+  if (normalized === 'true') return true
+  if (normalized === 'false') return false
+  throw new Error('WATCHER_ENABLED must be true or false')
+}
+
+function optionalPortEnv(name: string, env: NodeJS.ProcessEnv): string | undefined {
+  const raw = env[name]
+  if (raw === undefined || raw.trim() === '') return undefined
+  return String(integerEnv(name, MIN_PORT, MIN_PORT, MAX_PORT, env))
+}
+
+function resolveEndpointPort(server: URL, configuredPort: string | undefined): string {
+  if (configuredPort !== undefined) return configuredPort
+  if (server.port !== '') return server.port
+  return server.protocol === 'https:' ? '443' : '80'
+}
+
+function parseWatcherEndpoint(prefix: 'ALGOD' | 'INDEXER', env: NodeJS.ProcessEnv): WatcherEndpointConfig {
+  const serverUrl = parseHttpUrl(`${prefix}_SERVER`, requiredEnv(`${prefix}_SERVER`, env))
+  const server = serverUrl.toString().replace(/\/+$/u, '')
+  const port = resolveEndpointPort(serverUrl, optionalPortEnv(`${prefix}_PORT`, env))
+  const token = env[`${prefix}_TOKEN`]?.trim()
+  return {
+    server,
+    port,
+    ...(token === undefined || token === '' ? {} : { token }),
+  }
+}
+
+function parseAppIdEnv(name: string, env: NodeJS.ProcessEnv): bigint {
+  const value = requiredEnv(name, env)
+  if (!isValidCampaignAppId(value)) throw new Error(`${name} must be a positive uint64 app id`)
+  return BigInt(value)
+}
+
+function loadWatcherConfig(env: NodeJS.ProcessEnv): WatcherConfig | undefined {
+  if (!parseWatcherEnabled(env.WATCHER_ENABLED)) return undefined
+  return {
+    pollIntervalMs: integerEnv(
+      'WATCHER_POLL_INTERVAL_MS',
+      DEFAULT_WATCHER_POLL_INTERVAL_MS,
+      MIN_WATCHER_POLL_INTERVAL_MS,
+      MAX_WATCHER_POLL_INTERVAL_MS,
+      env,
+    ),
+    algod: parseWatcherEndpoint('ALGOD', env),
+    indexer: parseWatcherEndpoint('INDEXER', env),
+    registryAppId: parseAppIdEnv('REGISTRY_APP_ID', env),
+    vaultAppId: parseAppIdEnv('VAULT_APP_ID', env),
+  }
+}
+
+/**
  * Parse and validate the `LOG_LEVEL` value.
  *
  * @param value Raw `LOG_LEVEL` value.
@@ -197,20 +287,27 @@ function loadDatabaseConfig(env: NodeJS.ProcessEnv = process.env): DatabaseConfi
  */
 function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   const configuredHost = env.HOST?.trim()
+  const database = loadDatabaseConfig(env)
+  const watcher = loadWatcherConfig(env)
+  if (watcher !== undefined && database.dbPoolMax < MIN_WATCHER_DB_POOL_MAX) {
+    throw new Error(`DB_POOL_MAX must be at least ${String(MIN_WATCHER_DB_POOL_MAX)} when WATCHER_ENABLED=true`)
+  }
   return {
     host: configuredHost === undefined || configuredHost === '' ? DEFAULT_HOST : configuredHost,
     port: integerEnv('PORT', DEFAULT_PORT, MIN_PORT, MAX_PORT, env),
     logLevel: parseLogLevel(env.LOG_LEVEL),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
-    ...loadDatabaseConfig(env),
+    ...database,
     appDomain: requiredEnv('APP_DOMAIN', env),
     appUri: parseAppUri(env),
     genesisHash: parseGenesisHash(env.GENESIS_HASH),
     emailEncryptionKey: parseEmailEncryptionKey(env),
     pinataJwt: requiredEnv('PINATA_JWT', env),
     pinataApiUrl: parsePinataApiUrl(env.PINATA_API_URL),
+    ipfsGateway: parseIpfsGateway(env.IPFS_GATEWAY),
+    watcher,
   }
 }
 
-export { loadConfig, loadDatabaseConfig, parsePinataApiUrl, parseTrustProxy }
-export type { BackendConfig, LogLevel }
+export { DEFAULT_WATCHER_POLL_INTERVAL_MS, loadConfig, loadDatabaseConfig, parseIpfsGateway, parsePinataApiUrl, parseTrustProxy }
+export type { BackendConfig, LogLevel, WatcherConfig, WatcherEndpointConfig }

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createShutdown } from './shutdown.ts'
 
-function shutdownStub(): {
+function shutdownStub(options: { stopWatcher?: () => Promise<void> } = {}): {
   shutdown: (signal: 'SIGTERM' | 'SIGINT') => Promise<void>
   order: string[]
   info: ReturnType<typeof vi.fn<(context: { signal: string }, message: string) => void>>
@@ -29,13 +29,49 @@ function shutdownStub(): {
   const forceExit = vi.fn<(code: number) => void>()
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- fake Fastify app for shutdown tests
   const app = { close, log: { info, error } } as unknown as Pick<FastifyInstance, 'close' | 'log'>
-  const shutdown = createShutdown({ app, closePool, closeIdleConnections, setExitCode, forceExit })
+  const shutdown = createShutdown({
+    app,
+    closePool,
+    closeIdleConnections,
+    ...(options.stopWatcher === undefined ? {} : { stopWatcher: options.stopWatcher }),
+    setExitCode,
+    forceExit,
+  })
   return { shutdown, order, info, error, close, closePool, closeIdleConnections, setExitCode, forceExit }
 }
 
 describe('createShutdown', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('stops the watcher before draining Fastify and records watcher failures', async () => {
+    const order: string[] = []
+    const stopWatcher = vi.fn<() => Promise<void>>(() => {
+      order.push('watcher')
+      return Promise.resolve()
+    })
+    const stub = shutdownStub({ stopWatcher })
+    stub.close.mockImplementationOnce(() => {
+      order.push('fastify')
+      return Promise.resolve()
+    })
+    stub.closePool.mockImplementationOnce(() => {
+      order.push('postgres')
+      return Promise.resolve()
+    })
+
+    await stub.shutdown('SIGTERM')
+
+    expect(order).toStrictEqual(['watcher', 'fastify', 'postgres'])
+    expect(stopWatcher).toHaveBeenCalledTimes(1)
+
+    const watcherError = new Error('watcher failed')
+    const failing = shutdownStub({ stopWatcher: vi.fn<() => Promise<void>>().mockRejectedValue(watcherError) })
+    await failing.shutdown('SIGTERM')
+    expect(failing.error).toHaveBeenCalledWith({ err: watcherError }, 'catalog watcher shutdown failed')
+    expect(failing.setExitCode).toHaveBeenCalledWith(1)
+    expect(failing.close).toHaveBeenCalledTimes(1)
   })
 
   it('drains Fastify before closing Postgres once', async () => {

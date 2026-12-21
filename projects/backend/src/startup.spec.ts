@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig, loadDatabaseConfig, parseTrustProxy } from './startup.ts'
+import { loadConfig, loadDatabaseConfig, parseIpfsGateway, parseTrustProxy } from './startup.ts'
 
 const EMAIL_KEY = Buffer.alloc(32, 7)
 
@@ -188,5 +188,111 @@ describe('loadConfig', () => {
   it('rejects proxy hop counts and invalid proxy entries', () => {
     expect(() => loadConfig(env({ TRUST_PROXY: '1' }))).toThrow(/proxy addresses/u)
     expect(() => loadConfig(env({ TRUST_PROXY: '1,127.0.0.1' }))).toThrow(/invalid entry/u)
+  })
+
+  it('parses and validates the IPFS gateway', () => {
+    expect(parseIpfsGateway(undefined)).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/')
+    expect(parseIpfsGateway('  ')).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/')
+    expect(parseIpfsGateway('https://gateway.example/ipfs///')).toBe('https://gateway.example/ipfs/')
+    for (const value of ['not-a-url', 'ftp://gateway.example/ipfs', 'https://gateway.example/ipfs?x=1', 'https://gateway.example/ipfs#x']) {
+      expect(() => loadConfig(env({ IPFS_GATEWAY: value }))).toThrow(/IPFS_GATEWAY must be a valid http\(s\) URL/u)
+    }
+  })
+
+  it('disables the watcher unless WATCHER_ENABLED is true', () => {
+    expect(loadConfig(env()).watcher).toBeUndefined()
+    expect(loadConfig(env({ WATCHER_ENABLED: 'false' })).watcher).toBeUndefined()
+    expect(loadConfig(env({ WATCHER_ENABLED: '  ' })).watcher).toBeUndefined()
+    expect(() => loadConfig(env({ WATCHER_ENABLED: 'yes' }))).toThrow(/WATCHER_ENABLED must be true or false/u)
+  })
+
+  it('parses watcher endpoints, app ids, and poll interval when enabled', () => {
+    const config = loadConfig(
+      env({
+        WATCHER_ENABLED: ' TRUE ',
+        ALGOD_SERVER: 'http://algod.example:4001/',
+        ALGOD_PORT: '4001',
+        ALGOD_TOKEN: ' algod-token ',
+        INDEXER_SERVER: 'https://indexer.example',
+        INDEXER_PORT: ' 8980 ',
+        INDEXER_TOKEN: 'indexer-token',
+        REGISTRY_APP_ID: '1002',
+        VAULT_APP_ID: '1004',
+        WATCHER_POLL_INTERVAL_MS: '250',
+      }),
+    )
+
+    expect(config.watcher).toStrictEqual({
+      pollIntervalMs: 250,
+      algod: { server: 'http://algod.example:4001', port: '4001', token: 'algod-token' },
+      indexer: { server: 'https://indexer.example', port: '8980', token: 'indexer-token' },
+      registryAppId: 1_002n,
+      vaultAppId: 1_004n,
+    })
+  })
+
+  it('defaults watcher poll interval and resolves blank optional endpoint ports and tokens', () => {
+    const config = loadConfig(
+      env({
+        WATCHER_ENABLED: 'true',
+        ALGOD_SERVER: 'http://algod.example',
+        ALGOD_PORT: '   ',
+        ALGOD_TOKEN: '',
+        INDEXER_SERVER: 'https://indexer.example',
+        INDEXER_PORT: '',
+        INDEXER_TOKEN: '   ',
+        REGISTRY_APP_ID: '1',
+        VAULT_APP_ID: '2',
+      }),
+    )
+
+    expect(config.watcher).toStrictEqual({
+      pollIntervalMs: 5_000,
+      algod: { server: 'http://algod.example', port: '80' },
+      indexer: { server: 'https://indexer.example', port: '443' },
+      registryAppId: 1n,
+      vaultAppId: 2n,
+    })
+  })
+
+  it('keeps an explicit server port when the watcher endpoint port is blank', () => {
+    const config = loadConfig(
+      env({
+        WATCHER_ENABLED: 'true',
+        ALGOD_SERVER: 'http://algod.example:4001',
+        INDEXER_SERVER: 'https://indexer.example:9443',
+        REGISTRY_APP_ID: '1',
+        VAULT_APP_ID: '2',
+      }),
+    )
+
+    expect(config.watcher).toMatchObject({
+      algod: { server: 'http://algod.example:4001', port: '4001' },
+      indexer: { server: 'https://indexer.example:9443', port: '9443' },
+    })
+  })
+
+  it('rejects invalid watcher settings when enabled', () => {
+    const base = {
+      WATCHER_ENABLED: 'true',
+      ALGOD_SERVER: 'http://algod.example',
+      INDEXER_SERVER: 'http://indexer.example',
+      REGISTRY_APP_ID: '1',
+      VAULT_APP_ID: '2',
+    }
+    expect(() => loadConfig(env({ ...base, ALGOD_SERVER: '' }))).toThrow(/ALGOD_SERVER is not set/u)
+    expect(() => loadConfig(env({ ...base, ALGOD_SERVER: 'ftp://algod.example' }))).toThrow(/ALGOD_SERVER must be a valid http\(s\) URL/u)
+    expect(() => loadConfig(env({ ...base, INDEXER_SERVER: 'not-a-url' }))).toThrow(/INDEXER_SERVER must be a valid http\(s\) URL/u)
+    expect(() => loadConfig(env({ ...base, ALGOD_PORT: '0' }))).toThrow(/ALGOD_PORT must be an integer between 1 and 65535/u)
+    expect(() => loadConfig(env({ ...base, INDEXER_PORT: 'abc' }))).toThrow(/INDEXER_PORT must be an integer between 1 and 65535/u)
+    expect(() => loadConfig(env({ ...base, REGISTRY_APP_ID: '0' }))).toThrow(/REGISTRY_APP_ID must be a positive uint64 app id/u)
+    expect(() => loadConfig(env({ ...base, VAULT_APP_ID: '18446744073709551616' }))).toThrow(
+      /VAULT_APP_ID must be a positive uint64 app id/u,
+    )
+    expect(() => loadConfig(env({ ...base, REGISTRY_APP_ID: '' }))).toThrow(/REGISTRY_APP_ID is not set/u)
+    expect(() => loadConfig(env({ ...base, WATCHER_POLL_INTERVAL_MS: '99' }))).toThrow(
+      /WATCHER_POLL_INTERVAL_MS must be an integer between 100 and 300000/u,
+    )
+    expect(() => loadConfig(env({ ...base, DB_POOL_MAX: '1' }))).toThrow(/DB_POOL_MAX must be at least 2 when WATCHER_ENABLED=true/u)
   })
 })

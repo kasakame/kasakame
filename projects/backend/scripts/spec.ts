@@ -29,6 +29,8 @@ const SPEC_CONFIG: BackendConfig = {
   emailEncryptionKey: SPEC_EMAIL_KEY,
   pinataJwt: 'spec',
   pinataApiUrl: 'https://api.pinata.cloud',
+  ipfsGateway: 'https://gateway.example/ipfs/',
+  watcher: undefined,
 }
 
 /**

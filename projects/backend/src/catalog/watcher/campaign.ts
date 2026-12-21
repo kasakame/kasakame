@@ -1,0 +1,239 @@
+import type { CampaignHeader } from '@kasakame/sdk'
+import type { LifecycleEvent } from './events.ts'
+import type { CampaignCid } from './metadata.ts'
+import { campaignCids } from './metadata.ts'
+import type { CatalogOutcome, CatalogStatus, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import type { CampaignDeps } from './types.ts'
+
+interface ResolvedMetadata {
+  description: string | null
+  category: string | null
+  image: string | null
+  metadataFetchedAt: Date | null
+}
+
+/** Catalog row and CID references produced by one campaign refresh. */
+interface CampaignUpdate {
+  row: CatalogSyncRow
+  cids: CampaignCid[]
+}
+
+interface RefreshOptions {
+  nowSeconds: bigint
+  abortHint: boolean
+  lifecycle: readonly LifecycleEvent[]
+}
+
+interface CampaignContext {
+  deps: CampaignDeps
+  appId: bigint
+  header: CampaignHeader
+  nowSeconds: bigint
+  previousOutcome: CatalogOutcome | null
+  abortHint: boolean
+  lifecycle: readonly LifecycleEvent[]
+}
+
+/**
+ * Throw when the watcher shutdown signal has fired.
+ *
+ * @param signal Optional abort signal.
+ */
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw new Error('catalog watcher aborted')
+}
+
+function isCampaignHeader(header: CampaignHeader): boolean {
+  return header.title !== '' && header.goalMicroAlgos > 0n && header.deadlineSeconds > 0n
+}
+
+function countLiveBackers(pledges: readonly { backer: string }[], spends: readonly { position: number }[]): number {
+  const spent = new Set(spends.map((spend) => spend.position))
+  const backers = new Set<string>()
+  for (const [index, pledge] of pledges.entries()) {
+    if (!spent.has(index)) backers.add(pledge.backer)
+  }
+  return backers.size
+}
+
+function latestDeleteTimestamp(lifecycle: readonly LifecycleEvent[]): bigint | null {
+  let timestamp: bigint | null = null
+  for (const event of lifecycle) {
+    if (event.type === 'deleted') {
+      const { timestamp: eventTimestamp } = event
+      timestamp = eventTimestamp
+    }
+  }
+  return timestamp
+}
+
+async function abortConfirmed(ctx: CampaignContext): Promise<boolean> {
+  const { header, previousOutcome, abortHint } = ctx
+  if (abortHint || previousOutcome === 'aborted') return true
+  if (!header.deleted && header.status === 'failed' && header.deadlineSeconds > ctx.nowSeconds) return true
+  if (header.status !== 'failed' || previousOutcome === 'failed') return false
+  return ctx.deps.chain.hasAbortCall(ctx.appId)
+}
+
+async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
+  const { header } = ctx
+  if (header.status === 'claimed') return { status: 'deleted', outcome: 'claimed' }
+  if (header.status !== 'failed') return { status: 'deleted', outcome: null }
+  if (await abortConfirmed(ctx)) return { status: 'deleted', outcome: 'aborted' }
+  if (header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
+  const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
+  const outcome = deleteTimestamp !== null && deleteTimestamp < header.deadlineSeconds ? null : 'failed'
+  return { status: 'deleted', outcome }
+}
+
+async function deriveLiveOutcome(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
+  const { header } = ctx
+  if (header.status === 'claimed') return { status: 'ended', outcome: 'claimed' }
+  const display = ctx.deps.chain.statusOf(header, ctx.nowSeconds)
+  if (display === 'successful') return { status: 'ended', outcome: 'funded' }
+  if (display === 'open') return { status: 'live', outcome: null }
+  return { status: 'ended', outcome: (await abortConfirmed(ctx)) ? 'aborted' : 'failed' }
+}
+
+async function deriveCatalogState(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
+  return ctx.header.deleted ? deriveDeletedOutcome(ctx) : deriveLiveOutcome(ctx)
+}
+
+function sameMetadata(existing: ExistingCatalogRow | undefined, metadataUri: string): existing is ExistingCatalogRow {
+  return existing?.metadataUri === metadataUri
+}
+
+async function resolveMetadata(
+  deps: CampaignDeps,
+  metadataUri: string,
+  existing: ExistingCatalogRow | undefined,
+): Promise<ResolvedMetadata> {
+  if (sameMetadata(existing, metadataUri) && existing.metadataFetchedAt !== null) {
+    return {
+      description: existing.description,
+      category: existing.category,
+      image: existing.image,
+      metadataFetchedAt: existing.metadataFetchedAt,
+    }
+  }
+  const result = await deps.metadata(metadataUri, deps.signal)
+  if (result.status === 'unavailable') {
+    deps.log.warn({ metadataUri }, 'catalog metadata unavailable; will retry')
+    if (sameMetadata(existing, metadataUri)) {
+      return {
+        description: existing.description,
+        category: existing.category,
+        image: existing.image,
+        metadataFetchedAt: null,
+      }
+    }
+    return { description: null, category: null, image: null, metadataFetchedAt: null }
+  }
+  if (result.status === 'invalid') {
+    return { description: null, category: null, image: null, metadataFetchedAt: new Date() }
+  }
+  return { ...result.metadata, metadataFetchedAt: new Date() }
+}
+
+async function deletedWithoutHistory(
+  ctx: CampaignContext,
+  existing: ExistingCatalogRow,
+  pledges: readonly { backer: string }[],
+  spends: readonly { position: number }[],
+): Promise<CampaignUpdate> {
+  const { header } = ctx
+  let { outcome } = existing
+  const raised = header.raisedMicroAlgos > 0n ? header.raisedMicroAlgos : existing.raised
+  if (header.status === 'claimed') {
+    outcome = 'claimed'
+  } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
+    outcome = 'aborted'
+  } else if (header.status === 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
+    outcome = 'aborted'
+  } else if (outcome === null && raised > 0n) {
+    outcome = 'failed'
+  }
+  const backerCount = countLiveBackers(pledges, spends)
+  return {
+    row: {
+      appId: ctx.appId.toString(),
+      creator: existing.creator,
+      title: existing.title,
+      metadataUri: existing.metadataUri,
+      description: existing.description,
+      category: existing.category,
+      image: existing.image,
+      goal: existing.goal,
+      hardCap: existing.hardCap,
+      startsAt: existing.startsAt,
+      deadline: existing.deadline,
+      status: 'deleted',
+      outcome,
+      raised,
+      backerCount: backerCount > 0 ? backerCount : existing.backerCount,
+      metadataFetchedAt: existing.metadataFetchedAt,
+    },
+    cids: campaignCids(existing.metadataUri, existing.image),
+  }
+}
+
+/**
+ * Read one campaign from chain state and build its catalog row and CID references.
+ *
+ * @param deps Chain, metadata, logger, and abort signal.
+ * @param appId Campaign application id.
+ * @param existing Existing catalog row, when present.
+ * @param options Current chain timestamp, observed abort hint, and lifecycle events.
+ * @returns The update, or null when the app is not a catalog campaign.
+ */
+async function buildCampaignUpdate(
+  deps: CampaignDeps,
+  appId: bigint,
+  existing: ExistingCatalogRow | undefined,
+  options: RefreshOptions,
+): Promise<CampaignUpdate | null | undefined> {
+  throwIfAborted(deps.signal)
+  const header = await deps.chain.fetchHeader(appId)
+  if (header === null) return undefined
+  const [pledges, spends] = await Promise.all([deps.chain.fetchPledges(appId), deps.chain.fetchSpends(appId)])
+  throwIfAborted(deps.signal)
+  const ctx: CampaignContext = {
+    deps,
+    appId,
+    header,
+    nowSeconds: options.nowSeconds,
+    previousOutcome: existing?.outcome ?? null,
+    abortHint: options.abortHint,
+    lifecycle: options.lifecycle,
+  }
+  if (!isCampaignHeader(header)) {
+    if (!header.deleted || existing === undefined) return null
+    return deletedWithoutHistory(ctx, existing, pledges, spends)
+  }
+  const { status, outcome } = await deriveCatalogState(ctx)
+  const metadata = await resolveMetadata(deps, header.metadataUri, existing)
+  return {
+    row: {
+      appId: appId.toString(),
+      creator: header.creator,
+      title: header.title,
+      metadataUri: header.metadataUri,
+      description: metadata.description,
+      category: metadata.category,
+      image: metadata.image,
+      goal: header.goalMicroAlgos,
+      hardCap: header.hardCapMicroAlgos ?? null,
+      startsAt: header.startsAtSeconds ?? null,
+      deadline: header.deadlineSeconds,
+      status,
+      outcome,
+      raised: header.raisedMicroAlgos,
+      backerCount: countLiveBackers(pledges, spends),
+      metadataFetchedAt: metadata.metadataFetchedAt,
+    },
+    cids: campaignCids(header.metadataUri, metadata.image),
+  }
+}
+
+export { buildCampaignUpdate, throwIfAborted }
+export type { CampaignUpdate }

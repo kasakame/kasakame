@@ -17,6 +17,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | CLI LocalNet | `test/00`–`04` (`CLI-*`) | `npm run test:integration` | LocalNet + built `dist/index.js` |
 | Frontend | `src/**/*.spec.ts(x)` | `npm run test:coverage` | Node + Testing Library; bundle check via `npm run build:testnet` |
 | Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage && npm run spec:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
+| Backend catalog watcher | `src/catalog/watcher/*.spec.ts` | `npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env`; fake chain/indexer/metadata collaborators cover bootstrap, restart, replay, lifecycle events, metadata retry, and CID indexing |
 | Backend migration round-trip | `migrations/*.cjs` | `npm run db:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`); creates and drops throwaway `kasakame_migration_check_<suffix>` |
 | Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |

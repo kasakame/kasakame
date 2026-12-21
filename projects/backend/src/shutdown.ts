@@ -10,6 +10,7 @@ interface ShutdownDeps {
   app: Pick<FastifyInstance, 'close' | 'log'>
   closePool: () => Promise<void>
   closeIdleConnections: () => void
+  stopWatcher?: () => Promise<void>
   setExitCode: (code: number) => void
   forceExit: (code: number) => void
 }
@@ -25,7 +26,7 @@ function createShutdown(deps: ShutdownDeps): (signal: 'SIGTERM' | 'SIGINT') => P
   return async (signal) => {
     if (shuttingDown) return
     shuttingDown = true
-    const { app, closePool, closeIdleConnections, setExitCode, forceExit } = deps
+    const { app, closePool, closeIdleConnections, stopWatcher, setExitCode, forceExit } = deps
     app.log.info({ signal }, 'shutting down')
     let exited = false
     const forceExitOnce = (): void => {
@@ -40,6 +41,14 @@ function createShutdown(deps: ShutdownDeps): (signal: 'SIGTERM' | 'SIGINT') => P
     // Reap keepalive sockets that become idle after their in-flight requests finish.
     const idleTimer = setInterval(closeIdleConnections, IDLE_CONNECTION_CLOSE_INTERVAL_MS)
     try {
+      if (stopWatcher !== undefined) {
+        try {
+          await stopWatcher()
+        } catch (error) {
+          app.log.error({ err: error }, 'catalog watcher shutdown failed')
+          setExitCode(FAILURE_EXIT_CODE)
+        }
+      }
       let fastifyTimer: ReturnType<typeof setTimeout> | undefined
       const fastifyClose = (async (): Promise<boolean> => {
         try {

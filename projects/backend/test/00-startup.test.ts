@@ -22,6 +22,8 @@ describe('backend process lifecycle', () => {
     invalidAppUri.APP_URI = 'ftp://app.example'
     const invalidEmailKey = backendEnv(await freePort())
     invalidEmailKey.EMAIL_ENCRYPTION_KEY = 'not-base64'
+    const missingAlgod = backendEnv(await freePort())
+    missingAlgod.WATCHER_ENABLED = 'true'
 
     const [
       missingResult,
@@ -31,6 +33,7 @@ describe('backend process lifecycle', () => {
       invalidDatabaseResult,
       invalidAppUriResult,
       invalidEmailResult,
+      missingAlgodResult,
     ] = await Promise.all([
       runEntry(missingDatabase),
       runEntry(invalidPort),
@@ -39,6 +42,7 @@ describe('backend process lifecycle', () => {
       runEntry(invalidDatabase),
       runEntry(invalidAppUri),
       runEntry(invalidEmailKey),
+      runEntry(missingAlgod),
     ])
 
     expect(missingResult.code).toBe(1)
@@ -62,6 +66,9 @@ describe('backend process lifecycle', () => {
     expect(invalidEmailResult.code).toBe(1)
     expect(invalidEmailResult.signal).toBeNull()
     expect(invalidEmailResult.stderr).toContain('EMAIL_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
+    expect(missingAlgodResult.code).toBe(1)
+    expect(missingAlgodResult.signal).toBeNull()
+    expect(missingAlgodResult.stderr).toContain('ALGOD_SERVER is not set')
   })
 
   it('reports readiness when Postgres is up and down', async () => {

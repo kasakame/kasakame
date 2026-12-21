@@ -1,4 +1,8 @@
+import { configureSdk } from '@kasakame/sdk'
 import { buildApp } from './app.ts'
+import { createSdkChain } from './catalog/watcher/chain.ts'
+import { startCatalogWatcher } from './catalog/watcher/loop.ts'
+import { fetchCampaignMetadata } from './catalog/watcher/metadata.ts'
 import { closePool, createPool } from './db.ts'
 import { createShutdown } from './shutdown.ts'
 import { loadConfig } from './startup.ts'
@@ -9,6 +13,26 @@ const app = buildApp({ config, pool })
 if (config.trustProxy === false) {
   app.log.warn('TRUST_PROXY is unset; behind a proxy every client shares the proxy IP for per-IP limits.')
 }
+let stopWatcher: (() => Promise<void>) | undefined
+const { watcher } = config
+if (watcher !== undefined) {
+  configureSdk({
+    algod: watcher.algod,
+    indexer: watcher.indexer,
+    registryAppId: watcher.registryAppId,
+    vaultAppId: watcher.vaultAppId,
+  })
+  stopWatcher = startCatalogWatcher(
+    {
+      pool,
+      chain: createSdkChain({ vaultAppId: watcher.vaultAppId, indexer: watcher.indexer }),
+      vaultAppId: watcher.vaultAppId,
+      metadata: (uri, signal) => fetchCampaignMetadata(uri, config.ipfsGateway, signal),
+      log: app.log,
+    },
+    watcher.pollIntervalMs,
+  )
+}
 
 const shutdown = createShutdown({
   app,
@@ -16,6 +40,7 @@ const shutdown = createShutdown({
   closeIdleConnections: () => {
     app.server.closeIdleConnections()
   },
+  ...(stopWatcher === undefined ? {} : { stopWatcher }),
   setExitCode: (code) => {
     process.exitCode = code
   },

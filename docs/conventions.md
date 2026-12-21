@@ -15,7 +15,7 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 | `sdk` | Claim-tree math, campaign reads, transaction assembly, vocabulary (`events.ts`, `codes.ts`, `operations.ts`) | `src/index.ts`; generated clients via `chain/clients.ts` (`spec/` unshipped) |
 | `frontend` | React UI, wallet flow, and optional backend client | `src/Home.tsx`; feature barrels under `src/features/*/index.ts` |
 | `cli` | Escape-hatch refund, withdraw, claim, abort, delete, and vault cleanup by app ID | `src/index.ts` |
-| `backend` | Optional Fastify + Postgres auth, profiles, settings, IPFS uploads, campaign catalog, and catalog moderation | `src/index.ts`; `app.ts` composes the service |
+| `backend` | Optional Fastify + Postgres auth, profiles, settings, IPFS uploads, campaign catalog, catalog moderation, and catalog chain watcher | `src/index.ts`; `app.ts` composes the service |
 | `utils` | Private repo-local, release, work-tracking, test, and demo/LocalNet helpers (never published) | `.` (`program-hash.ts`), `./testing`, and `./localnet/network` |
 | `docs` | Human-facing technical docs and this layout contract | Flat `docs/*.md` |
 | `.agents/skills` | Repository skills for AI agents | `.agents/skills/<name>/SKILL.md` |
@@ -24,7 +24,7 @@ One AlgoKit workspace, one package per concern, one public entry point per packa
 
 - **Published npm packages (`contracts`, `constants`, `sdk`, `cli`):** each keeps a concise `projects/<pkg>/README.md` formatted for npmjs.com (title, one-line description, `## Install` with Node/peer requirements, usage, `## Documentation` links, and `## License` pointing to the package's copy of the root MIT `LICENSE`). READMEs omit Repository and Issues links; npmjs renders both from the `package.json` `repository` and `bugs` fields. Each `package.json` declares `author`, `description`, `keywords`, `license`, `repository.directory`, `homepage`, `bugs`, `engines`, `publishConfig.access: "public"`, and a `files` allowlist. Deep design and contributor reference live in `docs/`.
 - **Private workspace projects (`frontend`, `backend`, `utils`):** documentation lives in `docs/` (`docs/frontend.md`, `docs/backend.md`, `docs/conventions.md`, `docs/testing.md`, `docs/work-tracking.md`), with no `projects/*/README.md`.
-- **Workspace vs published package consumption:** private `@kasakame/utils` is installed via a `file:` dependency with `install-links = true` in `.npmrc` so npm packs it into `node_modules` and resolves its dependencies there; re-run `npm install` after edits (or `npm ci` for a clean copy). `@kasakame/constants` is consumed via `file:../constants` by private/compile-time packages (`contracts`, `frontend`, `backend`, `utils`) and from npm by published consumers (`sdk`, `cli`); see [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph). Every project sets `engine-strict = true`, so an install fails on a Node version outside its `engines`.
+- **Workspace vs published package consumption:** private `@kasakame/utils` is installed via a `file:` dependency with `install-links = true` in `.npmrc` so npm packs it into `node_modules` and resolves its dependencies there; re-run `npm install` after edits (or `npm ci` for a clean copy). `@kasakame/constants` is consumed via `file:../constants` by private/compile-time packages (`contracts`, `frontend`, `backend`, `utils`) and from npm by published consumers (`sdk`, `cli`); `@kasakame/sdk` is consumed from npm by `cli` and the private deployable `frontend` and `backend` packages; see [`architecture.md#package-dependency-graph`](architecture.md#package-dependency-graph). Every project sets `engine-strict = true`, so an install fails on a Node version outside its `engines`.
 - **Single-file constants:** `projects/constants/src/index.ts` uses direct `export const` declarations (no re-exports) because Puya requires inlineable source values; rebuild and commit `dist/` with every `src/` change.
 
 ### Folder maps
@@ -79,7 +79,7 @@ projects/backend/src/
 ├── schemas.ts         Shared TypeBox request/response schemas and Ajv formats
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
-├── catalog/           routes.ts, schemas.ts, store.ts
+├── catalog/           routes.ts, schemas.ts, store.ts, watcher/ (campaign.ts, chain.ts, events.ts, loop.ts, metadata.ts, store.ts, sync.ts, types.ts)
 ├── moderation/        routes.ts, store.ts
 ├── profiles/          contacts.ts, routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts

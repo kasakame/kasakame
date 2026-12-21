@@ -58,7 +58,7 @@ Run these whenever modifying `projects/sdk/src/**` or public exports:
 
 1. Regenerate and verify the pinned API spec: `npm run spec:report && npm run spec:check`.
 2. Run `npm run test:coverage` (includes `spec/consumer-literals.spec.ts` and `spec/operation-contracts.spec.ts`) and `npm run test:pack`.
-3. When testing unreleased SDK changes in `projects/frontend` or `projects/cli`, run `npm install --no-save --install-links "file:../sdk"` in the consumer (and `LOCAL_SDK=true npm run test:pack` for CLI pack smoke), then restore via `npm ci` before finishing.
+3. When testing unreleased SDK changes in `projects/frontend`, `projects/cli`, or `projects/backend`, run `npm install --no-save --install-links "file:../sdk"` in the consumer (and `LOCAL_SDK=true npm run test:pack` for CLI pack smoke), then restore via `npm ci` before finishing.
 
 ## LocalNet and failure triage
 

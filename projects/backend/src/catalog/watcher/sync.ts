@@ -1,0 +1,233 @@
+import { clearTreeCache } from '@kasakame/sdk'
+import { withTransaction } from '../../db.ts'
+import type { CampaignUpdate } from './campaign.ts'
+import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
+import type { LifecycleEvent } from './events.ts'
+import { collectRoundActivity } from './events.ts'
+import type { CatalogEventInput, CatalogOutcome, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import {
+  getCheckpoint,
+  insertCatalogEvent,
+  loadCampaignsNeedingRefresh,
+  loadCatalogRows,
+  replaceCampaignCids,
+  saveCheckpoint,
+  upsertCatalogRow,
+  withWatcherLock,
+} from './store.ts'
+import type { CatalogWatcherDeps } from './types.ts'
+
+const DEFAULT_ROUND_BATCH = 100
+
+/** Summary of one catalog watcher step. */
+interface WatcherStepResult {
+  bootstrapped: boolean
+  rounds: number
+  campaigns: number
+}
+
+interface PlannedUpdate extends CampaignUpdate {
+  existing: ExistingCatalogRow | undefined
+  lifecycle: LifecycleEvent[]
+}
+
+function transitionPayload(row: CatalogSyncRow): Record<string, string> {
+  return {
+    creator: row.creator,
+    title: row.title,
+    goal: row.goal.toString(),
+    raised: row.raised.toString(),
+    deadline: row.deadline.toString(),
+    status: row.status,
+    outcome: row.outcome ?? 'none',
+  }
+}
+
+function outcomeEvents(row: CatalogSyncRow, previousOutcome: CatalogOutcome | null, payload: Record<string, string>): CatalogEventInput[] {
+  const events: CatalogEventInput[] = []
+  if ((row.outcome === 'funded' || row.outcome === 'claimed') && previousOutcome !== 'funded' && previousOutcome !== 'claimed') {
+    events.push({ key: `${row.appId}:funded`, appId: row.appId, type: 'funded', payload })
+    events.push({ key: `${row.appId}:claimable`, appId: row.appId, type: 'claimable', payload })
+  }
+  if (row.outcome === 'failed' && previousOutcome !== 'failed' && previousOutcome !== 'aborted') {
+    events.push({ key: `${row.appId}:failed`, appId: row.appId, type: 'failed', payload })
+  }
+  return events
+}
+
+function abortedEvent(
+  row: CatalogSyncRow,
+  previousOutcome: CatalogOutcome | null,
+  lifecycle: readonly LifecycleEvent[],
+  payload: Record<string, string>,
+): CatalogEventInput | undefined {
+  if (row.outcome !== 'aborted' || previousOutcome === 'aborted') return undefined
+  const abortEvent = lifecycle.find((event) => event.type === 'aborted')
+  const abortPayload = abortEvent === undefined ? payload : { ...payload, round: abortEvent.round.toString(), txId: abortEvent.txId }
+  return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
+}
+
+function derivedEvents(
+  row: CatalogSyncRow,
+  previous: ExistingCatalogRow | undefined,
+  lifecycle: readonly LifecycleEvent[],
+): CatalogEventInput[] {
+  const previousOutcome = previous?.outcome ?? null
+  const payload = transitionPayload(row)
+  const events = outcomeEvents(row, previousOutcome, payload)
+  const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
+  if (aborted !== undefined) events.push(aborted)
+  return events
+}
+
+function lifecycleEventInput(event: LifecycleEvent): CatalogEventInput {
+  return {
+    key: `${event.appId.toString()}:${event.type}:${event.txId}`,
+    appId: event.appId.toString(),
+    type: event.type,
+    payload: { round: event.round.toString(), txId: event.txId },
+  }
+}
+
+async function writeUpdates(
+  deps: CatalogWatcherDeps,
+  updates: readonly PlannedUpdate[],
+  checkpointRound: bigint | null,
+  emitDerived: boolean,
+): Promise<void> {
+  await withTransaction(deps.pool, async (client) => {
+    for (const update of updates) {
+      await upsertCatalogRow(client, update.row)
+      await replaceCampaignCids(client, update.row.appId, update.cids)
+      for (const event of update.lifecycle) {
+        if (event.type !== 'aborted') await insertCatalogEvent(client, lifecycleEventInput(event))
+      }
+      if (emitDerived) {
+        for (const event of derivedEvents(update.row, update.existing, update.lifecycle)) {
+          await insertCatalogEvent(client, event)
+        }
+      }
+    }
+    if (checkpointRound !== null) await saveCheckpoint(client, checkpointRound)
+  })
+}
+
+async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
+  throwIfAborted(deps.signal)
+  const targetRound = await deps.chain.getIndexerRound()
+  const appIds = await deps.chain.listCampaignIds()
+  const existing = await loadCatalogRows(
+    deps.pool,
+    appIds.map((appId) => appId.toString()),
+  )
+  const timestamp = await deps.chain.getBlockTimestamp(targetRound)
+  const updates: PlannedUpdate[] = []
+  for (const appId of appIds) {
+    throwIfAborted(deps.signal)
+    const row = existing.get(appId.toString())
+    const update = await buildCampaignUpdate(deps, appId, row, { nowSeconds: timestamp, abortHint: false, lifecycle: [] })
+    if (update === undefined) throw new Error(`catalog campaign ${appId.toString()} header unavailable`)
+    if (update !== null) updates.push({ ...update, existing: row, lifecycle: [] })
+  }
+  throwIfAborted(deps.signal)
+  await writeUpdates(deps, updates, targetRound, false)
+  deps.log.info({ round: targetRound.toString(), campaigns: updates.length }, 'catalog watcher bootstrapped')
+  return updates.length
+}
+
+async function collectLifecycleEvents(
+  deps: CatalogWatcherDeps,
+  startRound: bigint,
+  endRound: bigint,
+): Promise<{ lifecycle: LifecycleEvent[]; timestamp: bigint | null }> {
+  const lifecycle: LifecycleEvent[] = []
+  let timestamp: bigint | null = null
+  for (let round = startRound; round <= endRound; round += 1n) {
+    throwIfAborted(deps.signal)
+    const block = await deps.chain.getBlock(round)
+    const { timestamp: blockTimestamp } = block
+    timestamp = blockTimestamp
+    lifecycle.push(...collectRoundActivity(block.transactions, round, blockTimestamp, deps.vaultAppId))
+  }
+  return { lifecycle, timestamp }
+}
+
+async function buildStepUpdates(
+  deps: CatalogWatcherDeps,
+  lifecycle: readonly LifecycleEvent[],
+  chainTimestamp: bigint,
+): Promise<PlannedUpdate[]> {
+  const dueRows = await loadCampaignsNeedingRefresh(deps.pool, chainTimestamp)
+  const lifecycleIds = new Set(lifecycle.map((event) => event.appId.toString()))
+  const existing = await loadCatalogRows(deps.pool, [...new Set([...dueRows.map((row) => row.appId), ...lifecycleIds])])
+  const createdIds = new Set<string>()
+  for (const event of lifecycle) {
+    if (event.type !== 'created') continue
+    const id = event.appId.toString()
+    if (existing.has(id) || (await deps.chain.isRegistered(event.appId))) createdIds.add(id)
+  }
+  // Ignore calls on apps outside this catalog's registered or known campaign set.
+  const relevant = lifecycle.filter((event) => {
+    const id = event.appId.toString()
+    return createdIds.has(id) || existing.has(id)
+  })
+  const affectedIds = new Set<string>(dueRows.map((row) => row.appId))
+  for (const event of relevant) affectedIds.add(event.appId.toString())
+  const lifecycleByApp = new Map<string, LifecycleEvent[]>()
+  for (const event of relevant) {
+    const id = event.appId.toString()
+    const list = lifecycleByApp.get(id) ?? []
+    list.push(event)
+    lifecycleByApp.set(id, list)
+  }
+  const updates: PlannedUpdate[] = []
+  for (const appIdText of affectedIds) {
+    throwIfAborted(deps.signal)
+    const appEvents = lifecycleByApp.get(appIdText) ?? []
+    const abortHint = appEvents.some((event) => event.type === 'aborted')
+    const row = existing.get(appIdText)
+    const update = await buildCampaignUpdate(deps, BigInt(appIdText), row, {
+      nowSeconds: chainTimestamp,
+      abortHint,
+      lifecycle: appEvents,
+    })
+    if (update === undefined) throw new Error(`catalog campaign ${appIdText} header unavailable`)
+    if (update !== null) updates.push({ ...update, existing: row, lifecycle: appEvents })
+  }
+  return updates
+}
+
+async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
+  throwIfAborted(deps.signal)
+  clearTreeCache()
+  const checkpoint = await getCheckpoint(deps.pool)
+  if (checkpoint === null) {
+    const campaigns = await bootstrapWatcher(deps)
+    return { bootstrapped: true, rounds: 0, campaigns }
+  }
+  const targetRound = await deps.chain.getIndexerRound()
+  const batchLimit = deps.batchRounds ?? DEFAULT_ROUND_BATCH
+  const batchEnd = checkpoint + BigInt(batchLimit)
+  const endRound = targetRound < batchEnd ? targetRound : batchEnd
+  const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint + 1n, endRound)
+  const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint))
+  const updates = await buildStepUpdates(deps, lifecycle, chainTimestamp)
+  throwIfAborted(deps.signal)
+  const rounds = endRound > checkpoint ? Number(endRound - checkpoint) : 0
+  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true)
+  return { bootstrapped: false, rounds, campaigns: updates.length }
+}
+
+/**
+ * Run one catalog watcher step under the watcher advisory lock.
+ *
+ * @param deps Postgres pool, chain reader, metadata loader, and logger.
+ * @returns Summary of the step; empty when another process holds the watcher lock.
+ */
+async function runCatalogWatcherStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
+  const result = await withWatcherLock(deps.pool, () => runStep(deps))
+  return result ?? { bootstrapped: false, rounds: 0, campaigns: 0 }
+}
+
+export { runCatalogWatcherStep }
+export type { WatcherStepResult }
