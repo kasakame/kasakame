@@ -1,7 +1,8 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fetchBlockedCreators } from '../../../lib/backend'
-import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
+import type { ModerationLists } from '../../../lib/backend'
+import { fetchModeration } from '../../../lib/backend'
+import type { CampaignHeader, CampaignListOptions, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
 import {
   campaignFromHeader,
   fetchCampaignHeader,
@@ -23,10 +24,56 @@ interface CampaignListProps {
 
 const PAGE_SIZE = 24
 const DELETED_READ_CHUNK = 16
+// Bound moderation refills so hidden-only registries cannot turn one browse page into a full registry scan.
+const MAX_REFILL_PAGES = 4
+const EMPTY_MODERATION: ModerationLists = {
+  blockedCreators: new Set<string>(),
+  hiddenCampaignIds: new Set<bigint>(),
+}
 
 interface DeletedState {
   campaigns: CampaignViewModel[]
   failed: boolean
+}
+
+function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  return left.size === right.size && [...right].every((value) => left.has(value))
+}
+
+function isVisible(campaign: CampaignViewModel, moderation: ModerationLists): boolean {
+  return !moderation.blockedCreators.has(campaign.creator) && !moderation.hiddenCampaignIds.has(campaign.id)
+}
+
+/**
+ * Load one visible browse page, reading a bounded number of further SDK pages when individually hidden campaigns leave the page short.
+ *
+ * @param options Paging, status, and blocked-creator filters passed to the SDK.
+ * @param moderation Blocked creators and hidden campaign ids read from backend moderation.
+ * @returns The refilled page with hidden campaigns and their failures removed.
+ */
+async function listVisibleCampaigns(
+  options: CampaignListOptions & { offset: number; limit: number },
+  moderation: ModerationLists,
+): Promise<CampaignListResult> {
+  if (moderation.hiddenCampaignIds.size === 0) return listCampaigns(undefined, options)
+  const campaigns: CampaignViewModel[] = []
+  const failures: CampaignListResult['failures'] = []
+  let pageOffset = options.offset
+  let remaining = options.limit
+  let pagesRead = 1
+  let result = await listCampaigns(undefined, { ...options, offset: pageOffset, limit: remaining })
+  for (;;) {
+    campaigns.push(...result.campaigns.filter((campaign) => isVisible(campaign, moderation)))
+    failures.push(...result.failures.filter((failure) => !moderation.hiddenCampaignIds.has(failure.appId)))
+    const { nextOffset } = result
+    if (campaigns.length >= options.limit || nextOffset === undefined || pagesRead >= MAX_REFILL_PAGES) {
+      return { campaigns, nowSeconds: result.nowSeconds, failures, ...(nextOffset === undefined ? {} : { nextOffset }) }
+    }
+    remaining = options.limit - campaigns.length
+    pageOffset = nextOffset
+    pagesRead += 1
+    result = await listCampaigns(undefined, { ...options, offset: pageOffset, limit: remaining })
+  }
 }
 
 const withDeletedFailure =
@@ -80,8 +127,8 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [blockedCreators, setBlockedCreators] = useState<ReadonlySet<string>>(new Set())
-  const blockedRef = useRef<ReadonlySet<string>>(new Set())
+  const [moderation, setModeration] = useState<ModerationLists>(EMPTY_MODERATION)
+  const moderationRef = useRef<ModerationLists>(EMPTY_MODERATION)
   const lastViewerKey = useRef<string | null>(null)
   const mounted = useRef(true)
 
@@ -115,23 +162,24 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
       // A failed page or filter load must not leave the previous page's cards under the new page label.
       setBaseCampaigns([])
     }
-    const hiddenCreators = blockedRef.current.size > 0 ? [...blockedRef.current] : undefined
+    const currentModeration = moderationRef.current
+    const hiddenCreators = currentModeration.blockedCreators.size > 0 ? [...currentModeration.blockedCreators] : undefined
     const options = {
       offset,
       limit: PAGE_SIZE,
       ...(statusFilter === ALL_STATUSES ? {} : { status: statusFilter }),
       ...(hiddenCreators === undefined ? {} : { hiddenCreators }),
     }
-    // Moderation must never delay the catalog: the list paints on its own and a changed block list refills the page.
-    void fetchBlockedCreators().then((blocked) => {
-      if (cancelled || blocked === undefined) return
-      const changed = blocked.size !== blockedRef.current.size || [...blocked].some((address) => !blockedRef.current.has(address))
-      if (!changed) return
-      blockedRef.current = blocked
-      setBlockedCreators(blocked)
+    // Moderation must never delay the catalog: the list paints on its own and a changed list refills the page.
+    void fetchModeration().then((next) => {
+      if (cancelled || next === undefined) return
+      const { current } = moderationRef
+      if (sameSet(current.blockedCreators, next.blockedCreators) && sameSet(current.hiddenCampaignIds, next.hiddenCampaignIds)) return
+      moderationRef.current = next
+      setModeration(next)
       setReloadKey((key) => key + 1)
     })
-    listCampaigns(undefined, options)
+    listVisibleCampaigns(options, currentModeration)
       .then((result) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
@@ -218,10 +266,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
     [baseCampaigns, pledgeTotals],
   )
 
-  const visibleCampaigns = useMemo(
-    () => campaigns.filter((campaign) => !blockedCreators.has(campaign.creator)),
-    [campaigns, blockedCreators],
-  )
+  const visibleCampaigns = useMemo(() => campaigns.filter((campaign) => isVisible(campaign, moderation)), [campaigns, moderation])
 
   if (loading) {
     return (
