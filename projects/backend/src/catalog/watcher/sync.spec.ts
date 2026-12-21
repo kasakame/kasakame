@@ -353,13 +353,14 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('46')).toMatchObject({ status: 'ended', outcome: 'failed' })
     expect(await eventTypes('46')).toStrictEqual(['created', 'pledged', 'failed'])
     expect(await catalogRow('47')).toMatchObject({ status: 'deleted', outcome: 'failed' })
-    expect(await eventTypes('47')).toStrictEqual(['created', 'deleted', 'failed'])
+    expect(await eventTypes('47')).toStrictEqual(['created', 'failed', 'deleted'])
     expect(await catalogRow('48')).toMatchObject({ status: 'deleted', outcome: null })
     expect(await eventTypes('48')).toStrictEqual(['created', 'deleted'])
     expect(await catalogRow('49')).toBeUndefined()
     expect(state.headerFetches).not.toContain(49n)
     expect(await catalogRow('50')).toMatchObject({ status: 'deleted', outcome: 'claimed' })
-    expect(await eventTypes('50')).toStrictEqual(['created', 'deleted', 'funded', 'claimable'])
+    expect(await eventTypes('50')).toStrictEqual(['created', 'funded', 'claimable', 'deleted'])
+    expect(await eventPayload('50', 'funded')).toMatchObject({ status: 'ended', outcome: 'claimed' })
     expect(await cidRows('47')).toHaveLength(2)
 
     state.round = 21n
@@ -553,6 +554,7 @@ describe('catalog watcher sync', () => {
     state.blocks.set(11n, {
       timestamp: 1_600n,
       transactions: [
+        appCallTx('abort-100', SELECTORS.abort, 100n),
         appCallTx('pledge-101', SELECTORS.pledge, 101n),
         appCallTx('delete-102', SELECTORS.delete, 102n, [], 'delete'),
         appCallTx('abort-103', SELECTORS.abort, 103n),
@@ -562,11 +564,13 @@ describe('catalog watcher sync', () => {
     state.headers.set(103n, campaignHeader({ id: 103n, status: 'failed', deleted: true }))
     state.deleteTimestamps.set(102n, 1_200n)
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('100')).toStrictEqual(['aborted'])
+    expect(await eventPayload('100', 'aborted')).toMatchObject({ round: '11', txId: 'abort-100' })
     expect(await eventTypes('101')).toStrictEqual(['failed', 'pledged'])
     expect(await catalogRow('102')).toMatchObject({ status: 'deleted', outcome: null })
     expect(await eventTypes('102')).toStrictEqual(['deleted'])
     expect(await catalogRow('103')).toMatchObject({ status: 'deleted', outcome: 'aborted' })
-    expect(await eventTypes('103')).toStrictEqual(['deleted', 'aborted'])
+    expect(await eventTypes('103')).toStrictEqual(['aborted', 'deleted'])
     expect(await eventPayload('103', 'aborted')).toMatchObject({ round: '11', txId: 'abort-103' })
 
     // Observed delete timing wins over the chain lookup.
@@ -704,6 +708,23 @@ describe('catalog watcher sync', () => {
       { cid: CID_V1, kind: 'image' },
       { cid: CID_V0, kind: 'metadata' },
     ])
+  })
+
+  it('keeps a failed deleted outcome after refunds zero the vault box', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [160n] })
+    state.headers.set(160n, campaignHeader({ id: 160n, status: 'failed', deleted: true, raisedMicroAlgos: 500n }))
+    state.deleteTimestamps.set(160n, 1_500n)
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('160')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+
+    state.round = 11n
+    state.headers.set(160n, campaignHeader({ id: 160n, status: 'failed', deleted: true, raisedMicroAlgos: 0n }))
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [appCallTx('refund-160', SELECTORS.refund, 160n)] })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('160')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+    expect(await eventTypes('160')).toStrictEqual(['refunded'])
   })
 
   it('tracks a created event for a campaign already present in the catalog', async () => {

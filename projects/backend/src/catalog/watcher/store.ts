@@ -269,7 +269,8 @@ async function insertCatalogEvent(client: PoolClient, event: CatalogEventInput):
   await client.query(
     `INSERT INTO catalog_events (event_key, app_id, event_type, payload)
      VALUES ($1, $2, $3, $4::jsonb)
-     ON CONFLICT (event_key) DO NOTHING`,
+     ON CONFLICT (event_key) DO UPDATE SET payload = EXCLUDED.payload
+     WHERE catalog_events.payload IS DISTINCT FROM EXCLUDED.payload`,
     [event.key, event.appId, event.type, JSON.stringify(event.payload)],
   )
 }

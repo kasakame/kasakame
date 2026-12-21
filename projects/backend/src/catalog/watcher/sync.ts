@@ -1,4 +1,5 @@
 import { clearTreeCache } from '@kasakame/sdk'
+import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
 import type { CampaignUpdate } from './campaign.ts'
 import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
@@ -38,7 +39,7 @@ function transitionPayload(row: CatalogSyncRow): Record<string, string> {
     goal: row.goal.toString(),
     raised: row.raised.toString(),
     deadline: row.deadline.toString(),
-    status: row.status,
+    status: row.outcome === null ? row.status : 'ended',
     outcome: row.outcome ?? 'none',
   }
 }
@@ -61,8 +62,9 @@ function abortedEvent(
   lifecycle: readonly LifecycleEvent[],
   payload: Record<string, string>,
 ): CatalogEventInput | undefined {
-  if (row.outcome !== 'aborted' || previousOutcome === 'aborted') return undefined
+  if (row.outcome !== 'aborted') return undefined
   const abortEvent = lifecycle.find((event) => event.type === 'aborted')
+  if (previousOutcome === 'aborted' && abortEvent === undefined) return undefined
   const abortPayload = abortEvent === undefined ? payload : { ...payload, round: abortEvent.round.toString(), txId: abortEvent.txId }
   return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
 }
@@ -89,6 +91,24 @@ function lifecycleEventInput(event: LifecycleEvent): CatalogEventInput {
   }
 }
 
+async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emitDerived: boolean): Promise<void> {
+  const deferredDeletes: LifecycleEvent[] = []
+  for (const event of update.lifecycle) {
+    if (event.type === 'aborted') continue
+    if (event.type === 'deleted') {
+      deferredDeletes.push(event)
+      continue
+    }
+    await insertCatalogEvent(client, lifecycleEventInput(event))
+  }
+  if (emitDerived) {
+    for (const event of derivedEvents(update.row, update.existing, update.lifecycle)) {
+      await insertCatalogEvent(client, event)
+    }
+  }
+  for (const event of deferredDeletes) await insertCatalogEvent(client, lifecycleEventInput(event))
+}
+
 async function writeUpdates(
   deps: CatalogWatcherDeps,
   updates: readonly PlannedUpdate[],
@@ -99,14 +119,7 @@ async function writeUpdates(
     for (const update of updates) {
       await upsertCatalogRow(client, update.row)
       await replaceCampaignCids(client, update.row.appId, update.cids)
-      for (const event of update.lifecycle) {
-        if (event.type !== 'aborted') await insertCatalogEvent(client, lifecycleEventInput(event))
-      }
-      if (emitDerived) {
-        for (const event of derivedEvents(update.row, update.existing, update.lifecycle)) {
-          await insertCatalogEvent(client, event)
-        }
-      }
+      await writeUpdateEvents(client, update, emitDerived)
     }
     if (checkpointRound !== null) await saveCheckpoint(client, checkpointRound)
   })
