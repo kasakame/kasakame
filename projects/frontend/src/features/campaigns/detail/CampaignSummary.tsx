@@ -2,10 +2,9 @@ import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from '../shared/CampaignImage'
 import type { CampaignMetadata } from '../shared/metadata'
+import ProgressBar from '../shared/ProgressBar'
 import { campaignStatusBadge } from '../shared/statusBadge'
 import type { WindowInfo } from './refundWindow'
-
-const PERCENT = 100
 
 interface CampaignSummaryProps {
   campaign: CampaignViewModel
@@ -37,9 +36,7 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
     {metadata?.description && <p className="mb-4 text-sm text-muted">{metadata.description}</p>}
     {metadata?.category && <p className="mb-4 text-sm text-muted">Category: {metadata.category}</p>}
 
-    <div className="mb-3 h-2 overflow-hidden rounded-full bg-line">
-      <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, PERCENT))}%` }} />
-    </div>
+    <ProgressBar title={title} percent={percent} />
     <p className="text-sm text-muted">
       {formatAlgo(campaign.raisedMicroAlgos)} ALGO raised of {formatAlgo(campaign.goalMicroAlgos)} ALGO goal
     </p>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { clearAccountCaches } from '../lib/backend'
@@ -80,6 +80,30 @@ describe('ConnectWallet', () => {
 
     expect(screen.getByText('Pera Wallet')).toBeInTheDocument()
     expect(screen.getByText('Defly Wallet')).toBeInTheDocument()
+  })
+
+  it('opens a labelled native dialog with decorative icons and closes via Close or cancel', async () => {
+    useWalletMock.mockReturnValue({ wallets, activeAddress: null })
+    const onHide = vi.fn<() => void>()
+    const user = userEvent.setup()
+    const { rerender } = render(<ConnectWallet openModal onHide={onHide} onShow={() => {}} />)
+
+    const dialog = screen.getByRole('dialog', { name: 'Select wallet provider' })
+    expect(dialog).toHaveAttribute('aria-labelledby', 'connect-wallet-title')
+    expect(dialog).toHaveAttribute('open')
+    expect(screen.getByRole('heading', { name: 'Select wallet provider' })).toBeInTheDocument()
+    expect(screen.getAllByAltText('')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onHide).toHaveBeenCalledOnce()
+
+    const cancelEvent = new Event('cancel', { cancelable: true })
+    fireEvent(dialog, cancelEvent)
+    expect(cancelEvent.defaultPrevented).toBe(true)
+    expect(onHide).toHaveBeenCalledTimes(2)
+
+    rerender(<ConnectWallet openModal={false} onHide={onHide} onShow={() => {}} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('connects a provider when clicked', async () => {
@@ -477,7 +501,7 @@ describe('ConnectWallet', () => {
     render(<ConnectWallet openModal onHide={onHide} onShow={onShow} />)
 
     await user.click(screen.getByText('Defly Wallet'))
-    expect(await screen.findByText(/Couldn't connect to Defly Wallet/u)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't connect to Defly Wallet/u)
     expect(logErrorMock).toHaveBeenCalledWith('connect', failure, { walletId: 'defly' })
     expect(logDebugMock).not.toHaveBeenCalled()
     expect(onHide).toHaveBeenCalled()

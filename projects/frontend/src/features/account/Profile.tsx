@@ -43,13 +43,23 @@ const Profile = ({ onBack }: ProfileProps) => {
   return (
     <div className="mx-auto max-w-md space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Profile</h1>
+        <h1 id="profile-title" className="text-2xl font-bold">
+          Profile
+        </h1>
         <button type="button" className="cursor-pointer text-sm text-muted hover:text-ink" onClick={onBack}>
           ← Back
         </button>
       </div>
 
-      <div className="space-y-4">
+      <form
+        aria-labelledby="profile-title"
+        className="space-y-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
         <div>
           <span className="mb-1 block text-sm text-muted">Address</span>
           <div className="rounded bg-muted/20 px-3 py-2 font-mono text-sm">{ellipseAddress(activeAddress)}</div>
@@ -125,7 +135,7 @@ const Profile = ({ onBack }: ProfileProps) => {
 
         {loadError && (
           <div className="flex items-center justify-between gap-3 rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
-            <span>{loadError}</span>
+            <span role="alert">{loadError}</span>
             <button
               type="button"
               className="cursor-pointer rounded-md border border-danger px-3 py-1 text-xs text-danger hover:bg-danger/10"
@@ -135,18 +145,25 @@ const Profile = ({ onBack }: ProfileProps) => {
             </button>
           </div>
         )}
-        {error && <div className="text-sm text-danger">{error}</div>}
-        {success && <div className="text-sm text-teal-dark">{success}</div>}
+        {error && (
+          <div role="alert" className="text-sm text-danger">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div role="status" className="text-sm text-teal-dark">
+            {success}
+          </div>
+        )}
 
         <button
-          type="button"
+          type="submit"
           disabled={saving || loading}
           className="w-full cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => void save()}
         >
           {saving ? 'Saving…' : 'Save Profile'}
         </button>
-      </div>
+      </form>
     </div>
   )
 }

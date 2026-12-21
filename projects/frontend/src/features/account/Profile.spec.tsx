@@ -191,7 +191,8 @@ describe('Profile', () => {
     await user.type(screen.getByLabelText(/Email/u), 'new@example.com')
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
-    expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Profile' })).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Profile saved.')
     expect(screen.getByLabelText(/Display Name/u)).toHaveValue('New Name')
     expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
   })

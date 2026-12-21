@@ -25,7 +25,9 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   if (detail.error) {
     return (
       <div>
-        <p className="text-badge-failed">{detail.error}</p>
+        <p role="alert" className="text-badge-failed">
+          {detail.error}
+        </p>
       </div>
     )
   }

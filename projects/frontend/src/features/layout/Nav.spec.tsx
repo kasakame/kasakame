@@ -61,8 +61,36 @@ describe('Nav', () => {
 
   it('renders the brand and connect button when disconnected', () => {
     render(<Nav {...defaultProps} />)
+    expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByText('kasakame')).toBeInTheDocument()
     expect(screen.getByText('Connect wallet')).toBeInTheDocument()
+  })
+
+  it('exposes aria-expanded and dismisses the menu and account dialog with Escape', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
+    const user = userEvent.setup()
+    render(<Nav {...defaultProps} />)
+
+    const menuButton = screen.getByRole('button', { name: 'Menu' })
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    await user.click(menuButton)
+    expect(menuButton).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard('{ArrowDown}')
+    const profileItem = screen.getByRole('button', { name: 'Profile' })
+    profileItem.focus()
+    await user.keyboard('{Escape}')
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    expect(menuButton).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Profile' })).not.toBeInTheDocument()
+
+    const accountButton = screen.getByRole('button', { name: 'Account' })
+    expect(accountButton).toHaveAttribute('aria-expanded', 'false')
+    await user.click(accountButton)
+    expect(accountButton).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(accountButton).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('renders the ellipsed address and account button when connected', () => {

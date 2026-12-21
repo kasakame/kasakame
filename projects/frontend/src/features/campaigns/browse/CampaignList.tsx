@@ -279,7 +279,9 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   if (error && campaigns.length === 0 && deletedState.campaigns.length === 0) {
     return (
       <div>
-        <p className="text-badge-failed">{error}</p>
+        <p role="alert" className="text-badge-failed">
+          {error}
+        </p>
         <button type="button" className="cursor-pointer text-sm text-muted underline hover:text-ink" onClick={retry}>
           Try again
         </button>
@@ -327,7 +329,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
           </p>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
             {deletedState.campaigns.map((campaign) => (
-              <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} />
+              <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} as="h3" />
             ))}
           </div>
         </section>

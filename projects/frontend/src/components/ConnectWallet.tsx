@@ -27,7 +27,16 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
   const previousAddress = useRef(activeAddress)
   const lastLoggedOut = useRef<string | null>(null)
   const connectionEpoch = useRef(0)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const unavailableWallets = wallets.filter((wallet) => !availableWallets.some((available) => available.id === wallet.id))
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    /* v8 ignore next -- the dialog element is always mounted with this component. */
+    if (dialog === null) return
+    if (openModal) dialog.showModal()
+    else dialog.close()
+  }, [openModal])
 
   // Drop the previous wallet's cookie session and cached records on disconnect or switch; detect a restored session on load.
   useEffect(() => {
@@ -48,12 +57,28 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
 
   return (
     <dialog
+      ref={dialogRef}
       id="connect_wallet_modal"
-      className={`fixed top-16 right-6 left-auto z-9999 m-0 w-modal max-w-modal border-0 bg-transparent p-0 ${openModal ? 'block' : 'hidden'}`}
-      style={{ display: openModal ? 'block' : 'none' }}
+      aria-labelledby="connect-wallet-title"
+      className="m-auto w-modal max-w-modal rounded-lg border border-line bg-white p-0 text-ink"
+      onCancel={(event) => {
+        event.preventDefault()
+        onHide()
+      }}
     >
-      <form method="dialog" className="w-full rounded-lg border border-line bg-white p-6">
-        <h3 className="text-2xl font-bold">{activeAddress ? 'Account' : 'Select wallet provider'}</h3>
+      <form method="dialog" className="w-full p-6">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 id="connect-wallet-title" className="m-0 text-2xl font-bold">
+            {activeAddress ? 'Account' : 'Select wallet provider'}
+          </h2>
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border border-line px-3 py-1 text-sm text-muted hover:bg-mist"
+            onClick={onHide}
+          >
+            Close
+          </button>
+        </div>
 
         <div className="m-2 grid gap-2 pt-5">
           {activeAddress && (
@@ -110,9 +135,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
                   })()
                 }}
               >
-                {!isKmd(wallet) && (
-                  <img alt={`wallet_icon_${wallet.id}`} src={wallet.metadata.icon} className="h-auto w-7.5 object-contain" />
-                )}
+                {!isKmd(wallet) && <img alt="" src={wallet.metadata.icon} className="h-auto w-7.5 object-contain" />}
                 <span>{isKmd(wallet) ? 'LocalNet Wallet' : wallet.metadata.name}</span>
               </button>
             ))}
@@ -124,7 +147,11 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
           </p>
         )}
 
-        {connectError && <p className="mt-3 mb-0 text-sm text-badge-failed">{connectError}</p>}
+        {connectError && (
+          <p role="alert" className="mt-3 mb-0 text-sm text-badge-failed">
+            {connectError}
+          </p>
+        )}
 
         <div className="mt-4 grid gap-2">
           {activeAddress && (

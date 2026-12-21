@@ -55,6 +55,13 @@ describe('PledgeForm', () => {
     fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
+  it('wraps the pledge controls in a labelled form with an explicit amount label', () => {
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+
+    expect(screen.getByRole('form', { name: 'Back this campaign' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Amount (ALGO)')).toBe(screen.getByPlaceholderText('Amount in ALGO'))
+  })
+
   it('submits a pledge and calls onPledged', async () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
     const onPledged = vi.fn<() => void>()
@@ -67,6 +74,7 @@ describe('PledgeForm', () => {
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
     expect(onPledged).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
+    expect(screen.getByText('Pledge sent!')).toHaveAttribute('role', 'status')
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/TX')
   })
 
@@ -138,7 +146,7 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Failed to pledge/u)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Failed to pledge/u)
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {

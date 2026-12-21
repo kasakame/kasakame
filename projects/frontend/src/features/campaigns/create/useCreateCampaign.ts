@@ -47,6 +47,19 @@ function scopeFor(network: string | undefined, address: string): PendingRegistra
   return { network: network ?? '', registryAppId: appIdFromEnv('VITE_REGISTRY_APP_ID'), address }
 }
 
+interface FormMessage {
+  text: string
+  tone: 'alert' | 'status'
+}
+
+function messageEntry(text: string | null, tone: FormMessage['tone']): FormMessage | null {
+  return text === null ? null : { text, tone }
+}
+
+function messageFields(state: FormMessage | null): { message: string | null; messageTone: FormMessage['tone'] } {
+  return { message: state?.text ?? null, messageTone: state?.tone ?? 'alert' }
+}
+
 type CreateBusyAction = 'create' | 'retry' | 'delete'
 
 export interface CreateCampaignState {
@@ -65,6 +78,7 @@ export interface CreateCampaignState {
   busy: boolean
   busyAction: CreateBusyAction | null
   message: string | null
+  messageTone: 'alert' | 'status'
   pendingSetup: PendingRegistration | null
   canSubmit: boolean
   deadlinePreview: string | undefined
@@ -93,14 +107,21 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [deadline, setDeadline] = useState('')
   const [chainNow, setChainNow] = useState<bigint | null>(null)
   const [busyAction, setBusyAction] = useState<CreateBusyAction | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
+  const [messageState, setMessageState] = useState<FormMessage | null>(null)
   const [pendingSetup, setPendingSetup] = useState<PendingRegistration | null>(null)
   const deadlineEdited = useRef(false)
+
+  const showError = (text: string | null): void => {
+    setMessageState(messageEntry(text, 'alert'))
+  }
+  const showStatus = (text: string): void => {
+    setMessageState(messageEntry(text, 'status'))
+  }
 
   const selectImageFile = (file: File | null) => {
     const selection = coverSelection(file)
     setImageFile(selection.file)
-    setMessage(selection.message)
+    showError(selection.message)
   }
 
   const selectDeadline = (value: string) => {
@@ -130,7 +151,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       .catch((error: unknown) => {
         if (cancelled) return
         logError('create-chain-time', error)
-        setMessage('Could not read the chain time. Reload the page and try again.')
+        showError('Could not read the chain time. Reload the page and try again.')
       })
     return () => {
       cancelled = true
@@ -149,13 +170,13 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
 
   const runCreateAction = async (key: CreateBusyAction, action: () => Promise<void>, fallback?: string): Promise<void> => {
     setBusyAction(key)
-    setMessage(null)
+    showError(null)
     try {
       await action()
     } catch (error) {
       const failure = createFailure(error, Boolean(activeWallet), fallback)
       if (failure.disconnect && activeWallet) void disconnectQuietly(activeWallet)
-      setMessage(failure.message)
+      showError(failure.message)
     } finally {
       setBusyAction(null)
     }
@@ -172,7 +193,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     await runCreateAction('create', async () => {
       const validated = await validateCreate({ title, description, goal, deadline, address: activeAddress })
       if ('message' in validated) {
-        setMessage(validated.message)
+        showError(validated.message)
         return
       }
       await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
@@ -185,10 +206,10 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         description,
         category,
         file: imageFile,
-        onFallback: setMessage,
+        onFallback: showError,
       })
       if ('message' in uploaded) {
-        setMessage(uploaded.message)
+        showError(uploaded.message)
         return
       }
       const result = await createCampaign(
@@ -202,7 +223,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         logError('create-register', result.registration.error)
         savePendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress), result.appId)
         setPendingSetup({ appId: result.appId })
-        setMessage(REGISTRATION_FAILURE_COPY)
+        showError(REGISTRATION_FAILURE_COPY)
         return
       }
       clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
@@ -238,7 +259,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         await deleteCampaign(pendingSetup.appId, { address: activeAddress, signer: transactionSigner })
         clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
         setPendingSetup(null)
-        setMessage('Campaign deleted. The locked ALGO returns to your wallet.')
+        showStatus('Campaign deleted. The locked ALGO returns to your wallet.')
       },
       'Could not delete the campaign. Please try again.',
     )
@@ -266,7 +287,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setDeadline: selectDeadline,
     busy: busyAction !== null,
     busyAction,
-    message,
+    ...messageFields(messageState),
     pendingSetup,
     canSubmit,
     deadlinePreview,

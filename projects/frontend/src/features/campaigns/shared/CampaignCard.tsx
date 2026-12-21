@@ -2,6 +2,7 @@ import { memo } from 'react'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from './CampaignImage'
+import ProgressBar from './ProgressBar'
 import { campaignStatusBadge } from './statusBadge'
 
 interface CampaignCardProps {
@@ -9,25 +10,23 @@ interface CampaignCardProps {
   /** Chain timestamp (seconds) for the countdown - never wall-clock (see `fetchChainTimestamp`). */
   nowSeconds: bigint
   onSelect: (id: bigint) => void
+  /** Heading element matching the surrounding section. */
+  as?: 'h2' | 'h3'
 }
 
 const PERCENT = 100
 
-const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect }: CampaignCardProps) {
+const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect, as = 'h2' }: CampaignCardProps) {
   const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const pledgeLine =
     campaign.myPledgeMicroAlgos !== undefined && campaign.myPledgeMicroAlgos > 0n
       ? `Your pledge: ${formatAlgo(campaign.myPledgeMicroAlgos)} ALGO`
       : null
+  const titleId = `campaign-title-${campaign.id.toString()}`
+  const Heading = as
 
   return (
-    <button
-      type="button"
-      className="block w-full cursor-pointer rounded-lg border border-line bg-card p-4 text-left font-[inherit] text-ink hover:border-teal"
-      onClick={() => {
-        onSelect(campaign.id)
-      }}
-    >
+    <article aria-labelledby={titleId} className="relative rounded-lg border border-line bg-card p-4 hover:border-teal">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold text-muted">#{campaign.id.toString()}</span>
         <span className="flex items-center gap-2">
@@ -44,13 +43,21 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
         </span>
       </div>
 
-      <h3 className="m-0 mb-3 text-lg font-semibold text-ink">{campaign.title}</h3>
+      <Heading id={titleId} className="m-0 mb-3 text-lg font-semibold text-ink">
+        <button
+          type="button"
+          className="cursor-pointer text-left font-[inherit] after:absolute after:inset-0"
+          onClick={() => {
+            onSelect(campaign.id)
+          }}
+        >
+          {campaign.title}
+        </button>
+      </Heading>
 
       <CampaignImage metadataUri={campaign.metadataUri} title={campaign.title} className="mb-3 h-40 w-full rounded-md object-cover" />
 
-      <div className="mb-3 h-2 overflow-hidden rounded-full bg-line">
-        <div data-testid="progress-fill" className="h-full bg-teal" style={{ width: `${String(Math.min(percent, PERCENT))}%` }} />
-      </div>
+      <ProgressBar title={campaign.title} percent={percent} />
 
       <dl className="m-0 grid grid-cols-2 gap-2">
         <div>
@@ -72,7 +79,7 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
       </dl>
 
       <p className={`mt-3 mb-0 text-sm font-semibold text-teal-dark${pledgeLine === null ? ' invisible' : ''}`}>{pledgeLine ?? ' '}</p>
-    </button>
+    </article>
   )
 })
 

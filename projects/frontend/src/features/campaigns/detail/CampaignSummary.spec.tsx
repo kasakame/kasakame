@@ -36,6 +36,7 @@ describe('CampaignSummary', () => {
     expect(screen.getByText('Category: books')).toBeInTheDocument()
     expect(screen.getByText(/Your pledge/u)).toBeInTheDocument()
     expect(screen.getByTestId('campaign-image')).toHaveAttribute('data-uri', 'ipfs://QmExample')
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '50')
   })
 
   it('renders the refund window banner for a failed campaign', () => {
@@ -66,6 +67,7 @@ describe('CampaignSummary', () => {
       />,
     )
     expect(screen.getByTestId('progress-fill').style.width).toBe('100%')
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for Funded' })).toHaveAttribute('aria-valuenow', '100')
     expect(screen.getByText('Your pledge')).toBeInTheDocument()
     expect(screen.getByText('-')).toBeInTheDocument()
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
@@ -81,6 +83,7 @@ describe('CampaignSummary', () => {
       />,
     )
     expect(screen.getByTestId('progress-fill').style.width).toBe('0%')
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for Empty goal' })).toHaveAttribute('aria-valuenow', '0')
   })
 
   it('omits an empty metadata URI and missing metadata fields', () => {

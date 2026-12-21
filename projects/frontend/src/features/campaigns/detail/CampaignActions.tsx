@@ -70,7 +70,11 @@ const CampaignActions = ({ appId, detail }: CampaignActionsProps) => {
         />
       )}
 
-      {detail.message && <p className="mt-3 mb-0 text-sm text-muted">{detail.message}</p>}
+      {detail.message && (
+        <p role={detail.message.tone} className="mt-3 mb-0 text-sm text-muted">
+          {detail.message.text}
+        </p>
+      )}
       <ConfirmationLine confirmation={detail.confirmation} />
     </>
   )

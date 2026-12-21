@@ -600,7 +600,7 @@ describe('CampaignList', () => {
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
 
-    await user.click(await screen.findByText('#1'))
+    await user.click(await screen.findByRole('button', { name: 'First campaign' }))
     expect(onSelectCampaign).toHaveBeenCalledWith(1n)
   })
 
@@ -652,7 +652,8 @@ describe('CampaignList', () => {
     const user = userEvent.setup()
     render(<CampaignList onSelectCampaign={onSelectCampaign} />)
 
-    expect(await screen.findByText('Deleted campaigns')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Deleted campaigns' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Deleted campaign 9' })).toBeInTheDocument()
     expect(enumerateCampaignsMock).toHaveBeenCalledWith({ deletedOnly: true })
     expect(fetchCampaignHeaderMock).toHaveBeenCalledTimes(1)
     expect(fetchCampaignHeaderMock).toHaveBeenCalledWith(9n)

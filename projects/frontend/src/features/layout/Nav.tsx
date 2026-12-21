@@ -18,8 +18,9 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
   const { activeAddress, activeWallet } = useWallet()
   const [walletOpen, setWalletOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const navRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const prevActiveAddress = useRef(activeAddress)
 
   // Revalidate the wallet bridge when the tab becomes visible: a silently dead bridge keeps activeAddress set, so the nav looks connected until the next failed send.
@@ -71,83 +72,109 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
     }
   }, [menuOpen])
 
+  // Escape dismisses the open nav dropdown or wallet dialog, returning focus to the menu trigger.
+  useEffect(() => {
+    if (!menuOpen && !walletOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (menuOpen) {
+        setMenuOpen(false)
+        /* v8 ignore next -- the menu trigger is mounted whenever the menu can be open. */
+        menuButtonRef.current?.focus()
+      }
+      setWalletOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen, walletOpen])
+
   return (
-    <nav ref={navRef} className="flex items-center justify-between border-b border-line bg-card px-6 py-3">
-      <button type="button" className="cursor-pointer border-0 bg-transparent text-xl font-bold text-teal-dark" onClick={onNavigateHome}>
-        kasakame
-      </button>
-
-      <div className="flex items-center gap-3">
-        {activeAddress && <span className="text-sm text-muted">{ellipseAddress(activeAddress)}</span>}
-
-        {activeAddress && (
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
-              onClick={() => {
-                setMenuOpen((open) => !open)
-              }}
-            >
-              Menu
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 z-10 mt-2 w-48 rounded-md border border-line bg-card py-1 shadow-lg">
-                <button
-                  type="button"
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onNavigateProfile()
-                  }}
-                >
-                  Profile
-                </button>
-                <button
-                  type="button"
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onNavigatePledges()
-                  }}
-                >
-                  My Pledges
-                </button>
-                <button
-                  type="button"
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onNavigateProjects()
-                  }}
-                >
-                  My Projects
-                </button>
-                <button
-                  type="button"
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onNavigateSettings()
-                  }}
-                >
-                  Settings
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => {
-            setWalletOpen((open) => !open)
-          }}
-        >
-          {activeAddress ? 'Account' : 'Connect wallet'}
+    <header ref={navRef} className="border-b border-line bg-card">
+      <nav className="flex items-center justify-between px-6 py-3">
+        <button type="button" className="cursor-pointer border-0 bg-transparent text-xl font-bold text-teal-dark" onClick={onNavigateHome}>
+          kasakame
         </button>
-      </div>
+
+        <div className="flex items-center gap-3">
+          {activeAddress && <span className="text-sm text-muted">{ellipseAddress(activeAddress)}</span>}
+
+          {activeAddress && (
+            <div className="relative" ref={menuRef}>
+              <button
+                ref={menuButtonRef}
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls="nav-menu"
+                className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
+                onClick={() => {
+                  setMenuOpen((open) => !open)
+                }}
+              >
+                Menu
+              </button>
+              {menuOpen && (
+                <div id="nav-menu" className="absolute right-0 z-10 mt-2 w-48 rounded-md border border-line bg-card py-1 shadow-lg">
+                  <button
+                    type="button"
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onNavigateProfile()
+                    }}
+                  >
+                    Profile
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onNavigatePledges()
+                    }}
+                  >
+                    My Pledges
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onNavigateProjects()
+                    }}
+                  >
+                    My Projects
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onNavigateSettings()
+                    }}
+                  >
+                    Settings
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            aria-expanded={walletOpen}
+            aria-controls="connect_wallet_modal"
+            aria-haspopup="dialog"
+            className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => {
+              setWalletOpen((open) => !open)
+            }}
+          >
+            {activeAddress ? 'Account' : 'Connect wallet'}
+          </button>
+        </div>
+      </nav>
 
       <ConnectWallet
         openModal={walletOpen}
@@ -158,7 +185,7 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
           setWalletOpen(true)
         }}
       />
-    </nav>
+    </header>
   )
 }
 

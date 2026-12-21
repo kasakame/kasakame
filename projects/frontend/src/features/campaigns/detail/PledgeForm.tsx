@@ -69,9 +69,23 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
   }
 
   return (
-    <div className="mt-5 border-t border-line pt-5">
-      <h3 className="m-0 mb-3 text-lg">Back this campaign</h3>
+    <form
+      aria-labelledby="pledge-form-title"
+      className="mt-5 border-t border-line pt-5"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        void handleSubmit()
+      }}
+    >
+      <h3 id="pledge-form-title" className="m-0 mb-3 text-lg">
+        Back this campaign
+      </h3>
+      <label htmlFor="pledge-amount" className="mb-1 block text-sm text-muted">
+        Amount (ALGO)
+      </label>
       <input
+        id="pledge-amount"
         type="text"
         inputMode="decimal"
         placeholder="Amount in ALGO"
@@ -82,19 +96,22 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
         className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
       />
       <button
-        type="button"
+        type="submit"
         className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
         disabled={!canSubmit}
-        onClick={() => void handleSubmit()}
       >
         {busy ? 'Sending…' : 'Pledge'}
       </button>
       <p className="text-sm text-muted">
         Network fee ≈0.004–0.010 ALGO, depending on campaign size. Refunds stay open after failure - no opt-ins needed.
       </p>
-      {message && <p className="mt-3 mb-0 text-sm text-muted">{message}</p>}
+      {message && (
+        <p role={confirmation === null ? 'alert' : 'status'} className="mt-3 mb-0 text-sm text-muted">
+          {message}
+        </p>
+      )}
       <ConfirmationLine confirmation={confirmation} />
-    </div>
+    </form>
   )
 }
 

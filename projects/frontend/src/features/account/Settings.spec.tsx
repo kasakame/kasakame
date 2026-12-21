@@ -164,7 +164,9 @@ describe('Settings', () => {
     await user.click(screen.getByRole('radio', { name: 'Dark' }))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
-    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Settings saved.')
+    expect(screen.getByText('Dark')).toHaveClass('peer-focus-visible:ring-2', 'motion-reduce:transition-none')
   })
 
   it('saves only the settings the user changed', async () => {

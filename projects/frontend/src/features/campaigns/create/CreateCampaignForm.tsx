@@ -20,8 +20,18 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
   }, [form.pendingSetup])
 
   return (
-    <div className="mt-5 border-t border-line pt-5">
-      <h3 className="m-0 mb-3 text-lg">Create a campaign</h3>
+    <form
+      aria-labelledby="create-campaign-title"
+      className="mt-5 border-t border-line pt-5"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <h3 id="create-campaign-title" className="m-0 mb-3 text-lg">
+        Create a campaign
+      </h3>
       <p className="m-0 mb-3 text-sm text-muted">Title, cover, description, goal, and end date are required. Category is optional.</p>
       <label className="mb-3 block text-sm text-muted">
         Title
@@ -37,12 +47,6 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         />
       </label>
       <div className="mb-1 flex items-center gap-2">
-        <label
-          htmlFor="cover-file"
-          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
-        >
-          Choose cover
-        </label>
         <input
           id="cover-file"
           type="file"
@@ -52,8 +56,14 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             // Change events carry a FileList, but the DOM type is nullable.
             form.setImageFile(e.target.files?.[0] ?? null)
           }}
-          className="hidden"
+          className="peer sr-only"
         />
+        <label
+          htmlFor="cover-file"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 hover:border-teal-dark hover:bg-teal-dark"
+        >
+          Choose cover
+        </label>
         <span className="min-w-0 flex-1 truncate text-sm text-muted">{form.imageFile?.name ?? 'No file chosen'}</span>
       </div>
       <p className="m-0 mb-3 text-xs text-muted">PNG, JPEG, WebP, or GIF up to 5 MiB.</p>
@@ -130,10 +140,9 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           Cancel
         </button>
         <button
-          type="button"
+          type="submit"
           className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!form.canSubmit}
-          onClick={() => void form.handleSubmit()}
         >
           {form.busyAction === 'create' ? 'Creating…' : 'Create'}
         </button>
@@ -197,8 +206,12 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           </div>
         </div>
       )}
-      {form.message && <p className="mt-3 mb-0 text-sm text-muted">{form.message}</p>}
-    </div>
+      {form.message && (
+        <p role={form.messageTone} className="mt-3 mb-0 text-sm text-muted">
+          {form.message}
+        </p>
+      )}
+    </form>
   )
 }
 
