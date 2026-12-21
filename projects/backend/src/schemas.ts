@@ -1,7 +1,8 @@
-import { MAX_PLEDGE_MICRO_ALGOS, MAX_TITLE_BYTES, MAX_UINT64, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { MAX_PLEDGE_MICRO_ALGOS, MAX_TITLE_BYTES, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
+import { isValidCampaignAppId, MAX_CAMPAIGN_APP_ID_LENGTH } from './campaign-id.ts'
 import { isCid } from './cid.ts'
 
 const MAX_PROFILE_DISPLAY_NAME = 64
@@ -10,7 +11,7 @@ const MAX_PROFILE_BIO = 1_000
 const MAX_PROFILE_EMAIL = 320
 const MAX_BATCH_PROFILE_ADDRESSES = 50
 const MAX_REPORT_NOTE = 500
-const MAX_APP_ID_LENGTH = MAX_UINT64.toString().length
+const MAX_CATALOG_LIMIT = 50
 const MAX_METADATA_DESCRIPTION = 2_000
 const MAX_METADATA_IMAGE = 512
 const MAX_METADATA_CATEGORY = 64
@@ -29,6 +30,8 @@ const MAX_TIER_AMOUNT_ALGO = Number(MAX_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS
 const IPFS_PREFIX = 'ipfs://'
 const HTTPS_PREFIX = 'https://'
 const HTTPS_PROTOCOL = 'https:'
+const CATALOG_LIMIT_PATTERN = /^[1-9]\d*$/u
+const CATALOG_OFFSET_PATTERN = /^(?:0|[1-9]\d*)$/u
 // eslint-disable-next-line regexp/no-super-linear-backtracking -- the schema caps email at 320 chars, so backtracking is not exploitable.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
@@ -73,7 +76,10 @@ function isHttpsUrl(value: string): boolean {
  */
 function addSchemaFormats(ajv: FormatRegistrar): void {
   ajv.addFormat('algorand-address', (value) => algosdk.isValidAddress(value))
+  ajv.addFormat('campaign-app-id', (value) => isValidCampaignAppId(value))
   ajv.addFormat('campaign-title', (value) => Buffer.byteLength(value, 'utf8') <= MAX_TITLE_BYTES && !CONTROL_CHARS.test(value))
+  ajv.addFormat('catalog-limit', (value) => CATALOG_LIMIT_PATTERN.test(value) && Number(value) <= MAX_CATALOG_LIMIT)
+  ajv.addFormat('catalog-offset', (value) => CATALOG_OFFSET_PATTERN.test(value) && Number.isSafeInteger(Number(value)))
   ajv.addFormat('https-url', (value) => isHttpsUrl(value))
   ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))
   ajv.addFormat('cid-or-empty', (value) => value === '' || isCid(value))
@@ -158,7 +164,7 @@ const ModerationResponseSchema = Type.Object(
 )
 const ReportBodySchema = Type.Object(
   {
-    appId: Type.String({ minLength: 1, maxLength: MAX_APP_ID_LENGTH }),
+    appId: Type.String({ minLength: 1, maxLength: MAX_CAMPAIGN_APP_ID_LENGTH }),
     reason: Type.Union([Type.Literal('spam'), Type.Literal('scam'), Type.Literal('abuse'), Type.Literal('other')]),
     note: Type.Optional(Type.String({ maxLength: MAX_REPORT_NOTE, format: 'multiline-text' })),
   },
@@ -233,6 +239,7 @@ export {
   HealthOkSchema,
   HealthUnavailableSchema,
   LogoutResponseSchema,
+  MAX_METADATA_CATEGORY,
   MetadataBodySchema,
   ModerationResponseSchema,
   NoContentSchema,

@@ -1,24 +1,12 @@
-import { MAX_UINT64 } from '@kasakame/constants'
 import type { Pool } from 'pg'
+import { isValidCampaignAppId } from '../campaign-id.ts'
 import { withTransaction } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 import type { ReportInput } from '../schemas.ts'
 
-const MAX_APP_ID = MAX_UINT64.toString()
-const APP_ID_PATTERN = /^[1-9]\d*$/u
 export const MAX_DAILY_REPORTS_PER_WALLET = 20
 // Distinct advisory-lock salt from auth_nonces (0) so per-address locks never contend across subsystems.
 const REPORT_LOCK_NAMESPACE = 1
-
-/**
- * Whether a value is a canonical positive decimal uint64 campaign app ID.
- *
- * @param value Candidate app ID.
- * @returns True when the value is valid.
- */
-export function isValidCampaignAppId(value: string): boolean {
-  return APP_ID_PATTERN.test(value) && (value.length < MAX_APP_ID.length || (value.length === MAX_APP_ID.length && value <= MAX_APP_ID))
-}
 
 /**
  * List blocked creator addresses in address order.

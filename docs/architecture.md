@@ -11,7 +11,7 @@ Contract state and methods live in [`campaign.md`](campaign.md); claim-tree math
 | Registry | One ownerless app per deployment | Registers campaigns against the deployment's fixed Campaign hash and official vault |
 | Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly (KMD on LocalNet) |
 | CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, abort, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
-| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning ([`backend.md`](backend.md)); catalog and creator updates planned |
+| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning, and campaign catalog read model ([`backend.md`](backend.md)); creator updates planned |
 
 Any Algorand address with a wallet is a creator or backer; no username/password account system exists.
 
@@ -87,14 +87,14 @@ If the contract does not need a piece of data to enforce an outcome, it stays of
 | --- | --- | --- |
 | Wallet address, public key | On-chain / indexer | Public by design |
 | Campaign title | On-chain global state | Cheap, listable without extra lookups |
-| Campaign description, image, category, tiers, FAQ, links | Off-chain JSON (IPFS) | Rich content kept out of AVM state |
+| Campaign description, image, category, tiers, FAQ, links | Off-chain JSON (IPFS), cached in the optional backend catalog | Rich content kept out of AVM state |
 | Pledge history and leaves | On-chain (Merkle tree + vault box) | Source of truth for refunds |
 | Display name, avatar, bio | Off-chain DB (optional backend) | Public profile; unneeded on-chain |
 | Email address, notification settings | Off-chain DB (private to owner) | Privacy; email encrypted at rest with AES-256-GCM and used for notifications only |
 
 ## Optional backend
 
-The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, and moderation hiding for blocked creators and individual campaigns; the campaign catalog ([Catalog](https://github.com/kasakame/kasakame/issues/56)), creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)), and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no wallet keys, funds, or outcome authority; its server-side secrets (Postgres credentials, `PINATA_JWT`, and `EMAIL_ENCRYPTION_KEY`) serve database access, IPFS pinning, and notification-email encryption only.
+The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, moderation hiding for blocked creators and individual campaigns, and a read-only campaign catalog for fast browse, search, and detail; the catalog is derived from chain state and never replaces the Registry or indexer as source of truth. Creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)) and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no wallet keys, funds, or outcome authority; its server-side secrets (Postgres credentials, `PINATA_JWT`, and `EMAIL_ENCRYPTION_KEY`) serve database access, IPFS pinning, and notification-email encryption only.
 
 ## Tech stack
 

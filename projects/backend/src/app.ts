@@ -11,6 +11,7 @@ import type { IncomingHttpHeaders } from 'node:http'
 import type { Pool } from 'pg'
 import type pino from 'pino'
 import { registerAuthRoutes } from './auth/routes.ts'
+import { registerCatalogRoutes } from './catalog/routes.ts'
 import { closePool } from './db.ts'
 import { PinningError } from './errors.ts'
 import type { BackendApp } from './http.ts'
@@ -166,6 +167,7 @@ export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions)
   app.register(async (scope) => {
     await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
     registerAuthRoutes(scope)
+    registerCatalogRoutes(scope)
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
     await registerUploadRoutes(scope)
