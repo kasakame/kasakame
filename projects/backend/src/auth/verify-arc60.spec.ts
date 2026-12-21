@@ -63,6 +63,31 @@ describe('wallet-signature auth', () => {
     expect(verified.statusCode).toBe(400)
   })
 
+  it('rejects non-canonical or malformed base64 in authenticatorData and signature before querying Postgres', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const challenge = await createChallenge(address, testPool())
+    const data = siwaData(challenge.nonce, address)
+    const valid = arc60Sign(data, sk)
+    const query = vi.spyOn(testPool(), 'query')
+
+    for (const bad of ['not!base64', valid.authenticatorData.slice(0, -1), ` ${valid.authenticatorData}`, 'AB==']) {
+      const badAuth = await app.inject({
+        method: 'POST',
+        url: '/auth/verify',
+        payload: { address, data, authenticatorData: bad, signature: valid.signature },
+      })
+      expect(badAuth.statusCode).toBe(400)
+      const badSig = await app.inject({
+        method: 'POST',
+        url: '/auth/verify',
+        payload: { address, data, authenticatorData: valid.authenticatorData, signature: bad },
+      })
+      expect(badSig.statusCode).toBe(400)
+    }
+    expect(query).not.toHaveBeenCalled()
+  })
+
   it('rejects short authenticator data', async () => {
     const app = testApp()
     const { address, sk } = keypair()

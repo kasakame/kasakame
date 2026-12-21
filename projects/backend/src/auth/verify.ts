@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import { ValidationError } from '../errors.ts'
 import { isRecord } from '../record.ts'
 import type { BackendConfig } from '../startup.ts'
-import { consumeNonce, decodeLoginPayment, isNonce, parseLoginNote } from './challenge.ts'
+import { consumeNonce, decodeLoginPayment, decodeStrictBase64, isNonce, parseLoginNote } from './challenge.ts'
 import { verifyEd25519 } from './ed25519.ts'
 
 interface AuthRuntime {
@@ -61,14 +61,15 @@ async function verifyChallenge(
     throw new ValidationError('SIWA request is not bound to this deployment')
   }
   // ARC-60 binds the domain via the authenticator data's leading hash; trailing fields are allowed, so only the prefix is compared.
-  const authenticatorBytes = Buffer.from(authenticatorData, 'base64')
+  const authenticatorBytes = decodeStrictBase64(authenticatorData, 'malformed authenticator data')
   const domainHash = sha256(new TextEncoder().encode(runtime.config.appDomain))
   if (authenticatorBytes.length < domainHash.length || !authenticatorBytes.subarray(0, domainHash.length).equals(domainHash)) {
     throw new ValidationError('signature is not bound to this deployment')
   }
+  const signatureBytes = decodeStrictBase64(signature, 'malformed signature')
   const valid = verifyEd25519(
     Buffer.concat([sha256(new TextEncoder().encode(data)), sha256(authenticatorBytes)]),
-    Buffer.from(signature, 'base64'),
+    signatureBytes,
     algosdk.decodeAddress(address).publicKey,
   )
   if (!valid) {
