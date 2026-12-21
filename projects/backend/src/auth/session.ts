@@ -10,6 +10,12 @@ const SESSION_TTL_DAYS = 7
 const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * SECONDS_PER_DAY
 const MS_PER_SECOND = 1_000
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * MS_PER_SECOND
+const MS_PER_MINUTE = 60_000
+const CLEANUP_INTERVAL_MS = MS_PER_MINUTE
+const LAST_SEEN_REFRESH_MINUTES = 5
+const LAST_SEEN_REFRESH_MS = LAST_SEEN_REFRESH_MINUTES * MS_PER_MINUTE
+// Table-wide expired sweeps run at most once per interval instead of on every sign-in.
+let lastCleanupAt = 0
 const PLAIN_COOKIE_NAME = 'session'
 const HOST_COOKIE_NAME = '__Host-session'
 
@@ -45,9 +51,13 @@ function cookiePolicy(config: BackendConfig): SessionCookie {
  * @returns The raw session token.
  */
 async function createSession(address: string, pool: Pool): Promise<string> {
-  await pool.query('DELETE FROM sessions WHERE expires_at <= now()')
+  const now = Date.now()
+  if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
+    lastCleanupAt = now
+    await pool.query('DELETE FROM sessions WHERE expires_at <= now()')
+  }
   const token = randomBytes(SESSION_TOKEN_BYTES).toString('base64url')
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS)
+  const expiresAt = new Date(now + SESSION_TTL_MS)
   await pool.query('INSERT INTO sessions (token_hash, address, expires_at) VALUES ($1, $2, $3)', [hashToken(token), address, expiresAt])
   return token
 }
@@ -84,7 +94,7 @@ function clearSessionCookie(reply: FastifyReply): void {
 }
 
 /**
- * Fastify pre-handler: accepts a live session cookie, updates `last_seen_at`, and sets `request.address`, else 401.
+ * Fastify pre-handler: accepts a live session cookie, refreshes `last_seen_at` when stale, and sets `request.address`, else 401.
  *
  * @param request Incoming request.
  * @param reply Outgoing reply.
@@ -97,16 +107,28 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
     return
   }
   const tokenHash = hashToken(token)
-  const { rows } = await request.server.pool.query<{ address: string }>(
-    'UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 AND expires_at > now() RETURNING address',
-    [tokenHash],
+  const { rows } = await request.server.pool.query<{ address: string; expired: boolean; stale: boolean }>(
+    `SELECT address,
+            expires_at <= now() AS expired,
+            last_seen_at <= now() - ($2 * interval '1 millisecond') AS stale
+     FROM sessions
+     WHERE token_hash = $1`,
+    [tokenHash, LAST_SEEN_REFRESH_MS],
   )
   const [session] = rows
-  if (session === undefined) {
-    await revokeSession(token, request.server.pool)
+  if (session === undefined || session.expired) {
+    if (session !== undefined) {
+      await request.server.pool.query('DELETE FROM sessions WHERE token_hash = $1 AND expires_at <= now()', [tokenHash])
+    }
     clearSessionCookie(reply)
     await reply.code(HTTP_UNAUTHORIZED).send({ error: 'invalid or expired session' })
     return
+  }
+  if (session.stale) {
+    await request.server.pool.query(
+      "UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 AND last_seen_at <= now() - ($2 * interval '1 millisecond')",
+      [tokenHash, LAST_SEEN_REFRESH_MS],
+    )
   }
   // eslint-disable-next-line require-atomic-updates -- the request object belongs to this handler invocation.
   request.address = session.address

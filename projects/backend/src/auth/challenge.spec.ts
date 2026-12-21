@@ -53,6 +53,18 @@ describe('challenge lifecycle', () => {
     expect(liveNonces).toContain(newest.nonce)
   })
 
+  it('caps concurrent challenges for the same address atomically at five', async () => {
+    const { address } = keypair()
+    const issued = await Promise.all(Array.from({ length: 10 }, () => createChallenge(address, testPool())))
+    const issuedSet = new Set(issued.map((challenge) => challenge.nonce))
+
+    const live = await testPool().query<{ nonce: string }>('SELECT nonce FROM auth_nonces WHERE address = $1 AND used_at IS NULL', [
+      address,
+    ])
+    expect(live.rows).toHaveLength(5)
+    expect(live.rows.every((row) => issuedSet.has(row.nonce))).toBe(true)
+  })
+
   it('purges expired nonces for the challenged address', async () => {
     const { address } = keypair()
     await testPool().query(

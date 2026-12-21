@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
+import type { Pool, PoolClient } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
-import { closePool, createPool, migrationRunnerConfig, withDatabase } from './db.ts'
+import { closePool, createPool, migrationRunnerConfig, withDatabase, withTransaction } from './db.ts'
 
 const DATABASE_URL = 'postgresql://user:pass@localhost:5432/kasakame'
 
@@ -58,5 +59,59 @@ describe('migrationRunnerConfig', () => {
       verbose: false,
       singleTransaction: true,
     })
+  })
+})
+
+describe('withTransaction', () => {
+  function fakePool(): {
+    pool: Pool
+    query: ReturnType<typeof vi.fn<(sql: string) => Promise<unknown>>>
+    release: ReturnType<typeof vi.fn<(destroy?: boolean) => void>>
+  } {
+    const query = vi.fn<(sql: string) => Promise<unknown>>().mockResolvedValue({ rows: [] })
+    const release = vi.fn<(destroy?: boolean) => void>()
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- minimal fake pg client/pool for transaction lifecycle tests
+    const client = { query, release } as unknown as PoolClient
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- minimal fake pg client/pool for transaction lifecycle tests
+    const pool = { connect: () => Promise.resolve(client) } as unknown as Pool
+    return { pool, query, release }
+  }
+
+  it('commits and returns the client to the pool on success', async () => {
+    const { pool, query, release } = fakePool()
+
+    const result = await withTransaction(pool, async (client) => {
+      await client.query('SELECT 1')
+      return 'ok'
+    })
+
+    expect(result).toBe('ok')
+    expect(query.mock.calls.map(([sql]) => sql)).toStrictEqual(['BEGIN', 'SELECT 1', 'COMMIT'])
+    expect(release).toHaveBeenCalledWith()
+  })
+
+  it('rolls back and releases the client on failure', async () => {
+    const { pool, query, release } = fakePool()
+
+    await expect(
+      withTransaction(pool, () => {
+        throw new Error('boom')
+      }),
+    ).rejects.toThrow('boom')
+    expect(query.mock.calls.map(([sql]) => sql)).toStrictEqual(['BEGIN', 'ROLLBACK'])
+    expect(release).toHaveBeenCalledWith()
+  })
+
+  it('preserves the original error and discards the client when rollback fails', async () => {
+    const { pool, query, release } = fakePool()
+    const original = new Error('boom')
+    query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('rollback failed'))
+
+    await expect(
+      withTransaction(pool, () => {
+        throw original
+      }),
+    ).rejects.toBe(original)
+    expect(release).toHaveBeenCalledWith(true)
   })
 })

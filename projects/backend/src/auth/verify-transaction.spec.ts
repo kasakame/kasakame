@@ -351,6 +351,20 @@ describe('transaction-signature auth', () => {
     expect(query).not.toHaveBeenCalled()
   })
 
+  it('rejects non-canonical or malformed base64 signedTxn before querying Postgres', async () => {
+    const app = testApp()
+    const { address, sk } = keypair()
+    const { nonce } = await createChallenge(address, testPool())
+    const valid = loginPaymentBlob(nonce, address, sk)
+    const query = vi.spyOn(testPool(), 'query')
+
+    for (const signedTxn of ['not!base64', valid.replace(/=+$/u, '').slice(0, -1), ` ${valid}`, 'AB==']) {
+      const verified = await app.inject({ method: 'POST', url: '/auth/verify-txn', payload: { address, signedTxn } })
+      expect(verified.statusCode).toBe(400)
+    }
+    expect(query).not.toHaveBeenCalled()
+  })
+
   it('rejects a note bound to another domain without querying Postgres', async () => {
     const app = testApp()
     const { address, sk } = keypair()

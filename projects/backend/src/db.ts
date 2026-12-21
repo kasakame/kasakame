@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import type { PoolClient } from 'pg'
 import { Pool } from 'pg'
 
 const CONNECTION_TIMEOUT_MS = 5_000
@@ -87,5 +88,38 @@ function migrationRunnerConfig(databaseUrl: string): MigrationRunnerConfig {
   }
 }
 
-export { closePool, createPool, migrationRunnerConfig, withDatabase }
+/**
+ * Run a callback inside one Postgres transaction, rolling back on failure and discarding the client if rollback fails.
+ *
+ * @param pool Postgres pool.
+ * @param run Transactional work using the checked-out client.
+ * @returns The callback's return value.
+ */
+async function withTransaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect()
+  const rollback = async (): Promise<boolean> => {
+    try {
+      await client.query('ROLLBACK')
+      return true
+    } catch {
+      // Discard the broken client rather than returning an open transaction to the pool.
+      return false
+    }
+  }
+  let healthy = true
+  try {
+    await client.query('BEGIN')
+    const result = await run(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    healthy = await rollback()
+    throw error
+  } finally {
+    if (healthy) client.release()
+    else client.release(true)
+  }
+}
+
+export { closePool, createPool, migrationRunnerConfig, withDatabase, withTransaction }
 export type { DatabaseConfig, MigrationRunnerConfig }

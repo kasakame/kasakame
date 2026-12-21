@@ -1,6 +1,7 @@
 import algosdk from 'algosdk'
 import { randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
+import { withTransaction } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 
 const CHALLENGE_TTL_MS = 300_000
@@ -14,6 +15,41 @@ let lastCleanupAt = 0
 const MAX_LOGIN_FEE = 2_000n
 const EXPIRED_FIRST_VALID = 1n
 const EXPIRED_LAST_VALID = 2n
+const INSERT_AND_PRUNE_SQL = `
+  WITH inserted AS (
+    INSERT INTO auth_nonces (nonce, address, expires_at)
+    VALUES ($1, $2, $3)
+  )
+  DELETE FROM auth_nonces
+  WHERE address = $2
+    AND (
+      expires_at <= now()
+      OR (
+        used_at IS NULL
+        AND nonce NOT IN (
+          SELECT nonce FROM auth_nonces
+          WHERE address = $2 AND used_at IS NULL AND expires_at > now()
+          ORDER BY created_at DESC, expires_at DESC, nonce DESC
+          LIMIT $4
+        )
+      )
+    )
+`
+
+/**
+ * Decode a strict canonical base64 string (no whitespace, valid alphabet, strict padding and trailing bits).
+ *
+ * @param value Base64-encoded input.
+ * @param errorMessage Validation error message on failure.
+ * @returns Decoded bytes.
+ */
+function decodeStrictBase64(value: string, errorMessage: string): Buffer {
+  const bytes = Buffer.from(value, 'base64')
+  if (bytes.toString('base64') !== value) {
+    throw new ValidationError(errorMessage)
+  }
+  return bytes
+}
 
 /** A sign-in challenge for one address: the client embeds the nonce in its SIWA request. */
 interface Challenge {
@@ -37,24 +73,11 @@ async function createChallenge(address: string, pool: Pool): Promise<Challenge> 
     lastCleanupAt = now
     await pool.query('DELETE FROM auth_nonces WHERE expires_at <= now()')
   }
-  await pool.query('INSERT INTO auth_nonces (nonce, address, expires_at) VALUES ($1, $2, $3)', [nonce, address, expiresAtIso])
-  await pool.query(
-    `DELETE FROM auth_nonces
-     WHERE address = $1
-       AND (
-         expires_at <= now()
-         OR (
-           used_at IS NULL
-           AND nonce NOT IN (
-             SELECT nonce FROM auth_nonces
-             WHERE address = $1 AND used_at IS NULL AND expires_at > now()
-             ORDER BY created_at DESC, nonce DESC
-             LIMIT $2
-           )
-         )
-       )`,
-    [address, MAX_LIVE_CHALLENGES],
-  )
+  await withTransaction(pool, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [address])
+    // CTE DELETE reads the pre-insert snapshot, so keeping MAX_LIVE_CHALLENGES - 1 existing rows leaves MAX_LIVE_CHALLENGES total.
+    await client.query(INSERT_AND_PRUNE_SQL, [nonce, address, expiresAtIso, MAX_LIVE_CHALLENGES - 1])
+  })
   return { nonce, expiresAt: expiresAtIso }
 }
 
@@ -132,8 +155,9 @@ function assertUnbroadcastable(txn: algosdk.Transaction, genesisHash: Uint8Array
  */
 function decodeLoginPayment(signedTxn: string, genesisHash: Uint8Array | undefined): { txn: algosdk.Transaction; sig: Uint8Array } {
   let decoded: algosdk.SignedTransaction
+  const raw = decodeStrictBase64(signedTxn, 'malformed signed transaction')
   try {
-    decoded = algosdk.decodeSignedTransaction(Buffer.from(signedTxn, 'base64'))
+    decoded = algosdk.decodeSignedTransaction(raw)
   } catch {
     throw new ValidationError('malformed signed transaction')
   }
@@ -161,5 +185,5 @@ function decodeLoginPayment(signedTxn: string, genesisHash: Uint8Array | undefin
   return { txn, sig }
 }
 
-export { consumeNonce, createChallenge, decodeLoginPayment, isNonce, parseLoginNote }
+export { consumeNonce, createChallenge, decodeLoginPayment, decodeStrictBase64, isNonce, parseLoginNote }
 export type { Challenge }

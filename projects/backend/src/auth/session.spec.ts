@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackendApp } from '../http.ts'
 import { arc60Sign, keypair, resetUploadState, sessionCookie, siwaData, testApp, testPool } from '../test-fixtures.ts'
+
+const SESSION_TABLE_CLEANUP_SQL = 'DELETE FROM sessions WHERE expires_at <= now()'
 
 function tokenFromCookie(cookie: string): string {
   return cookie.slice(cookie.indexOf('=') + 1)
@@ -56,7 +58,12 @@ describe('cookie sessions', () => {
     await resetUploadState()
   })
 
-  it('stores only a 32-byte token hash and updates last_seen_at on authentication', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('stores only a 32-byte token hash and updates last_seen_at only when stale', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const cookie = await sessionCookie(app, address, sk)
@@ -82,13 +89,22 @@ describe('cookie sessions', () => {
     expect(lifetimeMs).toBeGreaterThan(7 * 86_400_000 - 5_000)
     expect(lifetimeMs).toBeLessThan(7 * 86_400_000 + 5_000)
 
-    await testPool().query("UPDATE sessions SET last_seen_at = now() - interval '1 day' WHERE token_hash = $1", [row.token_hash])
+    const query = vi.spyOn(testPool(), 'query')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const freshMe = await app.inject({ method: 'GET', url: '/me', headers: { cookie } })
+      expect(freshMe.statusCode).toBe(200)
+      expect(freshMe.json()).toStrictEqual({ address })
+    }
+    expect(query.mock.calls.some(([sql]) => typeof sql === 'string' && sql.startsWith('UPDATE sessions'))).toBe(false)
+    query.mockRestore()
+
+    await testPool().query("UPDATE sessions SET last_seen_at = now() - interval '10 minutes' WHERE token_hash = $1", [row.token_hash])
     const before = await testPool().query<{ last_seen_at: Date }>('SELECT last_seen_at FROM sessions WHERE token_hash = $1', [
       row.token_hash,
     ])
-    const me = await app.inject({ method: 'GET', url: '/me', headers: { cookie } })
-    expect(me.statusCode).toBe(200)
-    expect(me.json()).toStrictEqual({ address })
+    const staleMe = await app.inject({ method: 'GET', url: '/me', headers: { cookie } })
+    expect(staleMe.statusCode).toBe(200)
+    expect(staleMe.json()).toStrictEqual({ address })
     const after = await testPool().query<{ last_seen_at: Date }>('SELECT last_seen_at FROM sessions WHERE token_hash = $1', [
       row.token_hash,
     ])
@@ -150,10 +166,17 @@ describe('cookie sessions', () => {
     expect(cleared).toContain('Max-Age=0')
   })
 
-  it('rejects and deletes expired sessions and prunes stale rows on sign-in', async () => {
+  it('rejects and deletes expired sessions and throttles table-wide cleanup on sign-in', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000)
     const app = testApp()
     const { address, sk } = keypair()
+    const query = vi.spyOn(testPool(), 'query')
+    const tableCleanups = (): number => query.mock.calls.filter(([sql]) => sql === SESSION_TABLE_CLEANUP_SQL).length
+
     const cookie = await sessionCookie(app, address, sk)
+    expect(tableCleanups()).toBe(1)
+
     const hash = tokenHash(tokenFromCookie(cookie))
     await testPool().query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [hash])
 
@@ -171,12 +194,18 @@ describe('cookie sessions', () => {
       keypair().address,
     ])
     await sessionCookie(app, address, sk)
+    expect(tableCleanups()).toBe(1)
+    expect((await testPool().query('SELECT 1 FROM sessions WHERE token_hash = $1', [staleHash])).rowCount).toBe(1)
+
+    vi.setSystemTime(Date.now() + 60_000)
+    await sessionCookie(app, address, sk)
+    expect(tableCleanups()).toBe(2)
     const { rows } = await testPool().query<{ token_hash: string }>('SELECT token_hash FROM sessions')
     expect(rows.some((row) => row.token_hash === staleHash)).toBe(false)
-    expect(rows).toHaveLength(1)
+    expect(rows).toHaveLength(2)
   })
 
-  it('rejects missing, invalid, and legacy bearer credentials', async () => {
+  it('rejects missing, invalid, and legacy bearer credentials without deleting unknown cookies', async () => {
     const app = testApp()
 
     const missing = await app.inject({ method: 'GET', url: '/me' })
@@ -184,10 +213,12 @@ describe('cookie sessions', () => {
     expect(missing.json()).toStrictEqual({ error: 'missing session' })
     expect(missing.headers['set-cookie']).toBeUndefined()
 
+    const query = vi.spyOn(testPool(), 'query')
     const invalid = await app.inject({ method: 'GET', url: '/me', headers: { cookie: 'session=not-a-session' } })
     expect(invalid.statusCode).toBe(401)
     expect(invalid.json()).toStrictEqual({ error: 'invalid or expired session' })
     expect(setCookieValue(invalid.headers['set-cookie'])).toContain('Max-Age=0')
+    expect(query.mock.calls.some(([sql]) => typeof sql === 'string' && sql.startsWith('DELETE FROM sessions'))).toBe(false)
 
     const legacy = await app.inject({ method: 'GET', url: '/me', headers: { authorization: 'Bearer legacy-token' } })
     expect(legacy.statusCode).toBe(401)
