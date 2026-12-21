@@ -4,12 +4,16 @@ import type { CatalogCampaign, CatalogSort, CatalogStatusFilter } from './schema
 const CATALOG_COLUMNS = `app_id, creator, title, metadata_uri, description, category, image,
   goal::text AS goal, hard_cap::text AS hard_cap, starts_at::text AS starts_at, deadline::text AS deadline,
   status, outcome, raised::text AS raised, backer_count, created_at, updated_at`
-// Moderation hides non-deleted campaigns; deleted rows stay visible so backers keep refund access.
+// Moderation hides non-deleted rows; deleted refundable rows stay visible so backers keep refund access.
 const VISIBLE_CATALOG_ROW = `(
-  campaign_catalog.status = 'deleted'
-  OR (
+  (
     NOT EXISTS (SELECT 1 FROM blocked_addresses WHERE blocked_addresses.address = campaign_catalog.creator)
     AND NOT EXISTS (SELECT 1 FROM hidden_campaigns WHERE hidden_campaigns.app_id = campaign_catalog.app_id)
+  )
+  OR (
+    campaign_catalog.status = 'deleted'
+    AND campaign_catalog.raised > 0
+    AND campaign_catalog.outcome IN ('failed', 'aborted')
   )
 )`
 const STATUS_FILTERS: Record<CatalogStatusFilter, string> = {
@@ -21,7 +25,8 @@ const STATUS_FILTERS: Record<CatalogStatusFilter, string> = {
 }
 const SORT_ORDERS: Record<CatalogSort, string> = {
   newest: 'campaign_catalog.created_at DESC, length(campaign_catalog.app_id) DESC, campaign_catalog.app_id DESC',
-  'ending-soon': 'campaign_catalog.deadline ASC, length(campaign_catalog.app_id) ASC, campaign_catalog.app_id ASC',
+  'ending-soon':
+    "CASE WHEN campaign_catalog.status = 'live' THEN 0 ELSE 1 END, campaign_catalog.deadline ASC, length(campaign_catalog.app_id) ASC, campaign_catalog.app_id ASC",
   'most-funded': 'campaign_catalog.raised DESC, length(campaign_catalog.app_id) DESC, campaign_catalog.app_id DESC',
 }
 
@@ -36,7 +41,7 @@ export interface CatalogListOptions {
 }
 
 /** One page of catalog campaigns plus the next offset when more rows exist. */
-export interface CatalogListResult {
+interface CatalogListResult {
   campaigns: CatalogCampaign[]
   next_offset: number | null
 }
@@ -74,6 +79,7 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
   }
   if (options.search !== undefined) {
     const placeholder = addParam(options.search)
+    // Substring search scans the catalog; add a trigram index when the catalog grows.
     clauses.push(`(strpos(lower(campaign_catalog.title), lower(${placeholder})) > 0
       OR strpos(lower(COALESCE(campaign_catalog.description, '')), lower(${placeholder})) > 0
       OR strpos(lower(COALESCE(campaign_catalog.category, '')), lower(${placeholder})) > 0)`)

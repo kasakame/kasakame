@@ -192,6 +192,7 @@ paths:
         - schema:
             minLength: 1
             maxLength: 64
+            pattern: \S
             format: single-line-text
             type: string
           in: query

@@ -51,7 +51,7 @@ const CatalogListQuerySchema = Type.Object(
     limit: Type.Optional(Type.String({ format: 'catalog-limit' })),
     offset: Type.Optional(Type.String({ format: 'catalog-offset' })),
     status: Type.Optional(CatalogStatusFilterSchema),
-    category: Type.Optional(Type.String({ minLength: 1, maxLength: MAX_METADATA_CATEGORY, format: 'single-line-text' })),
+    category: Type.Optional(Type.String({ minLength: 1, maxLength: MAX_METADATA_CATEGORY, pattern: '\\S', format: 'single-line-text' })),
     search: Type.Optional(Type.String({ minLength: 1, maxLength: MAX_CATALOG_SEARCH, pattern: '\\S', format: 'single-line-text' })),
     sort: Type.Optional(CatalogSortSchema),
   },
@@ -61,11 +61,9 @@ const CatalogListQuerySchema = Type.Object(
 const CatalogParamsSchema = Type.Object({ appId: Type.String({ format: 'campaign-app-id' }) }, { additionalProperties: false })
 
 type CatalogCampaign = Static<typeof CatalogCampaignSchema>
-type CatalogStatus = Static<typeof CatalogStatusSchema>
-type CatalogOutcome = Static<typeof CatalogOutcomeSchema>
 type CatalogStatusFilter = Static<typeof CatalogStatusFilterSchema>
 type CatalogSort = Static<typeof CatalogSortSchema>
 type CatalogListQuery = Static<typeof CatalogListQuerySchema>
 
 export { CatalogCampaignSchema, CatalogListQuerySchema, CatalogListResponseSchema, CatalogParamsSchema }
-export type { CatalogCampaign, CatalogListQuery, CatalogOutcome, CatalogSort, CatalogStatus, CatalogStatusFilter }
+export type { CatalogCampaign, CatalogListQuery, CatalogSort, CatalogStatusFilter }

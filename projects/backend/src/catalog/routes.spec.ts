@@ -159,22 +159,24 @@ describe('campaign catalog', () => {
     }
   })
 
-  it('sorts by ending soon and most funded', async () => {
+  it('sorts by ending soon with live campaigns first and most funded', async () => {
     const app = testApp()
     await seedCampaign({ appId: '10', deadline: '300', raised: '100' })
     await seedCampaign({ appId: '2', deadline: '100', raised: '500' })
     await seedCampaign({ appId: '3', deadline: '200', raised: '200' })
+    await seedCampaign({ appId: '4', deadline: '50', raised: '0', status: 'ended', outcome: 'failed' })
+    await seedCampaign({ appId: '5', deadline: '10', raised: '150', status: 'deleted', outcome: 'failed' })
 
     const endingSoon = await app.inject({ method: 'GET', url: '/campaigns?sort=ending-soon' })
     const mostFunded = await app.inject({ method: 'GET', url: '/campaigns?sort=most-funded' })
 
     expect(endingSoon.statusCode).toBe(200)
-    expect(campaignIds(endingSoon.json())).toStrictEqual(['2', '3', '10'])
+    expect(campaignIds(endingSoon.json())).toStrictEqual(['2', '3', '10', '5', '4'])
     expect(mostFunded.statusCode).toBe(200)
-    expect(campaignIds(mostFunded.json())).toStrictEqual(['2', '3', '10'])
+    expect(campaignIds(mostFunded.json())).toStrictEqual(['2', '3', '5', '10', '4'])
   })
 
-  it('hides moderated non-deleted campaigns while keeping deleted campaigns reachable', async () => {
+  it('hides moderated non-deleted campaigns while keeping only refundable deleted campaigns reachable', async () => {
     const app = testApp()
     await seedCampaign({ appId: '1', creator: CREATOR_A, status: 'live' })
     await seedCampaign({ appId: '2', creator: CREATOR_B, status: 'live' })
@@ -184,9 +186,14 @@ describe('campaign catalog', () => {
     await seedCampaign({ appId: '6', creator: CREATOR_B, status: 'deleted', outcome: 'failed', raised: '500' })
     await seedCampaign({ appId: '7', creator: CREATOR_A, status: 'deleted', outcome: 'failed', raised: '500' })
     await seedCampaign({ appId: '8', creator: CREATOR_A, status: 'deleted' })
+    await seedCampaign({ appId: '9', creator: CREATOR_B, status: 'deleted', outcome: 'claimed', raised: '500' })
+    await seedCampaign({ appId: '10', creator: CREATOR_A, status: 'deleted' })
+    await seedCampaign({ appId: '11', creator: CREATOR_A, status: 'deleted', outcome: 'aborted', raised: '100' })
+    await seedCampaign({ appId: '12', creator: CREATOR_B, status: 'deleted', outcome: 'failed', raised: '0' })
     await blockAddress(CREATOR_B, 'spam campaign', testPool())
     await hideCampaign('3', testPool())
     await hideCampaign('7', testPool())
+    await hideCampaign('10', testPool())
 
     const listed = await app.inject({ method: 'GET', url: '/campaigns' })
     const deleted = await app.inject({ method: 'GET', url: '/campaigns?status=deleted' })
@@ -195,12 +202,16 @@ describe('campaign catalog', () => {
     const deletedBlockedDetail = await app.inject({ method: 'GET', url: '/campaigns/6' })
     const deletedHiddenDetail = await app.inject({ method: 'GET', url: '/campaigns/7' })
     const visibleDetail = await app.inject({ method: 'GET', url: '/campaigns/4' })
+    const claimedDeletedDetail = await app.inject({ method: 'GET', url: '/campaigns/9' })
+    const zeroRaisedDeletedDetail = await app.inject({ method: 'GET', url: '/campaigns/10' })
+    const abortedDeletedDetail = await app.inject({ method: 'GET', url: '/campaigns/11' })
+    const unfundedDeletedDetail = await app.inject({ method: 'GET', url: '/campaigns/12' })
     const missingDetail = await app.inject({ method: 'GET', url: '/campaigns/999' })
 
     expect(listed.statusCode).toBe(200)
-    expect(campaignIds(listed.json()).sort()).toStrictEqual(['1', '4', '6', '7', '8'])
+    expect(campaignIds(listed.json()).sort()).toStrictEqual(['1', '11', '4', '6', '7', '8'])
     expect(deleted.statusCode).toBe(200)
-    expect(campaignIds(deleted.json()).sort()).toStrictEqual(['6', '7', '8'])
+    expect(campaignIds(deleted.json()).sort()).toStrictEqual(['11', '6', '7', '8'])
     expect(blockedDetail.statusCode).toBe(404)
     expect(blockedDetail.json()).toStrictEqual({ error: 'campaign not found' })
     expect(hiddenDetail.statusCode).toBe(404)
@@ -209,7 +220,17 @@ describe('campaign catalog', () => {
     expect(deletedHiddenDetail.statusCode).toBe(200)
     expect(visibleDetail.statusCode).toBe(200)
     expect(visibleDetail.json()).toMatchObject({ app_id: '4', status: 'ended', outcome: 'funded' })
+    expect(claimedDeletedDetail.statusCode).toBe(404)
+    expect(zeroRaisedDeletedDetail.statusCode).toBe(404)
+    expect(abortedDeletedDetail.statusCode).toBe(200)
+    expect(unfundedDeletedDetail.statusCode).toBe(404)
     expect(missingDetail.statusCode).toBe(404)
+  })
+
+  it('enforces cached metadata bounds at the database boundary', async () => {
+    await expect(seedCampaign({ description: 'x'.repeat(2_001) })).rejects.toThrow()
+    await expect(seedCampaign({ category: 'x'.repeat(65) })).rejects.toThrow()
+    await expect(seedCampaign({ image: 'ipfs://QmCover' })).rejects.toThrow()
   })
 
   it('validates paging, filters, and campaign app IDs', async () => {
@@ -224,6 +245,7 @@ describe('campaign catalog', () => {
       'offset=99999999999999999999',
       'status=bogus',
       'category=',
+      'category=%20',
       `category=${'x'.repeat(65)}`,
       'search=',
       'search=%20',

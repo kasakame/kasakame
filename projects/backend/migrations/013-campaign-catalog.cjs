@@ -38,11 +38,18 @@ exports.up = (/** @type {import('node-pg-migrate').MigrationBuilder} */ pgm) => 
     check:
       'goal >= 0 AND raised >= 0 AND backer_count >= 0 AND deadline >= 0 AND (hard_cap IS NULL OR hard_cap >= 0) AND (starts_at IS NULL OR starts_at >= 0)',
   })
+  pgm.addConstraint('campaign_catalog', 'campaign_catalog_metadata_check', {
+    check:
+      "(description IS NULL OR char_length(description) <= 2000) AND (category IS NULL OR char_length(category) <= 64) AND (image IS NULL OR image ~ '^ipfs://(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58})$')",
+  })
   pgm.createIndex('campaign_catalog', ['status', 'deadline'])
   pgm.createIndex('campaign_catalog', ['creator'])
   pgm.sql('CREATE INDEX "campaign_catalog_category_lower_index" ON "campaign_catalog" (lower(category))')
   pgm.sql('CREATE INDEX "campaign_catalog_created_at_index" ON "campaign_catalog" ("created_at" DESC)')
   pgm.sql('CREATE INDEX "campaign_catalog_raised_index" ON "campaign_catalog" ("raised" DESC)')
+  pgm.sql(
+    'CREATE INDEX "campaign_catalog_ending_soon_index" ON "campaign_catalog" ((CASE WHEN status = \'live\' THEN 0 ELSE 1 END), deadline ASC)',
+  )
 }
 
 /**
