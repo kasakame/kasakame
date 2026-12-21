@@ -5,6 +5,7 @@ import type { Plugin } from 'vite'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { injectCsp } from './src/utils/csp'
+import { browserLogForwarding } from './src/utils/devLogPlugin'
 
 const require = createRequire(import.meta.url)
 
@@ -41,6 +42,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     contentSecurityPolicy(),
+    browserLogForwarding(),
     nodePolyfills({
       include: ['buffer'],
       globals: {

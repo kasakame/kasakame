@@ -42,9 +42,9 @@ export default createBaseConfig(import.meta.dirname, {
       },
     },
     {
-      files: ['src/lib/log.ts'],
+      files: ['src/lib/log.ts', 'src/utils/devLogClient.ts'],
       rules: {
-        // The frontend logger is the one place that writes to the console.
+        // The frontend logger and the dev-only console bridge are the two places that handle console output.
         'no-console': 'off',
       },
     },

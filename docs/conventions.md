@@ -53,7 +53,7 @@ projects/frontend/src/
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, log.ts, session.ts, transaction.ts, wallets.ts
 ├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
-├── utils/             csp.ts, ellipseAddress.ts, env.ts, isRecord.ts, network/
+├── utils/             csp.ts, devLogClient.ts, devLogPlugin.ts, ellipseAddress.ts, env.ts, isRecord.ts, network/
 ├── interfaces/        network.ts
 ├── styles/            App.css
 └── test/              campaign.ts, fetch.ts, required.ts, setup.ts, wallet.ts
@@ -181,7 +181,7 @@ Non-obvious overrides and pinned choices:
 | `sdk` | `src/errors.ts`, `src/operations.ts`, `spec/declarations.ts`, and `claim-tree.vectors.ts` carry `max-lines` exceptions (taxonomy, operation registry, spec table, committed data); `createCampaign` keeps an inline `max-params` exception for its optional trailing options object. |
 | Tests (`*.spec.ts(x)`) | `no-magic-numbers`, `no-empty-function`, and size budgets off; `@typescript-eslint/no-unsafe-type-assertion` and `@vitest/eslint-plugin` (pinned to 1.5.x until TypeScript 6) stay on. |
 | `unicorn` | Pinned to v60 until ESLint 10 allows v80; `no-null`, `prefer-module`, `prefer-ternary` off. |
-| `no-console` | Enabled in frontend, SDK, and backend `src/` (only `frontend/src/lib/log.ts` exempt); CLI, scripts, and tests exempt. |
+| `no-console` | Enabled in frontend, SDK, and backend `src/` (`frontend/src/lib/log.ts` and the dev-only `frontend/src/utils/devLogClient.ts` are exempt); CLI, scripts, and tests exempt. |
 | `eslint-plugin-security` | Enabled on backend and CLI source (`detect-object-injection` off; `detect-non-literal-fs-filename` off in CLI for user-supplied paths). Frontend runs `eslint-plugin-no-unsanitized`. |
 | Frontend React / a11y / Tailwind | `jsx-a11y` sets `label-has-associated-control` depth to 3 for settings toggle spans; `eslint-plugin-tailwindcss` points `cssConfigPath` at `src/styles/App.css` (handles class ordering instead of `prettier-plugin-tailwindcss`) and prefers `@theme` `rem` tokens over arbitrary values. |
 | JSDoc formatting | `prettier-plugin-jsdoc` + `jsdoc/tag-lines` (`startLines: 1`) enforce one blank line before tags. |
