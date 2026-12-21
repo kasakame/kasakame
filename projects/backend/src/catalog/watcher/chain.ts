@@ -1,21 +1,35 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
-import {
-  campaignStatus,
-  fetchCampaignHeader,
-  fetchCampaignIds,
-  fetchPledges,
-  fetchSpends,
-  isRegistered,
-  LOOKUP_CODES,
-  SdkError,
-} from '@kasakame/sdk'
+import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchPledges, fetchSpends, LOOKUP_CODES, SdkError } from '@kasakame/sdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
+import { createHash } from 'node:crypto'
+import { resolveEndpointPort } from '../../startup.ts'
 import type { IndexerTransaction } from './events.ts'
 import { isAbortCall } from './events.ts'
 
 const INDEXER_PAGE_LIMIT = 1000
-const MAX_ABORT_SEARCH_PAGES = 20
 const MISSING_CAMPAIGN_CODES = new Set<string>([LOOKUP_CODES.campaignNotFound, LOOKUP_CODES.campaignNotIndexed])
+const UINT64_BYTES = 8
+const REGISTRY_PROGRAM_HASH_KEY = 'campaignProgramHash'
+
+interface IndexerTealValue {
+  bytes?: Uint8Array
+}
+
+interface IndexerTealKeyValue {
+  key: Uint8Array
+  value: IndexerTealValue
+}
+
+interface IndexerApplicationParams {
+  approvalProgram?: Uint8Array
+  clearStateProgram?: Uint8Array
+  globalState?: readonly IndexerTealKeyValue[]
+}
+
+interface IndexerApplication {
+  deletedAtRound?: bigint
+  params?: IndexerApplicationParams
+}
 
 /** Minimal algosdk indexer surface used by the catalog watcher. */
 interface IndexerClientLike {
@@ -25,7 +39,7 @@ interface IndexerClientLike {
     headerOnly: (headerOnly: boolean) => { do: () => Promise<{ timestamp: number }> }
   }
   lookupApplications: (appId: bigint) => {
-    includeAll: (includeAll: boolean) => { do: () => Promise<{ application?: { deletedAtRound?: bigint } }> }
+    includeAll: (includeAll: boolean) => { do: () => Promise<{ application?: IndexerApplication }> }
   }
   searchForTransactions: () => SearchTransactionsLike
 }
@@ -51,35 +65,42 @@ interface CatalogChain {
   getBlockTimestamp: (round: bigint) => Promise<bigint>
   hasAbortCall: (appId: bigint) => Promise<boolean>
   getDeleteTimestamp: (appId: bigint) => Promise<bigint | null>
-  isRegistered: (appId: bigint) => Promise<boolean>
+  isDeploymentCampaign: (appId: bigint) => Promise<boolean>
 }
 
 /** Endpoint settings for the watcher's indexer and SDK configuration. */
 interface WatcherChainConfig {
+  registryAppId: bigint
   vaultAppId: bigint
   indexer: { server: string; port?: string; token?: string }
 }
 
-function resolveIndexerPort(endpoint: WatcherChainConfig['indexer']): string {
-  if (endpoint.port !== undefined) return endpoint.port
-  const url = new URL(endpoint.server)
-  if (url.port !== '') return url.port
-  return url.protocol === 'https:' ? '443' : '80'
-}
-
 function createIndexerClient(endpoint: WatcherChainConfig['indexer']): IndexerClientLike {
   // algosdk defaults an undefined port to 8080, so pin the URL's own port or protocol default.
-  return new algosdk.Indexer(endpoint.token ?? '', endpoint.server, resolveIndexerPort(endpoint))
+  return new algosdk.Indexer(endpoint.token ?? '', endpoint.server, resolveEndpointPort(new URL(endpoint.server), endpoint.port))
 }
 
 function isMissingCampaignError(error: unknown): boolean {
   return error instanceof SdkError && error.code !== undefined && MISSING_CAMPAIGN_CODES.has(error.code)
 }
 
+function globalBytes(state: readonly IndexerTealKeyValue[] | undefined, keyName: string): Uint8Array | undefined {
+  for (const entry of state ?? []) {
+    if (Buffer.from(entry.key).toString('utf8') === keyName) return entry.value.bytes
+  }
+  return undefined
+}
+
+function campaignProgramHash(approval: Uint8Array, clear: Uint8Array): Uint8Array {
+  const lengthPrefix = Buffer.alloc(UINT64_BYTES)
+  lengthPrefix.writeBigUInt64BE(BigInt(approval.length))
+  return createHash('sha256').update(lengthPrefix).update(approval).update(clear).digest()
+}
+
 /**
  * Build the production chain reader over the configured SDK session and indexer endpoints.
  *
- * @param config Vault id and indexer endpoint settings.
+ * @param config Registry/vault ids and indexer endpoint settings.
  * @param indexer Optional indexer client override for tests.
  * @returns The catalog chain reader.
  */
@@ -115,7 +136,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
     },
     async hasAbortCall(appId) {
       let nextToken: string | undefined
-      for (let page = 0; page < MAX_ABORT_SEARCH_PAGES; page += 1) {
+      for (;;) {
         let query = indexer.searchForTransactions().applicationID(appId).txType('appl').limit(INDEXER_PAGE_LIMIT)
         if (nextToken !== undefined) query = query.nextToken(nextToken)
         const { transactions = [], nextToken: next } = await query.do()
@@ -123,7 +144,6 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
         if (next === undefined) return false
         nextToken = next
       }
-      return false
     },
     async getDeleteTimestamp(appId) {
       const response = await indexer.lookupApplications(appId).includeAll(true).do()
@@ -132,9 +152,17 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       const block = await indexer.lookupBlock(deletedAtRound).headerOnly(true).do()
       return BigInt(block.timestamp)
     },
-    isRegistered: (appId) => isRegistered(appId),
+    async isDeploymentCampaign(appId) {
+      const registry = await indexer.lookupApplications(config.registryAppId).includeAll(true).do()
+      const expected = globalBytes(registry.application?.params?.globalState, REGISTRY_PROGRAM_HASH_KEY)
+      if (expected === undefined) return false
+      const candidate = await indexer.lookupApplications(appId).includeAll(true).do()
+      const params = candidate.application?.params
+      if (params?.approvalProgram === undefined || params.clearStateProgram === undefined) return false
+      return Buffer.from(campaignProgramHash(params.approvalProgram, params.clearStateProgram)).equals(Buffer.from(expected))
+    },
   }
 }
 
 export { createSdkChain }
-export type { CatalogChain, IndexerClientLike, SearchTransactionsLike, WatcherChainConfig }
+export type { CatalogChain, IndexerApplication, IndexerClientLike, SearchTransactionsLike, WatcherChainConfig }

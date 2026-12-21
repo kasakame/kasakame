@@ -1,7 +1,8 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import { getApplicationAddress } from 'algosdk'
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { IndexerClientLike, SearchTransactionsLike } from './chain.ts'
+import type { IndexerApplication, IndexerClientLike, SearchTransactionsLike } from './chain.ts'
 import { createSdkChain } from './chain.ts'
 import type { IndexerTransaction } from './events.ts'
 
@@ -20,7 +21,6 @@ const sdkMocks = vi.hoisted(() => {
     fetchCampaignIds: vi.fn<() => Promise<Set<bigint>>>(),
     fetchPledges: vi.fn<(appId: bigint, vaultAddress: string) => Promise<{ backer: string }[]>>(),
     fetchSpends: vi.fn<(appId: bigint, vaultId: bigint) => Promise<{ position: number }[]>>(),
-    isRegistered: vi.fn<(appId: bigint) => Promise<boolean>>(),
     LOOKUP_CODES: {
       campaignNotFound: 'campaign-not-found',
       campaignNotIndexed: 'campaign-not-indexed',
@@ -31,8 +31,13 @@ const sdkMocks = vi.hoisted(() => {
 
 vi.mock('@kasakame/sdk', () => sdkMocks)
 
+const REGISTRY_APP_ID = 800n
 const VAULT_APP_ID = 900n
 const ABORT_SELECTOR = Buffer.from('3441bbdf', 'hex')
+
+function chainConfig(indexerEndpoint: { server: string; port?: string; token?: string }) {
+  return { registryAppId: REGISTRY_APP_ID, vaultAppId: VAULT_APP_ID, indexer: indexerEndpoint }
+}
 
 function header(overrides: Partial<CampaignHeader> = {}): CampaignHeader {
   return {
@@ -80,6 +85,16 @@ function indexer(overrides: Partial<IndexerClientLike> = {}): IndexerClientLike 
   }
 }
 
+function applicationResponse(application: IndexerApplication) {
+  return { includeAll: () => ({ do: () => Promise.resolve({ application }) }) }
+}
+
+function programHash(approval: Uint8Array, clear: Uint8Array): Uint8Array {
+  const prefix = Buffer.alloc(8)
+  prefix.writeBigUInt64BE(BigInt(approval.length))
+  return createHash('sha256').update(prefix).update(approval).update(clear).digest()
+}
+
 describe('createSdkChain', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -98,10 +113,7 @@ describe('createSdkChain', () => {
       ['http://localhost:8980', undefined, 'http://localhost:8980/health'],
       ['http://localhost', '8980', 'http://localhost:8980/health'],
     ] as const) {
-      const chain = createSdkChain({
-        vaultAppId: VAULT_APP_ID,
-        indexer: port === undefined ? { server } : { server, port },
-      })
+      const chain = createSdkChain(chainConfig(port === undefined ? { server } : { server, port }))
       await expect(chain.getIndexerRound()).resolves.toBe(7n)
       const [url] = fetchMock.mock.calls.at(-1) ?? []
       expect(url).toBe(expected)
@@ -115,7 +127,7 @@ describe('createSdkChain', () => {
     sdkMocks.fetchSpends.mockResolvedValueOnce([{ position: 0 }])
     sdkMocks.campaignStatus.mockReturnValueOnce('successful')
 
-    const chain = createSdkChain({ vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } }, indexer())
+    const chain = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer())
 
     await expect(chain.listCampaignIds()).resolves.toStrictEqual([1n, 2n, 3n])
     await expect(chain.fetchHeader(42n)).resolves.toStrictEqual(header())
@@ -132,8 +144,8 @@ describe('createSdkChain', () => {
   })
 
   it('returns null for missing campaign lookups and rethrows other failures', async () => {
-    const chain = createSdkChain({ vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } }, indexer())
-    for (const code of ['campaign-not-found', 'campaign-not-indexed']) {
+    const chain = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer())
+    for (const code of [sdkMocks.LOOKUP_CODES.campaignNotFound, sdkMocks.LOOKUP_CODES.campaignNotIndexed]) {
       sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(new sdkMocks.SdkError('missing', code))
       await expect(chain.fetchHeader(42n)).resolves.toBeNull()
     }
@@ -144,7 +156,7 @@ describe('createSdkChain', () => {
     await expect(chain.fetchHeader(42n)).rejects.toMatchObject({ code: 'other' })
   })
 
-  it('pages abort history, bounds scans, checks registration, and reads delete timestamps', async () => {
+  it('pages abort history and reads delete timestamps', async () => {
     const abortTx: IndexerTransaction = {
       applicationTransaction: { applicationId: 42n, onCompletion: 'noop', applicationArgs: [ABORT_SELECTOR] },
     }
@@ -156,28 +168,60 @@ describe('createSdkChain', () => {
       { transactions: [abortTx] },
     ]
     const chain = createSdkChain(
-      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      chainConfig({ server: 'http://localhost' }),
       indexer({ searchForTransactions: () => searchBuilder(pages) }),
     )
     await expect(chain.hasAbortCall(42n)).resolves.toBe(true)
     const noAbort = createSdkChain(
-      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
+      chainConfig({ server: 'http://localhost' }),
       indexer({ searchForTransactions: () => searchBuilder([{ transactions: [] }]) }),
     )
     await expect(noAbort.hasAbortCall(42n)).resolves.toBe(false)
-    const endlessPages = Array.from({ length: 25 }, () => ({ transactions: [], nextToken: 'more' }))
-    const bounded = createSdkChain(
-      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
-      indexer({ searchForTransactions: () => searchBuilder(endlessPages) }),
-    )
-    await expect(bounded.hasAbortCall(42n)).resolves.toBe(false)
     await expect(chain.getDeleteTimestamp(42n)).resolves.toBe(125n)
-    sdkMocks.isRegistered.mockResolvedValueOnce(true)
-    await expect(chain.isRegistered(42n)).resolves.toBe(true)
-    const live = createSdkChain(
-      { vaultAppId: VAULT_APP_ID, indexer: { server: 'http://localhost' } },
-      indexer({ lookupApplications: () => ({ includeAll: () => ({ do: () => Promise.resolve({ application: {} }) }) }) }),
-    )
+    const live = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ lookupApplications: () => applicationResponse({}) }))
     await expect(live.getDeleteTimestamp(42n)).resolves.toBeNull()
+  })
+
+  it('verifies campaign programs against the Registry hash', async () => {
+    const approval = new Uint8Array([1, 2, 3])
+    const clear = new Uint8Array([4, 5])
+    const expected = programHash(approval, clear)
+    const registryState = [
+      { key: Buffer.from('other'), value: {} },
+      { key: Buffer.from('campaignProgramHash'), value: { bytes: expected } },
+    ]
+    const applications = new Map<bigint, IndexerApplication>([
+      [42n, { params: { approvalProgram: approval, clearStateProgram: clear } }],
+      [43n, { params: { approvalProgram: new Uint8Array([9]), clearStateProgram: clear } }],
+      [44n, { params: { clearStateProgram: clear } }],
+      [45n, { params: { approvalProgram: approval } }],
+      [46n, {}],
+    ])
+    const chain = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({
+        lookupApplications: (appId) => {
+          if (appId === REGISTRY_APP_ID) {
+            return applicationResponse({ params: { globalState: registryState } })
+          }
+          const application = applications.get(appId)
+          return application === undefined ? applicationResponse({}) : applicationResponse(application)
+        },
+      }),
+    )
+    await expect(chain.isDeploymentCampaign(42n)).resolves.toBe(true)
+    for (const appId of [43n, 44n, 45n, 46n, 47n]) {
+      await expect(chain.isDeploymentCampaign(appId)).resolves.toBe(false)
+    }
+    const noRegistryHash = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({ lookupApplications: () => applicationResponse({ params: { globalState: [] } }) }),
+    )
+    await expect(noRegistryHash.isDeploymentCampaign(42n)).resolves.toBe(false)
+    const noRegistryParams = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({ lookupApplications: () => applicationResponse({}) }),
+    )
+    await expect(noRegistryParams.isDeploymentCampaign(42n)).resolves.toBe(false)
   })
 })

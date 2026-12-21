@@ -99,22 +99,20 @@ describe('fetchCampaignMetadata', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('maps network, throttling, and server failures to unavailable', async () => {
+  it('maps network, non-2xx, and stream failures to unavailable', async () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'unavailable' })
-    for (const status of [403, 408, 429, 503]) {
+    for (const status of [400, 403, 404, 408, 429, 503]) {
       fetchMock.mockResolvedValueOnce(new Response('busy', { status }))
       await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'unavailable' })
     }
   })
 
-  it('maps client errors, missing bodies, and oversized or malformed bodies to invalid', async () => {
+  it('maps missing, oversized, and malformed bodies to invalid', async () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)
-    fetchMock.mockResolvedValueOnce(new Response('missing', { status: 404 }))
-    await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'invalid' })
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
     await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'invalid' })
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200, headers: { 'content-length': String(MAX_METADATA_BYTES + 1) } }))

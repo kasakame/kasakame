@@ -199,6 +199,13 @@ function optionalPortEnv(name: string, env: NodeJS.ProcessEnv): string | undefin
   return String(integerEnv(name, MIN_PORT, MIN_PORT, MAX_PORT, env))
 }
 
+/**
+ * Resolve the effective port for an HTTP endpoint: explicit config, URL port, or protocol default.
+ *
+ * @param server Parsed endpoint URL.
+ * @param configuredPort Explicit port from the environment, when set.
+ * @returns The port string.
+ */
 function resolveEndpointPort(server: URL, configuredPort: string | undefined): string {
   if (configuredPort !== undefined) return configuredPort
   if (server.port !== '') return server.port
@@ -304,10 +311,19 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
     emailEncryptionKey: parseEmailEncryptionKey(env),
     pinataJwt: requiredEnv('PINATA_JWT', env),
     pinataApiUrl: parsePinataApiUrl(env.PINATA_API_URL),
-    ipfsGateway: parseIpfsGateway(env.IPFS_GATEWAY),
+    ipfsGateway: watcher === undefined ? DEFAULT_IPFS_GATEWAY : parseIpfsGateway(env.IPFS_GATEWAY),
     watcher,
   }
 }
 
-export { DEFAULT_WATCHER_POLL_INTERVAL_MS, loadConfig, loadDatabaseConfig, parseIpfsGateway, parsePinataApiUrl, parseTrustProxy }
+export {
+  DEFAULT_IPFS_GATEWAY,
+  DEFAULT_WATCHER_POLL_INTERVAL_MS,
+  loadConfig,
+  loadDatabaseConfig,
+  parseIpfsGateway,
+  parsePinataApiUrl,
+  parseTrustProxy,
+  resolveEndpointPort,
+}
 export type { BackendConfig, LogLevel, WatcherConfig, WatcherEndpointConfig }

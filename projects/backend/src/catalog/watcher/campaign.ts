@@ -86,7 +86,7 @@ async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: Cat
   return { status: 'deleted', outcome }
 }
 
-async function deriveLiveOutcome(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
+async function deriveNonDeletedState(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
   const { header } = ctx
   if (header.status === 'claimed') return { status: 'ended', outcome: 'claimed' }
   const display = ctx.deps.chain.statusOf(header, ctx.nowSeconds)
@@ -96,18 +96,14 @@ async function deriveLiveOutcome(ctx: CampaignContext): Promise<{ status: Catalo
 }
 
 async function deriveCatalogState(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
-  return ctx.header.deleted ? deriveDeletedOutcome(ctx) : deriveLiveOutcome(ctx)
+  return ctx.header.deleted ? deriveDeletedOutcome(ctx) : deriveNonDeletedState(ctx)
 }
 
 function sameMetadata(existing: ExistingCatalogRow | undefined, metadataUri: string): existing is ExistingCatalogRow {
   return existing?.metadataUri === metadataUri
 }
 
-async function resolveMetadata(
-  deps: CampaignDeps,
-  metadataUri: string,
-  existing: ExistingCatalogRow | undefined,
-): Promise<ResolvedMetadata> {
+async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: ExistingCatalogRow | undefined): Promise<ResolvedMetadata> {
   if (sameMetadata(existing, metadataUri) && existing.metadataFetchedAt !== null) {
     return {
       description: existing.description,
@@ -153,7 +149,6 @@ async function deletedWithoutHistory(
   } else if (outcome === null && raised > 0n) {
     outcome = 'failed'
   }
-  const backerCount = countLiveBackers(pledges, spends)
   return {
     row: {
       appId: ctx.appId.toString(),
@@ -170,7 +165,7 @@ async function deletedWithoutHistory(
       status: 'deleted',
       outcome,
       raised,
-      backerCount: backerCount > 0 ? backerCount : existing.backerCount,
+      backerCount: countLiveBackers(pledges, spends),
       metadataFetchedAt: existing.metadataFetchedAt,
     },
     cids: campaignCids(existing.metadataUri, existing.image),
@@ -211,7 +206,7 @@ async function buildCampaignUpdate(
     return deletedWithoutHistory(ctx, existing, pledges, spends)
   }
   const { status, outcome } = await deriveCatalogState(ctx)
-  const metadata = await resolveMetadata(deps, header.metadataUri, existing)
+  const metadata = await loadMetadata(deps, header.metadataUri, existing)
   return {
     row: {
       appId: appId.toString(),

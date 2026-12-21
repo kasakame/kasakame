@@ -187,7 +187,7 @@ async function loadCampaignsNeedingRefresh(pool: Pool, chainTimestamp: bigint, l
         LIMIT $2)
        UNION
        (SELECT app_id FROM campaign_catalog
-        WHERE metadata_uri LIKE 'ipfs://%' AND metadata_fetched_at IS NULL
+        WHERE status <> 'deleted' AND metadata_uri LIKE 'ipfs://%' AND metadata_fetched_at IS NULL
         ORDER BY updated_at ASC, length(app_id), app_id
         LIMIT $2)
      )`,

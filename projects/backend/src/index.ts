@@ -25,7 +25,7 @@ if (watcher !== undefined) {
   stopWatcher = startCatalogWatcher(
     {
       pool,
-      chain: createSdkChain({ vaultAppId: watcher.vaultAppId, indexer: watcher.indexer }),
+      chain: createSdkChain({ registryAppId: watcher.registryAppId, vaultAppId: watcher.vaultAppId, indexer: watcher.indexer }),
       vaultAppId: watcher.vaultAppId,
       metadata: (uri, signal) => fetchCampaignMetadata(uri, config.ipfsGateway, signal),
       log: app.log,

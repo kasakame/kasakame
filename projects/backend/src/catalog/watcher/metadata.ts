@@ -1,11 +1,9 @@
 import { cidFromIpfsUri, ipfsUriFromCid } from '../../cid.ts'
-import { HTTP_FORBIDDEN, HTTP_INTERNAL_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from '../../http.ts'
 import { isRecord } from '../../record.ts'
 import { isMultilineText, isSingleLineText, MAX_METADATA_CATEGORY, MAX_METADATA_DESCRIPTION } from '../../schemas.ts'
 
 const METADATA_TIMEOUT_MS = 10_000
 const MAX_METADATA_BYTES = 262_144
-const HTTP_REQUEST_TIMEOUT = 408
 
 /** Validated catalog metadata cached from an IPFS metadata blob. */
 interface CachedMetadata {
@@ -100,12 +98,7 @@ async function fetchCampaignMetadata(uri: string, gateway: string, signal?: Abor
   }
   if (!response.ok) {
     await response.body?.cancel()
-    const transient =
-      response.status === HTTP_FORBIDDEN ||
-      response.status === HTTP_REQUEST_TIMEOUT ||
-      response.status === HTTP_TOO_MANY_REQUESTS ||
-      response.status >= HTTP_INTERNAL_SERVER_ERROR
-    return transient ? { status: 'unavailable' } : { status: 'invalid' }
+    return { status: 'unavailable' }
   }
   let json: unknown
   try {

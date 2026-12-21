@@ -164,7 +164,7 @@ async function buildStepUpdates(
   for (const event of lifecycle) {
     if (event.type !== 'created') continue
     const id = event.appId.toString()
-    if (existing.has(id) || (await deps.chain.isRegistered(event.appId))) createdIds.add(id)
+    if (existing.has(id) || (await deps.chain.isDeploymentCampaign(event.appId))) createdIds.add(id)
   }
   // Ignore calls on apps outside this catalog's registered or known campaign set.
   const relevant = lifecycle.filter((event) => {
@@ -206,8 +206,7 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
     return { bootstrapped: true, rounds: 0, campaigns }
   }
   const targetRound = await deps.chain.getIndexerRound()
-  const batchLimit = deps.batchRounds ?? DEFAULT_ROUND_BATCH
-  const batchEnd = checkpoint + BigInt(batchLimit)
+  const batchEnd = checkpoint + BigInt(DEFAULT_ROUND_BATCH)
   const endRound = targetRound < batchEnd ? targetRound : batchEnd
   const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint + 1n, endRound)
   const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint))

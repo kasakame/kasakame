@@ -190,12 +190,20 @@ describe('loadConfig', () => {
     expect(() => loadConfig(env({ TRUST_PROXY: '1,127.0.0.1' }))).toThrow(/invalid entry/u)
   })
 
-  it('parses and validates the IPFS gateway', () => {
+  it('parses and validates the IPFS gateway when the watcher is enabled', () => {
     expect(parseIpfsGateway(undefined)).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/')
     expect(parseIpfsGateway('  ')).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/')
     expect(parseIpfsGateway('https://gateway.example/ipfs///')).toBe('https://gateway.example/ipfs/')
+    expect(loadConfig(env({ IPFS_GATEWAY: 'not-a-url' })).ipfsGateway).toBe('https://green-cooperative-koi-991.mypinata.cloud/ipfs/')
+    const watcherEnv = {
+      WATCHER_ENABLED: 'true',
+      ALGOD_SERVER: 'http://algod.example',
+      INDEXER_SERVER: 'http://indexer.example',
+      REGISTRY_APP_ID: '1',
+      VAULT_APP_ID: '2',
+    }
     for (const value of ['not-a-url', 'ftp://gateway.example/ipfs', 'https://gateway.example/ipfs?x=1', 'https://gateway.example/ipfs#x']) {
-      expect(() => loadConfig(env({ IPFS_GATEWAY: value }))).toThrow(/IPFS_GATEWAY must be a valid http\(s\) URL/u)
+      expect(() => loadConfig(env({ ...watcherEnv, IPFS_GATEWAY: value }))).toThrow(/IPFS_GATEWAY must be a valid http\(s\) URL/u)
     }
   })
 

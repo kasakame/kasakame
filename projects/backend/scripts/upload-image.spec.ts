@@ -82,4 +82,14 @@ describe('upload-image script', () => {
       expect(log).toHaveBeenCalledWith(`GATEWAY=https://gateway.example/ipfs/${CID}`)
     })
   })
+
+  it('rejects a malformed IPFS_GATEWAY', () => {
+    const result = spawnSync(process.execPath, [SCRIPT, 'cover.png'], {
+      encoding: 'utf8',
+      env: { ...process.env, APP_URI: 'http://localhost:5173', COOKIE: 'session=test', IPFS_GATEWAY: 'not-a-url' },
+    })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('IPFS_GATEWAY must be a valid http(s) URL')
+  })
 })

@@ -21,7 +21,6 @@ interface CampaignDeps {
 interface CatalogWatcherDeps extends CampaignDeps {
   pool: Pool
   vaultAppId: bigint
-  batchRounds?: number
 }
 
 export type { CampaignDeps, CatalogWatcherDeps, WatcherLogger }
