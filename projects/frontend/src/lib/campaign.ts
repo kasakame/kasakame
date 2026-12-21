@@ -15,4 +15,4 @@ export {
   listCampaigns,
   setCachedCampaigns,
 } from '@kasakame/sdk'
-export type { CampaignHeader, CampaignListResult, CampaignStatus, CampaignViewModel } from '@kasakame/sdk'
+export type { CampaignHeader, CampaignListOptions, CampaignListResult, CampaignStatus, CampaignViewModel } from '@kasakame/sdk'

@@ -57,7 +57,7 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
   {
     method: 'get',
     path: '/moderation/blocked-addresses',
-    responses: { 200: { fields: { addresses: 'string-array' } } },
+    responses: { 200: { fields: { addresses: 'string-array', campaign_ids: 'string-array' } } },
   },
   {
     method: 'get',
