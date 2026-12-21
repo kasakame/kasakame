@@ -543,6 +543,7 @@ paths:
                 name:
                   minLength: 1
                   maxLength: 123
+                  format: campaign-title
                   type: string
                 description:
                   maxLength: 2000

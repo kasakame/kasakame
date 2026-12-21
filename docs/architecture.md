@@ -21,13 +21,13 @@ Packages follow a strict upstream-to-downstream order:
 
 | Package | Upstream inputs | Consumption mode |
 | --- | --- | --- |
-| `@kasakame/constants` | None | Published to npm (`sdk`, `cli`); consumed from workspace via `file:../constants` by private/compile-time packages (`contracts`, `frontend`, `utils`) |
+| `@kasakame/constants` | None | Published to npm (`sdk`, `cli`); consumed from workspace via `file:../constants` by private/compile-time packages (`contracts`, `frontend`, `backend`, `utils`) |
 | `@kasakame/contracts` | `@kasakame/constants/source` (`file:../constants`), `@kasakame/utils` (`file:../utils`) | Compiled ARC-56/Puya artifacts published to npm; feeds SDK codegen and CLI LocalNet specs |
 | `@kasakame/sdk` | `@kasakame/contracts` (codegen), `@kasakame/constants` (published), `@kasakame/utils` (`file:../utils`) | Published to npm; feeds CLI, frontend, and `utils` demo scripts |
 | `@kasakame/cli` | `@kasakame/sdk` (published), `@kasakame/constants` (published), `@kasakame/contracts` (devDep for LocalNet), `@kasakame/utils` (`file:../utils`) | Published to npm |
 | `frontend` (private) | `@kasakame/sdk` (published), `@kasakame/constants` (`file:../constants`) | Deployed web app |
 | `@kasakame/utils` (private) | `@kasakame/constants` (`file:../constants`), `@kasakame/sdk` (devDep for demo scripts) | Workspace-only helper consumed via `file:../utils` by `contracts`, `sdk`, and `cli` |
-| `backend` (private) | None (independent of `@kasakame/*`) | Deployed optional service |
+| `backend` (private) | `@kasakame/constants` (`file:../constants`); chain-reading features add `@kasakame/sdk` (published) | Deployed optional service |
 
 **Release order:** `@kasakame/contracts` → `@kasakame/constants` → TestNet deploy and ID fan-out (when program hashes, sweep target, or refund window changed) → `@kasakame/sdk` → consumer dependency bump (`projects/cli`, `projects/frontend`, and `projects/utils` where applicable) → `@kasakame/cli` → frontend deploy. Downstream feature PRs consume published upstream versions and land after the upstream release and consumer bump rather than relying on permanent local overrides.
 
