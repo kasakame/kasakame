@@ -138,9 +138,19 @@ describe('loadConfig', () => {
     )
   })
 
-  it('rejects missing and placeholder app settings', () => {
+  it('rejects missing, malformed, and placeholder app settings', () => {
     expect(() => loadConfig(env({ APP_DOMAIN: '' }))).toThrow(/APP_DOMAIN is not set/u)
     expect(() => loadConfig(env({ APP_URI: '' }))).toThrow(/APP_URI is not set/u)
+    for (const value of [
+      'not-a-url',
+      'ftp://app.example',
+      'https://app.example/?x=1',
+      'https://app.example/?',
+      'https://app.example/#fragment',
+      'https://app.example/#',
+    ]) {
+      expect(() => loadConfig(env({ APP_URI: value }))).toThrow(/APP_URI must be a valid http\(s\) URL/u)
+    }
     expect(() => loadConfig(env({ PINATA_JWT: '' }))).toThrow(/PINATA_JWT is not set/u)
     expect(() => loadConfig(env({ PINATA_JWT: 'change-me' }))).toThrow(/PINATA_JWT is a placeholder/u)
   })

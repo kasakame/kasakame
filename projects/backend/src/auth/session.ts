@@ -12,14 +12,12 @@ const MS_PER_SECOND = 1_000
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * MS_PER_SECOND
 const PLAIN_COOKIE_NAME = 'session'
 const HOST_COOKIE_NAME = '__Host-session'
-const SECURE_COOKIE_NAME = '__Secure-session'
 
 interface CookieAttributes {
   path: string
   httpOnly: boolean
   sameSite: 'lax'
   secure: boolean
-  domain?: string
 }
 
 interface SessionCookie {
@@ -31,16 +29,12 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
-function cookiePolicy(request: FastifyRequest, config: BackendConfig): SessionCookie {
-  const siteUrl = new URL(config.appUri)
-  const siteHost = siteUrl.hostname
-  const secure = siteUrl.protocol === 'https:'
-  const domain = request.hostname.toLowerCase().endsWith(`.${siteHost}`) ? siteHost : undefined
-  const attributes: CookieAttributes = { path: '/', httpOnly: true, sameSite: 'lax', secure }
-  if (domain !== undefined) attributes.domain = domain
-  let name = PLAIN_COOKIE_NAME
-  if (secure) name = domain === undefined ? HOST_COOKIE_NAME : SECURE_COOKIE_NAME
-  return { name, attributes }
+function cookiePolicy(config: BackendConfig): SessionCookie {
+  const secure = new URL(config.appUri).protocol === 'https:'
+  return {
+    name: secure ? HOST_COOKIE_NAME : PLAIN_COOKIE_NAME,
+    attributes: { path: '/', httpOnly: true, sameSite: 'lax', secure },
+  }
 }
 
 /**
@@ -62,33 +56,30 @@ async function createSession(address: string, pool: Pool): Promise<string> {
  * Read the session token from the request cookie matching the configured site.
  *
  * @param request Incoming request.
- * @param config Backend configuration.
  * @returns The raw session token, when present.
  */
-function readSessionToken(request: FastifyRequest, config: BackendConfig): string | undefined {
-  return request.cookies[cookiePolicy(request, config).name]
+function readSessionToken(request: FastifyRequest): string | undefined {
+  return request.cookies[cookiePolicy(request.server.config).name]
 }
 
 /**
  * Attach the session cookie to a reply.
  *
- * @param request Incoming request.
  * @param reply Outgoing reply.
  * @param token Raw session token.
  */
-function setSessionCookie(request: FastifyRequest, reply: FastifyReply, token: string): void {
-  const policy = cookiePolicy(request, request.server.config)
+function setSessionCookie(reply: FastifyReply, token: string): void {
+  const policy = cookiePolicy(reply.server.config)
   reply.setCookie(policy.name, token, { ...policy.attributes, maxAge: SESSION_TTL_SECONDS })
 }
 
 /**
  * Clear the session cookie on a reply.
  *
- * @param request Incoming request.
  * @param reply Outgoing reply.
  */
-function clearSessionCookie(request: FastifyRequest, reply: FastifyReply): void {
-  const policy = cookiePolicy(request, request.server.config)
+function clearSessionCookie(reply: FastifyReply): void {
+  const policy = cookiePolicy(reply.server.config)
   reply.clearCookie(policy.name, policy.attributes)
 }
 
@@ -99,7 +90,7 @@ function clearSessionCookie(request: FastifyRequest, reply: FastifyReply): void 
  * @param reply Outgoing reply.
  */
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  const token = readSessionToken(request, request.server.config)
+  const token = readSessionToken(request)
   // eslint-disable-next-line security/detect-possible-timing-attacks -- comparing a cookie to undefined leaks no secret.
   if (token === undefined) {
     await reply.code(HTTP_UNAUTHORIZED).send({ error: 'missing session' })
@@ -113,7 +104,7 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
   const [session] = rows
   if (session === undefined) {
     await revokeSession(token, request.server.pool)
-    clearSessionCookie(request, reply)
+    clearSessionCookie(reply)
     await reply.code(HTTP_UNAUTHORIZED).send({ error: 'invalid or expired session' })
     return
   }

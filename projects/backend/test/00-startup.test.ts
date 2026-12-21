@@ -18,18 +18,28 @@ describe('backend process lifecycle', () => {
     delete missingPinataJwt.PINATA_JWT
     const invalidDatabase = backendEnv(await freePort())
     invalidDatabase.DATABASE_URL = 'not-a-url'
+    const invalidAppUri = backendEnv(await freePort())
+    invalidAppUri.APP_URI = 'ftp://app.example'
     const invalidEmailKey = backendEnv(await freePort())
     invalidEmailKey.EMAIL_ENCRYPTION_KEY = 'not-base64'
 
-    const [missingResult, invalidPortResult, invalidPinataResult, missingPinataResult, invalidDatabaseResult, invalidEmailResult] =
-      await Promise.all([
-        runEntry(missingDatabase),
-        runEntry(invalidPort),
-        runEntry(invalidPinata),
-        runEntry(missingPinataJwt),
-        runEntry(invalidDatabase),
-        runEntry(invalidEmailKey),
-      ])
+    const [
+      missingResult,
+      invalidPortResult,
+      invalidPinataResult,
+      missingPinataResult,
+      invalidDatabaseResult,
+      invalidAppUriResult,
+      invalidEmailResult,
+    ] = await Promise.all([
+      runEntry(missingDatabase),
+      runEntry(invalidPort),
+      runEntry(invalidPinata),
+      runEntry(missingPinataJwt),
+      runEntry(invalidDatabase),
+      runEntry(invalidAppUri),
+      runEntry(invalidEmailKey),
+    ])
 
     expect(missingResult.code).toBe(1)
     expect(missingResult.signal).toBeNull()
@@ -46,6 +56,9 @@ describe('backend process lifecycle', () => {
     expect(invalidDatabaseResult.code).toBe(1)
     expect(invalidDatabaseResult.signal).toBeNull()
     expect(invalidDatabaseResult.stderr).toContain('DATABASE_URL must be a valid URL')
+    expect(invalidAppUriResult.code).toBe(1)
+    expect(invalidAppUriResult.signal).toBeNull()
+    expect(invalidAppUriResult.stderr).toContain('APP_URI must be a valid http(s) URL')
     expect(invalidEmailResult.code).toBe(1)
     expect(invalidEmailResult.signal).toBeNull()
     expect(invalidEmailResult.stderr).toContain('EMAIL_ENCRYPTION_KEY must be a base64-encoded 32-byte key')

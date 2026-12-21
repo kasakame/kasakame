@@ -34,7 +34,7 @@ async function verifiedSession(
     request.log.info({ reason: error.message }, 'challenge verification failed')
     throw new ValidationError('challenge verification failed')
   }
-  setSessionCookie(request, reply, await createSession(address, pool))
+  setSessionCookie(reply, await createSession(address, pool))
   return { address }
 }
 
@@ -95,10 +95,10 @@ function registerAuthRoutes(app: BackendApp): void {
       schema: { response: { 200: LogoutResponseSchema } },
     },
     async (request, reply) => {
-      const token = readSessionToken(request, runtime.config)
+      const token = readSessionToken(request)
       // eslint-disable-next-line security/detect-possible-timing-attacks -- comparing a cookie to undefined leaks no secret.
       if (token !== undefined) await revokeSession(token, runtime.pool)
-      clearSessionCookie(request, reply)
+      clearSessionCookie(reply)
       return { ok: true } as const
     },
   )
@@ -111,7 +111,7 @@ function registerAuthRoutes(app: BackendApp): void {
     },
     async (request, reply) => {
       await revokeAllSessions(authenticatedAddress(request), runtime.pool)
-      clearSessionCookie(request, reply)
+      clearSessionCookie(reply)
       return { ok: true } as const
     },
   )
