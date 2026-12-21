@@ -22,6 +22,16 @@ function cookiePair(setCookie: string): string {
   return setCookie.slice(0, setCookie.indexOf(';'))
 }
 
+function expectHostOnlyCookie(header: string, name: string, secure: boolean): void {
+  expect(header.startsWith(`${name}=`)).toBe(true)
+  for (const attribute of ['Path=/', 'HttpOnly', 'SameSite=Lax']) {
+    expect(header).toContain(attribute)
+  }
+  expect(header).not.toContain('Domain=')
+  if (secure) expect(header).toContain('Secure')
+  else expect(header).not.toContain('Secure')
+}
+
 async function verifyArc60(
   app: BackendApp,
   address: string,
@@ -97,12 +107,8 @@ describe('cookie sessions', () => {
     expect(verified.statusCode).toBe(200)
     expect(verified.json()).toStrictEqual({ address })
     const setCookie = setCookieValue(verified.headers['set-cookie'])
-    expect(setCookie).toMatch(/^session=/u)
-    for (const attribute of ['Max-Age=604800', 'Path=/', 'HttpOnly', 'SameSite=Lax']) {
-      expect(setCookie).toContain(attribute)
-    }
-    expect(setCookie).not.toContain('Secure')
-    expect(setCookie).not.toContain('Domain=')
+    expectHostOnlyCookie(setCookie, 'session', false)
+    expect(setCookie).toContain('Max-Age=604800')
   })
 
   it('uses a Secure __Host- cookie on the configured HTTPS host', async () => {
@@ -113,11 +119,7 @@ describe('cookie sessions', () => {
 
     expect(verified.statusCode).toBe(200)
     const setCookie = setCookieValue(verified.headers['set-cookie'])
-    expect(setCookie).toMatch(/^__Host-session=/u)
-    expect(setCookie).toContain('Secure')
-    expect(setCookie).toContain('HttpOnly')
-    expect(setCookie).toContain('SameSite=Lax')
-    expect(setCookie).not.toContain('Domain=')
+    expectHostOnlyCookie(setCookie, '__Host-session', true)
 
     const cookie = cookiePair(setCookie)
     const me = await app.inject({ method: 'GET', url: '/me', headers: { ...headers, cookie } })
@@ -125,7 +127,7 @@ describe('cookie sessions', () => {
     expect(me.json()).toStrictEqual({ address })
   })
 
-  it('scopes a Secure __Secure- cookie to the configured site for an API subdomain', async () => {
+  it('keeps a host-only Secure __Host- cookie even on an API subdomain', async () => {
     const app = testApp({ appUri: 'https://testnet.example.com' })
     const { address, sk } = keypair()
     const headers = { host: 'api.testnet.example.com' }
@@ -133,11 +135,7 @@ describe('cookie sessions', () => {
 
     expect(verified.statusCode).toBe(200)
     const setCookie = setCookieValue(verified.headers['set-cookie'])
-    expect(setCookie).toMatch(/^__Secure-session=/u)
-    expect(setCookie).toContain('Domain=testnet.example.com')
-    expect(setCookie).toContain('Secure')
-    expect(setCookie).toContain('HttpOnly')
-    expect(setCookie).toContain('SameSite=Lax')
+    expectHostOnlyCookie(setCookie, '__Host-session', true)
 
     const cookie = cookiePair(setCookie)
     const me = await app.inject({ method: 'GET', url: '/me', headers: { ...headers, cookie } })
@@ -147,8 +145,8 @@ describe('cookie sessions', () => {
     const logout = await app.inject({ method: 'POST', url: '/auth/logout', headers: { ...headers, cookie } })
     expect(logout.statusCode).toBe(200)
     const cleared = setCookieValue(logout.headers['set-cookie'])
-    expect(cleared).toMatch(/^__Secure-session=;/u)
-    expect(cleared).toContain('Domain=testnet.example.com')
+    expectHostOnlyCookie(cleared, '__Host-session', true)
+    expect(cleared).toMatch(/^__Host-session=;/u)
     expect(cleared).toContain('Max-Age=0')
   })
 
@@ -206,10 +204,9 @@ describe('cookie sessions', () => {
     expect(logout.statusCode).toBe(200)
     expect(logout.json()).toStrictEqual({ ok: true })
     const cleared = setCookieValue(logout.headers['set-cookie'])
+    expectHostOnlyCookie(cleared, 'session', false)
     expect(cleared).toMatch(/^session=;/u)
     expect(cleared).toContain('Max-Age=0')
-    expect(cleared).toContain('HttpOnly')
-    expect(cleared).toContain('SameSite=Lax')
 
     expect((await app.inject({ method: 'GET', url: '/me', headers: { cookie: current } })).statusCode).toBe(401)
     expect((await app.inject({ method: 'GET', url: '/me', headers: { cookie: other } })).statusCode).toBe(200)
