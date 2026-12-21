@@ -4,18 +4,18 @@ import type { LogLevel } from './startup.ts'
 
 const LOG_REDACTED = '[Redacted]'
 const EMAIL_PATTERN = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}.-]+\.[\p{L}\p{N}-]+/gu
-const SENSITIVE_KEY_PATTERN = /email|token/iu
-// Matches sensitive key-value pairs embedded in log messages and URLs, including nested and quoted keys.
+const SENSITIVE_KEY_PATTERN = /email|token|cookie|secret|password|authorization|jwt/iu
+// Matches sensitive key-value pairs embedded in log messages and URLs, including nested, quoted, and Bearer values.
 // eslint-disable-next-line security/detect-non-literal-regexp -- constructed from SENSITIVE_KEY_PATTERN.source so the key vocabulary stays single-sourced.
 const SENSITIVE_ASSIGNMENT_PATTERN = new RegExp(
-  `(["']?)([\\w-]*(?:${SENSITIVE_KEY_PATTERN.source})[\\w-]*)\\1(\\s*[=:]\\s*)(?:"[^"]*"|'[^']*'|[^\\s&,;]+)`,
+  `(["']?)([\\w-]*(?:${SENSITIVE_KEY_PATTERN.source})[\\w-]*)\\1(\\s*[=:]\\s*)(?:"[^"]*"|'[^']*'|bearer\\s+[^\\s"',;&]+|[^\\s&,;]+)`,
   'giu',
 )
-// Standalone 32-byte base64url token value, e.g. an opaque session token outside a named field.
-const TOKEN_VALUE_PATTERN = /(?<![\w-])[\w-]{43}(?![\w-])/gu
+const BEARER_TOKEN_PATTERN = /\b(Bearer\s+)(?:"[^"]*"|'[^']*'|[^\s"',;&]+)/giu
+const SESSION_COOKIE_PATTERN = /\b((?:__Host-|__Secure-)?session=)(?:"[^"]*"|'[^']*'|[^\s"',;&]+)/giu
 
 /**
- * Redact email addresses, email/token assignments, and standalone token values embedded in a log string.
+ * Redact email addresses, sensitive key-value assignments, bearer tokens, and session cookies embedded in a log string.
  *
  * @param value Log string value.
  * @returns The redacted string.
@@ -23,12 +23,13 @@ const TOKEN_VALUE_PATTERN = /(?<![\w-])[\w-]{43}(?![\w-])/gu
 function redactString(value: string): string {
   return value
     .replaceAll(SENSITIVE_ASSIGNMENT_PATTERN, `$1$2$1$3${LOG_REDACTED}`)
+    .replaceAll(BEARER_TOKEN_PATTERN, `$1${LOG_REDACTED}`)
+    .replaceAll(SESSION_COOKIE_PATTERN, `$1${LOG_REDACTED}`)
     .replaceAll(EMAIL_PATTERN, LOG_REDACTED)
-    .replaceAll(TOKEN_VALUE_PATTERN, LOG_REDACTED)
 }
 
 /**
- * Whether a structured log key names an email or token field, ignoring case and separators.
+ * Whether a structured log key names a sensitive field, ignoring case and separators.
  *
  * @param key Log field name.
  * @returns True for sensitive field names.
@@ -38,7 +39,7 @@ function isSensitiveKey(key: string): boolean {
 }
 
 /**
- * Redact nested email and verification-token fields from a parsed log value.
+ * Redact nested sensitive fields from a parsed log value.
  *
  * @param value Parsed JSON log value.
  * @returns A redacted clone safe for serialization.
@@ -55,7 +56,7 @@ function redactLogValue(value: unknown): unknown {
 }
 
 /**
- * Redact email and verification-token fields from a stringified Pino JSON log line, preserving its line ending.
+ * Redact sensitive fields, credentials, and email addresses from a stringified Pino JSON log line, preserving its line ending.
  *
  * @param line Stringified Pino log line.
  * @returns The redacted JSON line, or the redacted line when it is not valid JSON.
@@ -73,12 +74,12 @@ export function redactLogLine(line: string): string {
 }
 
 const LOG_OPTIONS = {
-  redact: ['req.headers.cookie'],
+  redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
   hooks: { streamWrite: redactLogLine },
 }
 
 /**
- * Create a Pino logger that redacts email and token data from all emitted lines, including child bindings.
+ * Create a Pino logger that redacts sensitive headers and fields from all emitted lines, including child bindings.
  *
  * @param level Pino log level.
  * @param stream Optional destination stream.

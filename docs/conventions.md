@@ -70,7 +70,7 @@ projects/backend/src/
 ├── env.ts             Required and integer environment validation
 ├── errors.ts          Typed error classes mapped by the global handler
 ├── http.ts            Shared HTTP helpers and typed Fastify app instance
-├── log-redaction.ts   Pino logger setup and recursive email/token redaction
+├── log-redaction.ts   Pino logger setup and sensitive header/field redaction
 ├── startup.ts         Typed startup configuration parsing and validation
 ├── shutdown.ts        Bounded signal shutdown
 ├── rate-limit.ts      Request rate limiting and keying

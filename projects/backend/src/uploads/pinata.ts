@@ -8,6 +8,8 @@ const PINATA_TIMEOUT_MS = 30_000
 
 const MAX_FILENAME_LENGTH = 100
 const MAX_UPSTREAM_ERROR_LENGTH = 200
+// Cap bytes read from upstream error streams so large error responses are not buffered into memory.
+const MAX_UPSTREAM_ERROR_BYTES = 4_096
 
 function pinataEndpoint(apiUrl: string, path: string): string {
   return `${apiUrl}${path}`
@@ -67,6 +69,42 @@ async function drainResponse(response: Response): Promise<void> {
   if (response.body) await response.body.cancel().catch(() => undefined)
 }
 
+function formatErrorSnippet(raw: string): string {
+  return raw.replaceAll(/\s+/gu, ' ').trim().slice(0, MAX_UPSTREAM_ERROR_LENGTH)
+}
+
+/**
+ * Read at most `MAX_UPSTREAM_ERROR_BYTES` from a response stream and cancel the remainder.
+ *
+ * @param body Upstream response body stream.
+ * @returns The decoded prefix, or an empty string on stream failure.
+ */
+async function readBoundedBody(body: ReadableStream<Uint8Array>): Promise<string> {
+  const decoder = new TextDecoder()
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  let text = ''
+  let readBytes = 0
+  try {
+    reader = body.getReader()
+    while (readBytes < MAX_UPSTREAM_ERROR_BYTES) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const remaining = MAX_UPSTREAM_ERROR_BYTES - readBytes
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
+      readBytes += slice.byteLength
+      text += decoder.decode(slice, { stream: true })
+    }
+    return `${text}${decoder.decode()}`
+  } catch {
+    return ''
+  } finally {
+    if (reader !== undefined) {
+      await reader.cancel().catch(() => undefined)
+      reader.releaseLock()
+    }
+  }
+}
+
 /**
  * Read a bounded, single-line snippet of an upstream error response.
  *
@@ -74,13 +112,15 @@ async function drainResponse(response: Response): Promise<void> {
  * @returns At most `MAX_UPSTREAM_ERROR_LENGTH` characters, or an empty string when unreadable.
  */
 async function upstreamErrorSnippet(response: Response): Promise<string> {
+  if (response.body && typeof response.body.getReader === 'function') {
+    return formatErrorSnippet(await readBoundedBody(response.body))
+  }
   if (typeof response.text !== 'function') {
     await drainResponse(response)
     return ''
   }
   try {
-    const text = await response.text()
-    return text.replaceAll(/\s+/gu, ' ').trim().slice(0, MAX_UPSTREAM_ERROR_LENGTH)
+    return formatErrorSnippet(await response.text())
   } catch {
     await drainResponse(response)
     return ''
