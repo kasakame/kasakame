@@ -116,7 +116,9 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
     return (
       <div>
         {header}
-        <p className="text-badge-failed">{error}</p>
+        <p role="alert" className="text-badge-failed">
+          {error}
+        </p>
       </div>
     )
   }
@@ -145,7 +147,7 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
     <div>
       {header}
       {failedCount > 0 && (
-        <p className="mb-4 text-sm text-badge-failed">
+        <p role="alert" className="mb-4 text-sm text-badge-failed">
           {failedCount === 1 ? '1 campaign could not be read.' : `${failedCount.toString()} campaigns could not be read.`}
         </p>
       )}

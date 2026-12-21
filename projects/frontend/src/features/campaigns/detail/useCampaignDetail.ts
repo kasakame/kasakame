@@ -101,7 +101,7 @@ export interface PledgeRunState {
   leavesError: boolean
   busy: boolean
   busyAction: string | null
-  message: string | null
+  message: { text: string; tone: 'alert' | 'status' } | null
   confirmation: WriteConfirmation | null
 }
 
@@ -143,7 +143,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
+  const [messageState, setMessageState] = useState<{ text: string; tone: 'alert' | 'status' } | null>(null)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
 
   useEffect(() => {
@@ -228,10 +228,10 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     } catch (refreshError) {
       if (request !== latestRequests.current.core || lastAppId.current !== appId) return
       logReadError('detail-spend-refresh', refreshError, appId)
-      setMessage(
+      setMessageState(
         refreshError instanceof SdkError && refreshError.type === 'lookup'
-          ? 'This campaign could not be found. It may have been deleted.'
-          : 'Could not refresh data. It will update on your next action.',
+          ? { text: 'This campaign could not be found. It may have been deleted.', tone: 'alert' }
+          : { text: 'Could not refresh data. It will update on your next action.', tone: 'alert' },
       )
     }
   }, [readCore, readLeaves, applyLeaves])
@@ -256,7 +256,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setLeafState({ address: null, items: [], error: false })
     setLoading(true)
     setError(null)
-    setMessage(null)
+    setMessageState(null)
     setConfirmation(null)
     setBusyAction(null)
   }, [appId])
@@ -285,7 +285,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   ): Promise<boolean> => {
     const request = ++latestRequests.current.action
     setBusyAction(key)
-    setMessage(null)
+    setMessageState(null)
     setConfirmation(null)
     try {
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
@@ -293,21 +293,20 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       const result = await action()
       // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
       if (lastAppId.current !== appId || latestRequests.current.action !== request) return false
-      setMessage(success)
+      setMessageState({ text: success, tone: 'status' })
       setConfirmation(result)
       await refresh()
       return true
     } catch (actionError) {
       logError('transaction', actionError)
       if (lastAppId.current !== appId || latestRequests.current.action !== request) return false
-      const kind = classifyError(actionError).type
-      if (kind === 'session') {
+      if (classifyError(actionError).type === 'session') {
         const recovery = sessionRecovery(Boolean(activeWallet))
         /* v8 ignore next - action buttons render only with a connected wallet, so this is always true in the UI */
         if (recovery.disconnect) void disconnectQuietly(activeWallet)
-        setMessage(recovery.message)
+        setMessageState({ text: recovery.message, tone: 'alert' })
       } else {
-        setMessage(errorMessage(actionError, 'transaction'))
+        setMessageState({ text: errorMessage(actionError, 'transaction'), tone: 'alert' })
       }
       return false
     } finally {
@@ -349,7 +348,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     error,
     busy: busyAction !== null,
     busyAction,
-    message,
+    message: messageState,
     confirmation,
     windowInfo: windowState.info,
     windowError: windowState.error,

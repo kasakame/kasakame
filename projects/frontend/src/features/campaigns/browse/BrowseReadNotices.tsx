@@ -13,7 +13,7 @@ const BrowseReadNotices = ({ error, onRetry, deletedReadFailed, totalsReadFailed
   ]
   if (messages.length === 0) return null
   return (
-    <div className="mb-4 flex flex-col gap-1 text-sm text-badge-failed">
+    <div role="alert" className="mb-4 flex flex-col gap-1 text-sm text-badge-failed">
       {messages.map((message) => (
         <p key={message} className="m-0">
           {message}

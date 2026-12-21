@@ -25,7 +25,7 @@ describe('DeletedCampaign', () => {
           leavesError: false,
           busy: false,
           busyAction: null,
-          message: 'Refund pending',
+          message: { text: 'Refund pending', tone: 'status' },
           confirmation: { txIds: ['REFUNDTX'], confirmedRound: 99n },
         }}
         onBack={onBack}

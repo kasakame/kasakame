@@ -1,18 +1,18 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-teal: #38b2ac;
-  --color-teal-dark: #2c7a75;
+  --color-teal: #2c7a75;
+  --color-teal-dark: #225e5a;
   --color-ink: #1a202c;
   --color-muted: #4a5568;
   --color-mist: #f7fafc;
   --color-card: #ffffff;
   --color-line: #e2e8f0;
-  --color-badge-open: #38b2ac;
-  --color-badge-successful: #2f855a;
+  --color-badge-open: #2c7a75;
+  --color-badge-successful: #276749;
   --color-badge-failed: #c53030;
   --color-danger: #c53030;
-  --color-warning: #d69e2e;
+  --color-warning: #975a16;
 
   /* Repeated one-off values, named so markup reuses them instead of re-declaring arbitrary values. */
   --text-page-title: 1.75rem;
@@ -27,4 +27,14 @@
     background-color: var(--color-mist);
     color: var(--color-ink);
   }
+}
+
+/* Keep keyboard focus visible even where utilities set a mouse-focus outline style. */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-teal-dark);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(26 32 44 / 0.5);
 }

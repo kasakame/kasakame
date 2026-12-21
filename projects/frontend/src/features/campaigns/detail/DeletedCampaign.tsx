@@ -49,7 +49,11 @@ const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack
       {windowError && <WindowReadError />}
       {run.leavesError && <LeavesError onRetry={onRetry} />}
       <PledgeSpendList leaves={run.leaves} kind="refund" busy={run.busy} busyAction={run.busyAction} onSpend={onSpend} />
-      {run.message && <p className="mt-3 mb-0 text-sm text-muted">{run.message}</p>}
+      {run.message && (
+        <p role={run.message.tone} className="mt-3 mb-0 text-sm text-muted">
+          {run.message.text}
+        </p>
+      )}
       <ConfirmationLine confirmation={run.confirmation} />
     </div>
   </div>

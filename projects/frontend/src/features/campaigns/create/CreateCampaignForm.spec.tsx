@@ -178,6 +178,14 @@ describe('CreateCampaignForm', () => {
     expect(signDataMock).toHaveBeenCalledTimes(1)
   })
 
+  it('uses a labelled form and keyboard-accessible cover picker', () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    expect(screen.getByRole('form', { name: 'Create a campaign' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/Choose cover/u)).toHaveClass('peer', 'sr-only')
+    expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
+  })
+
   it('requires a cover image and a description', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
@@ -367,7 +375,7 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
 
     expect(deleteCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
-    expect(await screen.findByText(/Campaign deleted\. The locked ALGO returns/u)).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(/Campaign deleted\. The locked ALGO returns/u)
     expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
 
     view.unmount()
@@ -447,7 +455,7 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user, 'My first novel', '0.05')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Goal must be at least 0.1 ALGO/u)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Goal must be at least 0.1 ALGO/u)
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 

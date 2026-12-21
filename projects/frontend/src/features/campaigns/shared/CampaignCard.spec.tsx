@@ -20,24 +20,28 @@ const campaign: CampaignViewModel = {
 describe('CampaignCard', () => {
   it('renders campaign id, title, status, raised, goal, and pledge', () => {
     render(<CampaignCard campaign={campaign} nowSeconds={9_999_999_999n} onSelect={() => {}} />)
+    expect(screen.getByRole('article', { name: 'My first novel' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'My first novel' })).toBeInTheDocument()
     expect(screen.getByText('#42')).toBeInTheDocument()
-    expect(screen.getByText('My first novel')).toBeInTheDocument()
     expect(screen.getByText('open')).toBeInTheDocument()
     expect(screen.getByText('5 ALGO')).toBeInTheDocument()
     expect(screen.getByText('10 ALGO')).toBeInTheDocument()
     expect(screen.getByText(/Your pledge: 1 ALGO/u)).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '50')
   })
 
-  it('marks deleted campaigns', () => {
-    render(<CampaignCard campaign={{ ...campaign, deleted: true }} nowSeconds={9_999_999_999n} onSelect={() => {}} />)
+  it('marks deleted campaigns and nests deleted-section titles under the section heading', () => {
+    const { rerender } = render(<CampaignCard campaign={{ ...campaign, deleted: true }} nowSeconds={9_999_999_999n} onSelect={() => {}} />)
     expect(screen.getByText('deleted')).toBeInTheDocument()
+    rerender(<CampaignCard campaign={{ ...campaign, deleted: true }} nowSeconds={9_999_999_999n} onSelect={() => {}} as="h3" />)
+    expect(screen.getByRole('heading', { level: 3, name: 'My first novel' })).toBeInTheDocument()
   })
 
   it('calls onSelect with the campaign id when clicked', async () => {
     const onSelect = vi.fn<(id: bigint) => void>()
     const user = userEvent.setup()
     render(<CampaignCard campaign={campaign} nowSeconds={9_999_999_999n} onSelect={onSelect} />)
-    await user.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button', { name: 'My first novel' }))
     expect(onSelect).toHaveBeenCalledWith(42n)
   })
 
@@ -60,6 +64,7 @@ describe('CampaignCard', () => {
     )
     const fill = screen.getByTestId('progress-fill')
     expect(fill.style.width).toBe('100%')
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '100')
   })
 
   it('renders zero progress when the goal is zero', () => {
@@ -68,5 +73,6 @@ describe('CampaignCard', () => {
     )
     const fill = screen.getByTestId('progress-fill')
     expect(fill.style.width).toBe('0%')
+    expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '0')
   })
 })
