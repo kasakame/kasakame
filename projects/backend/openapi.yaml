@@ -547,6 +547,7 @@ paths:
                   type: string
                 description:
                   maxLength: 2000
+                  format: multiline-text
                   type: string
                 image:
                   maxLength: 512
@@ -554,7 +555,75 @@ paths:
                   type: string
                 category:
                   maxLength: 64
+                  format: single-line-text
                   type: string
+                tiers:
+                  maxItems: 10
+                  type: array
+                  items:
+                    additionalProperties: false
+                    type: object
+                    required:
+                      - amount
+                      - label
+                    properties:
+                      amount:
+                        minimum: 0.1
+                        maximum: 10000000000
+                        type: number
+                      label:
+                        minLength: 1
+                        maxLength: 64
+                        pattern: \S
+                        format: single-line-text
+                        type: string
+                      description:
+                        maxLength: 200
+                        format: multiline-text
+                        type: string
+                faq:
+                  maxItems: 10
+                  type: array
+                  items:
+                    additionalProperties: false
+                    type: object
+                    required:
+                      - question
+                      - answer
+                    properties:
+                      question:
+                        minLength: 1
+                        maxLength: 200
+                        pattern: \S
+                        format: single-line-text
+                        type: string
+                      answer:
+                        minLength: 1
+                        maxLength: 1000
+                        pattern: \S
+                        format: multiline-text
+                        type: string
+                links:
+                  maxItems: 10
+                  type: array
+                  items:
+                    additionalProperties: false
+                    type: object
+                    required:
+                      - label
+                      - url
+                    properties:
+                      label:
+                        minLength: 1
+                        maxLength: 64
+                        pattern: \S
+                        format: single-line-text
+                        type: string
+                      url:
+                        minLength: 1
+                        maxLength: 512
+                        format: https-url
+                        type: string
       responses:
         '200':
           description: Default Response

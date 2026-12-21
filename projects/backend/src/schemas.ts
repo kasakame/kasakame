@@ -1,4 +1,4 @@
-import { MAX_TITLE_BYTES, MAX_UINT64 } from '@kasakame/constants'
+import { MAX_PLEDGE_MICRO_ALGOS, MAX_TITLE_BYTES, MAX_UINT64, MICRO_ALGOS_PER_ALGO, MIN_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
@@ -14,14 +14,28 @@ const MAX_APP_ID_LENGTH = MAX_UINT64.toString().length
 const MAX_METADATA_DESCRIPTION = 2_000
 const MAX_METADATA_IMAGE = 512
 const MAX_METADATA_CATEGORY = 64
+const MAX_METADATA_TIERS = 10
+const MAX_METADATA_TIER_LABEL = 64
+const MAX_METADATA_TIER_DESCRIPTION = 200
+const MAX_METADATA_FAQ = 10
+const MAX_METADATA_FAQ_QUESTION = 200
+const MAX_METADATA_FAQ_ANSWER = 1_000
+const MAX_METADATA_LINKS = 10
+const MAX_METADATA_LINK_LABEL = 64
+const MAX_METADATA_LINK_URL = 512
+// Tier amounts are ALGO numbers bounded by the contract's pledge range.
+const MIN_TIER_AMOUNT_ALGO = Number(MIN_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS_PER_ALGO)
+const MAX_TIER_AMOUNT_ALGO = Number(MAX_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS_PER_ALGO)
 const IPFS_PREFIX = 'ipfs://'
+const HTTPS_PREFIX = 'https://'
+const HTTPS_PROTOCOL = 'https:'
 // eslint-disable-next-line regexp/no-super-linear-backtracking -- the schema caps email at 320 chars, so backtracking is not exploitable.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/u
-// Bio allows LF and CR for multiline text; reject the remaining C0/C1 control characters.
+// Multiline text allows LF and CR; reject the remaining C0/C1 control characters.
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this validation rejects.
-const BIO_CONTROL_CHARS = /[\u0000-\u0009\v\f\u000E-\u001F\u007F-\u009F]/u
+const MULTILINE_CONTROL_CHARS = /[\u0000-\u0009\v\f\u000E-\u001F\u007F-\u009F]/u
 
 interface FormatRegistrar {
   addFormat: (name: string, validate: (value: string) => boolean) => unknown
@@ -42,6 +56,16 @@ function isEmail(value: string): boolean {
   return value.length <= MAX_PROFILE_EMAIL && !CONTROL_CHARS.test(value) && EMAIL_PATTERN.test(value)
 }
 
+function isHttpsUrl(value: string): boolean {
+  const trimmed = value.trim()
+  if (CONTROL_CHARS.test(value) || !trimmed.startsWith(HTTPS_PREFIX)) return false
+  try {
+    return new URL(trimmed).protocol === HTTPS_PROTOCOL
+  } catch {
+    return false
+  }
+}
+
 /**
  * Register custom string formats used by the backend request schemas.
  *
@@ -49,12 +73,13 @@ function isEmail(value: string): boolean {
  */
 function addSchemaFormats(ajv: FormatRegistrar): void {
   ajv.addFormat('algorand-address', (value) => algosdk.isValidAddress(value))
-  ajv.addFormat('campaign-title', (value) => Buffer.byteLength(value, 'utf8') <= MAX_TITLE_BYTES)
+  ajv.addFormat('campaign-title', (value) => Buffer.byteLength(value, 'utf8') <= MAX_TITLE_BYTES && !CONTROL_CHARS.test(value))
+  ajv.addFormat('https-url', (value) => isHttpsUrl(value))
   ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))
   ajv.addFormat('cid-or-empty', (value) => value === '' || isCid(value))
   ajv.addFormat('email-or-empty', (value) => value === '' || isEmail(value))
   ajv.addFormat('single-line-text', (value) => !CONTROL_CHARS.test(value))
-  ajv.addFormat('multiline-text', (value) => !BIO_CONTROL_CHARS.test(value))
+  ajv.addFormat('multiline-text', (value) => !MULTILINE_CONTROL_CHARS.test(value))
 }
 
 const AlgorandAddressSchema = Type.String({ format: 'algorand-address' })
@@ -141,12 +166,40 @@ const ReportBodySchema = Type.Object(
 )
 const ReportResponseSchema = Type.Object({ ok: Type.Literal(true) }, { additionalProperties: false })
 
+const MetadataTierSchema = Type.Object(
+  {
+    amount: Type.Number({ minimum: MIN_TIER_AMOUNT_ALGO, maximum: MAX_TIER_AMOUNT_ALGO }),
+    label: Type.String({ minLength: 1, maxLength: MAX_METADATA_TIER_LABEL, pattern: '\\S', format: 'single-line-text' }),
+    description: Type.Optional(Type.String({ maxLength: MAX_METADATA_TIER_DESCRIPTION, format: 'multiline-text' })),
+  },
+  { additionalProperties: false },
+)
+
+const MetadataFaqSchema = Type.Object(
+  {
+    question: Type.String({ minLength: 1, maxLength: MAX_METADATA_FAQ_QUESTION, pattern: '\\S', format: 'single-line-text' }),
+    answer: Type.String({ minLength: 1, maxLength: MAX_METADATA_FAQ_ANSWER, pattern: '\\S', format: 'multiline-text' }),
+  },
+  { additionalProperties: false },
+)
+
+const MetadataLinkSchema = Type.Object(
+  {
+    label: Type.String({ minLength: 1, maxLength: MAX_METADATA_LINK_LABEL, pattern: '\\S', format: 'single-line-text' }),
+    url: Type.String({ minLength: 1, maxLength: MAX_METADATA_LINK_URL, format: 'https-url' }),
+  },
+  { additionalProperties: false },
+)
+
 const MetadataBodySchema = Type.Object(
   {
     name: Type.String({ minLength: 1, maxLength: MAX_TITLE_BYTES, format: 'campaign-title' }),
-    description: Type.Optional(Type.String({ maxLength: MAX_METADATA_DESCRIPTION })),
+    description: Type.Optional(Type.String({ maxLength: MAX_METADATA_DESCRIPTION, format: 'multiline-text' })),
     image: Type.Optional(Type.String({ maxLength: MAX_METADATA_IMAGE, format: 'ipfs-image-or-empty' })),
-    category: Type.Optional(Type.String({ maxLength: MAX_METADATA_CATEGORY })),
+    category: Type.Optional(Type.String({ maxLength: MAX_METADATA_CATEGORY, format: 'single-line-text' })),
+    tiers: Type.Optional(Type.Array(MetadataTierSchema, { maxItems: MAX_METADATA_TIERS })),
+    faq: Type.Optional(Type.Array(MetadataFaqSchema, { maxItems: MAX_METADATA_FAQ })),
+    links: Type.Optional(Type.Array(MetadataLinkSchema, { maxItems: MAX_METADATA_LINKS })),
   },
   { additionalProperties: false },
 )
