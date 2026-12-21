@@ -178,6 +178,15 @@ describe('createSdkChain', () => {
     )
     await expect(noAbort.hasAbortCall(42n)).resolves.toBe(false)
     await expect(chain.getDeleteTimestamp(42n)).resolves.toBe(125n)
+    const repeatedBuilder: SearchTransactionsLike = {
+      applicationID: () => repeatedBuilder,
+      txType: () => repeatedBuilder,
+      limit: () => repeatedBuilder,
+      nextToken: () => repeatedBuilder,
+      do: () => Promise.resolve({ transactions: [], nextToken: 'same' }),
+    }
+    const stuck = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ searchForTransactions: () => repeatedBuilder }))
+    await expect(stuck.hasAbortCall(42n)).rejects.toThrow(/pagination did not advance/u)
     const live = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ lookupApplications: () => applicationResponse({}) }))
     await expect(live.getDeleteTimestamp(42n)).resolves.toBeNull()
   })
@@ -210,8 +219,9 @@ describe('createSdkChain', () => {
       }),
     )
     await expect(chain.isDeploymentCampaign(42n)).resolves.toBe(true)
-    for (const appId of [43n, 44n, 45n, 46n, 47n]) {
-      await expect(chain.isDeploymentCampaign(appId)).resolves.toBe(false)
+    await expect(chain.isDeploymentCampaign(43n)).resolves.toBe(false)
+    for (const appId of [44n, 45n, 46n, 47n]) {
+      await expect(chain.isDeploymentCampaign(appId)).resolves.toBeUndefined()
     }
     const noRegistryHash = createSdkChain(
       chainConfig({ server: 'http://localhost' }),

@@ -70,7 +70,6 @@ function latestDeleteTimestamp(lifecycle: readonly LifecycleEvent[]): bigint | n
 async function abortConfirmed(ctx: CampaignContext): Promise<boolean> {
   const { header, previousOutcome, abortHint } = ctx
   if (abortHint || previousOutcome === 'aborted') return true
-  if (!header.deleted && header.status === 'failed' && header.deadlineSeconds > ctx.nowSeconds) return true
   if (header.status !== 'failed' || previousOutcome === 'failed') return false
   return ctx.deps.chain.hasAbortCall(ctx.appId)
 }
@@ -144,20 +143,21 @@ async function deletedWithoutHistory(
     outcome = 'claimed'
   } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
     outcome = 'aborted'
-  } else if (header.status === 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
+  } else if (header.status === 'failed' && outcome !== 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
     outcome = 'aborted'
   } else if (outcome === null && raised > 0n) {
     outcome = 'failed'
   }
+  const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
   return {
     row: {
       appId: ctx.appId.toString(),
       creator: existing.creator,
       title: existing.title,
       metadataUri: existing.metadataUri,
-      description: existing.description,
-      category: existing.category,
-      image: existing.image,
+      description: metadata.description,
+      category: metadata.category,
+      image: metadata.image,
       goal: existing.goal,
       hardCap: existing.hardCap,
       startsAt: existing.startsAt,
@@ -166,9 +166,9 @@ async function deletedWithoutHistory(
       outcome,
       raised,
       backerCount: countLiveBackers(pledges, spends),
-      metadataFetchedAt: existing.metadataFetchedAt,
+      metadataFetchedAt: metadata.metadataFetchedAt,
     },
-    cids: campaignCids(existing.metadataUri, existing.image),
+    cids: campaignCids(existing.metadataUri, metadata.image),
   }
 }
 

@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
 
+// Local copies: @kasakame/sdk does not export its selector table or uint64 decoder.
 const SELECTOR_BYTES = 4
 const UINT64_BYTES = 8
 const BYTE_SHIFT = BigInt(UINT64_BYTES)

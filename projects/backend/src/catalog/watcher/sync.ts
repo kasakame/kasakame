@@ -152,6 +152,26 @@ async function collectLifecycleEvents(
   return { lifecycle, timestamp }
 }
 
+async function resolveCreatedIds(
+  deps: CatalogWatcherDeps,
+  lifecycle: readonly LifecycleEvent[],
+  existing: Map<string, ExistingCatalogRow>,
+): Promise<Set<string>> {
+  const createdIds = new Set<string>()
+  for (const event of lifecycle) {
+    if (event.type !== 'created') continue
+    const id = event.appId.toString()
+    if (existing.has(id)) {
+      createdIds.add(id)
+      continue
+    }
+    const isDeployment = await deps.chain.isDeploymentCampaign(event.appId)
+    if (isDeployment === undefined) throw new Error(`catalog campaign ${id} header unavailable`)
+    if (isDeployment) createdIds.add(id)
+  }
+  return createdIds
+}
+
 async function buildStepUpdates(
   deps: CatalogWatcherDeps,
   lifecycle: readonly LifecycleEvent[],
@@ -160,12 +180,7 @@ async function buildStepUpdates(
   const dueRows = await loadCampaignsNeedingRefresh(deps.pool, chainTimestamp)
   const lifecycleIds = new Set(lifecycle.map((event) => event.appId.toString()))
   const existing = await loadCatalogRows(deps.pool, [...new Set([...dueRows.map((row) => row.appId), ...lifecycleIds])])
-  const createdIds = new Set<string>()
-  for (const event of lifecycle) {
-    if (event.type !== 'created') continue
-    const id = event.appId.toString()
-    if (existing.has(id) || (await deps.chain.isDeploymentCampaign(event.appId))) createdIds.add(id)
-  }
+  const createdIds = await resolveCreatedIds(deps, lifecycle, existing)
   // Ignore calls on apps outside this catalog's registered or known campaign set.
   const relevant = lifecycle.filter((event) => {
     const id = event.appId.toString()

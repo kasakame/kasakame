@@ -132,6 +132,17 @@ describe('fetchCampaignMetadata', () => {
     fetchMock.mockResolvedValueOnce(new Response('{', { status: 200 }))
     await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'invalid' })
 
+    const cancelFailing = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1))
+      },
+      cancel() {
+        return Promise.reject(new Error('cancel failed'))
+      },
+    })
+    fetchMock.mockResolvedValueOnce(new Response(cancelFailing, { status: 404 }))
+    await expect(fetchCampaignMetadata(`ipfs://${CID_V0}`, GATEWAY)).resolves.toStrictEqual({ status: 'unavailable' })
+
     const failing = new ReadableStream<Uint8Array>({
       pull(controller) {
         controller.error(new Error('connection reset'))

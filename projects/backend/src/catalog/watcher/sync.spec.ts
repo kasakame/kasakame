@@ -34,6 +34,7 @@ interface FakeChainState {
   abortHistory: Set<bigint>
   deleteTimestamps: Map<bigint, bigint>
   notDeploymentCampaign: Set<bigint>
+  unindexedDeployment: Set<bigint>
   headerFetches: bigint[]
 }
 
@@ -49,6 +50,7 @@ function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
     abortHistory: new Set(),
     deleteTimestamps: new Map(),
     notDeploymentCampaign: new Set(),
+    unindexedDeployment: new Set(),
     headerFetches: [],
     ...overrides,
   }
@@ -78,7 +80,8 @@ function createChain(state: FakeChainState): CatalogChain {
     getBlockTimestamp: (round) => Promise.resolve((state.blocks.get(round) ?? { timestamp: state.timestamp }).timestamp),
     hasAbortCall: (appId) => Promise.resolve(state.abortHistory.has(appId)),
     getDeleteTimestamp: (appId) => Promise.resolve(state.deleteTimestamps.get(appId) ?? null),
-    isDeploymentCampaign: (appId) => Promise.resolve(!state.notDeploymentCampaign.has(appId)),
+    isDeploymentCampaign: (appId) =>
+      Promise.resolve(state.unindexedDeployment.has(appId) ? undefined : !state.notDeploymentCampaign.has(appId)),
   }
 }
 
@@ -496,6 +499,7 @@ describe('catalog watcher sync', () => {
     state.deleteTimestamps.set(81n, 1_500n)
     state.deleteTimestamps.set(82n, 2_500n)
     state.abortHistory.add(84n)
+    state.abortHistory.add(85n)
     state.abortHistory.add(86n)
     const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
 
@@ -532,6 +536,7 @@ describe('catalog watcher sync', () => {
 
     // No new blocks: head state changes are reconciled on the next step.
     state.headers.set(100n, campaignHeader({ id: 100n, status: 'failed', deadlineSeconds: 3_000n }))
+    state.abortHistory.add(100n)
     state.timestamp = 1_600n
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('100')).toMatchObject({ status: 'ended', outcome: 'aborted' })
@@ -602,6 +607,7 @@ describe('catalog watcher sync', () => {
         }),
       )
     }
+    state.abortHistory.add(119n)
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('119')).toMatchObject({ status: 'ended', outcome: 'aborted' })
     state.pledges.set(121n, [{ backer: 'A' }])
@@ -700,6 +706,18 @@ describe('catalog watcher sync', () => {
     ])
   })
 
+  it('tracks a created event for a campaign already present in the catalog', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [153n] })
+    state.headers.set(153n, campaignHeader({ id: 153n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-153', 153n)] })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('153')).toStrictEqual(['created'])
+  })
+
   it('updates backer_count to zero when every pledge on a deleted campaign was refunded', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [124n] })
     state.headers.set(124n, campaignHeader({ id: 124n, raisedMicroAlgos: 500n }))
@@ -723,6 +741,62 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('124')).toMatchObject({ status: 'deleted', outcome: 'failed', raised: '500', backer_count: 0 })
   })
 
+  it('retries metadata for deleted campaigns and indexes their image CID', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [150n, 151n] })
+    state.headers.set(150n, campaignHeader({ id: 150n }))
+    state.headers.set(151n, campaignHeader({ id: 151n }))
+    const metadata = vi
+      .fn<(uri: string) => Promise<MetadataFetchResult>>()
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('150')).toMatchObject({ metadata_fetched_at: null })
+    expect(await catalogRow('151')).toMatchObject({ metadata_fetched_at: null })
+
+    state.round = 11n
+    state.headers.set(150n, campaignHeader({ id: 150n, status: 'failed', deleted: true }))
+    state.headers.set(
+      151n,
+      campaignHeader({ id: 151n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n, status: 'failed', deleted: true }),
+    )
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [
+        appCallTx('delete-150', SELECTORS.delete, 150n, [], 'delete'),
+        appCallTx('delete-151', SELECTORS.delete, 151n, [], 'delete'),
+      ],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('150')).toMatchObject({ status: 'deleted', outcome: null, metadata_fetched_at: null })
+    expect(await catalogRow('151')).toMatchObject({ status: 'deleted', outcome: null, metadata_fetched_at: null })
+
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    for (const appId of ['150', '151']) {
+      expect((await catalogRow(appId))?.metadata_fetched_at).toBeInstanceOf(Date)
+      expect(await cidRows(appId)).toStrictEqual([
+        { cid: CID_V1, kind: 'image' },
+        { cid: CID_V0, kind: 'metadata' },
+      ])
+    }
+  })
+
+  it('does not treat a head failed state as an abort when the scanned timestamp predates the deadline', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [152n] })
+    state.headers.set(152n, campaignHeader({ id: 152n, deadlineSeconds: 1_500n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+
+    state.headers.set(152n, campaignHeader({ id: 152n, status: 'failed', deadlineSeconds: 1_500n, raisedMicroAlgos: 500n }))
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('152')).toMatchObject({ status: 'ended', outcome: 'failed' })
+    expect(await eventTypes('152')).toStrictEqual(['failed'])
+  })
+
   it('fails a step without advancing the checkpoint when a lifecycle campaign header is unavailable', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [130n] })
     state.headers.set(130n, campaignHeader({ id: 130n }))
@@ -735,6 +809,20 @@ describe('catalog watcher sync', () => {
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/header unavailable/u)
     expect(await checkpoint()).toBe('10')
     expect(await eventTypes('130')).toStrictEqual([])
+  })
+
+  it('fails a step when a created campaign is not indexed yet and retries on the next poll', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.unindexedDeployment.add(133n)
+    state.headers.set(133n, campaignHeader({ id: 133n }))
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-133', 133n)] })
+    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/header unavailable/u)
+    expect(await checkpoint()).toBe('10')
+    expect(await catalogRow('133')).toBeUndefined()
   })
 
   it('resumes from a persisted checkpoint with a fresh watcher instance', async () => {

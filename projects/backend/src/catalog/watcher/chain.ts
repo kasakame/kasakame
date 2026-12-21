@@ -65,7 +65,7 @@ interface CatalogChain {
   getBlockTimestamp: (round: bigint) => Promise<bigint>
   hasAbortCall: (appId: bigint) => Promise<boolean>
   getDeleteTimestamp: (appId: bigint) => Promise<bigint | null>
-  isDeploymentCampaign: (appId: bigint) => Promise<boolean>
+  isDeploymentCampaign: (appId: bigint) => Promise<boolean | undefined>
 }
 
 /** Endpoint settings for the watcher's indexer and SDK configuration. */
@@ -91,6 +91,7 @@ function globalBytes(state: readonly IndexerTealKeyValue[] | undefined, keyName:
   return undefined
 }
 
+// Local copy: @kasakame/sdk does not export its program-hash helper.
 function campaignProgramHash(approval: Uint8Array, clear: Uint8Array): Uint8Array {
   const lengthPrefix = Buffer.alloc(UINT64_BYTES)
   lengthPrefix.writeBigUInt64BE(BigInt(approval.length))
@@ -136,12 +137,15 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
     },
     async hasAbortCall(appId) {
       let nextToken: string | undefined
+      const seenTokens = new Set<string>()
       for (;;) {
         let query = indexer.searchForTransactions().applicationID(appId).txType('appl').limit(INDEXER_PAGE_LIMIT)
         if (nextToken !== undefined) query = query.nextToken(nextToken)
         const { transactions = [], nextToken: next } = await query.do()
         if (transactions.some((transaction) => isAbortCall(transaction, appId))) return true
         if (next === undefined) return false
+        if (seenTokens.has(next)) throw new Error(`indexer pagination did not advance for app ${appId.toString()}`)
+        seenTokens.add(next)
         nextToken = next
       }
     },
@@ -158,7 +162,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       if (expected === undefined) return false
       const candidate = await indexer.lookupApplications(appId).includeAll(true).do()
       const params = candidate.application?.params
-      if (params?.approvalProgram === undefined || params.clearStateProgram === undefined) return false
+      if (params?.approvalProgram === undefined || params.clearStateProgram === undefined) return
       return Buffer.from(campaignProgramHash(params.approvalProgram, params.clearStateProgram)).equals(Buffer.from(expected))
     },
   }

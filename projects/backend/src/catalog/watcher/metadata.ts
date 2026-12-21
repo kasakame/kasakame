@@ -41,6 +41,10 @@ function parseCachedMetadata(json: unknown): CachedMetadata {
   }
 }
 
+async function cancelBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined)
+}
+
 /**
  * Read and parse a JSON response body without buffering more than the metadata size cap.
  *
@@ -50,7 +54,7 @@ function parseCachedMetadata(json: unknown): CachedMetadata {
 async function readJsonCapped(response: Response): Promise<unknown> {
   const declared = Number(response.headers.get('content-length'))
   if (declared > MAX_METADATA_BYTES) {
-    await response.body?.cancel()
+    await cancelBody(response)
     return undefined
   }
   if (response.body === null) return undefined
@@ -97,7 +101,7 @@ async function fetchCampaignMetadata(uri: string, gateway: string, signal?: Abor
     return { status: 'unavailable' }
   }
   if (!response.ok) {
-    await response.body?.cancel()
+    await cancelBody(response)
     return { status: 'unavailable' }
   }
   let json: unknown
