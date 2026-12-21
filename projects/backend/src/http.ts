@@ -31,7 +31,7 @@ const HTTP_TOO_MANY_REQUESTS = 429
 const HTTP_INTERNAL_SERVER_ERROR = 500
 const HTTP_BAD_GATEWAY = 502
 const HTTP_SERVICE_UNAVAILABLE = 503
-const STATE_CHANGING_METHODS: ReadonlySet<string> = new Set(['DELETE', 'POST', 'PUT'])
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
  * Return the authenticated address, rejecting handlers that run without the auth pre-handler.
@@ -56,6 +56,6 @@ export {
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
-  STATE_CHANGING_METHODS,
+  SAFE_METHODS,
 }
 export type { BackendApp }

@@ -8,7 +8,7 @@ import { buildApp } from './app.ts'
 import { signEd25519 } from './auth/ed25519.ts'
 import { closePool, createPool } from './db.ts'
 import type { BackendApp } from './http.ts'
-import { STATE_CHANGING_METHODS } from './http.ts'
+import { SAFE_METHODS } from './http.ts'
 import { isRecord } from './record.ts'
 import type { BackendConfig } from './startup.ts'
 import { loadDatabaseConfig } from './startup.ts'
@@ -73,14 +73,17 @@ function testApp(overrides: Partial<BackendConfig> = {}): BackendApp {
   const { origin } = new URL(config.appUri)
   // eslint-disable-next-line @typescript-eslint/unbound-method -- the Proxy invokes the method with the app as receiver.
   const originalInject = app.inject
-  // Test clients act like browsers: state-changing requests carry the configured APP_URI Origin unless overridden.
+  // Test clients act like browsers: non-safe requests carry the configured APP_URI Origin unless overridden.
   app.inject = new Proxy(originalInject, {
     apply(target, _thisArg, argArray: unknown[]): Promise<LightMyRequestResponse> {
       const [options] = argArray
-      if (isRecord(options) && STATE_CHANGING_METHODS.has(String(options['method']).toUpperCase())) {
-        const headers = isRecord(options['headers']) ? options['headers'] : {}
-        if (headers['origin'] === undefined) {
-          argArray[0] = { ...options, headers: { ...headers, origin } }
+      if (isRecord(options)) {
+        const method = typeof options['method'] === 'string' ? options['method'].toUpperCase() : 'GET'
+        if (!SAFE_METHODS.has(method)) {
+          const headers = isRecord(options['headers']) ? options['headers'] : {}
+          if (headers['origin'] === undefined) {
+            argArray[0] = { ...options, headers: { ...headers, origin } }
+          }
         }
       }
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Reflect.apply is typed as any by the TypeScript lib.

@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { coverBytes, keypair, resetUploadState, sessionCookie, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from './abuse.ts'
-import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
+import { ALERT_UPLOAD_BYTES, DAILY_UPLOAD_BYTES, GLOBAL_DAILY_UPLOAD_BYTES, reserveUpload } from './quota.ts'
 
 const PNG_BYTES = await coverBytes()
 
@@ -270,7 +270,7 @@ describe('POST /uploads', () => {
     expect(response.statusCode).toBe(502)
   })
 
-  it('returns 429 when the address daily budget is spent', async () => {
+  it('returns 429 with Retry-After when the address daily budget is spent', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const auth = await sessionCookie(app, address, sk)
@@ -287,6 +287,30 @@ describe('POST /uploads', () => {
 
     expect(response.statusCode).toBe(429)
     expect(response.json()).toStrictEqual({ error: 'Daily upload limit reached. Try again tomorrow.' })
+    expect(response.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86_400)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns 429 with Retry-After when the global daily budget is spent', async () => {
+    const app = testApp()
+    const auth = await sessionCookie(app)
+    await testPool().query("INSERT INTO upload_global_quotas (day, bytes) VALUES ((now() AT TIME ZONE 'UTC')::date, $1)", [
+      GLOBAL_DAILY_UPLOAD_BYTES,
+    ])
+    const fetchMock = vi.fn<() => Promise<unknown>>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      headers: { cookie: auth, 'content-type': 'image/png' },
+      payload: PNG_BYTES,
+    })
+
+    expect(response.statusCode).toBe(429)
+    expect(response.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86_400)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -306,10 +330,12 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(429)
+    expect(response.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86_400)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('returns 429 when the processed cover no longer fits', async () => {
+  it('returns 429 with Retry-After when the processed cover no longer fits', async () => {
     const app = testApp()
     const { address, sk } = keypair()
     const auth = await sessionCookie(app, address, sk)
@@ -325,6 +351,8 @@ describe('POST /uploads', () => {
     })
 
     expect(response.statusCode).toBe(429)
+    expect(response.headers['retry-after']).toMatch(/^[1-9]\d*$/u)
+    expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(86_400)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
