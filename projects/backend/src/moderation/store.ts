@@ -1,9 +1,10 @@
+import { MAX_UINT64 } from '@kasakame/constants'
 import type { Pool } from 'pg'
 import { withTransaction } from '../db.ts'
 import { ValidationError } from '../errors.ts'
 import type { ReportInput } from '../schemas.ts'
 
-const MAX_APP_ID = '18446744073709551615'
+const MAX_APP_ID = MAX_UINT64.toString()
 const APP_ID_PATTERN = /^[1-9]\d*$/u
 export const MAX_DAILY_REPORTS_PER_WALLET = 20
 // Distinct advisory-lock salt from auth_nonces (0) so per-address locks never contend across subsystems.

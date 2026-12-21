@@ -1,3 +1,4 @@
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import ipaddr from 'ipaddr.js'
 import { RateLimitError } from './errors.ts'
@@ -13,7 +14,7 @@ const IPV6_PREFIX_HEXTETS = 4
 const HEXTET_HEX_DIGITS = 4
 const HEX_RADIX = 16
 const MS_PER_SECOND = 1_000
-const MS_PER_DAY = 86_400_000
+const MS_PER_DAY = SECONDS_PER_DAY * MS_PER_SECOND
 const UPLOAD_RATE_MESSAGE = 'Too many uploads. Wait a minute and try again.'
 const REPORT_RATE_MESSAGE = 'Too many reports. Wait a minute and try again.'
 const ROUTE_RATE_MESSAGE = 'Too many requests. Wait a minute and try again.'

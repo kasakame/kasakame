@@ -1,3 +1,4 @@
+import { MAX_TITLE_BYTES } from '@kasakame/constants'
 import assert from 'node:assert/strict'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRecord } from '../record.ts'
@@ -128,7 +129,13 @@ describe('POST /uploads/metadata', () => {
       method: 'POST',
       url: '/uploads/metadata',
       headers,
-      payload: { name: 'x'.repeat(124), image: COVER },
+      payload: { name: 'x'.repeat(MAX_TITLE_BYTES + 1), image: COVER },
+    })
+    const multibyteName = await app.inject({
+      method: 'POST',
+      url: '/uploads/metadata',
+      headers,
+      payload: { name: 'é'.repeat(Math.floor(MAX_TITLE_BYTES / 2) + 1), image: COVER },
     })
     const tooLongDescription = await app.inject({
       method: 'POST',
@@ -156,6 +163,7 @@ describe('POST /uploads/metadata', () => {
     })
 
     expect(tooLongName.statusCode).toBe(400)
+    expect(multibyteName.statusCode).toBe(400)
     expect(tooLongDescription.statusCode).toBe(400)
     expect(tooLongImage.statusCode).toBe(400)
     expect(tooLongCategory.statusCode).toBe(400)

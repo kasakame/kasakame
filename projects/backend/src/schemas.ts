@@ -1,3 +1,4 @@
+import { MAX_TITLE_BYTES, MAX_UINT64 } from '@kasakame/constants'
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
@@ -9,8 +10,7 @@ const MAX_PROFILE_BIO = 1_000
 const MAX_PROFILE_EMAIL = 320
 const MAX_BATCH_PROFILE_ADDRESSES = 50
 const MAX_REPORT_NOTE = 500
-// Matches the contract's title cap.
-const MAX_METADATA_NAME = 123
+const MAX_APP_ID_LENGTH = MAX_UINT64.toString().length
 const MAX_METADATA_DESCRIPTION = 2_000
 const MAX_METADATA_IMAGE = 512
 const MAX_METADATA_CATEGORY = 64
@@ -49,6 +49,7 @@ function isEmail(value: string): boolean {
  */
 function addSchemaFormats(ajv: FormatRegistrar): void {
   ajv.addFormat('algorand-address', (value) => algosdk.isValidAddress(value))
+  ajv.addFormat('campaign-title', (value) => Buffer.byteLength(value, 'utf8') <= MAX_TITLE_BYTES)
   ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))
   ajv.addFormat('cid-or-empty', (value) => value === '' || isCid(value))
   ajv.addFormat('email-or-empty', (value) => value === '' || isEmail(value))
@@ -132,7 +133,7 @@ const ModerationResponseSchema = Type.Object(
 )
 const ReportBodySchema = Type.Object(
   {
-    appId: Type.String({ minLength: 1, maxLength: 20 }),
+    appId: Type.String({ minLength: 1, maxLength: MAX_APP_ID_LENGTH }),
     reason: Type.Union([Type.Literal('spam'), Type.Literal('scam'), Type.Literal('abuse'), Type.Literal('other')]),
     note: Type.Optional(Type.String({ maxLength: MAX_REPORT_NOTE, format: 'multiline-text' })),
   },
@@ -142,7 +143,7 @@ const ReportResponseSchema = Type.Object({ ok: Type.Literal(true) }, { additiona
 
 const MetadataBodySchema = Type.Object(
   {
-    name: Type.String({ minLength: 1, maxLength: MAX_METADATA_NAME }),
+    name: Type.String({ minLength: 1, maxLength: MAX_TITLE_BYTES, format: 'campaign-title' }),
     description: Type.Optional(Type.String({ maxLength: MAX_METADATA_DESCRIPTION })),
     image: Type.Optional(Type.String({ maxLength: MAX_METADATA_IMAGE, format: 'ipfs-image-or-empty' })),
     category: Type.Optional(Type.String({ maxLength: MAX_METADATA_CATEGORY })),

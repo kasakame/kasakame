@@ -1,3 +1,4 @@
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
@@ -5,7 +6,6 @@ import { HTTP_UNAUTHORIZED } from '../http.ts'
 import type { BackendConfig } from '../startup.ts'
 
 const SESSION_TOKEN_BYTES = 32
-const SECONDS_PER_DAY = 86_400
 const SESSION_TTL_DAYS = 7
 const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * SECONDS_PER_DAY
 const MS_PER_SECOND = 1_000
