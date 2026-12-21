@@ -4,7 +4,6 @@ import { MAX_METADATA_CATEGORY, MAX_METADATA_DESCRIPTION } from '../schemas.ts'
 import { CID_V0, CID_V1, testApp, testPool } from '../test-fixtures.ts'
 import { blockAddress } from '../uploads/abuse.ts'
 
-const CID = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CREATOR_A = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 const CREATOR_B = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
 
@@ -33,10 +32,10 @@ async function seedCampaign(overrides: SeedCampaign = {}): Promise<void> {
     appId = '1',
     creator = CREATOR_A,
     title = 'Kyogre',
-    metadataUri = `ipfs://${CID}`,
+    metadataUri = `ipfs://${CID_V0}`,
     description = 'A story',
     category = 'Games',
-    image = `ipfs://${CID}`,
+    image = `ipfs://${CID_V0}`,
     goal = '1000000',
     hardCap = null,
     startsAt = null,
@@ -101,10 +100,10 @@ describe('campaign catalog', () => {
           app_id: '2',
           creator: CREATOR_A,
           title: 'Newest',
-          metadata_uri: `ipfs://${CID}`,
+          metadata_uri: `ipfs://${CID_V0}`,
           description: 'A story',
           category: 'Games',
-          image: `ipfs://${CID}`,
+          image: `ipfs://${CID_V0}`,
           goal: '1000000',
           hard_cap: null,
           starts_at: null,

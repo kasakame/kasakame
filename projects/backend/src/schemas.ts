@@ -2,7 +2,7 @@ import { MAX_PLEDGE_MICRO_ALGOS, MAX_TITLE_BYTES, MICRO_ALGOS_PER_ALGO, MIN_PLED
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
 import algosdk from 'algosdk'
-import { isValidCampaignAppId } from './campaign-id.ts'
+import { isValidCampaignAppId, POSITIVE_DECIMAL_PATTERN } from './campaign-id.ts'
 import { isCid } from './cid.ts'
 
 const MAX_PROFILE_DISPLAY_NAME = 64
@@ -30,7 +30,6 @@ const MAX_TIER_AMOUNT_ALGO = Number(MAX_PLEDGE_MICRO_ALGOS) / Number(MICRO_ALGOS
 const IPFS_PREFIX = 'ipfs://'
 const HTTPS_PREFIX = 'https://'
 const HTTPS_PROTOCOL = 'https:'
-const CATALOG_LIMIT_PATTERN = /^[1-9]\d*$/u
 const CATALOG_OFFSET_PATTERN = /^(?:0|[1-9]\d*)$/u
 // eslint-disable-next-line regexp/no-super-linear-backtracking -- the schema caps email at 320 chars, so backtracking is not exploitable.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
@@ -78,7 +77,7 @@ function addSchemaFormats(ajv: FormatRegistrar): void {
   ajv.addFormat('algorand-address', (value) => algosdk.isValidAddress(value))
   ajv.addFormat('campaign-app-id', (value) => isValidCampaignAppId(value))
   ajv.addFormat('campaign-title', (value) => Buffer.byteLength(value, 'utf8') <= MAX_TITLE_BYTES && !CONTROL_CHARS.test(value))
-  ajv.addFormat('catalog-limit', (value) => CATALOG_LIMIT_PATTERN.test(value) && Number(value) <= MAX_CATALOG_LIMIT)
+  ajv.addFormat('catalog-limit', (value) => POSITIVE_DECIMAL_PATTERN.test(value) && Number(value) <= MAX_CATALOG_LIMIT)
   ajv.addFormat('catalog-offset', (value) => CATALOG_OFFSET_PATTERN.test(value) && Number.isSafeInteger(Number(value)))
   ajv.addFormat('https-url', (value) => isHttpsUrl(value))
   ajv.addFormat('ipfs-image-or-empty', (value) => value === '' || isIpfsImage(value))

@@ -85,8 +85,8 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
     clauses.push(`lower(campaign_catalog.category) = lower(${addParam(options.category)})`)
   }
   if (options.search !== undefined) {
-    const pattern = `%${escapeLikePattern(options.search.toLowerCase())}%`
-    clauses.push(`${SEARCH_EXPRESSION} LIKE ${addParam(pattern)} ESCAPE '\\'`)
+    const pattern = `%${escapeLikePattern(options.search)}%`
+    clauses.push(`${SEARCH_EXPRESSION} LIKE lower(${addParam(pattern)}) ESCAPE '\\'`)
   }
   const limitPlaceholder = addParam(options.limit + 1)
   const offsetPlaceholder = addParam(options.offset)

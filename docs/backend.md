@@ -44,7 +44,7 @@ Request bodies and query strings are validated by Fastify JSON Schemas built wit
 | `GET /me` | Session | 30/min per wallet + 60/min per IP | Return authenticated address |
 | `GET /profiles?address=` | Public | 30 req/min | Public profile only (email excluded) |
 | `GET /profiles/batch?addresses=` | Public | 30 req/min | Batch public profiles for up to 50 addresses (email excluded; duplicates deduplicated) |
-| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator `addresses` and hidden campaign `campaign_ids` the frontend browse cache reads to hide live spam campaigns (`Cache-Control: public, max-age=30`) |
+| `GET /moderation/blocked-addresses` | Public | 30 req/min | Blocked creator `addresses` and hidden campaign `campaign_ids` the frontend browse cache reads to hide non-deleted spam campaigns (`Cache-Control: public, max-age=30`) |
 | `GET /campaigns` | Public | 30 req/min | Paginated public catalog browse with status, category, search, and sort controls |
 | `GET /campaigns/:appId` | Public | 30 req/min | Public catalog detail for live, ended, and deleted campaigns (`404` when unknown or moderation-hidden) |
 | `POST /moderation/reports` | Session | 5/min per wallet + 60/min per IP; 20 new reports/UTC day per wallet | Record or update a campaign abuse report for operator review (no automatic blocking or hiding) |

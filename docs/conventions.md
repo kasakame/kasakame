@@ -65,7 +65,7 @@ projects/frontend/src/
 projects/backend/src/
 ├── app.ts             Fastify composer, DI, logging config, and route registration
 ├── index.ts           Process entry
-├── campaign-id.ts     Canonical campaign app ID validation and length
+├── campaign-id.ts     Canonical campaign app ID validation
 ├── cid.ts             CIDv0/CIDv1 guard
 ├── db.ts              Postgres pool, transaction helper, database URL, and migration runner config
 ├── env.ts             Required and integer environment validation
