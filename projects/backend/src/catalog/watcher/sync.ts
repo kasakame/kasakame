@@ -81,6 +81,17 @@ function abortedEvent(
   return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
 }
 
+function refundFailureAfterSnapshot(
+  previous: CatalogRow | undefined,
+  lifecycle: readonly LifecycleEvent[],
+  snapshotTimestamp: bigint | null,
+  pledgeCount: number,
+): boolean {
+  if (snapshotTimestamp === null || previous === undefined || previous.status === 'deleted') return false
+  if (previous.deadline <= snapshotTimestamp || BigInt(pledgeCount) >= MAX_TREE_SIZE) return false
+  return lifecycle.some((event) => event.type === 'refunded')
+}
+
 function derivedEvents(
   row: CatalogRow,
   previous: CatalogRow | undefined,
@@ -92,17 +103,10 @@ function derivedEvents(
   const payload = transitionPayload(row)
   // Replayed blocks can follow a bootstrap snapshot that already folded their state.
   const forceFunded = lifecycle.some((event) => event.type === 'claimed')
-  const refundedAfterSnapshot =
-    snapshotTimestamp !== null &&
-    previous !== undefined &&
-    previous.status !== 'deleted' &&
-    previous.deadline > snapshotTimestamp &&
-    lifecycle.some((event) => event.type === 'refunded') &&
-    BigInt(pledgeCount) < MAX_TREE_SIZE
   const forceFailed =
     lifecycle.some((event) => event.type === 'pledged') ||
     (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted')) ||
-    refundedAfterSnapshot
+    refundFailureAfterSnapshot(previous, lifecycle, snapshotTimestamp, pledgeCount)
   const events = outcomeEvents(row, previousOutcome, payload, forceFunded, forceFailed)
   const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
   if (aborted !== undefined) events.push(aborted)

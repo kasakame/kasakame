@@ -3,7 +3,6 @@ import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchPledges, fe
 import algosdk, { getApplicationAddress } from 'algosdk'
 import { createHash } from 'node:crypto'
 import type { WatcherEndpointConfig } from '../../startup.ts'
-import { resolveEndpointPort } from '../../startup.ts'
 import type { IndexerTransaction } from './events.ts'
 import { isAbortCall } from './events.ts'
 
@@ -76,9 +75,8 @@ interface WatcherChainConfig {
   indexer: WatcherEndpointConfig
 }
 
-function createIndexerClient(endpoint: WatcherChainConfig['indexer']): IndexerClientLike {
-  // algosdk defaults an undefined port to 8080, so pin the URL's own port or protocol default.
-  return new algosdk.Indexer(endpoint.token ?? '', endpoint.server, resolveEndpointPort(new URL(endpoint.server), endpoint.port))
+function createIndexerClient(endpoint: WatcherEndpointConfig): IndexerClientLike {
+  return new algosdk.Indexer(endpoint.token ?? '', endpoint.server, endpoint.port)
 }
 
 function isMissingCampaignError(error: unknown): boolean {

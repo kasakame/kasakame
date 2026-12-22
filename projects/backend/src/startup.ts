@@ -28,7 +28,7 @@ type TrustProxy = false | string[]
 /** HTTP endpoint settings for the watcher's algod or indexer client. */
 interface WatcherEndpointConfig {
   server: string
-  port?: string
+  port: string
   token?: string
 }
 
@@ -317,13 +317,5 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   }
 }
 
-export {
-  DEFAULT_WATCHER_POLL_INTERVAL_MS,
-  loadConfig,
-  loadDatabaseConfig,
-  parseIpfsGateway,
-  parsePinataApiUrl,
-  parseTrustProxy,
-  resolveEndpointPort,
-}
+export { DEFAULT_WATCHER_POLL_INTERVAL_MS, loadConfig, loadDatabaseConfig, parseIpfsGateway, parsePinataApiUrl, parseTrustProxy }
 export type { BackendConfig, LogLevel, WatcherConfig, WatcherEndpointConfig }

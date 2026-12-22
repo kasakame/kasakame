@@ -36,7 +36,11 @@ const VAULT_APP_ID = 900n
 const ABORT_SELECTOR = Buffer.from('3441bbdf', 'hex')
 
 function chainConfig(indexerEndpoint: { server: string; port?: string; token?: string }) {
-  return { registryAppId: REGISTRY_APP_ID, vaultAppId: VAULT_APP_ID, indexer: indexerEndpoint }
+  return {
+    registryAppId: REGISTRY_APP_ID,
+    vaultAppId: VAULT_APP_ID,
+    indexer: { port: '80', ...indexerEndpoint },
+  }
 }
 
 function header(overrides: Partial<CampaignHeader> = {}): CampaignHeader {
@@ -100,7 +104,7 @@ describe('createSdkChain', () => {
     vi.unstubAllGlobals()
   })
 
-  it('builds the default indexer client without defaulting to port 8080', async () => {
+  it('builds the indexer client with the startup-resolved port', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockImplementation(() =>
@@ -108,12 +112,12 @@ describe('createSdkChain', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
     for (const [server, port, expected] of [
-      ['https://indexer.example', undefined, 'https://indexer.example/health'],
-      ['http://localhost', undefined, 'http://localhost/health'],
-      ['http://localhost:8980', undefined, 'http://localhost:8980/health'],
+      ['https://indexer.example', '443', 'https://indexer.example/health'],
+      ['http://localhost', '80', 'http://localhost/health'],
+      ['http://localhost:8980', '8980', 'http://localhost:8980/health'],
       ['http://localhost', '8980', 'http://localhost:8980/health'],
     ] as const) {
-      const chain = createSdkChain(chainConfig(port === undefined ? { server } : { server, port }))
+      const chain = createSdkChain(chainConfig({ server, port }))
       await expect(chain.getIndexerRound()).resolves.toBe(7n)
       const [url] = fetchMock.mock.calls.at(-1) ?? []
       expect(url).toBe(expected)

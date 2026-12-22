@@ -201,7 +201,7 @@ async function deletedWithoutHistory(
  * @param appId Campaign application id.
  * @param existing Existing catalog row, when present.
  * @param options Current chain timestamp, observed abort hint, and lifecycle events.
- * @returns The update, or null when the app is not a catalog campaign.
+ * @returns The update, null when the app is not a catalog campaign, or undefined when its header is not indexed yet.
  */
 async function buildCampaignUpdate(
   deps: CampaignDeps,
