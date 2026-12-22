@@ -20,6 +20,7 @@ type FieldType =
   | 'string'
   | 'string-array'
   | 'theme'
+  | 'upload-kind'
 
 const CATALOG_CAMPAIGN_FIELDS: Readonly<Record<string, FieldType>> = {
   app_id: 'string',
@@ -132,7 +133,7 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
   {
     method: 'post',
     path: '/uploads',
-    query: { filename: 'string' },
+    query: { filename: 'string', kind: 'upload-kind' },
     responses: { 200: { fields: { cid: 'string' } } },
   },
   {
@@ -145,6 +146,7 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
 ]
 
 const THEMES = ['light', 'dark', 'system'] as const
+const UPLOAD_KINDS = ['cover', 'avatar'] as const
 const CATALOG_STATUSES = ['live', 'ended', 'deleted'] as const
 const CATALOG_STATUS_FILTERS = ['live', 'ended', 'deleted', 'funded', 'failed'] as const
 const CATALOG_SORTS = ['newest', 'ending-soon', 'most-funded'] as const
@@ -509,6 +511,8 @@ function matchesFieldType(schema: unknown, type: FieldType): boolean {
       return schema['type'] === 'array' && matchesFieldType(schema['items'], 'string')
     case 'theme':
       return matchesEnumSchema(schema, THEMES)
+    case 'upload-kind':
+      return matchesEnumSchema(schema, UPLOAD_KINDS)
     case 'catalog-status':
       return matchesEnumSchema(schema, CATALOG_STATUSES)
     case 'catalog-status-filter':

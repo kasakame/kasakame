@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearProfileCache, clearSession } from '../../lib/backend'
+import { clearProfileCache, clearSession, MAX_IMAGE_BYTES } from '../../lib/backend'
 import type * as Log from '../../lib/log'
 import { logError } from '../../lib/log'
 import type { FetchResult } from '../../test/fetch'
@@ -82,7 +82,11 @@ describe('Profile', () => {
 
     expect(await screen.findByDisplayValue('Kyogre Fan')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Collector')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('QmAvatar')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Avatar preview' })).toHaveAttribute(
+      'src',
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmAvatar',
+    )
+    expect(screen.queryByLabelText(/Avatar CID/u)).not.toBeInTheDocument()
     expect(screen.getByDisplayValue('kyogre@example.com')).toBeInTheDocument()
   })
 
@@ -100,6 +104,8 @@ describe('Profile', () => {
       expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
     })
     expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Avatar CID/u)).not.toBeInTheDocument()
   })
 
   it('clears the form when switching to a wallet with no profile', async () => {
@@ -127,7 +133,7 @@ describe('Profile', () => {
       expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
     })
     expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
-    expect(screen.getByLabelText(/Avatar CID/u)).toHaveValue('')
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
     expect(screen.getByLabelText(/Email/u)).toHaveValue('')
   })
 
@@ -168,26 +174,128 @@ describe('Profile', () => {
     expect(screen.getByLabelText(/Display Name/u)).toHaveValue('')
   })
 
-  it('saves the profile and shows success', async () => {
+  it('selects, previews, and clears an avatar', async () => {
     vi.stubGlobal(
       'fetch',
       mockFetch()
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
         .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
-        .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ display_name: 'New Name', avatar_cid: 'QmNewAvatar' }),
-        }),
+        .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
     )
     const user = userEvent.setup()
     render(<Profile onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Profile' })).toBeEnabled()
+    })
+    expect(screen.queryByPlaceholderText(/Qm/u)).not.toBeInTheDocument()
+
+    const picker = screen.getByLabelText('Choose avatar')
+    fireEvent.change(picker)
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+    await user.upload(picker, new File(['avatar'], 'me.png', { type: 'image/png' }))
+
+    expect(screen.getByRole('img', { name: 'Avatar preview' })).toHaveAttribute('src', expect.stringMatching(/^blob:/u))
+    expect(screen.getByLabelText('Change avatar')).toHaveProperty('value', '')
+    expect(screen.getByRole('button', { name: 'Remove avatar' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove avatar' }))
+
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Choose avatar')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove avatar' })).not.toBeInTheDocument()
+  })
+
+  it('rejects an avatar larger than 5 MiB', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+        .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
+    )
+    const user = userEvent.setup()
+    render(<Profile onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Profile' })).toBeEnabled()
+    })
+
+    await user.upload(
+      screen.getByLabelText('Choose avatar'),
+      new File([new Uint8Array(MAX_IMAGE_BYTES + 1)], 'large.png', { type: 'image/png' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Avatar images must be 5 MiB or smaller.')
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+  })
+
+  it('clears an existing avatar when saved', async () => {
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: 'QmAvatar', email: 'kyogre@example.com' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ display_name: 'Kyogre Fan', bio: 'Collector', avatar_cid: null, email: 'kyogre@example.com' }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<Profile onBack={() => {}} />)
+
+    expect(await screen.findByRole('img', { name: 'Avatar preview' })).toHaveAttribute(
+      'src',
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmAvatar',
+    )
+    await user.click(screen.getByRole('button', { name: 'Remove avatar' }))
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save Profile' }))
+
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls[3]?.[1]?.body).toBe(JSON.stringify({ avatar_cid: null }))
+    expect(screen.queryByRole('img', { name: 'Avatar preview' })).not.toBeInTheDocument()
+  })
+
+  it('shows avatar uploads unavailable without a backend', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    render(<Profile onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Profile' })).toBeEnabled()
+    })
+
+    expect(screen.getByText('Avatar uploads need the backend configured.')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Choose avatar|Change avatar/u)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Avatar CID/u)).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/Qm/u)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove avatar' })).not.toBeInTheDocument()
+  })
+
+  it('saves the profile and shows success', async () => {
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+      .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ cid: 'QmNewAvatar' }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ display_name: 'New Name', avatar_cid: 'QmNewAvatar' }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    render(<Profile onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Profile' })).toBeEnabled()
+    })
 
     await user.clear(screen.getByLabelText(/Display Name/u))
     await user.type(screen.getByLabelText(/Display Name/u), 'New Name')
     await user.type(screen.getByLabelText(/Bio/u), 'A collector')
-    await user.type(screen.getByLabelText(/Avatar CID/u), 'QmNewAvatar')
+    await user.upload(screen.getByLabelText('Choose avatar'), new File(['avatar'], 'avatar.png', { type: 'image/png' }))
+    expect(screen.getByRole('img', { name: 'Avatar preview' })).toHaveAttribute('src', expect.stringMatching(/^blob:/u))
     await user.type(screen.getByLabelText(/Email/u), 'new@example.com')
     await user.click(screen.getByRole('button', { name: 'Save Profile' }))
 
@@ -195,6 +303,13 @@ describe('Profile', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Profile saved.')
     expect(screen.getByLabelText(/Display Name/u)).toHaveValue('New Name')
     expect(screen.getByLabelText(/Bio/u)).toHaveValue('')
+    const { calls } = fetchMock.mock
+    expect(calls[3]?.[0]).toBe('http://backend/uploads?kind=avatar&filename=avatar.png')
+    expect(calls[4]?.[1]?.body).toContain('"avatar_cid":"QmNewAvatar"')
+    expect(screen.getByRole('img', { name: 'Avatar preview' })).toHaveAttribute(
+      'src',
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmNewAvatar',
+    )
   })
 
   it('saves only the fields the user changed', async () => {

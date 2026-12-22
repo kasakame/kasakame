@@ -330,6 +330,42 @@ describe('Settings', () => {
     expect(await screen.findByText(/Could not load settings/u)).toBeInTheDocument()
   })
 
+  it('does not reload when the wallet hook returns new signer functions', async () => {
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ notify_funded: true, notify_failed: true, theme: 'system' }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    useWalletMock.mockImplementation(() => ({
+      activeAddress: 'ADDRESS',
+      activeWallet: { disconnect: () => Promise.resolve() },
+      signData: vi.fn<WalletSignData>(() =>
+        Promise.resolve({
+          data: '',
+          signer: new Uint8Array(),
+          domain: '',
+          signature: new Uint8Array([1, 2, 3]),
+          authenticatorData: new Uint8Array([4, 5, 6]),
+        }),
+      ),
+      signTransactions: vi.fn<() => Promise<never>>(),
+    }))
+    const user = userEvent.setup()
+    render(<Settings onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Funded campaigns/u)).toBeChecked()
+    })
+
+    await user.click(screen.getByLabelText(/Funded campaigns/u))
+
+    expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('does not update the form when unmounted before a successful load finishes', async () => {
     let resolveSettings: ((value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void) | undefined
     const fetchMock = mockFetch()

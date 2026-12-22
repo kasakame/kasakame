@@ -2,6 +2,7 @@ import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
+import { MAX_IMAGE_BYTES } from '../../../lib/backend'
 import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -21,9 +22,6 @@ import {
   validateCreate,
 } from './validation'
 
-// Matches the backend upload body cap.
-export const MAX_COVER_BYTES = 5_242_880
-
 /**
  * Cover selection with the local size cap.
  *
@@ -31,7 +29,7 @@ export const MAX_COVER_BYTES = 5_242_880
  * @returns The accepted file and any size message.
  */
 function coverSelection(file: File | null): { file: File | null; message: string | null } {
-  return file !== null && file.size > MAX_COVER_BYTES
+  return file !== null && file.size > MAX_IMAGE_BYTES
     ? { file: null, message: 'Cover images must be 5 MiB or smaller.' }
     : { file, message: null }
 }

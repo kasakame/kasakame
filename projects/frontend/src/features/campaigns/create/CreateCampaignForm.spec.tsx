@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
-import { clearSession } from '../../../lib/backend'
+import { clearSession, MAX_IMAGE_BYTES } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
 import type { logDebug, logWarn } from '../../../lib/log'
 import { logError } from '../../../lib/log'
@@ -15,7 +15,6 @@ import { record, required } from '../../../test/required'
 import type { WalletSignData } from '../../../test/wallet'
 import { mockNetwork, mockWallet } from '../../../test/wallet'
 import CreateCampaignForm from './CreateCampaignForm'
-import { MAX_COVER_BYTES } from './useCreateCampaign'
 import { parseDeadline } from './validation'
 
 const CHAIN_NOW = 1_000_000_020n
@@ -934,7 +933,7 @@ describe('CreateCampaignForm', () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
     const picker = screen.getByLabelText(/Choose cover/u)
 
-    await user.upload(picker, new File([new Uint8Array(MAX_COVER_BYTES + 1)], 'large.png', { type: 'image/png' }))
+    await user.upload(picker, new File([new Uint8Array(MAX_IMAGE_BYTES + 1)], 'large.png', { type: 'image/png' }))
 
     expect(await screen.findByText(/Cover images must be 5 MiB or smaller/u)).toBeInTheDocument()
     expect(screen.getByText('No file chosen')).toBeInTheDocument()
@@ -946,7 +945,7 @@ describe('CreateCampaignForm', () => {
     const picker = screen.getByLabelText(/Choose cover/u)
 
     expect(picker).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp,image/gif')
-    await user.upload(picker, new File([new Uint8Array(MAX_COVER_BYTES)], 'limit.png', { type: 'image/png' }))
+    await user.upload(picker, new File([new Uint8Array(MAX_IMAGE_BYTES)], 'limit.png', { type: 'image/png' }))
 
     expect(screen.getByText('limit.png')).toBeInTheDocument()
     expect(screen.queryByText(/Cover images must be 5 MiB or smaller/u)).not.toBeInTheDocument()

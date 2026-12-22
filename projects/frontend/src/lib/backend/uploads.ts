@@ -4,7 +4,7 @@ import { ensureSession, requireSession } from './auth'
 import { backendFetch, HTTP_OK, readJson, statusFailure, withFailureLog } from './client'
 
 /**
- * Optional backend pinning: cover images and campaign metadata blobs, authenticated with the cached session.
+ * Optional backend pinning: cover and avatar images and campaign metadata blobs, authenticated with the cached session.
  */
 
 function pinnedCid(json: unknown): string {
@@ -14,8 +14,16 @@ function pinnedCid(json: unknown): string {
   return json.cid
 }
 
-/** Inputs for a cover-image upload (see `uploadCover`). */
-export interface CoverUpload {
+/** Backend upload body cap in bytes, matching `POST /uploads`. */
+export const MAX_IMAGE_BYTES = 5_242_880
+
+/** Image MIME types accepted by `POST /uploads`. */
+export const IMAGE_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
+type ImageKind = 'cover' | 'avatar'
+
+/** Inputs for an image upload (see `uploadCover` and `uploadAvatar`). */
+export interface ImageUpload {
   baseUrl: string
   address: string
   chainId: string | undefined
@@ -25,6 +33,67 @@ export interface CoverUpload {
   /** Called before the transaction-based sign-in fallback. */
   onFallback?: ((message: string) => void) | undefined
   file: File
+}
+
+interface ImageUploadTarget {
+  statement: string
+  action: string
+  operation: string
+}
+
+const IMAGE_UPLOAD_TARGETS: Record<ImageKind, ImageUploadTarget> = {
+  cover: {
+    statement: 'Sign in to kasakame to upload a cover image.',
+    action: 'upload',
+    operation: 'upload-cover',
+  },
+  avatar: {
+    statement: 'Sign in to kasakame to upload an avatar image.',
+    action: 'avatar upload',
+    operation: 'upload-avatar',
+  },
+}
+
+async function requestImageUpload(
+  { baseUrl, address, chainId, sign, signTxn, onFallback, file }: ImageUpload,
+  kind: ImageKind,
+): Promise<string> {
+  const target = IMAGE_UPLOAD_TARGETS[kind]
+  if (baseUrl === '') throw new Error('Image upload needs the backend configured (VITE_BACKEND_URL).')
+
+  await ensureSession({
+    baseUrl,
+    address,
+    chainId,
+    sign,
+    signTxn,
+    onFallback,
+    statement: target.statement,
+    action: target.action,
+  })
+
+  let upload: Response
+  try {
+    upload =
+      kind === 'avatar'
+        ? await backendFetch(`${baseUrl}/uploads?kind=avatar&filename=${encodeURIComponent(file.name)}`, {
+            method: 'POST',
+            headers: { 'content-type': file.type },
+            body: file,
+          })
+        : await backendFetch(`${baseUrl}/uploads?filename=${encodeURIComponent(file.name)}`, {
+            method: 'POST',
+            headers: { 'content-type': file.type },
+            body: file,
+          })
+  } catch (error) {
+    throw new Error('Pinning failed. Is the backend reachable?', { cause: error })
+  }
+  requireSession(upload, address)
+  if (upload.status !== HTTP_OK) {
+    throw new Error('Pinning failed. Try again.', { cause: statusFailure(upload.status) })
+  }
+  return pinnedCid(await readJson(upload, target.operation))
 }
 
 /**
@@ -40,39 +109,25 @@ export interface CoverUpload {
  * @param upload.file Image file to pin.
  * @returns The `ipfs://` URI to store as the campaign metadata URI.
  */
-export function uploadCover(upload: CoverUpload): Promise<string> {
-  return withFailureLog('upload-cover', () => requestCoverUpload(upload))
+export function uploadCover(upload: ImageUpload): Promise<string> {
+  return withFailureLog('upload-cover', async () => `ipfs://${await requestImageUpload(upload, 'cover')}`)
 }
 
-async function requestCoverUpload({ baseUrl, address, chainId, sign, signTxn, onFallback, file }: CoverUpload): Promise<string> {
-  if (baseUrl === '') throw new Error('Image upload needs the backend configured (VITE_BACKEND_URL).')
-
-  await ensureSession({
-    baseUrl,
-    address,
-    chainId,
-    sign,
-    signTxn,
-    onFallback,
-    statement: 'Sign in to kasakame to upload a cover image.',
-    action: 'upload',
-  })
-
-  let upload: Response
-  try {
-    upload = await backendFetch(`${baseUrl}/uploads?filename=${encodeURIComponent(file.name)}`, {
-      method: 'POST',
-      headers: { 'content-type': file.type },
-      body: file,
-    })
-  } catch (error) {
-    throw new Error('Pinning failed. Is the backend reachable?', { cause: error })
-  }
-  requireSession(upload, address)
-  if (upload.status !== HTTP_OK) {
-    throw new Error('Pinning failed. Try again.', { cause: statusFailure(upload.status) })
-  }
-  return `ipfs://${pinnedCid(await readJson(upload, 'upload-cover'))}`
+/**
+ * Pin a square avatar image through the backend, reusing the cached session.
+ *
+ * @param upload Upload inputs.
+ * @param upload.baseUrl Backend base URL.
+ * @param upload.address Signer address for the challenge.
+ * @param upload.chainId CAIP-2 chain id for the SIWA request, if the network config provides one.
+ * @param upload.sign Wallet message signer (receives the base64 SIWA payload), returning raw signature bytes.
+ * @param upload.signTxn Transaction signer for wallets without message signing (universal sign-in fallback).
+ * @param upload.onFallback Called before the transaction-based sign-in fallback.
+ * @param upload.file Image file to pin.
+ * @returns The avatar CID to store on the profile.
+ */
+export function uploadAvatar(upload: ImageUpload): Promise<string> {
+  return withFailureLog('upload-avatar', () => requestImageUpload(upload, 'avatar'))
 }
 
 /** Inputs for a metadata-blob upload (see `uploadMetadata`). */
