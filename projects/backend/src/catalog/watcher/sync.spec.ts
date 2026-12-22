@@ -23,6 +23,7 @@ const SELECTORS = {
   abort: '3441bbdf',
   delete: '24378d3c',
   register: 'a64fe32b',
+  vaultRefund: '283adcab',
 } as const
 
 interface FakeChainState {
@@ -39,6 +40,7 @@ interface FakeChainState {
   unindexedDeployment: Set<bigint>
   headerFetches: bigint[]
   deploymentChecks: bigint[]
+  vaultBalances: Map<bigint, bigint>
 }
 
 function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
@@ -56,6 +58,7 @@ function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
     unindexedDeployment: new Set(),
     headerFetches: [],
     deploymentChecks: [],
+    vaultBalances: new Map(),
     ...overrides,
   }
 }
@@ -84,6 +87,7 @@ function createChain(state: FakeChainState): CatalogChain {
     getBlockTimestamp: (round) => Promise.resolve((state.blocks.get(round) ?? { timestamp: state.timestamp }).timestamp),
     hasAbortCall: (appId) => Promise.resolve(state.abortHistory.has(appId)),
     getDeleteTimestamp: (appId) => Promise.resolve(state.deleteTimestamps.get(appId) ?? null),
+    fetchVaultBalance: (appId) => Promise.resolve(state.vaultBalances.get(appId) ?? null),
     isDeploymentCampaign: (appId) => {
       state.deploymentChecks.push(appId)
       return Promise.resolve(state.unindexedDeployment.has(appId) ? undefined : !state.notDeploymentCampaign.has(appId))
@@ -1055,6 +1059,29 @@ describe('catalog watcher sync', () => {
     expect(await eventTypes('183')).toStrictEqual(['refunded'])
     expect(await eventTypes('184')).toStrictEqual(['refunded'])
     expect(await eventTypes('185')).toStrictEqual(['created', 'failed', 'refunded'])
+  })
+
+  it('updates raised from the vault balance for settled non-deleted aborted campaigns', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [190n] })
+    state.headers.set(190n, campaignHeader({ id: 190n, status: 'failed', deadlineSeconds: 3_000n, raisedMicroAlgos: 1_000n }))
+    state.abortHistory.add(190n)
+    state.pledges.set(190n, [{ backer: 'A' }])
+    state.vaultBalances.set(190n, 1_000n)
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('190')).toMatchObject({ status: 'ended', outcome: 'aborted', raised: '1000', backer_count: 1 })
+
+    state.round = 11n
+    state.spends.set(190n, [{ position: 0 }])
+    state.vaultBalances.set(190n, 400n)
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [appCallTx('vault-refund-190', SELECTORS.vaultRefund, VAULT_APP_ID, [uint64Arg(190n), uint64Arg(0n)])],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('190')).toMatchObject({ status: 'ended', outcome: 'aborted', raised: '400', backer_count: 0 })
+    expect(await eventTypes('190')).toStrictEqual(['refunded'])
   })
 
   it('resumes from a persisted checkpoint with a fresh watcher instance', async () => {

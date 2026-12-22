@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import type { CatalogChain } from './chain.ts'
+import type { DeploymentIds } from './events.ts'
 import type { MetadataFetchResult } from './metadata.ts'
 
 /** Minimal logger surface used by the catalog watcher. */
@@ -18,10 +19,8 @@ interface CampaignDeps {
 }
 
 /** Dependencies for one catalog watcher step. */
-interface CatalogWatcherDeps extends CampaignDeps {
+interface CatalogWatcherDeps extends CampaignDeps, DeploymentIds {
   pool: Pool
-  registryAppId: bigint
-  vaultAppId: bigint
 }
 
 export type { CampaignDeps, CatalogWatcherDeps, WatcherLogger }

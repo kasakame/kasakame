@@ -230,6 +230,10 @@ async function buildCampaignUpdate(
   const title = postgresSafeText(header.title)
   const metadataUri = postgresSafeText(header.metadataUri).trim()
   const metadata = await loadMetadata(deps, metadataUri, existing)
+  const raised =
+    outcome === 'failed' || outcome === 'aborted'
+      ? ((await deps.chain.fetchVaultBalance(appId)) ?? header.raisedMicroAlgos)
+      : header.raisedMicroAlgos
   return campaignUpdate(
     {
       appId: appId.toString(),
@@ -242,7 +246,7 @@ async function buildCampaignUpdate(
       deadline: header.deadlineSeconds,
       status,
       outcome,
-      raised: header.raisedMicroAlgos,
+      raised,
       backerCount: countLiveBackers(pledges, spends),
     },
     metadata,
@@ -251,4 +255,4 @@ async function buildCampaignUpdate(
 }
 
 export { buildCampaignUpdate, throwIfAborted }
-export type { CampaignUpdate }
+export type { CampaignUpdate, RefreshOptions }

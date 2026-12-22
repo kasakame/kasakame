@@ -1,9 +1,18 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
-import { campaignStatus, fetchCampaignHeader, fetchCampaignIds, fetchPledges, fetchSpends, LOOKUP_CODES, SdkError } from '@kasakame/sdk'
+import {
+  campaignStatus,
+  fetchCampaignHeader,
+  fetchCampaignIds,
+  fetchPledges,
+  fetchSpends,
+  fetchVaultBoxOrUndefined,
+  LOOKUP_CODES,
+  SdkError,
+} from '@kasakame/sdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
 import { createHash } from 'node:crypto'
 import type { WatcherEndpointConfig } from '../../startup.ts'
-import type { IndexerTransaction } from './events.ts'
+import type { DeploymentIds, IndexerTransaction } from './events.ts'
 import { isAbortCall } from './events.ts'
 
 const INDEXER_PAGE_LIMIT = 1000
@@ -65,13 +74,12 @@ interface CatalogChain {
   getBlockTimestamp: (round: bigint) => Promise<bigint>
   hasAbortCall: (appId: bigint) => Promise<boolean>
   getDeleteTimestamp: (appId: bigint) => Promise<bigint | null>
+  fetchVaultBalance: (appId: bigint) => Promise<bigint | null>
   isDeploymentCampaign: (appId: bigint) => Promise<boolean | undefined>
 }
 
 /** Endpoint settings for the watcher's indexer and SDK configuration. */
-interface WatcherChainConfig {
-  registryAppId: bigint
-  vaultAppId: bigint
+interface WatcherChainConfig extends DeploymentIds {
   indexer: WatcherEndpointConfig
 }
 
@@ -172,6 +180,10 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       if (deletedAtRound === undefined) return null
       const block = await indexer.lookupBlock(deletedAtRound).headerOnly(true).do()
       return BigInt(block.timestamp)
+    },
+    async fetchVaultBalance(appId) {
+      const box = await fetchVaultBoxOrUndefined(appId)
+      return box === undefined ? null : box.paidIn - box.paidOut
     },
     async isDeploymentCampaign(appId) {
       const expected = await expectedProgramHash()

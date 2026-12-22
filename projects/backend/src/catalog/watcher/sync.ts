@@ -3,7 +3,7 @@ import { clearTreeCache } from '@kasakame/sdk'
 import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
 import type { CatalogOutcome } from '../schemas.ts'
-import type { CampaignUpdate } from './campaign.ts'
+import type { CampaignUpdate, RefreshOptions } from './campaign.ts'
 import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
 import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
@@ -32,7 +32,7 @@ interface WatcherStepResult {
 
 interface PlannedUpdate extends CampaignUpdate {
   existing: CatalogRow | undefined
-  lifecycle: LifecycleEvent[]
+  lifecycle: readonly LifecycleEvent[]
 }
 
 function transitionPayload(row: CatalogRow): Record<string, string> {
@@ -165,6 +165,18 @@ async function writeUpdates(
   })
 }
 
+async function refreshCampaign(
+  deps: CatalogWatcherDeps,
+  appId: bigint,
+  existingRow: CatalogRow | undefined,
+  options: RefreshOptions,
+): Promise<PlannedUpdate | null> {
+  throwIfAborted(deps.signal)
+  const update = await buildCampaignUpdate(deps, appId, existingRow, options)
+  if (update === undefined) throw new Error(`catalog campaign ${appId.toString()} header unavailable`)
+  return update === null ? null : { ...update, existing: existingRow, lifecycle: options.lifecycle }
+}
+
 async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
   throwIfAborted(deps.signal)
   const targetRound = await deps.chain.getIndexerRound()
@@ -176,11 +188,9 @@ async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
   const timestamp = await deps.chain.getBlockTimestamp(targetRound)
   const updates: PlannedUpdate[] = []
   for (const appId of appIds) {
-    throwIfAborted(deps.signal)
     const row = existing.get(appId.toString())
-    const update = await buildCampaignUpdate(deps, appId, row, { nowSeconds: timestamp, abortHint: false, lifecycle: [] })
-    if (update === undefined) throw new Error(`catalog campaign ${appId.toString()} header unavailable`)
-    if (update !== null) updates.push({ ...update, existing: row, lifecycle: [] })
+    const update = await refreshCampaign(deps, appId, row, { nowSeconds: timestamp, abortHint: false, lifecycle: [] })
+    if (update !== null) updates.push(update)
   }
   throwIfAborted(deps.signal)
   await writeUpdates(deps, updates, targetRound, false, null)
@@ -261,17 +271,15 @@ async function buildStepUpdates(
   }
   const updates: PlannedUpdate[] = []
   for (const appIdText of affectedIds) {
-    throwIfAborted(deps.signal)
     const appEvents = lifecycleByApp.get(appIdText) ?? []
     const abortHint = appEvents.some((event) => event.type === 'aborted')
     const row = existing.get(appIdText)
-    const update = await buildCampaignUpdate(deps, BigInt(appIdText), row, {
+    const update = await refreshCampaign(deps, BigInt(appIdText), row, {
       nowSeconds: chainTimestamp,
       abortHint,
       lifecycle: appEvents,
     })
-    if (update === undefined) throw new Error(`catalog campaign ${appIdText} header unavailable`)
-    if (update !== null) updates.push({ ...update, existing: row, lifecycle: appEvents })
+    if (update !== null) updates.push(update)
   }
   return updates
 }

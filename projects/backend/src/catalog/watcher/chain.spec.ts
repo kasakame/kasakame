@@ -21,6 +21,8 @@ const sdkMocks = vi.hoisted(() => {
     fetchCampaignIds: vi.fn<() => Promise<Set<bigint>>>(),
     fetchPledges: vi.fn<(appId: bigint, vaultAddress: string) => Promise<{ backer: string }[]>>(),
     fetchSpends: vi.fn<(appId: bigint, vaultId: bigint) => Promise<{ position: number }[]>>(),
+    fetchVaultBoxOrUndefined:
+      vi.fn<(appId: bigint) => Promise<{ paidIn: bigint; paidOut: bigint; status: number; settledAt: bigint } | undefined>>(),
     LOOKUP_CODES: {
       campaignNotFound: 'campaign-not-found',
       campaignNotIndexed: 'campaign-not-indexed',
@@ -142,6 +144,10 @@ describe('createSdkChain', () => {
     await expect(chain.getBlock(7n)).resolves.toStrictEqual({ timestamp: 123n, transactions: [{ id: 'tx', createdApplicationIndex: 42n }] })
     await expect(chain.getBlock(8n)).resolves.toStrictEqual({ timestamp: 124n, transactions: [] })
     await expect(chain.getBlockTimestamp(7n)).resolves.toBe(125n)
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValueOnce({ paidIn: 1_000n, paidOut: 400n, status: 2, settledAt: 10n })
+    await expect(chain.fetchVaultBalance(42n)).resolves.toBe(600n)
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValueOnce(undefined)
+    await expect(chain.fetchVaultBalance(42n)).resolves.toBeNull()
     expect(sdkMocks.fetchPledges).toHaveBeenCalledWith(42n, getApplicationAddress(VAULT_APP_ID).toString())
     expect(sdkMocks.fetchSpends).toHaveBeenCalledWith(42n, VAULT_APP_ID)
     expect(sdkMocks.campaignStatus).toHaveBeenCalledWith(header(), 2_000n)
