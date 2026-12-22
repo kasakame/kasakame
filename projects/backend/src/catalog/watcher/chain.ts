@@ -162,7 +162,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
         if (nextToken !== undefined) query = query.nextToken(nextToken)
         const { transactions = [], nextToken: next } = await query.do()
         if (transactions.some((transaction) => isAbortCall(transaction, appId))) return true
-        if (next === undefined) return false
+        if (next === undefined || next === '') return false
         if (seenTokens.has(next)) throw new Error(`indexer pagination did not advance for app ${appId.toString()}`)
         seenTokens.add(next)
         nextToken = next

@@ -318,7 +318,6 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
 }
 
 export {
-  DEFAULT_IPFS_GATEWAY,
   DEFAULT_WATCHER_POLL_INTERVAL_MS,
   loadConfig,
   loadDatabaseConfig,

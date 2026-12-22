@@ -39,7 +39,15 @@ async function readImage(file: string): Promise<Uint8Array<ArrayBuffer>> {
 const base = process.env.BASE_URL ?? 'http://localhost:3001'
 const { origin } = new URL(process.env.APP_URI ?? 'http://localhost:5173')
 const cookie = process.env.COOKIE
-const gatewayBase = parseIpfsGateway(process.env.IPFS_GATEWAY)
+function resolveGateway(): string {
+  try {
+    return parseIpfsGateway(process.env.IPFS_GATEWAY)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
+}
+const gatewayBase = resolveGateway()
 const [file] = process.argv.slice(2)
 
 if (!cookie) {

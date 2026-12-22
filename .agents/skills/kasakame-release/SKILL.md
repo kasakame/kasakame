@@ -62,7 +62,7 @@ Follow the canonical dependency chain in [`docs/architecture.md#package-dependen
    - Merge to `main` and dispatch `release-sdk.yml` (`dry_run=true`, then `dry_run=false`).
 2. **Consumer bump PR (after `@kasakame/sdk` is live on npm):**
    - Update `@kasakame/sdk` in `projects/cli/package.json`, `projects/frontend/package.json`, `projects/backend/package.json`, and `projects/utils/package.json` (devDependency); also update `@kasakame/constants` and devDependency `@kasakame/contracts` in `projects/cli/package.json` when bumped (`projects/frontend`, `projects/backend`, and `projects/utils` consume workspace `file:../constants`), then regenerate lockfiles.
-   - Run full checks in affected consumers (`format`, `lint`, `check-types`, `test:coverage`; plus `build`, `db:migrate`, `db:check`, and `spec:check` in `projects/backend`, `build` and `test:pack` in `projects/cli`, and `build:testnet` in `projects/frontend`).
+   - Run full checks in affected consumers (`format`, `lint`, `check-types`, `test:coverage`; plus `build`, `db:migrate`, `db:check`, `spec:check`, and `test:integration` in `projects/backend`, `build` and `test:pack` in `projects/cli`, and `build:testnet` in `projects/frontend`).
    - Update version references in `docs/ci.md` and `docs/sdk.md` if applicable.
    - *Done when:* consumers pass against published npm versions with no `file:../sdk` link left in lockfiles.
 

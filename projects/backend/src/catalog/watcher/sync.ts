@@ -1,3 +1,4 @@
+import { MAX_TREE_SIZE } from '@kasakame/constants'
 import { clearTreeCache } from '@kasakame/sdk'
 import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
@@ -80,14 +81,28 @@ function abortedEvent(
   return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
 }
 
-function derivedEvents(row: CatalogRow, previous: CatalogRow | undefined, lifecycle: readonly LifecycleEvent[]): CatalogEventInput[] {
+function derivedEvents(
+  row: CatalogRow,
+  previous: CatalogRow | undefined,
+  lifecycle: readonly LifecycleEvent[],
+  snapshotTimestamp: bigint | null,
+  pledgeCount: number,
+): CatalogEventInput[] {
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
   // Replayed blocks can follow a bootstrap snapshot that already folded their state.
   const forceFunded = lifecycle.some((event) => event.type === 'claimed')
+  const refundedAfterSnapshot =
+    snapshotTimestamp !== null &&
+    previous !== undefined &&
+    previous.status !== 'deleted' &&
+    previous.deadline > snapshotTimestamp &&
+    lifecycle.some((event) => event.type === 'refunded') &&
+    BigInt(pledgeCount) < MAX_TREE_SIZE
   const forceFailed =
     lifecycle.some((event) => event.type === 'pledged') ||
-    (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted'))
+    (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted')) ||
+    refundedAfterSnapshot
   const events = outcomeEvents(row, previousOutcome, payload, forceFunded, forceFailed)
   const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
   if (aborted !== undefined) events.push(aborted)
@@ -103,7 +118,12 @@ function lifecycleEventInput(event: Exclude<LifecycleEvent, { type: 'registered'
   }
 }
 
-async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emitDerived: boolean): Promise<void> {
+async function writeUpdateEvents(
+  client: PoolClient,
+  update: PlannedUpdate,
+  emitDerived: boolean,
+  snapshotTimestamp: bigint | null,
+): Promise<void> {
   const deferredTerminal: Extract<LifecycleEvent, { type: 'claimed' | 'refunded' | 'deleted' }>[] = []
   for (const event of update.lifecycle) {
     if (event.type === 'registered' || event.type === 'aborted') continue
@@ -117,7 +137,7 @@ async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emit
     if (update.row.outcome === 'aborted' && update.existing?.outcome === 'failed') {
       await deleteCatalogEvent(client, `${update.row.appId}:failed`)
     }
-    for (const event of derivedEvents(update.row, update.existing, update.lifecycle)) {
+    for (const event of derivedEvents(update.row, update.existing, update.lifecycle, snapshotTimestamp, update.pledgeCount)) {
       await insertCatalogEvent(client, event)
     }
   }
@@ -129,12 +149,13 @@ async function writeUpdates(
   updates: readonly PlannedUpdate[],
   checkpointRound: bigint | null,
   emitDerived: boolean,
+  snapshotTimestamp: bigint | null,
 ): Promise<void> {
   await withTransaction(deps.pool, async (client) => {
     for (const update of updates) {
       await upsertCatalogRow(client, update.row)
       await replaceCampaignCids(client, update.row.appId, update.cids)
-      await writeUpdateEvents(client, update, emitDerived)
+      await writeUpdateEvents(client, update, emitDerived, snapshotTimestamp)
     }
     if (checkpointRound !== null) await saveCheckpoint(client, checkpointRound)
   })
@@ -158,7 +179,7 @@ async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
     if (update !== null) updates.push({ ...update, existing: row, lifecycle: [] })
   }
   throwIfAborted(deps.signal)
-  await writeUpdates(deps, updates, targetRound, false)
+  await writeUpdates(deps, updates, targetRound, false, null)
   deps.log.info({ round: targetRound.toString(), campaigns: updates.length }, 'catalog watcher bootstrapped')
   return updates.length
 }
@@ -191,6 +212,7 @@ async function resolveCreatedIds(
   existing: Map<string, CatalogRow>,
 ): Promise<Set<string>> {
   const createdIds = new Set<string>()
+  const deploymentChecks = new Map<bigint, Promise<boolean | undefined>>()
   for (const event of lifecycle) {
     if (event.type !== 'created' && event.type !== 'registered') continue
     const id = event.appId.toString()
@@ -198,7 +220,12 @@ async function resolveCreatedIds(
       createdIds.add(id)
       continue
     }
-    const isDeployment = await deps.chain.isDeploymentCampaign(event.appId)
+    let check = deploymentChecks.get(event.appId)
+    if (check === undefined) {
+      check = deps.chain.isDeploymentCampaign(event.appId)
+      deploymentChecks.set(event.appId, check)
+    }
+    const isDeployment = await check
     if (isDeployment === undefined) throw new Error(`catalog campaign ${id} not indexed yet`)
     if (isDeployment) createdIds.add(id)
   }
@@ -258,10 +285,11 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
   const endRound = targetRound < batchEnd ? targetRound : batchEnd
   const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint + 1n, endRound)
   const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint))
+  const snapshotTimestamp = lifecycle.some((event) => event.type === 'refunded') ? await deps.chain.getBlockTimestamp(checkpoint) : null
   const updates = await buildStepUpdates(deps, lifecycle, chainTimestamp)
   throwIfAborted(deps.signal)
   const rounds = endRound > checkpoint ? Number(endRound - checkpoint) : 0
-  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true)
+  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true, snapshotTimestamp)
   return { bootstrapped: false, rounds, campaigns: updates.length }
 }
 

@@ -187,6 +187,18 @@ describe('createSdkChain', () => {
     }
     const stuck = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ searchForTransactions: () => repeatedBuilder }))
     await expect(stuck.hasAbortCall(42n)).rejects.toThrow(/pagination did not advance/u)
+    const emptyTokenBuilder: SearchTransactionsLike = {
+      applicationID: () => emptyTokenBuilder,
+      txType: () => emptyTokenBuilder,
+      limit: () => emptyTokenBuilder,
+      nextToken: () => emptyTokenBuilder,
+      do: () => Promise.resolve({ transactions: [], nextToken: '' }),
+    }
+    const emptyToken = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({ searchForTransactions: () => emptyTokenBuilder }),
+    )
+    await expect(emptyToken.hasAbortCall(42n)).resolves.toBe(false)
     const live = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ lookupApplications: () => applicationResponse({}) }))
     await expect(live.getDeleteTimestamp(42n)).resolves.toBeNull()
   })

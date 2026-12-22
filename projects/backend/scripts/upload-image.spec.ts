@@ -90,6 +90,6 @@ describe('upload-image script', () => {
     })
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('IPFS_GATEWAY must be a valid http(s) URL')
+    expect(result.stderr.trim()).toBe('IPFS_GATEWAY must be a valid http(s) URL')
   })
 })

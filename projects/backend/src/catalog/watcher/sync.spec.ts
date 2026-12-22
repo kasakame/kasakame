@@ -38,6 +38,7 @@ interface FakeChainState {
   notDeploymentCampaign: Set<bigint>
   unindexedDeployment: Set<bigint>
   headerFetches: bigint[]
+  deploymentChecks: bigint[]
 }
 
 function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
@@ -54,6 +55,7 @@ function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
     notDeploymentCampaign: new Set(),
     unindexedDeployment: new Set(),
     headerFetches: [],
+    deploymentChecks: [],
     ...overrides,
   }
 }
@@ -82,8 +84,10 @@ function createChain(state: FakeChainState): CatalogChain {
     getBlockTimestamp: (round) => Promise.resolve((state.blocks.get(round) ?? { timestamp: state.timestamp }).timestamp),
     hasAbortCall: (appId) => Promise.resolve(state.abortHistory.has(appId)),
     getDeleteTimestamp: (appId) => Promise.resolve(state.deleteTimestamps.get(appId) ?? null),
-    isDeploymentCampaign: (appId) =>
-      Promise.resolve(state.unindexedDeployment.has(appId) ? undefined : !state.notDeploymentCampaign.has(appId)),
+    isDeploymentCampaign: (appId) => {
+      state.deploymentChecks.push(appId)
+      return Promise.resolve(state.unindexedDeployment.has(appId) ? undefined : !state.notDeploymentCampaign.has(appId))
+    },
   }
 }
 
@@ -894,11 +898,12 @@ describe('catalog watcher sync', () => {
     state.headers.set(170n, campaignHeader({ id: 170n }))
     state.blocks.set(11n, {
       timestamp: 1_100n,
-      transactions: [appCallTx('register-170', SELECTORS.register, REGISTRY_APP_ID, [uint64Arg(170n)])],
+      transactions: [createTx('create-170', 170n), appCallTx('register-170', SELECTORS.register, REGISTRY_APP_ID, [uint64Arg(170n)])],
     })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('170')).toMatchObject({ status: 'live', outcome: null })
-    expect(await eventTypes('170')).toStrictEqual([])
+    expect(await eventTypes('170')).toStrictEqual(['created'])
+    expect(state.deploymentChecks).toStrictEqual([170n])
   })
 
   it('replaces a failed event when a cap-saturated campaign is aborted', async () => {
@@ -1016,6 +1021,40 @@ describe('catalog watcher sync', () => {
     )
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('173')).toMatchObject({ status: 'deleted', outcome: null })
+  })
+
+  it('emits failed events for refund-triggered failures folded into bootstrap without re-emitting historical failures', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [182n, 183n, 184n] })
+    state.headers.set(182n, campaignHeader({ id: 182n, status: 'failed', deadlineSeconds: 1_500n }))
+    state.headers.set(183n, campaignHeader({ id: 183n, deadlineSeconds: 900n, raisedMicroAlgos: 500n }))
+    state.headers.set(184n, campaignHeader({ id: 184n, deadlineSeconds: 1_500n, n: MAX_TREE_SIZE, raisedMicroAlgos: 500n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    for (const appId of ['182', '183', '184']) expect(await eventTypes(appId)).toStrictEqual([])
+
+    state.round = 11n
+    const sharedPledge = { backer: 'A' }
+    state.pledges.set(
+      184n,
+      Array.from({ length: Number(MAX_TREE_SIZE) }, () => sharedPledge),
+    )
+    state.headers.set(185n, campaignHeader({ id: 185n, status: 'failed', deadlineSeconds: 1_500n }))
+    state.blocks.set(11n, {
+      timestamp: 1_600n,
+      transactions: [
+        appCallTx('refund-182', SELECTORS.refund, 182n),
+        appCallTx('refund-183', SELECTORS.refund, 183n),
+        appCallTx('refund-184', SELECTORS.refund, 184n),
+        createTx('create-185', 185n),
+        appCallTx('refund-185', SELECTORS.refund, 185n),
+      ],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('182')).toStrictEqual(['failed', 'refunded'])
+    expect(await eventTypes('183')).toStrictEqual(['refunded'])
+    expect(await eventTypes('184')).toStrictEqual(['refunded'])
+    expect(await eventTypes('185')).toStrictEqual(['created', 'failed', 'refunded'])
   })
 
   it('resumes from a persisted checkpoint with a fresh watcher instance', async () => {

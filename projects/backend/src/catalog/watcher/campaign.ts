@@ -14,10 +14,11 @@ interface ResolvedMetadata {
   metadataFetchedAt: Date | null
 }
 
-/** Catalog row and CID references produced by one campaign refresh. */
+/** Catalog row, CID references, and replay count produced by one campaign refresh. */
 interface CampaignUpdate {
   row: CatalogRow
   cids: CampaignCid[]
+  pledgeCount: number
 }
 
 interface RefreshOptions {
@@ -136,7 +137,7 @@ async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: C
 
 type CatalogRowBase = Omit<CatalogRow, 'description' | 'category' | 'image' | 'metadataFetchedAt'>
 
-function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata): CampaignUpdate {
+function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata, pledgeCount: number): CampaignUpdate {
   return {
     row: {
       ...base,
@@ -146,6 +147,7 @@ function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata): Campa
       metadataFetchedAt: metadata.metadataFetchedAt,
     },
     cids: campaignCids(base.metadataUri, metadata.image),
+    pledgeCount,
   }
 }
 
@@ -188,6 +190,7 @@ async function deletedWithoutHistory(
       backerCount: countLiveBackers(pledges, spends),
     },
     metadata,
+    pledges.length,
   )
 }
 
@@ -243,6 +246,7 @@ async function buildCampaignUpdate(
       backerCount: countLiveBackers(pledges, spends),
     },
     metadata,
+    pledges.length,
   )
 }
 
