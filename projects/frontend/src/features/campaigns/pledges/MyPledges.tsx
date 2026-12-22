@@ -7,7 +7,7 @@ import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
 
 interface MyPledgesProps {
-  /** Set when the user opens a specific campaign (state-based navigation). */
+  /** Set when the user opens a specific campaign. */
   onSelectCampaign: (id: bigint) => void
   onBack: () => void
 }
