@@ -135,7 +135,7 @@ jobs:
               - 'projects/contracts/deploy/**'
               - '!**/*.md'
               - '!**/LICENSE'
-            # SDK runtime source and codegen/build scripts that cascade to downstream CLI, frontend, and utils lanes.
+            # SDK runtime source and codegen/build scripts that cascade to downstream CLI, frontend, backend, and utils lanes.
             sdk_source:
               - 'projects/sdk/src/**'
               - 'projects/sdk/scripts/**'
@@ -370,7 +370,7 @@ jobs:
         run: npm run test:coverage
         working-directory: projects/contracts
 
-  # Build the SDK package and generated clients once for the frontend and CLI lanes and SDK verification; other changes use the published package.
+  # Build the SDK package and generated clients once for the frontend, CLI, and backend lanes and SDK verification; other changes use the published package.
   build-sdk:
     name: Build SDK package
     needs: [changes, compile-contracts]

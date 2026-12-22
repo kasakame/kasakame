@@ -1,11 +1,12 @@
 import { clearTreeCache } from '@kasakame/sdk'
 import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
+import type { CatalogOutcome } from '../schemas.ts'
 import type { CampaignUpdate } from './campaign.ts'
 import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
 import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
-import type { CatalogEventInput, CatalogOutcome, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import type { CatalogEventInput, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
 import {
   deleteCatalogEvent,
   getCheckpoint,

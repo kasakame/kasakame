@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg'
+import type { CatalogOutcome, CatalogStatus } from '../schemas.ts'
 import type { CampaignCid } from './metadata.ts'
 
 const CATALOG_CHECKPOINT = 'catalog'
@@ -7,12 +8,6 @@ const WATCHER_LOCK_KEY = 'kasakame_catalog_watcher'
 const CATALOG_ROW_COLUMNS = `app_id, creator, title, status, outcome, metadata_uri, metadata_fetched_at,
   description, category, image, goal::text AS goal, hard_cap::text AS hard_cap, starts_at::text AS starts_at,
   deadline::text AS deadline, raised::text AS raised, backer_count`
-
-/** Catalog lifecycle status stored in `campaign_catalog`. */
-type CatalogStatus = 'live' | 'ended' | 'deleted'
-
-/** Catalog outcome stored in `campaign_catalog`. */
-type CatalogOutcome = 'funded' | 'failed' | 'aborted' | 'claimed'
 
 /** Structured catalog event type stored in `catalog_events`. */
 type CatalogEventType =
@@ -319,4 +314,4 @@ export {
   upsertCatalogRow,
   withWatcherLock,
 }
-export type { CatalogEventInput, CatalogEventType, CatalogOutcome, CatalogStatus, CatalogSyncRow, ExistingCatalogRow }
+export type { CatalogEventInput, CatalogEventType, CatalogSyncRow, ExistingCatalogRow }

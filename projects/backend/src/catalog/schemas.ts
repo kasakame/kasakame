@@ -60,10 +60,12 @@ const CatalogListQuerySchema = Type.Object(
 
 const CatalogParamsSchema = Type.Object({ appId: Type.String({ format: 'campaign-app-id' }) }, { additionalProperties: false })
 
+type CatalogStatus = Static<typeof CatalogStatusSchema>
+type CatalogOutcome = Static<typeof CatalogOutcomeSchema>
 type CatalogCampaign = Static<typeof CatalogCampaignSchema>
 type CatalogStatusFilter = Static<typeof CatalogStatusFilterSchema>
 type CatalogSort = Static<typeof CatalogSortSchema>
 type CatalogListQuery = Static<typeof CatalogListQuerySchema>
 
 export { CatalogCampaignSchema, CatalogListQuerySchema, CatalogListResponseSchema, CatalogParamsSchema }
-export type { CatalogCampaign, CatalogListQuery, CatalogSort, CatalogStatusFilter }
+export type { CatalogCampaign, CatalogListQuery, CatalogOutcome, CatalogSort, CatalogStatus, CatalogStatusFilter }

@@ -1,8 +1,9 @@
 import type { CampaignHeader } from '@kasakame/sdk'
+import type { CatalogOutcome, CatalogStatus } from '../schemas.ts'
 import type { LifecycleEvent } from './events.ts'
 import type { CampaignCid } from './metadata.ts'
 import { campaignCids } from './metadata.ts'
-import type { CatalogOutcome, CatalogStatus, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import type { CatalogSyncRow, ExistingCatalogRow } from './store.ts'
 import type { CampaignDeps } from './types.ts'
 
 interface ResolvedMetadata {
@@ -105,31 +106,29 @@ function sameMetadata(existing: ExistingCatalogRow | undefined, metadataUri: str
   return existing?.metadataUri === metadataUri
 }
 
+function pickMetadata(existing: ExistingCatalogRow, metadataFetchedAt: Date | null): ResolvedMetadata {
+  return {
+    description: existing.description,
+    category: existing.category,
+    image: existing.image,
+    metadataFetchedAt,
+  }
+}
+
+function emptyMetadata(metadataFetchedAt: Date | null): ResolvedMetadata {
+  return { description: null, category: null, image: null, metadataFetchedAt }
+}
+
 async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: ExistingCatalogRow | undefined): Promise<ResolvedMetadata> {
   if (sameMetadata(existing, metadataUri) && existing.metadataFetchedAt !== null) {
-    return {
-      description: existing.description,
-      category: existing.category,
-      image: existing.image,
-      metadataFetchedAt: existing.metadataFetchedAt,
-    }
+    return pickMetadata(existing, existing.metadataFetchedAt)
   }
   const result = await deps.metadata(metadataUri, deps.signal)
   if (result.status === 'unavailable') {
     deps.log.warn({ metadataUri }, 'catalog metadata unavailable; will retry')
-    if (sameMetadata(existing, metadataUri)) {
-      return {
-        description: existing.description,
-        category: existing.category,
-        image: existing.image,
-        metadataFetchedAt: null,
-      }
-    }
-    return { description: null, category: null, image: null, metadataFetchedAt: null }
+    return sameMetadata(existing, metadataUri) ? pickMetadata(existing, null) : emptyMetadata(null)
   }
-  if (result.status === 'invalid') {
-    return { description: null, category: null, image: null, metadataFetchedAt: new Date() }
-  }
+  if (result.status === 'invalid') return emptyMetadata(new Date())
   return { ...result.metadata, metadataFetchedAt: new Date() }
 }
 
