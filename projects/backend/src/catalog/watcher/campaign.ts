@@ -5,7 +5,38 @@ import type { LifecycleEvent } from './events.ts'
 import type { CampaignCid } from './metadata.ts'
 import { campaignCids } from './metadata.ts'
 import type { CatalogRow } from './store.ts'
-import type { CampaignDeps } from './types.ts'
+import type { CampaignDeps, WatcherLogger } from './types.ts'
+
+const unavailableMetadata = new WeakMap<WatcherLogger, Map<string, number>>()
+
+function metadataFailures(log: WatcherLogger): Map<string, number> {
+  let failures = unavailableMetadata.get(log)
+  if (failures === undefined) {
+    failures = new Map()
+    unavailableMetadata.set(log, failures)
+  }
+  return failures
+}
+
+function recordMetadataUnavailable(log: WatcherLogger, metadataUri: string): void {
+  const failures = metadataFailures(log)
+  const attempts = (failures.get(metadataUri) ?? 0) + 1
+  failures.set(metadataUri, attempts)
+  if (attempts === 1) {
+    log.warn({ metadataUri }, 'catalog metadata unavailable; will retry')
+  } else {
+    log.debug({ metadataUri, attempts }, 'catalog metadata still unavailable')
+  }
+}
+
+function clearMetadataUnavailable(log: WatcherLogger, metadataUri: string): number | undefined {
+  const failures = unavailableMetadata.get(log)
+  if (failures === undefined) return undefined
+  const attempts = failures.get(metadataUri)
+  if (attempts === undefined) return undefined
+  failures.delete(metadataUri)
+  return attempts
+}
 
 interface ResolvedMetadata {
   description: string | null
@@ -143,14 +174,30 @@ async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: C
   }
   const result = await deps.metadata(metadataUri, deps.signal)
   if (result.status === 'unavailable') {
-    deps.log.warn({ metadataUri }, 'catalog metadata unavailable; will retry')
+    recordMetadataUnavailable(deps.log, metadataUri)
     return reusable === undefined ? emptyMetadata(null) : pickMetadata(reusable, null)
   }
+  const attempts = clearMetadataUnavailable(deps.log, metadataUri)
   if (result.status === 'invalid') return emptyMetadata(new Date())
+  if (attempts !== undefined) deps.log.info({ metadataUri, attempts }, 'catalog metadata recovered')
   return { ...result.metadata, metadataFetchedAt: new Date() }
 }
 
 type CatalogRowBase = Omit<CatalogRow, 'description' | 'category' | 'image' | 'metadataFetchedAt'>
+
+/**
+ * Log one refreshed catalog campaign and its observed lifecycle event types at debug.
+ *
+ * @param log Watcher logger.
+ * @param row Refreshed catalog row.
+ * @param lifecycle Lifecycle events observed for the campaign.
+ */
+function logCampaignRefreshed(log: WatcherLogger, row: CatalogRow, lifecycle: readonly LifecycleEvent[]): void {
+  log.debug(
+    { appId: row.appId, status: row.status, outcome: row.outcome, events: lifecycle.map((event) => event.type) },
+    'catalog campaign refreshed',
+  )
+}
 
 function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata, pledgeCount: number): CampaignUpdate {
   return {
@@ -281,5 +328,5 @@ async function buildCampaignUpdate(
   )
 }
 
-export { buildCampaignUpdate, isCapSaturated, throwIfAborted }
+export { buildCampaignUpdate, isCapSaturated, logCampaignRefreshed, throwIfAborted }
 export type { CampaignUpdate, RefreshOptions }

@@ -5,6 +5,7 @@ import type { CampaignCid } from './metadata.ts'
 const CATALOG_CHECKPOINT = 'catalog'
 const SYNC_BATCH_LIMIT = 100
 const WATCHER_LOCK_KEY = 'kasakame_catalog_watcher'
+const PENDING_METADATA_FILTER = "metadata_uri LIKE 'ipfs://%' AND metadata_fetched_at IS NULL"
 const CATALOG_ROW_COLUMNS = `app_id, creator, title, status, outcome, metadata_uri, metadata_fetched_at,
   description, category, image, goal::text AS goal, hard_cap::text AS hard_cap, starts_at::text AS starts_at,
   deadline::text AS deadline, raised::text AS raised, backer_count`
@@ -39,6 +40,12 @@ interface CatalogEventInput {
   appId: string
   type: CatalogEventType
   payload: Record<string, string>
+}
+
+/** Current catalog row counts reported with watcher heartbeats. */
+interface CatalogCounts {
+  live: number
+  metadataPending: number
 }
 
 interface CatalogDbRow {
@@ -95,6 +102,22 @@ async function getCheckpoint(pool: Pool): Promise<{ round: bigint; snapshotTimes
   )
   const [row] = rows
   return row === undefined ? null : { round: BigInt(row.last_round), snapshotTimestamp: BigInt(row.snapshot_timestamp) }
+}
+
+/**
+ * Count live campaigns and campaigns with pending IPFS metadata fetches.
+ *
+ * @param pool Postgres pool.
+ * @returns Current catalog counts.
+ */
+async function getCatalogCounts(pool: Pool): Promise<CatalogCounts> {
+  const { rows } = await pool.query<{ live: number; metadata_pending: number }>(
+    `SELECT count(*) FILTER (WHERE status = 'live')::int AS live,
+            count(*) FILTER (WHERE ${PENDING_METADATA_FILTER})::int AS metadata_pending
+     FROM campaign_catalog`,
+  )
+  const [row] = rows
+  return { live: row?.live ?? 0, metadataPending: row?.metadata_pending ?? 0 }
 }
 
 /**
@@ -169,7 +192,7 @@ async function loadCampaignsNeedingRefresh(pool: Pool, chainTimestamp: bigint, l
         LIMIT $2)
        UNION
        (SELECT app_id FROM campaign_catalog
-        WHERE metadata_uri LIKE 'ipfs://%' AND metadata_fetched_at IS NULL
+        WHERE ${PENDING_METADATA_FILTER}
         ORDER BY updated_at ASC, length(app_id), app_id
         LIMIT $2)
      )`,
@@ -288,6 +311,7 @@ async function saveCheckpoint(client: PoolClient, lastRound: bigint, snapshotTim
 
 export {
   deleteCatalogEvent,
+  getCatalogCounts,
   getCheckpoint,
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,
@@ -297,4 +321,4 @@ export {
   upsertCatalogRow,
   withWatcherLock,
 }
-export type { CatalogEventInput, CatalogEventType, CatalogRow }
+export type { CatalogCounts, CatalogEventInput, CatalogEventType, CatalogRow }
