@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:integration": "npm run build && vitest run --config vitest.integration.config.ts",
+    "test:integration:localnet": "vitest run --config vitest.localnet.config.ts",
     "db:migrate": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate up --single-transaction",
     "db:rollback": "node --env-file-if-exists=.env ./node_modules/node-pg-migrate/bin/node-pg-migrate down 1 --single-transaction",
     "db:check": "node --env-file-if-exists=.env scripts/check-migrations.ts",
@@ -36,9 +37,12 @@
     "format:fix": "prettier --write ."
   },
   "devDependencies": {
+    "@algorandfoundation/algokit-utils": "^9.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^9.39.5",
     "@fastify/swagger": "^9.10.0",
+    "@kasakame/contracts": "^0.4.0",
+    "@kasakame/utils": "file:../utils",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",

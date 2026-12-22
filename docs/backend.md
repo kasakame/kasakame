@@ -151,9 +151,10 @@ npm run format && npm run lint && npm run check-types && npm run spec:check && n
 npm run spec:report   # regenerate openapi.yaml after route schema changes
 npm run db:check
 npm run test:integration
+npm run test:integration:localnet   # LocalNet catalog-watcher suite (Docker + AlgoKit)
 ```
 
-Tests create and migrate a throwaway `kasakame_test` database using `DATABASE_URL` against a running Postgres instance (100% coverage; exclusions in [`testing.md#coverage`](testing.md#coverage)). `npm run test:integration` rebuilds `dist/` and runs the black-box HTTP suite against the migrated test database and a local fake Pinata server ([`testing.md#backend-http-integration`](testing.md#backend-http-integration)).
+Tests create and migrate a throwaway `kasakame_test` database using `DATABASE_URL` against a running Postgres instance (100% coverage; exclusions in [`testing.md#coverage`](testing.md#coverage)). `npm run test:integration` rebuilds `dist/` and runs the black-box HTTP suite against the migrated test database and a local fake Pinata server ([`testing.md#backend-http-integration`](testing.md#backend-http-integration)). `npm run test:integration:localnet` deploys Registry and ClaimsVault on LocalNet, runs real SDK campaign lifecycles, and verifies the catalog watcher against the live indexer and Postgres ([`testing.md#backend-localnet-integration`](testing.md#backend-localnet-integration)).
 
 ## Related docs
 

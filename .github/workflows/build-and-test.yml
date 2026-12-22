@@ -53,6 +53,7 @@ jobs:
       run_check_frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_cli: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
+      run_backend_localnet: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.workspace == 'true' }}
       run_check_utils: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.utils == 'true' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.sdk_source == 'true' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_check_constants: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.constants == 'true' || steps.filter.outputs.workspace == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.ci_support == 'true' }}
       run_contracts_suite: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts_artifacts == 'true' || steps.filter.outputs.contracts_test == 'true' || steps.filter.outputs.utils_core == 'true' || steps.filter.outputs.constants == 'true' }}
@@ -720,6 +721,59 @@ jobs:
         run: npm run test:integration
         working-directory: projects/backend
 
+  # Backend LocalNet catalog watcher integration: deploys contracts on LocalNet, runs real SDK lifecycles, and checks Postgres indexing.
+  integration-test-backend-localnet:
+    name: Backend LocalNet integration
+    needs: [changes, compile-contracts, build-sdk]
+    if: always() && !failure() && !cancelled() && needs.changes.outputs.run_backend_localnet == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres: *postgres-service
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kasakame
+      EMAIL_ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-project
+        with:
+          cache-dependency-path: projects/backend/package-lock.json
+      - name: Download contract artifacts
+        if: needs.changes.outputs.use_local_contracts == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: contracts-artifacts
+          path: projects/contracts/smart_contracts/artifacts
+      - name: Download the local SDK
+        if: needs.changes.outputs.use_local_sdk == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: sdk-dist
+          path: projects/sdk/dist
+      - name: Install dependencies
+        id: install
+        env:
+          LOCAL_SDK: ${{ needs.changes.outputs.use_local_sdk }}
+          LOCAL_CONSTANTS: ${{ needs.changes.outputs.use_local_constants }}
+          RELEASE_CONTRACTS: ${{ needs.changes.outputs.use_local_sdk == 'true' && needs.changes.outputs.use_local_contracts != 'true' }}
+        run: bash ../../.github/scripts/install-local-sdk.sh
+        working-directory: projects/backend
+      - name: Set up AlgoKit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: ./.github/actions/setup-algokit
+        with:
+          start-localnet: 'true'
+      - name: Run backend LocalNet integration tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:integration:localnet
+        working-directory: projects/backend
+        env:
+          BACKEND_SPECS: ${{ needs.changes.outputs.use_local_contracts == 'true' && 'local' || 'release' }}
+
   # Shared constants package verification; public, but built and checked here before the consumer lanes install it.
   check-constants:
     name: Check constants
@@ -983,6 +1037,7 @@ jobs:
       - check-cli
       - check-backend
       - integration-test-backend
+      - integration-test-backend-localnet
       - check-utils
       - check-constants
       - integration-test-contracts
