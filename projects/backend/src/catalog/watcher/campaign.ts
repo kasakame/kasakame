@@ -84,7 +84,7 @@ async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: Cat
   if (ctx.previousOutcome === 'failed') return { status: 'deleted', outcome: 'failed' }
   if (header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
   const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
-  const outcome = deleteTimestamp !== null && deleteTimestamp < header.deadlineSeconds ? null : 'failed'
+  const outcome = deleteTimestamp === null || deleteTimestamp < header.deadlineSeconds ? null : 'failed'
   return { status: 'deleted', outcome }
 }
 

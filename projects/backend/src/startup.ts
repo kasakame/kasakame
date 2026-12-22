@@ -196,6 +196,7 @@ function parseWatcherEnabled(value: string | undefined): boolean {
 function optionalPortEnv(name: string, env: NodeJS.ProcessEnv): string | undefined {
   const raw = env[name]
   if (raw === undefined || raw.trim() === '') return undefined
+  // Blank is handled above, so integerEnv validates the non-blank value.
   return String(integerEnv(name, MIN_PORT, MIN_PORT, MAX_PORT, env))
 }
 

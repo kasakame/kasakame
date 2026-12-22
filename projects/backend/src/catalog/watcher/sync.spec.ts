@@ -516,7 +516,7 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('80')).toMatchObject({ status: 'live', outcome: null })
     expect(await catalogRow('81')).toMatchObject({ status: 'deleted', outcome: null })
     expect(await catalogRow('82')).toMatchObject({ status: 'deleted', outcome: 'failed' })
-    expect(await catalogRow('83')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+    expect(await catalogRow('83')).toMatchObject({ status: 'deleted', outcome: null })
     expect(await catalogRow('84')).toMatchObject({ status: 'deleted', outcome: 'aborted' })
     expect(await catalogRow('85')).toMatchObject({ status: 'ended', outcome: 'aborted' })
     expect(await catalogRow('86')).toMatchObject({ status: 'ended', outcome: 'aborted' })
