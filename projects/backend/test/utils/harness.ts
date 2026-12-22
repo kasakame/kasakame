@@ -52,7 +52,7 @@ function useIntegrationLifecycle(): void {
 /**
  * Start a compiled backend server and stop it after the current test.
  *
- * @param options Database URL and fake Pinata URL overrides.
+ * @param options Database URL, fake Pinata URL, and environment overrides.
  * @returns The spawned backend handle.
  */
 async function startTrackedBackend(options: BackendEnvOptions = {}): Promise<BackendHandle> {

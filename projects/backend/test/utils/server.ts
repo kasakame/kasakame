@@ -31,6 +31,7 @@ interface ProcessResult {
 interface BackendEnvOptions {
   databaseUrl?: string
   pinataUrl?: string
+  env?: NodeJS.ProcessEnv
 }
 
 /** A spawned compiled backend server. */
@@ -62,7 +63,7 @@ function testDatabaseUrl(): string {
  * Build the environment for a spawned compiled backend or operator script.
  *
  * @param port Listen port for the backend.
- * @param options Database URL and fake Pinata URL overrides.
+ * @param options Database URL, fake Pinata URL, and environment overrides.
  * @returns A complete child environment.
  */
 function backendEnv(port: number, options: BackendEnvOptions = {}): NodeJS.ProcessEnv {
@@ -77,6 +78,7 @@ function backendEnv(port: number, options: BackendEnvOptions = {}): NodeJS.Proce
     PINATA_JWT: TEST_PINATA_JWT,
     PINATA_API_URL: options.pinataUrl ?? 'http://127.0.0.1:9',
     LOG_LEVEL: 'silent',
+    ...options.env,
   }
 }
 
@@ -192,7 +194,7 @@ async function runNpmScript(script: string, args: string[], env: NodeJS.ProcessE
 /**
  * Spawn `dist/index.js` on an ephemeral port and wait for liveness.
  *
- * @param options Database URL and fake Pinata URL overrides.
+ * @param options Database URL, fake Pinata URL, and environment overrides.
  * @returns The spawned backend handle.
  */
 async function startBackend(options: BackendEnvOptions = {}): Promise<BackendHandle> {

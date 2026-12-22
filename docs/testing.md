@@ -19,7 +19,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Backend | `src/**/*.spec.ts`, `scripts/**/*.spec.ts` | `npm run build && npm run db:migrate && npm run test:coverage && npm run spec:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` |
 | Backend catalog watcher | `src/catalog/watcher/*.spec.ts` | `npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env`; fake chain/indexer/metadata collaborators cover bootstrap, restart, replay, lifecycle events, metadata retry, and CID indexing |
 | Backend migration round-trip | `migrations/*.cjs` | `npm run db:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`); creates and drops throwaway `kasakame_migration_check_<suffix>` |
-| Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
+| Backend HTTP integration | `test/00`–`02` (11 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
 | Backend LocalNet integration | `test/03-*.localnet.test.ts` (`BE-*`, 3 tests) | `npm run test:integration:localnet` | Docker + AlgoKit (`algokit localnet start`) + Postgres (`docker compose up -d`) + `projects/backend/.env`; deploys Registry/ClaimsVault from `@kasakame/contracts`, runs real SDK lifecycles, and verifies catalog watcher indexing |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
@@ -170,7 +170,7 @@ Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist l
 
 | File | Covers |
 | --- | --- |
-| `test/00-startup.test.ts` | Fail-fast missing/invalid env exit codes, `/health` readiness with Postgres up/down, graceful `SIGTERM` draining an in-flight upload |
+| `test/00-startup.test.ts` | Fail-fast missing/invalid env exit codes, structured startup summary, `/health` readiness with Postgres up/down, graceful `SIGTERM` draining an in-flight upload |
 | `test/01-sessions-profiles.test.ts` | Real `Set-Cookie`/`Cookie` sessions and logout, CORS preflights and security headers, profile/settings CRUD and deletion |
 | `test/02-uploads-takedown.test.ts` | Real image/metadata uploads (multipart image to fake Pinata), Pinata `502`/timeout handling, `abuse:takedown` subprocess revoking sessions, blocking uploads, unpinning CIDs, and moderation reads |
 

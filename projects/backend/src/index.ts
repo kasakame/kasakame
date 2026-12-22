@@ -5,7 +5,7 @@ import { startCatalogWatcher } from './catalog/watcher/loop.ts'
 import { fetchCampaignMetadata } from './catalog/watcher/metadata.ts'
 import { closePool, createPool } from './db.ts'
 import { createShutdown } from './shutdown.ts'
-import { loadConfig } from './startup.ts'
+import { buildStartupSummary, loadConfig } from './startup.ts'
 
 const config = loadConfig()
 const pool = createPool(config)
@@ -57,3 +57,4 @@ process.once('SIGINT', () => {
 })
 
 await app.listen({ host: config.host, port: config.port })
+app.log.info(buildStartupSummary(config), 'backend startup summary')

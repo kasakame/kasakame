@@ -26,6 +26,14 @@ const DAILY_LIMIT_MESSAGE = 'Daily upload limit reached. Try again tomorrow.'
 
 type MetadataTierInput = NonNullable<MetadataInput['tiers']>[number]
 
+interface UploadOutcome {
+  address: string
+  cid: string
+  kind: UploadKind
+  bytes: number
+  startedAt: number
+}
+
 /**
  * Normalize the metadata body for pinning; blanks and empty arrays are omitted.
  *
@@ -96,7 +104,8 @@ async function registerUploadRoutes(app: BackendApp): Promise<void> {
   const { config, pool } = app
   const pinataTarget = { jwt: config.pinataJwt, apiUrl: config.pinataApiUrl }
   // Remove the Pinata pin when attribution cannot be stored so --all never misses a charged upload.
-  const recordPinned = async (request: FastifyRequest, address: string, cid: string, kind: UploadKind, bytes: number): Promise<void> => {
+  const recordPinned = async (request: FastifyRequest, outcome: UploadOutcome): Promise<void> => {
+    const { address, cid, kind, bytes, startedAt } = outcome
     try {
       await recordUpload(address, cid, kind, bytes, pool)
     } catch (error) {
@@ -107,6 +116,7 @@ async function registerUploadRoutes(app: BackendApp): Promise<void> {
       }
       throw error
     }
+    request.log.info({ kind, bytes, cid, address, durationMs: Date.now() - startedAt }, 'upload completed')
   }
   // Keyed by wallet, so one address cannot spend the shared Pinata quota for everyone.
   const limitUploads = createWalletRateLimitHook(uploadRateLimit(), UPLOAD_RATE_MESSAGE)
@@ -127,6 +137,7 @@ async function registerUploadRoutes(app: BackendApp): Promise<void> {
         schema: { querystring: UploadImageQuerySchema, response: { 200: CidResponseSchema } },
       },
       async (request, reply) => {
+        const startedAt = Date.now()
         if (!(request.body instanceof Uint8Array)) throw new ValidationError('an image body is required')
         const address = authenticatedAddress(request)
         // Skip the Sharp decode when the wallet cannot cover the incoming body; the final reservation uses the encoded size.
@@ -143,7 +154,13 @@ async function registerUploadRoutes(app: BackendApp): Promise<void> {
           imageFilename(safeFilename(request.query.filename), preset),
           { ...pinataTarget, address },
         )
-        await recordPinned(request, address, cid, 'image', processed.image.bytes.length)
+        await recordPinned(request, {
+          address,
+          cid,
+          kind: 'image',
+          bytes: processed.image.bytes.length,
+          startedAt,
+        })
         return { cid }
       },
     )
@@ -159,13 +176,14 @@ async function registerUploadRoutes(app: BackendApp): Promise<void> {
       schema: { body: MetadataBodySchema, response: { 200: CidResponseSchema } },
     },
     async (request, reply) => {
+      const startedAt = Date.now()
       const metadata = normalizeMetadata(request.body)
       if (metadata === undefined) throw new ValidationError('metadata needs at least one field beyond name')
       const bytes = Buffer.byteLength(JSON.stringify(metadata))
       await reserveOrReject(request, reply, bytes)
       const address = authenticatedAddress(request)
       const cid = await pinJson(metadata, { ...pinataTarget, address })
-      await recordPinned(request, address, cid, 'metadata', bytes)
+      await recordPinned(request, { address, cid, kind: 'metadata', bytes, startedAt })
       return { cid }
     },
   )

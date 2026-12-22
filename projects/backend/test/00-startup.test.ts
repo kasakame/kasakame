@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { keypair } from '../src/test-fixtures.ts'
+import { keypair, parseLogLines } from '../src/test-fixtures.ts'
 import { createTrackedFakePinata, startTrackedBackend, useIntegrationLifecycle } from './utils/harness.ts'
 import { postJson, readJsonObject, readStringField, signIn } from './utils/http.ts'
-import { backendEnv, freePort, runEntry } from './utils/server.ts'
+import { backendEnv, freePort, runEntry, TEST_PINATA_JWT, testDatabaseUrl } from './utils/server.ts'
 
 useIntegrationLifecycle()
 
@@ -97,6 +97,25 @@ describe('backend process lifecycle', () => {
     const downReady = await fetch(`${down.baseUrl}/health/ready`)
     expect(downReady.status).toBe(503)
     expect(await downReady.json()).toStrictEqual({ status: 'unavailable' })
+  })
+
+  it('logs one non-secret startup summary', async () => {
+    const backend = await startTrackedBackend({ env: { LOG_LEVEL: 'info' } })
+    const stopped = await backend.stop()
+
+    expect(stopped.code).toBe(0)
+    const lines = parseLogLines(stopped.stdout)
+    const summaries = lines.filter((line) => line['msg'] === 'backend startup summary')
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]).toMatchObject({
+      host: '127.0.0.1',
+      port: Number(new URL(backend.baseUrl).port),
+      logLevel: 'info',
+      dbPoolMax: 10,
+      watcher: { enabled: false },
+    })
+    expect(stopped.stdout).not.toContain(TEST_PINATA_JWT)
+    expect(stopped.stdout).not.toContain(testDatabaseUrl())
   })
 
   it('drains an in-flight request before exiting on SIGTERM', async () => {
