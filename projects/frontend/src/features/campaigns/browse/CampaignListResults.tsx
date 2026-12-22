@@ -1,8 +1,8 @@
 import type { CatalogMetadata } from '../../../lib/backend'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import CampaignCard from '../shared/CampaignCard'
-import type { StatusFilter } from './useCatalogPage'
-import { ALL_STATUSES } from './useCatalogPage'
+import type { BrowseFilters } from './browseFilters'
+import { ALL_STATUSES } from './browseFilters'
 
 interface CampaignListResultsProps {
   campaigns: CampaignViewModel[]
@@ -10,14 +10,14 @@ interface CampaignListResultsProps {
   catalogMetadata: ReadonlyMap<bigint, CatalogMetadata>
   nowSeconds: bigint
   page: number
-  statusFilter: StatusFilter
+  filters: BrowseFilters
   searchQuery: string
   onSelectCampaign: (id: bigint) => void
 }
 
-function liveEmptyMessage(searchQuery: string, page: number, statusFilter: StatusFilter): string {
+function liveEmptyMessage(searchQuery: string, page: number, filters: BrowseFilters): string {
   if (searchQuery !== '') return `No active campaigns match “${searchQuery}”.`
-  if (page === 1 && statusFilter === ALL_STATUSES) return 'No campaigns yet. Create the first one!'
+  if (page === 1 && filters.status === ALL_STATUSES && filters.category === '') return 'No campaigns yet. Create the first one!'
   return 'No campaigns match this view.'
 }
 
@@ -27,7 +27,7 @@ const CampaignListResults = ({
   catalogMetadata,
   nowSeconds,
   page,
-  statusFilter,
+  filters,
   searchQuery,
   onSelectCampaign,
 }: CampaignListResultsProps) => {
@@ -49,7 +49,7 @@ const CampaignListResults = ({
     <>
       {filteredCampaigns.length === 0 ? (
         <p role="status" className="text-muted">
-          {liveEmptyMessage(trimmedQuery, page, statusFilter)}
+          {liveEmptyMessage(trimmedQuery, page, filters)}
         </p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">

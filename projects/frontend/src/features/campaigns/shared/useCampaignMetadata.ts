@@ -11,7 +11,7 @@ const metadataCache = new Map<string, Promise<CampaignMetadata | null>>()
  * @param metadataUri The `metadataUri` pointer.
  * @returns The parsed metadata, or null.
  */
-function loadMetadata(metadataUri: string): Promise<CampaignMetadata | null> {
+export function loadCampaignMetadata(metadataUri: string): Promise<CampaignMetadata | null> {
   const cached = metadataCache.get(metadataUri)
   if (cached !== undefined) return cached
   const pending = fetchCampaignMetadata(metadataUri).then((metadata) => {
@@ -43,7 +43,7 @@ export function useCampaignMetadata(metadataUri: string, provided?: CampaignMeta
     if (preloaded !== null || metadataUri.trim() === '') return
     let cancelled = false
     // fetchCampaignMetadata resolves null on every failure path, so no catch is needed.
-    void loadMetadata(metadataUri).then((result) => {
+    void loadCampaignMetadata(metadataUri).then((result) => {
       if (!cancelled && result !== null) setLoaded({ uri: metadataUri, metadata: result })
     })
     return () => {

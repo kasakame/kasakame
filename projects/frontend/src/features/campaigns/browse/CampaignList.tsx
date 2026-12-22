@@ -5,17 +5,22 @@ import { fetchModeration } from '../../../lib/backend'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyPledgeTotal, getCachedCampaigns } from '../../../lib/campaign'
 import { logReadError } from '../../../lib/log'
+import type { BrowseFilters } from './browseFilters'
+import { ALL_STATUSES } from './browseFilters'
 import { isVisible, loadBrowsePage } from './browsePage'
 import BrowseReadNotices from './BrowseReadNotices'
 import CampaignListResults from './CampaignListResults'
 import CampaignListToolbar from './CampaignListToolbar'
-import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
+import { useCatalogPage } from './useCatalogPage'
 
 interface CampaignListProps {
   /** Set when the user opens a specific campaign. */
   onSelectCampaign: (id: bigint) => void
   /** Navbar search query; filters loaded campaigns by title without a refetch. */
-  searchQuery?: string
+  searchQuery?: string | undefined
+  /** Active status, category, and sort filters from the URL. */
+  filters: BrowseFilters
+  onFiltersChange: (filters: BrowseFilters) => void
 }
 
 const PAGE_SIZE = 24
@@ -80,9 +85,22 @@ const LOADING_CAMPAIGNS = (
   </div>
 )
 
-const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps) => {
+const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersChange }: CampaignListProps) => {
   const { activeAddress } = useWallet()
-  const { offset, statusFilter, page, nextOffset, setNextOffset, changeStatus, nextPage, previousPage } = useCatalogPage()
+  const {
+    offset,
+    statusFilter,
+    categoryFilter,
+    sort,
+    page,
+    nextOffset,
+    setNextOffset,
+    changeStatus,
+    changeCategory,
+    changeSort,
+    nextPage,
+    previousPage,
+  } = useCatalogPage(filters, onFiltersChange)
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
   const [catalogMetadata, setCatalogMetadata] = useState<ReadonlyMap<bigint, CatalogMetadata>>(new Map())
   const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
@@ -96,7 +114,7 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
   const moderationRef = useRef<ModerationLists>(EMPTY_MODERATION)
   const lastViewerKey = useRef<string | null>(null)
   const mounted = useRef(true)
-
+  const deletedLoadStarted = useRef(false)
   const retry = () => {
     if (totalsReadFailed) lastViewerKey.current = null
     setReloadKey((key) => key + 1)
@@ -111,12 +129,13 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
 
   useEffect(() => {
     let cancelled = false
+    const isDefaultBrowse = offset === 0 && statusFilter === ALL_STATUSES && categoryFilter === '' && sort === 'newest'
     setLoading(true)
     setError(null)
-    if (offset !== 0 || statusFilter !== ALL_STATUSES) setDeletedState(withDeletedFailure(false))
+    if (!isDefaultBrowse) setDeletedState(withDeletedFailure(false))
 
     // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and the default first page paints instantly from cache.
-    const cached = offset === 0 && statusFilter === ALL_STATUSES ? getCachedCampaigns() : undefined
+    const cached = isDefaultBrowse ? getCachedCampaigns() : undefined
     setNextOffset(undefined)
     if (cached) {
       setNowSeconds(cached.nowSeconds)
@@ -145,26 +164,28 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
       setModeration(next)
       setReloadKey((key) => key + 1)
     })
-    loadBrowsePage(options, statusFilter, currentModeration)
+    loadBrowsePage(options, filters, currentModeration)
       .then((result) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
           setBaseCampaigns(result.campaigns)
           setCatalogMetadata(result.metadata)
           setNextOffset(result.nextOffset)
-          if (result.failures.length > 0) {
-            setError('Some campaigns could not be loaded. Is the indexer reachable?')
-          }
-          // The deleted section is global; one default-view load covers every page and filter.
-          if (offset === 0 && statusFilter === ALL_STATUSES) {
+          if (result.failures.length > 0) setError('Some campaigns could not be loaded. Is the indexer reachable?')
+          // The deleted section stays available on every filter; one load covers the mounted view.
+          if (!deletedLoadStarted.current) {
+            deletedLoadStarted.current = true
             // A failed supplementary enumeration omits the section; the live list still renders.
             void loadDeletedCampaigns(result.nowSeconds)
               .then(({ campaigns: deleted, failed }) => {
-                if (!cancelled) setDeletedState({ campaigns: deleted, failed })
+                if (mounted.current) setDeletedState({ campaigns: deleted, failed })
               })
               .catch((failure: unknown) => {
                 logReadError('browse-deleted', failure)
-                if (!cancelled) setDeletedState(withDeletedFailure(true))
+                if (mounted.current) {
+                  setDeletedState(withDeletedFailure(true))
+                  deletedLoadStarted.current = false
+                }
               })
           }
         }
@@ -187,10 +208,13 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
     return () => {
       cancelled = true
     }
-  }, [offset, statusFilter, reloadKey, setNextOffset])
+  }, [offset, statusFilter, categoryFilter, sort, reloadKey, setNextOffset, filters])
 
   // A wallet change only re-reads pledge totals; the catalog itself is address-independent.
-  const viewerKey = `${activeAddress ?? ''}:${baseCampaigns.map((campaign) => `${campaign.id.toString()}:${campaign.status}`).join(',')}`
+  const viewerKey = `${activeAddress ?? ''}:${baseCampaigns
+    .map((campaign) => `${campaign.id.toString()}:${campaign.status}`)
+    .sort()
+    .join(',')}`
   useEffect(() => {
     if (!activeAddress || baseCampaigns.length === 0) {
       lastViewerKey.current = null
@@ -259,9 +283,13 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
       <BrowseReadNotices error={error} onRetry={retry} deletedReadFailed={deletedState.failed} totalsReadFailed={totalsReadFailed} />
       <CampaignListToolbar
         statusFilter={statusFilter}
+        categoryFilter={categoryFilter}
+        sort={sort}
         page={page}
         nextOffset={nextOffset}
         changeStatus={changeStatus}
+        changeCategory={changeCategory}
+        changeSort={changeSort}
         nextPage={nextPage}
         previousPage={previousPage}
       />
@@ -271,7 +299,7 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps)
         catalogMetadata={catalogMetadata}
         nowSeconds={nowSeconds}
         page={page}
-        statusFilter={statusFilter}
+        filters={filters}
         searchQuery={searchQuery}
         onSelectCampaign={onSelectCampaign}
       />

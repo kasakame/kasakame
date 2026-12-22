@@ -1,5 +1,6 @@
 import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { useEffect, useState } from 'react'
+import { CATEGORIES } from '../shared/metadata'
 import { useCreateCampaign } from './useCreateCampaign'
 
 interface CreateCampaignFormProps {
@@ -8,7 +9,6 @@ interface CreateCampaignFormProps {
   onCancel: () => void
 }
 
-const CATEGORIES = ['Art', 'Music', 'Film', 'Games', 'Books', 'Tech']
 const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
 
 const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) => {

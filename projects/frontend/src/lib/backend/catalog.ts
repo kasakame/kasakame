@@ -9,9 +9,9 @@ const POSITIVE_DECIMAL = /^[1-9]\d*$/u
 
 /** Cached metadata fields served by the campaign catalog. */
 export interface CatalogMetadata {
-  description?: string
-  category?: string
-  image?: string
+  description?: string | undefined
+  category?: string | undefined
+  image?: string | undefined
 }
 
 /** One catalog campaign mapped to the frontend view model plus its cached metadata. */
@@ -29,11 +29,16 @@ export interface CatalogCampaignPage {
 /** Status filter accepted by the catalog browse endpoint. */
 export type CatalogStatusFilter = 'live' | 'ended' | 'deleted' | 'funded' | 'failed'
 
-/** Browse paging and status options for the catalog. */
+/** Sort order accepted by the catalog browse endpoint. */
+export type CatalogSort = 'newest' | 'ending-soon' | 'most-funded'
+
+/** Browse paging, filter, and sort options for the catalog. */
 export interface CatalogBrowseOptions {
   offset: number
   limit: number
   status?: CatalogStatusFilter
+  category?: string
+  sort?: CatalogSort
 }
 
 function parseUint(value: unknown, pattern: RegExp = DECIMAL): bigint | undefined {
@@ -178,14 +183,12 @@ export async function fetchCatalogCampaigns(options: CatalogBrowseOptions): Prom
   const base = backendUrl()
   if (base === '') return undefined
   const init = { signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS) }
+  const params = new URLSearchParams({ limit: options.limit.toString(), offset: options.offset.toString() })
+  if (options.status !== undefined) params.set('status', options.status)
+  if (options.category !== undefined) params.set('category', options.category)
+  if (options.sort !== undefined) params.set('sort', options.sort)
   try {
-    const response =
-      options.status === undefined
-        ? await backendFetch(`${base}/campaigns?limit=${options.limit.toString()}&offset=${options.offset.toString()}`, init)
-        : await backendFetch(
-            `${base}/campaigns?limit=${options.limit.toString()}&offset=${options.offset.toString()}&status=${options.status}`,
-            init,
-          )
+    const response = await backendFetch(`${base}/campaigns?${params.toString()}`, init)
     return response.status === HTTP_OK ? parseCatalogPage(await readJson(response)) : undefined
   } catch {
     return undefined
