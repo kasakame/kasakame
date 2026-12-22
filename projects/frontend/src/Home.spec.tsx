@@ -17,13 +17,25 @@ vi.mock('./features/layout', () => ({
     onNavigateProfile,
     onNavigatePledges,
     onNavigateSettings,
+    searchQuery,
+    onSearchChange,
   }: {
     onNavigateHome: () => void
     onNavigateProfile: () => void
     onNavigatePledges: () => void
     onNavigateSettings: () => void
+    searchQuery: string
+    onSearchChange: (query: string) => void
   }) => (
     <>
+      <input
+        type="search"
+        aria-label="NAV_SEARCH"
+        value={searchQuery}
+        onChange={(event) => {
+          onSearchChange(event.currentTarget.value)
+        }}
+      />
       <button type="button" onClick={onNavigateHome}>
         NAV_HOME
       </button>
@@ -61,15 +73,18 @@ vi.mock('./features/account', () => ({
 }))
 
 vi.mock('./features/campaigns', () => ({
-  CampaignList: ({ onSelectCampaign }: { onSelectCampaign: (id: bigint) => void }) => (
-    <button
-      type="button"
-      onClick={() => {
-        onSelectCampaign(42n)
-      }}
-    >
-      OPEN_CAMPAIGN_42
-    </button>
+  CampaignList: ({ onSelectCampaign, searchQuery = '' }: { onSelectCampaign: (id: bigint) => void; searchQuery?: string }) => (
+    <>
+      <span>{`LIST_SEARCH:${searchQuery}`}</span>
+      <button
+        type="button"
+        onClick={() => {
+          onSelectCampaign(42n)
+        }}
+      >
+        OPEN_CAMPAIGN_42
+      </button>
+    </>
   ),
   CampaignDetail: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
     <div>
@@ -135,6 +150,18 @@ describe('Home', () => {
     render(<Home />)
     expect(screen.getByText('Campaigns')).toBeInTheDocument()
     expect(screen.getByText('FOOTER')).toBeInTheDocument()
+  })
+
+  it('shares the navbar search query with the browse list and clears it', async () => {
+    const user = userEvent.setup()
+    render(<Home />)
+    const search = screen.getByRole('searchbox', { name: 'NAV_SEARCH' })
+
+    await user.type(search, 'first')
+    expect(screen.getByText('LIST_SEARCH:first')).toBeInTheDocument()
+
+    await user.clear(search)
+    expect(screen.getByText('LIST_SEARCH:')).toBeInTheDocument()
   })
 
   it('disables creating when disconnected', () => {

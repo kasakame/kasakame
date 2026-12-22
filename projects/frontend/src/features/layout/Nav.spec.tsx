@@ -34,6 +34,8 @@ const defaultProps = {
   onNavigateProfile: () => {},
   onNavigatePledges: () => {},
   onNavigateSettings: () => {},
+  searchQuery: '',
+  onSearchChange: () => {},
 }
 
 const realVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
@@ -63,6 +65,17 @@ describe('Nav', () => {
     expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByText('kasakame')).toBeInTheDocument()
     expect(screen.getByText('Connect wallet')).toBeInTheDocument()
+  })
+
+  it('reports navbar search input changes and keeps Enter from submitting', async () => {
+    const onSearchChange = vi.fn<(query: string) => void>()
+    const user = userEvent.setup()
+    render(<Nav {...defaultProps} searchQuery="First" onSearchChange={onSearchChange} />)
+    const search = screen.getByRole('searchbox', { name: 'Search campaigns by title' })
+
+    expect(search).toHaveValue('First')
+    await user.type(search, 'x{Enter}')
+    expect(onSearchChange).toHaveBeenCalledWith('Firstx')
   })
 
   it('exposes aria-expanded and dismisses the menu and account dialog with Escape', async () => {
@@ -201,6 +214,8 @@ describe('Nav', () => {
       onNavigateProfile: vi.fn<() => void>(),
       onNavigatePledges: vi.fn<() => void>(),
       onNavigateSettings: vi.fn<() => void>(),
+      searchQuery: '',
+      onSearchChange: vi.fn<(query: string) => void>(),
     }
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
     const user = userEvent.setup()

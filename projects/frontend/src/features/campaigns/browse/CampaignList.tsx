@@ -5,15 +5,17 @@ import { fetchModeration } from '../../../lib/backend'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
 import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyPledgeTotal, getCachedCampaigns } from '../../../lib/campaign'
 import { logReadError } from '../../../lib/log'
-import CampaignCard from '../shared/CampaignCard'
 import { isVisible, loadBrowsePage } from './browsePage'
 import BrowseReadNotices from './BrowseReadNotices'
+import CampaignListResults from './CampaignListResults'
 import CampaignListToolbar from './CampaignListToolbar'
 import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
 
 interface CampaignListProps {
   /** Set when the user opens a specific campaign. */
   onSelectCampaign: (id: bigint) => void
+  /** Navbar search query; filters loaded campaigns by title without a refetch. */
+  searchQuery?: string
 }
 
 const PAGE_SIZE = 24
@@ -78,7 +80,7 @@ const LOADING_CAMPAIGNS = (
   </div>
 )
 
-const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
+const CampaignList = ({ onSelectCampaign, searchQuery = '' }: CampaignListProps) => {
   const { activeAddress } = useWallet()
   const { offset, statusFilter, page, nextOffset, setNextOffset, changeStatus, nextPage, previousPage } = useCatalogPage()
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
@@ -263,36 +265,16 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
         nextPage={nextPage}
         previousPage={previousPage}
       />
-      {visibleCampaigns.length === 0 ? (
-        <p className="text-muted">
-          {page === 1 && statusFilter === ALL_STATUSES ? 'No campaigns yet. Create the first one!' : 'No campaigns match this view.'}
-        </p>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
-          {visibleCampaigns.map((campaign) => (
-            <CampaignCard
-              key={campaign.id.toString()}
-              campaign={campaign}
-              metadata={catalogMetadata.get(campaign.id)}
-              nowSeconds={nowSeconds}
-              onSelect={onSelectCampaign}
-            />
-          ))}
-        </div>
-      )}
-      {deletedState.campaigns.length > 0 && (
-        <section className="mt-8">
-          <h2 className="m-0 mb-1 text-xl">Deleted campaigns</h2>
-          <p className="mt-0 mb-4 text-sm text-muted">
-            These campaigns were removed on-chain; their unrefunded pledges stay refundable from the vault until each refund window closes.
-          </p>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
-            {deletedState.campaigns.map((campaign) => (
-              <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} as="h3" />
-            ))}
-          </div>
-        </section>
-      )}
+      <CampaignListResults
+        campaigns={visibleCampaigns}
+        deletedCampaigns={deletedState.campaigns}
+        catalogMetadata={catalogMetadata}
+        nowSeconds={nowSeconds}
+        page={page}
+        statusFilter={statusFilter}
+        searchQuery={searchQuery}
+        onSelectCampaign={onSelectCampaign}
+      />
     </div>
   )
 }

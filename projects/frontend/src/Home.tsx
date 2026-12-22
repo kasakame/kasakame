@@ -44,6 +44,7 @@ function urlForView(view: View): string {
 
 const Home = () => {
   const [view, setView] = useState<View>(() => viewFromLocation())
+  const [searchQuery, setSearchQuery] = useState('')
   const backPending = useRef(false)
   const { activeAddress } = useWallet()
 
@@ -109,6 +110,8 @@ const Home = () => {
         onNavigateProfile={navigateProfile}
         onNavigatePledges={navigatePledges}
         onNavigateSettings={navigateSettings}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
       />
 
       <main className="mx-auto w-full max-w-4xl flex-1 p-6">
@@ -130,7 +133,7 @@ const Home = () => {
                 </button>
               </div>
               {!activeAddress && <p className="mb-6 text-sm text-muted">Connect your wallet to create a campaign.</p>}
-              <CampaignList onSelectCampaign={openCampaign} />
+              <CampaignList onSelectCampaign={openCampaign} searchQuery={searchQuery} />
             </>
           )}
 
