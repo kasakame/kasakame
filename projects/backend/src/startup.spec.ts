@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig, loadDatabaseConfig, parseIpfsGateway, parseTrustProxy } from './startup.ts'
+import { createLogger } from './log-redaction.ts'
+import { buildStartupSummary, loadConfig, loadDatabaseConfig, parseIpfsGateway, parseTrustProxy } from './startup.ts'
+import { captureLogLines } from './test-fixtures.ts'
 
 const EMAIL_KEY = Buffer.alloc(32, 7)
 
@@ -302,5 +304,73 @@ describe('loadConfig', () => {
       /WATCHER_POLL_INTERVAL_MS must be an integer between 100 and 300000/u,
     )
     expect(() => loadConfig(env({ ...base, DB_POOL_MAX: '1' }))).toThrow(/DB_POOL_MAX must be at least 2 when WATCHER_ENABLED=true/u)
+  })
+})
+
+describe('buildStartupSummary', () => {
+  it('reports runtime settings and an explicitly disabled watcher', () => {
+    const config = loadConfig(env({ HOST: '0.0.0.0', PORT: '8080', LOG_LEVEL: 'debug', DB_POOL_MAX: '3' }))
+
+    expect(buildStartupSummary(config)).toStrictEqual({
+      host: '0.0.0.0',
+      port: 8080,
+      logLevel: 'debug',
+      dbPoolMax: 3,
+      watcher: { enabled: false },
+    })
+  })
+
+  it('reports watcher deployment endpoints without logging credentials or keys', () => {
+    const emailKey = Buffer.alloc(32, 9)
+    const config = loadConfig(
+      env({
+        DATABASE_URL: 'postgresql://db-user:db-password@db.example:5432/kasakame',
+        EMAIL_ENCRYPTION_KEY: emailKey.toString('base64'),
+        PINATA_JWT: 'pinata-jwt-secret',
+        WATCHER_ENABLED: 'true',
+        ALGOD_SERVER: 'http://algod-user:algod-password@algod.example:4001/path',
+        ALGOD_PORT: '4101',
+        ALGOD_TOKEN: 'algod-token-secret',
+        INDEXER_SERVER: 'https://indexer.example',
+        INDEXER_TOKEN: 'indexer-token-secret',
+        REGISTRY_APP_ID: '1002',
+        VAULT_APP_ID: '1004',
+        WATCHER_POLL_INTERVAL_MS: '250',
+      }),
+    )
+    const summary = buildStartupSummary(config)
+
+    expect(summary).toStrictEqual({
+      host: '127.0.0.1',
+      port: 3001,
+      logLevel: 'info',
+      dbPoolMax: 10,
+      watcher: {
+        enabled: true,
+        pollIntervalMs: 250,
+        registryAppId: '1002',
+        vaultAppId: '1004',
+        algod: { host: 'algod.example', port: 4101 },
+        indexer: { host: 'indexer.example', port: 443 },
+      },
+    })
+
+    const { lines, stream } = captureLogLines()
+    createLogger('info', stream).info(summary, 'backend startup summary')
+    const output = lines.join('')
+    expect(output).toContain('backend startup summary')
+    for (const secret of [
+      'db-user',
+      'db-password',
+      'db.example',
+      'pinata-jwt-secret',
+      emailKey.toString('base64'),
+      'algod-user',
+      'algod-password',
+      'algod-token-secret',
+      'indexer-token-secret',
+    ]) {
+      expect(output).not.toContain(secret)
+    }
   })
 })

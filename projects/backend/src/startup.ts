@@ -41,6 +41,33 @@ interface WatcherConfig {
   vaultAppId: bigint
 }
 
+/** HTTP endpoint host and port reported in the startup summary. */
+interface WatcherEndpointSummary {
+  host: string
+  port: number
+}
+
+/** Non-secret watcher state reported in the startup summary. */
+type WatcherSummary =
+  | { enabled: false }
+  | {
+      enabled: true
+      pollIntervalMs: number
+      registryAppId: string
+      vaultAppId: string
+      algod: WatcherEndpointSummary
+      indexer: WatcherEndpointSummary
+    }
+
+/** Non-secret runtime configuration logged once on startup. */
+interface StartupSummary {
+  host: string
+  port: number
+  logLevel: LogLevel
+  dbPoolMax: number
+  watcher: WatcherSummary
+}
+
 interface BackendConfig extends DatabaseConfig {
   host: string
   port: number
@@ -287,6 +314,37 @@ function loadDatabaseConfig(env: NodeJS.ProcessEnv = process.env): DatabaseConfi
   }
 }
 
+function summarizeEndpoint(endpoint: WatcherEndpointConfig): WatcherEndpointSummary {
+  return { host: new URL(endpoint.server).hostname, port: Number(endpoint.port) }
+}
+
+/**
+ * Build the non-secret runtime summary logged once on startup.
+ *
+ * @param config Validated backend configuration.
+ * @returns Startup fields without credentials, tokens, or keys.
+ */
+function buildStartupSummary(config: BackendConfig): StartupSummary {
+  const { watcher } = config
+  return {
+    host: config.host,
+    port: config.port,
+    logLevel: config.logLevel,
+    dbPoolMax: config.dbPoolMax,
+    watcher:
+      watcher === undefined
+        ? { enabled: false }
+        : {
+            enabled: true,
+            pollIntervalMs: watcher.pollIntervalMs,
+            registryAppId: watcher.registryAppId.toString(),
+            vaultAppId: watcher.vaultAppId.toString(),
+            algod: summarizeEndpoint(watcher.algod),
+            indexer: summarizeEndpoint(watcher.indexer),
+          },
+  }
+}
+
 /**
  * Parse every backend environment setting once into a typed configuration.
  *
@@ -317,5 +375,13 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   }
 }
 
-export { DEFAULT_WATCHER_POLL_INTERVAL_MS, loadConfig, loadDatabaseConfig, parseIpfsGateway, parsePinataApiUrl, parseTrustProxy }
-export type { BackendConfig, LogLevel, WatcherConfig, WatcherEndpointConfig }
+export {
+  buildStartupSummary,
+  DEFAULT_WATCHER_POLL_INTERVAL_MS,
+  loadConfig,
+  loadDatabaseConfig,
+  parseIpfsGateway,
+  parsePinataApiUrl,
+  parseTrustProxy,
+}
+export type { BackendConfig, LogLevel, StartupSummary, WatcherConfig, WatcherEndpointConfig, WatcherEndpointSummary, WatcherSummary }

@@ -1,7 +1,9 @@
 import algosdk from 'algosdk'
 import type { LightMyRequestResponse } from 'fastify'
 import { createHash } from 'node:crypto'
+import { Writable } from 'node:stream'
 import type { Pool } from 'pg'
+import type pino from 'pino'
 import sharp from 'sharp'
 import { afterAll } from 'vitest'
 import { buildApp } from './app.ts'
@@ -64,14 +66,48 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
 }
 
 /**
+ * Capture Pino log lines from a stream.
+ *
+ * @returns Captured chunks and the destination stream.
+ */
+function captureLogLines(): { lines: string[]; stream: Writable } {
+  const lines: string[] = []
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString())
+      callback()
+    },
+  })
+  return { lines, stream }
+}
+
+/**
+ * Parse JSON log lines from captured Pino output.
+ *
+ * @param output Captured JSON log output.
+ * @returns Parsed log records.
+ */
+function parseLogLines(output: string): Record<string, unknown>[] {
+  return output
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const parsed: unknown = JSON.parse(line)
+      if (!isRecord(parsed)) throw new Error('log line was not a JSON object')
+      return parsed
+    })
+}
+
+/**
  * Build a Fastify app with injected test config and shared pool.
  *
  * @param overrides Config field replacements.
+ * @param logStream Optional Pino destination used by log assertions.
  * @returns The Fastify instance.
  */
-function testApp(overrides: Partial<BackendConfig> = {}): BackendApp {
+function testApp(overrides: Partial<BackendConfig> = {}, logStream?: pino.DestinationStream): BackendApp {
   const config = testConfig(overrides)
-  const app = buildApp({ config, pool: testPool() })
+  const app = buildApp({ config, pool: testPool(), ...(logStream === undefined ? {} : { logStream }) })
   const { origin } = new URL(config.appUri)
   // eslint-disable-next-line @typescript-eslint/unbound-method -- the Proxy invokes the method with the app as receiver.
   const originalInject = app.inject
@@ -283,11 +319,13 @@ async function resetUploadState(): Promise<void> {
 export {
   arc60Sign,
   bytesToBase64,
+  captureLogLines,
   CID_V0,
   CID_V1,
   coverBytes,
   keypair,
   loginPaymentBlob,
+  parseLogLines,
   resetUploadState,
   sessionCookie,
   siwaData,
