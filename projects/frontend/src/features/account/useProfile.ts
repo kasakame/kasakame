@@ -1,7 +1,16 @@
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import type { Dispatch, SetStateAction } from 'react'
-import { useEffect, useState } from 'react'
-import { adaptSignData, adaptSignTransaction, fetchMyProfile, saveProfile } from '../../lib/backend'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  adaptSignData,
+  adaptSignTransaction,
+  backendUrl,
+  fetchMyProfile,
+  IMAGE_MIME_TYPES,
+  MAX_IMAGE_BYTES,
+  saveProfile,
+  uploadAvatar,
+} from '../../lib/backend'
 
 export interface ProfileState {
   activeAddress: string | null
@@ -12,7 +21,10 @@ export interface ProfileState {
   bio: string
   setBio: Dispatch<SetStateAction<string>>
   avatarCid: string
-  setAvatarCid: Dispatch<SetStateAction<string>>
+  avatarFile: File | null
+  avatarUploadAvailable: boolean
+  selectAvatar: (file: File) => void
+  clearAvatar: () => void
   email: string
   setEmail: Dispatch<SetStateAction<string>>
   error: string | null
@@ -20,6 +32,22 @@ export interface ProfileState {
   loadError: string | null
   retry: () => void
   save: () => Promise<void>
+}
+
+interface ProfileFields {
+  display_name: string
+  bio: string
+  avatar_cid: string
+  email: string
+}
+
+function profileFields(profile: Partial<Record<keyof ProfileFields, string | null>> | null): ProfileFields {
+  return {
+    display_name: profile?.display_name ?? '',
+    bio: profile?.bio ?? '',
+    avatar_cid: profile?.avatar_cid ?? '',
+    email: profile?.email ?? '',
+  }
 }
 
 /**
@@ -35,17 +63,26 @@ export function useProfile(): ProfileState {
   const [displayName, setDisplayName] = useState('')
   const [bio, setBio] = useState('')
   const [avatarCid, setAvatarCid] = useState('')
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [baseline, setBaseline] = useState<{ display_name: string; bio: string; avatar_cid: string; email: string }>({
+  const [baseline, setBaseline] = useState<ProfileFields>({
     display_name: '',
     bio: '',
     avatar_cid: '',
     email: '',
   })
+
+  const applySaved = useCallback((profile: ProfileFields): void => {
+    setBaseline(profile)
+    setDisplayName(profile.display_name)
+    setBio(profile.bio)
+    setAvatarCid(profile.avatar_cid)
+    setEmail(profile.email)
+  }, [])
 
   useEffect(() => {
     if (!activeAddress) {
@@ -66,17 +103,8 @@ export function useProfile(): ProfileState {
       .then((p) => {
         if (!cancelled) {
           setLoadError(null)
-          const loaded = {
-            display_name: p?.display_name ?? '',
-            bio: p?.bio ?? '',
-            avatar_cid: p?.avatar_cid ?? '',
-            email: p?.email ?? '',
-          }
-          setBaseline(loaded)
-          setDisplayName(loaded.display_name)
-          setBio(loaded.bio)
-          setAvatarCid(loaded.avatar_cid)
-          setEmail(loaded.email)
+          applySaved(profileFields(p))
+          setAvatarFile(null)
         }
       })
       .catch(() => {
@@ -88,7 +116,7 @@ export function useProfile(): ProfileState {
     return () => {
       cancelled = true
     }
-  }, [activeAddress, activeNetworkConfig.caipChainId, signData, signTransactions, reloadKey])
+  }, [activeAddress, activeNetworkConfig.caipChainId, applySaved, signData, signTransactions, reloadKey])
 
   const save = async (): Promise<void> => {
     // Defensive: the form only renders while connected, so this is unreachable in the UI.
@@ -104,11 +132,25 @@ export function useProfile(): ProfileState {
       const changes: { displayName?: string; bio?: string; avatarCid?: string; email?: string } = {}
       if (displayName !== baseline.display_name) changes.displayName = displayName
       if (bio !== baseline.bio) changes.bio = bio
-      if (avatarCid !== baseline.avatar_cid) changes.avatarCid = avatarCid
+      if (avatarFile === null && avatarCid !== baseline.avatar_cid) changes.avatarCid = avatarCid
       if (email !== baseline.email) changes.email = email
-      if (Object.keys(changes).length === 0) {
+      if (avatarFile === null && Object.keys(changes).length === 0) {
         setSuccess('No changes.')
         return
+      }
+      if (avatarFile !== null) {
+        const uploadedCid = await uploadAvatar({
+          baseUrl: backendUrl(),
+          address: activeAddress,
+          chainId: activeNetworkConfig.caipChainId,
+          sign: adaptSignData(signData),
+          signTxn: adaptSignTransaction(signTransactions),
+          onFallback: setError,
+          file: avatarFile,
+        })
+        setAvatarFile(null)
+        setAvatarCid(uploadedCid)
+        changes.avatarCid = uploadedCid
       }
       const updated = await saveProfile({
         address: activeAddress,
@@ -118,17 +160,8 @@ export function useProfile(): ProfileState {
         onFallback: setError,
         ...changes,
       })
-      const saved = {
-        display_name: updated.display_name ?? '',
-        bio: updated.bio ?? '',
-        avatar_cid: updated.avatar_cid ?? '',
-        email: updated.email ?? '',
-      }
-      setBaseline(saved)
-      setDisplayName(saved.display_name)
-      setBio(saved.bio)
-      setAvatarCid(saved.avatar_cid)
-      setEmail(saved.email)
+      const saved = profileFields(updated)
+      applySaved(saved)
       setError(null)
       setSuccess('Profile saved.')
     } catch (saveError) {
@@ -148,7 +181,25 @@ export function useProfile(): ProfileState {
     bio,
     setBio,
     avatarCid,
-    setAvatarCid,
+    avatarFile,
+    avatarUploadAvailable: backendUrl() !== '',
+    selectAvatar: (file) => {
+      if (!IMAGE_MIME_TYPES.includes(file.type)) {
+        setError('Avatars must be PNG, JPEG, WebP, or GIF.')
+        return
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError('Avatar images must be 5 MiB or smaller.')
+        return
+      }
+      setError(null)
+      setAvatarFile(file)
+    },
+    clearAvatar: () => {
+      setAvatarFile(null)
+      setAvatarCid('')
+      setError(null)
+    },
     email,
     setEmail,
     error,

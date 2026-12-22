@@ -1,4 +1,5 @@
 import { ellipseAddress } from '../../utils/ellipseAddress'
+import AvatarPicker from './AvatarPicker'
 import { useProfile } from './useProfile'
 
 interface ProfileProps {
@@ -15,7 +16,10 @@ const Profile = ({ onBack }: ProfileProps) => {
     bio,
     setBio,
     avatarCid,
-    setAvatarCid,
+    avatarFile,
+    avatarUploadAvailable,
+    selectAvatar,
+    clearAvatar,
     email,
     setEmail,
     error,
@@ -100,19 +104,15 @@ const Profile = ({ onBack }: ProfileProps) => {
         </div>
 
         <div>
-          <label htmlFor="avatarCid" className="mb-1 block text-sm text-muted">
-            Avatar CID (IPFS)
-          </label>
-          <input
-            id="avatarCid"
-            type="text"
-            maxLength={128}
-            value={avatarCid}
-            onChange={(e) => {
-              setAvatarCid(e.target.value)
-            }}
-            className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
-            placeholder="Qm... (optional)"
+          <span className="mb-1 block text-sm text-muted">Avatar</span>
+          <AvatarPicker
+            avatarCid={avatarCid}
+            avatarFile={avatarFile}
+            displayName={displayName}
+            available={avatarUploadAvailable}
+            disabled={saving || loading}
+            onSelect={selectAvatar}
+            onClear={clearAvatar}
           />
         </div>
 

@@ -3,8 +3,8 @@ import { mockFetch } from '../../test/fetch'
 import type * as Log from '../log'
 import { logError } from '../log'
 import { clearSession } from './auth'
-import type { CoverUpload, MetadataUpload } from './uploads'
-import { uploadCover, uploadMetadata } from './uploads'
+import type { ImageUpload, MetadataUpload } from './uploads'
+import { uploadAvatar, uploadCover, uploadMetadata } from './uploads'
 
 const logErrorMock = vi.mocked(logError)
 
@@ -24,7 +24,7 @@ function failureText(error: unknown): string {
   return error instanceof Error ? `${error.message} ${String(error.cause)}` : String(error)
 }
 
-function uploadInput(overrides: Partial<CoverUpload> = {}): CoverUpload {
+function uploadInput(overrides: Partial<ImageUpload> = {}): ImageUpload {
   return {
     baseUrl: 'http://backend',
     address: 'ADDRESS',
@@ -258,6 +258,39 @@ describe('uploadCover', () => {
     await expect(uploadCover(uploadInput())).rejects.toThrow('Is the backend reachable?')
     expect(logErrorMock).toHaveBeenLastCalledWith('upload-cover', expect.any(Error))
     expect(logErrorMock.mock.calls[logErrorMock.mock.calls.length - 1]).toHaveLength(2)
+  })
+})
+
+describe('uploadAvatar', () => {
+  afterEach(() => {
+    clearSession()
+    vi.unstubAllGlobals()
+  })
+
+  it('signs in and returns the avatar CID from the avatar preset', async () => {
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
+      .mockResolvedValueOnce(okJson({ cid: 'QmAvatar' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(uploadAvatar(uploadInput({ file: new File(['bytes'], 'me.png', { type: 'image/png' }) }))).resolves.toBe('QmAvatar')
+    const { calls } = fetchMock.mock
+    expect(calls[2]?.[0]).toBe('http://backend/uploads?kind=avatar&filename=me.png')
+    expect(calls[2]?.[1]).toMatchObject({ credentials: 'include', headers: { 'content-type': 'image/png' } })
+  })
+
+  it('logs avatar upload failures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce(okJson({ nonce: 'abc123' }))
+        .mockResolvedValueOnce(okJson({ address: 'ADDRESS' }))
+        .mockResolvedValueOnce({ status: 502, json: () => Promise.resolve({}) }),
+    )
+
+    await expect(uploadAvatar(uploadInput())).rejects.toThrow('Pinning failed. Try again.')
+    expect(logErrorMock).toHaveBeenLastCalledWith('upload-avatar', expect.any(Error))
   })
 })
 
