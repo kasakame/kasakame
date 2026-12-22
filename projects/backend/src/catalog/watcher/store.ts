@@ -242,7 +242,7 @@ async function replaceCampaignCids(client: PoolClient, appId: string, cids: read
 }
 
 /**
- * Insert a structured catalog event unless its dedupe key already exists.
+ * Insert a structured catalog event, refreshing the payload for an existing aborted event.
  *
  * @param client Transaction client.
  * @param event Event to insert.

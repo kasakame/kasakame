@@ -151,6 +151,19 @@ function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata, pledge
   }
 }
 
+function resolveRaised(
+  header: CampaignHeader,
+  outcome: CatalogOutcome | null,
+  existing: CatalogRow | undefined,
+  vaultBalance: bigint | null,
+): bigint {
+  if (outcome === 'claimed') {
+    return header.raisedMicroAlgos === 0n && existing !== undefined ? existing.raised : header.raisedMicroAlgos
+  }
+  if (outcome === 'failed' || outcome === 'aborted') return vaultBalance ?? header.raisedMicroAlgos
+  return header.raisedMicroAlgos
+}
+
 async function deletedWithoutHistory(
   ctx: CampaignContext,
   existing: CatalogRow,
@@ -159,20 +172,20 @@ async function deletedWithoutHistory(
 ): Promise<CampaignUpdate> {
   const { header } = ctx
   let { outcome } = existing
-  const raised = header.raisedMicroAlgos
   if (header.status === 'claimed') {
     outcome = 'claimed'
   } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
     outcome = 'aborted'
   } else if (header.status === 'failed' && outcome !== 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
     outcome = 'aborted'
-  } else if (outcome === null && raised > 0n) {
+  } else if (outcome === null && header.raisedMicroAlgos > 0n) {
     outcome = 'failed'
   } else if (outcome === null && header.status === 'failed') {
     const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
     const failedByTiming = deleteTimestamp !== null && deleteTimestamp >= existing.deadline
     outcome = BigInt(ctx.pledgeCount) >= MAX_TREE_SIZE || failedByTiming ? 'failed' : outcome
   }
+  const raised = resolveRaised(header, outcome, existing, null)
   const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
   return campaignUpdate(
     {
@@ -231,10 +244,8 @@ async function buildCampaignUpdate(
   const title = postgresSafeText(header.title)
   const metadataUri = postgresSafeText(header.metadataUri).trim()
   const metadata = await loadMetadata(deps, metadataUri, existing)
-  const raised =
-    outcome === 'failed' || outcome === 'aborted'
-      ? ((await deps.chain.fetchVaultBalance(appId)) ?? header.raisedMicroAlgos)
-      : header.raisedMicroAlgos
+  const vaultBalance = outcome === 'failed' || outcome === 'aborted' ? await deps.chain.fetchVaultBalance(appId) : null
+  const raised = resolveRaised(header, outcome, existing, vaultBalance)
   return campaignUpdate(
     {
       appId: appId.toString(),

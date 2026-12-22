@@ -81,24 +81,22 @@ function abortedEvent(
   return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
 }
 
-function refundFailureAfterSnapshot(
-  previous: CatalogRow | undefined,
-  lifecycle: readonly LifecycleEvent[],
-  snapshotTimestamp: bigint,
-  pledgeCount: number,
-): boolean {
+interface ReplayContext {
+  previous: CatalogRow | undefined
+  lifecycle: readonly LifecycleEvent[]
+  snapshotTimestamp: bigint
+  pledgeCount: number
+}
+
+function refundFailureAfterSnapshot(replay: ReplayContext): boolean {
+  const { previous, lifecycle, snapshotTimestamp, pledgeCount } = replay
   if (previous === undefined || previous.status === 'deleted') return false
   if (previous.deadline <= snapshotTimestamp || BigInt(pledgeCount) >= MAX_TREE_SIZE) return false
   return lifecycle.some((event) => event.type === 'refunded')
 }
 
-function derivedEvents(
-  row: CatalogRow,
-  previous: CatalogRow | undefined,
-  lifecycle: readonly LifecycleEvent[],
-  snapshotTimestamp: bigint,
-  pledgeCount: number,
-): CatalogEventInput[] {
+function derivedEvents(row: CatalogRow, replay: ReplayContext): CatalogEventInput[] {
+  const { previous, lifecycle } = replay
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
   // Replayed blocks can follow a bootstrap snapshot that already folded their state.
@@ -106,7 +104,7 @@ function derivedEvents(
   const forceFailed =
     lifecycle.some((event) => event.type === 'pledged') ||
     (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted')) ||
-    refundFailureAfterSnapshot(previous, lifecycle, snapshotTimestamp, pledgeCount)
+    refundFailureAfterSnapshot(replay)
   const events = outcomeEvents(row, previousOutcome, payload, forceFunded, forceFailed)
   const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
   if (aborted !== undefined) events.push(aborted)
@@ -138,10 +136,16 @@ async function writeUpdateEvents(
     await insertCatalogEvent(client, lifecycleEventInput(event))
   }
   if (emitDerived) {
-    if (update.row.outcome === 'aborted' && update.existing?.outcome === 'failed') {
+    const replay: ReplayContext = {
+      previous: update.existing,
+      lifecycle: update.lifecycle,
+      snapshotTimestamp,
+      pledgeCount: update.pledgeCount,
+    }
+    if (update.row.outcome === 'aborted' && replay.previous?.outcome === 'failed') {
       await deleteCatalogEvent(client, `${update.row.appId}:failed`)
     }
-    for (const event of derivedEvents(update.row, update.existing, update.lifecycle, snapshotTimestamp, update.pledgeCount)) {
+    for (const event of derivedEvents(update.row, replay)) {
       await insertCatalogEvent(client, event)
     }
   }

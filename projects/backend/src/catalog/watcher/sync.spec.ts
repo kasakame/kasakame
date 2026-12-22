@@ -1134,17 +1134,38 @@ describe('catalog watcher sync', () => {
   })
 
   it('preserves a claimed outcome when a deleted campaign header falls back to failed', async () => {
-    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [187n] })
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [187n, 193n] })
     state.headers.set(187n, campaignHeader({ id: 187n, status: 'claimed', deadlineSeconds: 900n, raisedMicroAlgos: 1_000n }))
+    state.headers.set(193n, campaignHeader({ id: 193n, status: 'claimed', deadlineSeconds: 900n, raisedMicroAlgos: 1_000n }))
     const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
     const log = createLogger()
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     state.round = 11n
     state.headers.set(187n, campaignHeader({ id: 187n, status: 'failed', deleted: true, deadlineSeconds: 900n, raisedMicroAlgos: 0n }))
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [appCallTx('delete-187', SELECTORS.delete, 187n, [], 'delete')] })
+    state.headers.set(
+      193n,
+      campaignHeader({
+        id: 193n,
+        title: '',
+        goalMicroAlgos: 0n,
+        deadlineSeconds: 0n,
+        status: 'failed',
+        deleted: true,
+        raisedMicroAlgos: 0n,
+      }),
+    )
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [
+        appCallTx('delete-187', SELECTORS.delete, 187n, [], 'delete'),
+        appCallTx('delete-193', SELECTORS.delete, 193n, [], 'delete'),
+      ],
+    })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
-    expect(await catalogRow('187')).toMatchObject({ status: 'deleted', outcome: 'claimed' })
+    expect(await catalogRow('187')).toMatchObject({ status: 'deleted', outcome: 'claimed', raised: '1000' })
+    expect(await catalogRow('193')).toMatchObject({ status: 'deleted', outcome: 'claimed', raised: '1000' })
     expect(await eventTypes('187')).toStrictEqual(['deleted'])
+    expect(await eventTypes('193')).toStrictEqual(['deleted'])
   })
 
   it('emits failed for a replayed refund after the checkpoint passes the deadline', async () => {
