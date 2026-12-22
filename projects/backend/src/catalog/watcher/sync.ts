@@ -47,22 +47,26 @@ function transitionPayload(row: CatalogRow): Record<string, string> {
   }
 }
 
+interface OutcomeEventOverrides {
+  forceFunded: boolean
+  forceFailed: boolean
+}
+
 function outcomeEvents(
   row: CatalogRow,
   previousOutcome: CatalogOutcome | null,
   payload: Record<string, string>,
-  forceFunded: boolean,
-  forceFailed: boolean,
+  overrides: OutcomeEventOverrides,
 ): CatalogEventInput[] {
   const events: CatalogEventInput[] = []
   if (
     (row.outcome === 'funded' || row.outcome === 'claimed') &&
-    (forceFunded || (previousOutcome !== 'funded' && previousOutcome !== 'claimed'))
+    (overrides.forceFunded || (previousOutcome !== 'funded' && previousOutcome !== 'claimed'))
   ) {
     events.push({ key: `${row.appId}:funded`, appId: row.appId, type: 'funded', payload })
     events.push({ key: `${row.appId}:claimable`, appId: row.appId, type: 'claimable', payload })
   }
-  if (row.outcome === 'failed' && (forceFailed || (previousOutcome !== 'failed' && previousOutcome !== 'aborted'))) {
+  if (row.outcome === 'failed' && (overrides.forceFailed || (previousOutcome !== 'failed' && previousOutcome !== 'aborted'))) {
     events.push({ key: `${row.appId}:failed`, appId: row.appId, type: 'failed', payload })
   }
   return events
@@ -105,7 +109,7 @@ function derivedEvents(row: CatalogRow, replay: ReplayContext): CatalogEventInpu
     lifecycle.some((event) => event.type === 'pledged') ||
     (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted')) ||
     refundFailureAfterSnapshot(replay)
-  const events = outcomeEvents(row, previousOutcome, payload, forceFunded, forceFailed)
+  const events = outcomeEvents(row, previousOutcome, payload, { forceFunded, forceFailed })
   const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
   if (aborted !== undefined) events.push(aborted)
   return events
