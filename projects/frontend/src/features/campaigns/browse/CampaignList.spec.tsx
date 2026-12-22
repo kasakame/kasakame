@@ -136,6 +136,46 @@ describe('CampaignList', () => {
     expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
   })
 
+  it('filters loaded campaigns by title and restores them when cleared without refetching', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    const { rerender } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('First campaign')).toBeInTheDocument()
+    const catalogCalls = fetchCatalogCampaignsMock.mock.calls.length
+    const listCalls = listCampaignsMock.mock.calls.length
+
+    rerender(<CampaignList onSelectCampaign={() => {}} searchQuery="  SECOND " />)
+    expect(screen.queryByText('First campaign')).not.toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+    expect(fetchCatalogCampaignsMock).toHaveBeenCalledTimes(catalogCalls)
+    expect(listCampaignsMock).toHaveBeenCalledTimes(listCalls)
+
+    rerender(<CampaignList onSelectCampaign={() => {}} searchQuery="" />)
+    expect(screen.getByText('First campaign')).toBeInTheDocument()
+    expect(screen.getByText('Second campaign')).toBeInTheDocument()
+  })
+
+  it('shows a clear search empty state when no loaded title matches', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    const { rerender } = render(<CampaignList onSelectCampaign={() => {}} />)
+    expect(await screen.findByText('First campaign')).toBeInTheDocument()
+
+    rerender(<CampaignList onSelectCampaign={() => {}} searchQuery="missing" />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('No campaigns match “missing”. Try another title or clear the search.')
+  })
+
+  it('filters the deleted section by title while keeping refund access', async () => {
+    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
+    fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
+    render(<CampaignList onSelectCampaign={() => {}} searchQuery="deleted campaign 9" />)
+
+    expect(await screen.findByText('Deleted campaign 9')).toBeInTheDocument()
+    expect(screen.getByText('Deleted campaigns')).toBeInTheDocument()
+    expect(screen.queryByText('First campaign')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('No active campaigns match “deleted campaign 9”.')
+  })
+
   it('loads the page from the backend catalog with cached metadata', async () => {
     fetchCatalogCampaignsMock.mockResolvedValue({
       campaigns: [

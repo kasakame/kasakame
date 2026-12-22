@@ -11,9 +11,11 @@ interface NavProps {
   onNavigateProfile: () => void
   onNavigatePledges: () => void
   onNavigateSettings: () => void
+  searchQuery: string
+  onSearchChange: (query: string) => void
 }
 
-const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateSettings }: NavProps) => {
+const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateSettings, searchQuery, onSearchChange }: NavProps) => {
   const { activeAddress, activeWallet } = useWallet()
   const [walletOpen, setWalletOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -91,12 +93,35 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
 
   return (
     <header ref={navRef} className="border-b border-line bg-card">
-      <nav className="flex items-center justify-between px-6 py-3">
+      <nav className="flex flex-wrap items-center gap-3 px-6 py-3">
         <button type="button" className="cursor-pointer border-0 bg-transparent text-xl font-bold text-teal-dark" onClick={onNavigateHome}>
           kasakame
         </button>
 
-        <div className="flex items-center gap-3">
+        <form
+          role="search"
+          className="order-3 w-full sm:order-0 sm:w-64 lg:w-80"
+          onSubmit={(event) => {
+            event.preventDefault()
+          }}
+        >
+          <label htmlFor="navbar-search" className="sr-only">
+            Search campaigns by title
+          </label>
+          <input
+            id="navbar-search"
+            type="search"
+            value={searchQuery}
+            placeholder="Search campaigns"
+            autoComplete="off"
+            className="w-full rounded-md border border-line bg-mist px-3 py-2 text-sm text-ink placeholder:text-muted"
+            onChange={(event) => {
+              onSearchChange(event.currentTarget.value)
+            }}
+          />
+        </form>
+
+        <div className="ml-auto flex items-center gap-3">
           {activeAddress && <span className="text-sm text-muted">{ellipseAddress(activeAddress)}</span>}
 
           {activeAddress && (

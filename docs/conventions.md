@@ -41,7 +41,7 @@ projects/frontend/src/
 │   ├── layout/        Nav.tsx, Footer.tsx, index.ts
 │   └── campaigns/
 │       ├── index.ts
-│       ├── browse/    BrowseReadNotices.tsx, CampaignList.tsx, CampaignListToolbar.tsx, browsePage.ts, useCatalogPage.ts
+│       ├── browse/    BrowseReadNotices.tsx, CampaignList.tsx, CampaignListResults.tsx, CampaignListToolbar.tsx, browsePage.ts, useCatalogPage.ts
 │       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
 │       │              upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, campaignFlags.ts, CampaignSummary.tsx,
