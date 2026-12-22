@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Home from './Home'
+import type * as CampaignsFeature from './features/campaigns'
 import { mockWallet } from './test/wallet'
 
 const useWalletMock = mockWallet()
@@ -72,61 +73,92 @@ vi.mock('./features/account', () => ({
   ),
 }))
 
-vi.mock('./features/campaigns', () => ({
-  CampaignList: ({ onSelectCampaign, searchQuery = '' }: { onSelectCampaign: (id: bigint) => void; searchQuery?: string }) => (
-    <>
-      <span>{`LIST_SEARCH:${searchQuery}`}</span>
-      <button
-        type="button"
-        onClick={() => {
-          onSelectCampaign(42n)
-        }}
-      >
-        OPEN_CAMPAIGN_42
-      </button>
-    </>
-  ),
-  CampaignDetail: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
-    <div>
-      DETAIL_{appId.toString()}
-      <button type="button" onClick={onBack}>
-        BACK
-      </button>
-    </div>
-  ),
-  CreateCampaignForm: ({ onCreated, onCancel }: { onCreated: (id: bigint) => void; onCancel: () => void }) => (
-    <div>
-      CREATE_FORM
-      <button
-        type="button"
-        onClick={() => {
-          onCreated(99n)
-        }}
-      >
-        CREATED_99
-      </button>
-      <button type="button" onClick={onCancel}>
-        CANCEL
-      </button>
-    </div>
-  ),
-  MyPledges: ({ onSelectCampaign, onBack }: { onSelectCampaign: (id: bigint) => void; onBack: () => void }) => (
-    <div>
-      MY_PLEDGES
-      <button
-        type="button"
-        onClick={() => {
-          onSelectCampaign(7n)
-        }}
-      >
-        PLEDGE_7
-      </button>
-      <button type="button" onClick={onBack}>
-        PLEDGES_BACK
-      </button>
-    </div>
-  ),
-}))
+vi.mock('./features/campaigns', async (importOriginal) => {
+  const actual = await importOriginal<typeof CampaignsFeature>()
+  return {
+    ...actual,
+    CampaignList: ({
+      onSelectCampaign,
+      searchQuery = '',
+      filters,
+      onFiltersChange,
+    }: {
+      onSelectCampaign: (id: bigint) => void
+      searchQuery?: string
+      filters: CampaignsFeature.BrowseFilters
+      onFiltersChange: (filters: CampaignsFeature.BrowseFilters) => void
+    }) => (
+      <>
+        <span>{`LIST_SEARCH:${searchQuery}`}</span>
+        <span>{`LIST_FILTERS:${filters.status}|${filters.category}|${filters.sort}`}</span>
+        <button
+          type="button"
+          onClick={() => {
+            onFiltersChange({ status: 'open', category: 'Games', sort: 'ending-soon' })
+          }}
+        >
+          SET_FILTERS
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onFiltersChange({ status: 'all', category: '', sort: 'newest' })
+          }}
+        >
+          CLEAR_FILTERS
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onSelectCampaign(42n)
+          }}
+        >
+          OPEN_CAMPAIGN_42
+        </button>
+      </>
+    ),
+    CampaignDetail: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
+      <div>
+        DETAIL_{appId.toString()}
+        <button type="button" onClick={onBack}>
+          BACK
+        </button>
+      </div>
+    ),
+    CreateCampaignForm: ({ onCreated, onCancel }: { onCreated: (id: bigint) => void; onCancel: () => void }) => (
+      <div>
+        CREATE_FORM
+        <button
+          type="button"
+          onClick={() => {
+            onCreated(99n)
+          }}
+        >
+          CREATED_99
+        </button>
+        <button type="button" onClick={onCancel}>
+          CANCEL
+        </button>
+      </div>
+    ),
+    MyPledges: ({ onSelectCampaign, onBack }: { onSelectCampaign: (id: bigint) => void; onBack: () => void }) => (
+      <div>
+        MY_PLEDGES
+        <button
+          type="button"
+          onClick={() => {
+            onSelectCampaign(7n)
+          }}
+        >
+          PLEDGE_7
+        </button>
+        <button type="button" onClick={onBack}>
+          PLEDGES_BACK
+        </button>
+      </div>
+    ),
+  }
+})
 
 function setUrl(url: string) {
   globalThis.history.replaceState(null, '', url)
@@ -162,6 +194,48 @@ describe('Home', () => {
 
     await user.clear(search)
     expect(screen.getByText('LIST_SEARCH:')).toBeInTheDocument()
+  })
+
+  it('persists browse filters in the URL without scrolling and clears them', async () => {
+    const user = userEvent.setup()
+    render(<Home />)
+    expect(screen.getByText('LIST_FILTERS:all||newest')).toBeInTheDocument()
+
+    await user.click(screen.getByText('SET_FILTERS'))
+    expect(screen.getByText('LIST_FILTERS:open|Games|ending-soon')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?status=active&category=Games&sort=ending-soon')
+    expect(scrollToMock).not.toHaveBeenCalled()
+
+    await user.click(screen.getByText('SET_FILTERS'))
+    expect(globalThis.location.search).toBe('?status=active&category=Games&sort=ending-soon')
+
+    globalThis.history.replaceState('kasakame', '', globalThis.location.href)
+    await user.click(screen.getByText('CLEAR_FILTERS'))
+    expect(screen.getByText('LIST_FILTERS:all||newest')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('')
+  })
+
+  it('initializes browse filters from the URL and normalizes unknown values', () => {
+    setUrl('/?status=funded&category=books&sort=most-funded')
+    const { unmount } = render(<Home />)
+    expect(screen.getByText('LIST_FILTERS:successful|Books|most-funded')).toBeInTheDocument()
+    unmount()
+
+    setUrl('/?status=bogus&category=Unknown&sort=bogus')
+    render(<Home />)
+    expect(screen.getByText('LIST_FILTERS:all||newest')).toBeInTheDocument()
+  })
+
+  it('restores browse filters from the URL on popstate', () => {
+    render(<Home />)
+
+    act(() => {
+      globalThis.history.replaceState(null, '', '/?status=active&category=Games&sort=ending-soon')
+      globalThis.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(screen.getByText('LIST_FILTERS:open|Games|ending-soon')).toBeInTheDocument()
+    expect(scrollToMock).toHaveBeenCalledWith(0, 0)
   })
 
   it('disables creating when disconnected', () => {

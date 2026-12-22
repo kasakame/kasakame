@@ -10,6 +10,7 @@ type HttpMethod = 'delete' | 'get' | 'post' | 'put'
 type FieldType =
   | 'boolean'
   | 'catalog-campaign-array'
+  | 'catalog-sort'
   | 'catalog-status'
   | 'catalog-status-filter'
   | 'integer'
@@ -93,7 +94,7 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
   {
     method: 'get',
     path: '/campaigns',
-    query: { limit: 'string', offset: 'string', status: 'catalog-status-filter' },
+    query: { limit: 'string', offset: 'string', status: 'catalog-status-filter', category: 'string', sort: 'catalog-sort' },
     responses: { 200: { fields: { campaigns: 'catalog-campaign-array', next_offset: 'nullable-integer' } } },
   },
   {
@@ -146,6 +147,7 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
 const THEMES = ['light', 'dark', 'system'] as const
 const CATALOG_STATUSES = ['live', 'ended', 'deleted'] as const
 const CATALOG_STATUS_FILTERS = ['live', 'ended', 'deleted', 'funded', 'failed'] as const
+const CATALOG_SORTS = ['newest', 'ending-soon', 'most-funded'] as const
 const CATALOG_OUTCOMES = ['funded', 'failed', 'aborted', 'claimed'] as const
 const FRONTEND_DIR = fileURLToPath(new URL('../../frontend/src/lib/backend', import.meta.url))
 const OPENAPI_PATH = fileURLToPath(new URL('../openapi.yaml', import.meta.url))
@@ -300,6 +302,65 @@ function stringifyVariable(expression: ts.Expression): ts.Identifier | undefined
   return argument !== undefined && ts.isIdentifier(argument) ? argument : undefined
 }
 
+function urlSearchParamsIdentifier(expression: ts.Expression): ts.Identifier | undefined {
+  if (!ts.isTemplateExpression(expression)) return undefined
+  for (const span of expression.templateSpans) {
+    const candidate = span.expression
+    if (
+      ts.isCallExpression(candidate) &&
+      ts.isPropertyAccessExpression(candidate.expression) &&
+      ts.isIdentifier(candidate.expression.expression) &&
+      candidate.expression.name.text === 'toString'
+    ) {
+      return candidate.expression.expression
+    }
+  }
+  return undefined
+}
+
+function urlSearchParamsInitializer(expression: ts.Expression): ts.ObjectLiteralExpression | undefined {
+  if (!ts.isNewExpression(expression) || !ts.isIdentifier(expression.expression) || expression.expression.text !== 'URLSearchParams') {
+    return undefined
+  }
+  const [argument] = expression.arguments ?? []
+  return argument !== undefined && ts.isObjectLiteralExpression(argument) ? argument : undefined
+}
+
+function searchParamsFields(expression: ts.Expression, from: ts.Node): string[] {
+  const identifier = urlSearchParamsIdentifier(expression)
+  if (identifier === undefined) return []
+  const root = required(enclosingFunction(from), `no enclosing function for ${identifier.text}`)
+  const fields = new Set<string>()
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === identifier.text &&
+      node.initializer !== undefined
+    ) {
+      const initializer = urlSearchParamsInitializer(node.initializer)
+      if (initializer !== undefined) {
+        for (const field of objectLiteralFields(initializer)) fields.add(field)
+      }
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === identifier.text &&
+      node.expression.name.text === 'set'
+    ) {
+      const [name] = node.arguments
+      if (name !== undefined && ts.isStringLiteral(name)) fields.add(name.text)
+    }
+    ts.forEachChild(node, (child) => {
+      if (!ts.isFunctionLike(child)) visit(child)
+    })
+  }
+  if (root.body !== undefined) visit(root.body)
+  return sorted(fields)
+}
+
 function jsonBodyFields(expression: ts.Expression | undefined): string[] {
   if (expression === undefined || !ts.isObjectLiteralExpression(expression)) return []
   const body = findProperty(expression, 'body')
@@ -343,9 +404,13 @@ function extractCall(file: string, node: ts.CallExpression): ExtractedCall | und
   if (text?.startsWith('/') !== true) return undefined
   const queryIndex = text.indexOf('?')
   const routePath = queryIndex === -1 ? text : text.slice(0, queryIndex)
+  const query = new Set(queryFields(text))
+  if (urlExpression !== undefined) {
+    for (const field of searchParamsFields(urlExpression, node)) query.add(field)
+  }
   return {
     key: `${callMethod(callee, initExpression)} ${routePath}`,
-    query: new Set(queryFields(text)),
+    query,
     bodyFields: new Set(callBodyFields(callee, initExpression)),
     files: new Set([file]),
   }
@@ -448,6 +513,8 @@ function matchesFieldType(schema: unknown, type: FieldType): boolean {
       return matchesEnumSchema(schema, CATALOG_STATUSES)
     case 'catalog-status-filter':
       return matchesEnumSchema(schema, CATALOG_STATUS_FILTERS)
+    case 'catalog-sort':
+      return matchesEnumSchema(schema, CATALOG_SORTS)
     case 'nullable-catalog-outcome':
       return matchesNullableOutcome(schema)
     case 'catalog-campaign-array':

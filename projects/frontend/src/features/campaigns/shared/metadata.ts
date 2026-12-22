@@ -34,6 +34,8 @@ export interface CampaignMetadata {
   category?: string | undefined
 }
 
+export const CATEGORIES = ['Art', 'Music', 'Film', 'Games', 'Books', 'Tech'] as const
+
 const IPFS_PREFIX = 'ipfs://'
 const HTTPS_PROTOCOL = 'https:'
 

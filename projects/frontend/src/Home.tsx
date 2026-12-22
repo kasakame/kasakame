@@ -1,11 +1,20 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Profile, Settings } from './features/account'
-import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
+import type { BrowseFilters } from './features/campaigns'
+import {
+  CampaignDetail,
+  CampaignList,
+  CreateCampaignForm,
+  DEFAULT_BROWSE_FILTERS,
+  MyPledges,
+  parseBrowseFilters,
+  serializeBrowseFilters,
+} from './features/campaigns'
 import { Footer, Nav } from './features/layout'
 
 type View =
-  | { kind: 'list' }
+  | { kind: 'list'; filters: BrowseFilters }
   | { kind: 'detail'; appId: bigint }
   | { kind: 'create' }
   | { kind: 'profile' }
@@ -16,11 +25,15 @@ const IN_APP_HISTORY_STATE = 'kasakame'
 const CAMPAIGN_PARAM = 'campaign'
 const VIEW_PARAM = 'view'
 
+function listView(params: URLSearchParams): View {
+  return { kind: 'list', filters: parseBrowseFilters(params) }
+}
+
 function viewFromLocation(): View {
   const params = new URLSearchParams(globalThis.location.search)
   const campaign = params.get(CAMPAIGN_PARAM)
   if (campaign !== null) {
-    return /^[1-9]\d*$/u.test(campaign) ? { kind: 'detail', appId: BigInt(campaign) } : { kind: 'list' }
+    return /^[1-9]\d*$/u.test(campaign) ? { kind: 'detail', appId: BigInt(campaign) } : listView(params)
   }
   const view = params.get(VIEW_PARAM)
   switch (view) {
@@ -30,12 +43,12 @@ function viewFromLocation(): View {
     case 'settings':
       return { kind: view }
     default:
-      return { kind: 'list' }
+      return listView(params)
   }
 }
 
 function urlForView(view: View): string {
-  const params = new URLSearchParams()
+  const params = view.kind === 'list' ? serializeBrowseFilters(view.filters) : new URLSearchParams()
   if (view.kind === 'detail') params.set(CAMPAIGN_PARAM, view.appId.toString())
   else if (view.kind !== 'list') params.set(VIEW_PARAM, view.kind)
   const query = params.toString()
@@ -48,7 +61,7 @@ const Home = () => {
   const backPending = useRef(false)
   const { activeAddress } = useWallet()
 
-  const navigate = useCallback((next: View, options?: { replace?: boolean }) => {
+  const navigate = useCallback((next: View, options?: { replace?: boolean; scroll?: boolean }) => {
     const url = urlForView(next)
     if (urlForView(viewFromLocation()) === url) return
     if (options?.replace) {
@@ -58,7 +71,7 @@ const Home = () => {
       globalThis.history.pushState(IN_APP_HISTORY_STATE, '', url)
     }
     setView(next)
-    globalThis.scrollTo(0, 0)
+    if (options?.scroll !== false) globalThis.scrollTo(0, 0)
   }, [])
 
   const goBack = useCallback(() => {
@@ -68,11 +81,11 @@ const Home = () => {
       globalThis.history.back()
       return
     }
-    navigate({ kind: 'list' }, { replace: true })
+    navigate({ kind: 'list', filters: DEFAULT_BROWSE_FILTERS }, { replace: true })
   }, [navigate])
 
   const navigateHome = useCallback(() => {
-    navigate({ kind: 'list' })
+    navigate({ kind: 'list', filters: DEFAULT_BROWSE_FILTERS })
   }, [navigate])
   const navigateProfile = useCallback(() => {
     navigate({ kind: 'profile' })
@@ -86,6 +99,12 @@ const Home = () => {
   const openCampaign = useCallback(
     (appId: bigint) => {
       navigate({ kind: 'detail', appId })
+    },
+    [navigate],
+  )
+  const changeBrowseFilters = useCallback(
+    (filters: BrowseFilters) => {
+      navigate({ kind: 'list', filters }, { replace: true, scroll: false })
     },
     [navigate],
   )
@@ -133,7 +152,12 @@ const Home = () => {
                 </button>
               </div>
               {!activeAddress && <p className="mb-6 text-sm text-muted">Connect your wallet to create a campaign.</p>}
-              <CampaignList onSelectCampaign={openCampaign} searchQuery={searchQuery} />
+              <CampaignList
+                onSelectCampaign={openCampaign}
+                searchQuery={searchQuery}
+                filters={view.filters}
+                onFiltersChange={changeBrowseFilters}
+              />
             </>
           )}
 

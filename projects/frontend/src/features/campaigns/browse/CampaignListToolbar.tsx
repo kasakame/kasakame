@@ -1,19 +1,36 @@
-import type { CatalogPage, StatusFilter } from './useCatalogPage'
-import { ALL_STATUSES } from './useCatalogPage'
+import { CATEGORIES } from '../shared/metadata'
+import { parseBrowseSort, SORT_OPTIONS, STATUS_OPTIONS } from './browseFilters'
+import type { CatalogPage } from './useCatalogPage'
 
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: ALL_STATUSES, label: 'All statuses' },
-  { value: 'open', label: 'Active' },
-  { value: 'successful', label: 'Funded' },
-  { value: 'failed', label: 'Failed' },
-]
+type CampaignListToolbarProps = Pick<
+  CatalogPage,
+  | 'statusFilter'
+  | 'categoryFilter'
+  | 'sort'
+  | 'page'
+  | 'nextOffset'
+  | 'changeStatus'
+  | 'changeCategory'
+  | 'changeSort'
+  | 'nextPage'
+  | 'previousPage'
+>
 
-type CampaignListToolbarProps = Pick<CatalogPage, 'statusFilter' | 'page' | 'nextOffset' | 'changeStatus' | 'nextPage' | 'previousPage'>
-
-const CampaignListToolbar = ({ statusFilter, page, nextOffset, changeStatus, nextPage, previousPage }: CampaignListToolbarProps) => (
+const CampaignListToolbar = ({
+  statusFilter,
+  categoryFilter,
+  sort,
+  page,
+  nextOffset,
+  changeStatus,
+  changeCategory,
+  changeSort,
+  nextPage,
+  previousPage,
+}: CampaignListToolbarProps) => (
   <div className="mb-4 flex flex-wrap items-center gap-3">
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter campaigns by status">
-      {STATUS_FILTERS.map((filter) => (
+      {STATUS_OPTIONS.map((filter) => (
         <button
           key={filter.value}
           type="button"
@@ -29,6 +46,39 @@ const CampaignListToolbar = ({ statusFilter, page, nextOffset, changeStatus, nex
         </button>
       ))}
     </div>
+    <label className="flex items-center gap-2 text-sm text-muted">
+      Category
+      <select
+        value={categoryFilter}
+        className="rounded-md border border-line bg-card px-3 py-1 text-sm text-ink"
+        onChange={(event) => {
+          changeCategory(event.currentTarget.value)
+        }}
+      >
+        <option value="">All categories</option>
+        {CATEGORIES.map((category) => (
+          <option key={category} value={category}>
+            {category}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label className="flex items-center gap-2 text-sm text-muted">
+      Sort
+      <select
+        value={sort}
+        className="rounded-md border border-line bg-card px-3 py-1 text-sm text-ink"
+        onChange={(event) => {
+          changeSort(parseBrowseSort(event.currentTarget.value))
+        }}
+      >
+        {SORT_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
     {(page > 1 || nextOffset !== undefined) && (
       <div className="ml-auto flex items-center gap-3 text-sm">
         <button

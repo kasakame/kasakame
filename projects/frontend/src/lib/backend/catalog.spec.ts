@@ -91,6 +91,16 @@ describe('fetchCatalogCampaigns', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://backend/campaigns?limit=24&offset=0&status=funded', expect.anything())
   })
 
+  it('sends category and sort filters', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchCatalogCampaigns({ offset: 0, limit: 24, category: 'Books', sort: 'most-funded' })
+
+    expect(fetchMock).toHaveBeenCalledWith('http://backend/campaigns?limit=24&offset=0&category=Books&sort=most-funded', expect.anything())
+  })
+
   it('maps every catalog status and outcome variant', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     const entries = [
