@@ -1,6 +1,6 @@
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import type { Dispatch, SetStateAction } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { adaptSignData, adaptSignTransaction, fetchSettings, saveSettings } from '../../lib/backend'
 
 export const THEMES = ['light', 'dark', 'system'] as const
@@ -38,6 +38,11 @@ export interface SettingsState {
 export function useSettings(): SettingsState {
   const { activeAddress, activeWallet, signData, signTransactions } = useWallet()
   const { activeNetworkConfig } = useNetwork()
+  // useWallet returns new signer closures on each render; keep refs so the load effect only reruns when the settings scope changes.
+  const signDataRef = useRef(signData)
+  const signTransactionsRef = useRef(signTransactions)
+  signDataRef.current = signData
+  signTransactionsRef.current = signTransactions
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [notifyFunded, setNotifyFunded] = useState(true)
@@ -64,8 +69,8 @@ export function useSettings(): SettingsState {
     void fetchSettings({
       address: activeAddress,
       chainId: activeNetworkConfig.caipChainId,
-      sign: adaptSignData(signData),
-      signTxn: adaptSignTransaction(signTransactions),
+      sign: adaptSignData(signDataRef.current),
+      signTxn: adaptSignTransaction(signTransactionsRef.current),
       onFallback: setLoadError,
     })
       .then((s) => {
@@ -86,7 +91,7 @@ export function useSettings(): SettingsState {
     return () => {
       cancelled = true
     }
-  }, [activeAddress, activeNetworkConfig.caipChainId, signData, signTransactions, reloadKey])
+  }, [activeAddress, activeNetworkConfig.caipChainId, reloadKey])
 
   const save = async (): Promise<void> => {
     // Defensive: the form only renders while connected, so this is unreachable in the UI.
