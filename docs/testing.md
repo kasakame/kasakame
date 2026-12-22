@@ -20,6 +20,7 @@ Verification strategy, coverage gates, LocalNet integration suites, and test hel
 | Backend catalog watcher | `src/catalog/watcher/*.spec.ts` | `npm run test:coverage` | Postgres (`docker compose up -d`) + `projects/backend/.env`; fake chain/indexer/metadata collaborators cover bootstrap, restart, replay, lifecycle events, metadata retry, and CID indexing |
 | Backend migration round-trip | `migrations/*.cjs` | `npm run db:check` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`); creates and drops throwaway `kasakame_migration_check_<suffix>` |
 | Backend HTTP integration | `test/00`–`02` (10 tests) | `npm run test:integration` | Postgres (`docker compose up -d`) + `projects/backend/.env` (`DATABASE_URL`) + local fake Pinata; `test:integration` builds `dist/index.js` |
+| Backend LocalNet integration | `test/03-*.localnet.test.ts` (`BE-*`, 3 tests) | `npm run test:integration:localnet` | Docker + AlgoKit (`algokit localnet start`) + Postgres (`docker compose up -d`) + `projects/backend/.env`; deploys Registry/ClaimsVault from `@kasakame/contracts`, runs real SDK lifecycles, and verifies catalog watcher indexing |
 | Constants | `src/*.spec.ts` | `npm run build && npm run test:coverage && npm run test:pack` | Node only; verifies committed `dist/` |
 | Utils | `**/*.spec.ts` | `npm run test:coverage` | Node only (includes claim-tree reference property suite) |
 
@@ -47,7 +48,7 @@ Every package runs Vitest V8 coverage (`@vitest/coverage-v8`) gated at **100% li
 
 - `*.spec.ts` / `*.spec.tsx` — offline unit tests colocated with source (`test/formulas.spec.ts` and `test/size-budget.spec.ts` stay in `projects/contracts/test/`).
 - `contract.algo.spec.ts` — required suffix so `puyaTsTransformer` transforms the spec alongside `contract.algo.ts` (plain `.spec.ts` fails contract creation).
-- `test/NN-*.test.ts` — integration tests (LocalNet for contracts/SDK/CLI, built HTTP server for backend; plain `.test.ts` so Puya skips them), executed one file at a time; LocalNet files use `--no-file-parallelism` because dev-mode `advanceTime` shifts chain time globally.
+- `test/NN-*.test.ts` — integration tests (LocalNet for contracts/SDK/CLI, built HTTP server for backend; plain `.test.ts` so Puya skips them), executed one file at a time; LocalNet files disable file parallelism (`--no-file-parallelism` in contracts/SDK/CLI, `fileParallelism: false` in backend configs) because dev-mode `advanceTime` shifts chain time globally. Backend LocalNet files use the `test/NN-*.localnet.test.ts` suffix so `test:integration` runs only the HTTP suite.
 - `test/utils/` — fixtures and helpers (no test suffix).
 
 ## Test logging
@@ -172,6 +173,14 @@ Restore published deps afterward with `npm ci`. Manual TestNet smoke checklist l
 | `test/00-startup.test.ts` | Fail-fast missing/invalid env exit codes, `/health` readiness with Postgres up/down, graceful `SIGTERM` draining an in-flight upload |
 | `test/01-sessions-profiles.test.ts` | Real `Set-Cookie`/`Cookie` sessions and logout, CORS preflights and security headers, profile/settings CRUD and deletion |
 | `test/02-uploads-takedown.test.ts` | Real image/metadata uploads (multipart image to fake Pinata), Pinata `502`/timeout handling, `abuse:takedown` subprocess revoking sessions, blocking uploads, unpinning CIDs, and moderation reads |
+
+## Backend LocalNet integration
+
+`projects/backend/test/**/*.localnet.test.ts` runs sequentially with `vitest.localnet.config.ts` against the same migrated `kasakame_test` database and a running LocalNet (`docker compose up -d` for Postgres plus `algokit localnet start`). Helpers in `test/utils/localnet.ts` deploy Registry and ClaimsVault through the published `@kasakame/contracts` ARC-56 specs, configure the SDK against LocalNet, create funded sessions, advance chain time, and run the catalog watcher's real `createSdkChain` reader and `runCatalogWatcherStep` against the live indexer and Postgres. Set `BACKEND_SPECS=local` after building `projects/contracts` to deploy local artifacts; unset it to return to published specs.
+
+| File | IDs | Covers |
+| --- | --- | --- |
+| `test/03-catalog-watcher.localnet.test.ts` | `BE-001`..`BE-003` | Successful, failed, and aborted campaigns through real SDK writes (create, pledge, cancel, abort, claim, refund, delete), deadline outcomes, derived and lifecycle events, deleted-header recovery, and checkpoint replay without duplicate events or raised totals |
 
 ## AVM emulator cheat sheet
 

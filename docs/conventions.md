@@ -85,7 +85,7 @@ projects/backend/src/
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts
 ```
 
-`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. `openapi.yaml` is the committed OpenAPI document generated from the Fastify route schemas by `npm run spec:report` and verified by `npm run spec:check`. `scripts/` holds operator commands, the `db:check` migration round-trip verifier, and `spec.ts` (OpenAPI report/check). HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server.
+`migrations/` sits at the package root with `.cjs` filenames (required by `node-pg-migrate`) and is ignored by ESLint. `openapi.yaml` is the committed OpenAPI document generated from the Fastify route schemas by `npm run spec:report` and verified by `npm run spec:check`. `scripts/` holds operator commands, the `db:check` migration round-trip verifier, and `spec.ts` (OpenAPI report/check). HTTP integration tests live in `test/` with helpers in `test/utils/`, configured by `vitest.integration.config.ts` to spawn the built `dist/index.js` against Postgres and a local fake Pinata server; LocalNet catalog-watcher tests use `*.localnet.test.ts` and `vitest.localnet.config.ts`.
 
 #### SDK
 
@@ -158,7 +158,7 @@ Enforced by `import/no-restricted-paths` (TypeScript resolver):
 | Frontend modules / hooks | `camelCase.ts`; hooks start with `use` (documented convention) |
 | Node package modules | `kebab-case.ts` (SDK, CLI, backend, contracts, utils); camelCase identifiers |
 | Contract programs & specs | `contract.algo.ts` / `contract.algo.spec.ts` under snake_case `smart_contracts/<name>/` |
-| Integration suites | `test/NN-*.test.ts` (sequential LocalNet and backend HTTP suites) |
+| Integration suites | `test/NN-*.test.ts` (sequential LocalNet and backend HTTP suites) and backend `test/NN-*.localnet.test.ts` (LocalNet suites) |
 | Offline specs & fixtures | `*.spec.ts(x)` (unnumbered) and `test-fixtures.ts` |
 | Folders / constants | `kebab-case` folders; `UPPER_SNAKE_CASE` protocol constants; `*.d.ts` exempt |
 

@@ -19,7 +19,8 @@ Full lane inventory lives in [`docs/testing.md`](../../../docs/testing.md); CI t
 | SDK LocalNet | `algokit localnet start`; `npm run test:integration` | Files `test/NN-*.test.ts`. For unreleased contracts: build `projects/contracts`, then `SDK_SPECS=local npm run codegen`. |
 | Frontend | `cd projects/frontend && npm run test:coverage` | 100% coverage across `src/**/*.{ts,tsx}`. Verify bundle with `npm run build:localnet` or `npm run build:testnet`. |
 | CLI | `cd projects/cli && npm run test:coverage && npm run build && npm run test:pack` | Offline 100% on `src`; LocalNet via `npm run test:integration` (set `CLI_SPECS=local` against unreleased contracts). |
-| Backend | `cd projects/backend && npm run build && npm run db:migrate && npm run test:coverage && npm run spec:check`; `npm run db:check`; `npm run test:integration` | Postgres via `docker compose` and `projects/backend/.env` present; 100% coverage. `spec:check` verifies committed `openapi.yaml` (`npm run spec:report` regenerates it) and the frontend backend contract spec; `db:check` runs the full migration up/down/up round-trip against a throwaway database; integration rebuilds `dist/` and spawns it against migrated `kasakame_test` and a local fake Pinata. |
+| Backend | `cd projects/backend && npm run build && npm run db:migrate && npm run test:coverage && npm run spec:check`; `npm run db:check`; `npm run test:integration` | Postgres via `docker compose` and `projects/backend/.env` present; 100% coverage. `spec:check` verifies committed `openapi.yaml` (`npm run spec:report` regenerates it) and the frontend backend contract spec; `db:check` runs the full migration up/down/up round-trip against a throwaway database; `test:integration` rebuilds `dist/` and spawns it against migrated `kasakame_test` and a local fake Pinata. |
+| Backend LocalNet | `cd projects/backend && npm run test:integration:localnet` | Docker + AlgoKit (`algokit localnet start`) + Postgres (`docker compose up -d`) + `projects/backend/.env`; deploys Registry/ClaimsVault from `@kasakame/contracts` (or `BACKEND_SPECS=local` after building contracts), drives real SDK lifecycles, and verifies catalog watcher indexing in Postgres (`BE-*` suite). |
 | Utils & constants | `format`, `lint`, `check-types`, `test:coverage` (+ `build` & `test:pack` for constants) | 100% coverage for shared testing helpers, `program-hash`, `check-comments`, and `testing/claim-tree/reference.ts`. |
 
 ## Verification order
@@ -31,7 +32,7 @@ Full lane inventory lives in [`docs/testing.md`](../../../docs/testing.md); CI t
 ## Test naming and finding tests
 
 - `*.spec.ts` / `*.spec.tsx` — offline unit specs colocated with source (`contract.algo.spec.ts` for contracts so Puya transforms them).
-- `test/NN-*.test.ts` — sequential integration suites (LocalNet for contracts/SDK/CLI, built HTTP server for backend); `test/utils/` holds fixtures and helpers.
+- `test/NN-*.test.ts` — sequential integration suites (LocalNet for contracts/SDK/CLI, built HTTP server for backend); backend LocalNet suites use `test/NN-*.localnet.test.ts`; `test/utils/` holds fixtures and helpers.
 - Tags: `smoke`, `happy`, `bad`, `scale`. Contract integration titles start with a stable `CON-<NNN>` ID.
 
 ```bash
