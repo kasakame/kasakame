@@ -62,6 +62,14 @@ function countLiveBackers(pledges: readonly { backer: string }[], spends: readon
   return backers.size
 }
 
+function isCapSaturated(pledgeCount: number): boolean {
+  return BigInt(pledgeCount) >= MAX_TREE_SIZE
+}
+
+function failedByDeleteTiming(deleteTimestamp: bigint | null, deadline: bigint): boolean {
+  return deleteTimestamp !== null && deleteTimestamp >= deadline
+}
+
 function latestDeleteTimestamp(lifecycle: readonly LifecycleEvent[]): bigint | null {
   let timestamp: bigint | null = null
   for (const event of lifecycle) {
@@ -86,9 +94,9 @@ async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: Cat
   if (header.status !== 'failed') return { status: 'deleted', outcome: null }
   if (await abortConfirmed(ctx)) return { status: 'deleted', outcome: 'aborted' }
   if (ctx.previousOutcome === 'failed') return { status: 'deleted', outcome: 'failed' }
-  if (BigInt(ctx.pledgeCount) >= MAX_TREE_SIZE || header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
+  if (isCapSaturated(ctx.pledgeCount) || header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
   const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
-  const outcome = deleteTimestamp === null || deleteTimestamp < header.deadlineSeconds ? null : 'failed'
+  const outcome = failedByDeleteTiming(deleteTimestamp, header.deadlineSeconds) ? 'failed' : null
   return { status: 'deleted', outcome }
 }
 
@@ -105,7 +113,7 @@ async function deriveCatalogState(ctx: CampaignContext): Promise<{ status: Catal
   return ctx.header.deleted ? deriveDeletedOutcome(ctx) : deriveNonDeletedState(ctx)
 }
 
-function sameMetadata(existing: CatalogRow | undefined, metadataUri: string): existing is CatalogRow {
+function sameMetadata(existing: CatalogRow | undefined, metadataUri: string): boolean {
   return existing?.metadataUri === metadataUri
 }
 
@@ -123,13 +131,14 @@ function emptyMetadata(metadataFetchedAt: Date | null): ResolvedMetadata {
 }
 
 async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: CatalogRow | undefined): Promise<ResolvedMetadata> {
-  if (sameMetadata(existing, metadataUri) && existing.metadataFetchedAt !== null) {
-    return pickMetadata(existing, existing.metadataFetchedAt)
+  const reusable = sameMetadata(existing, metadataUri) ? existing : undefined
+  if (reusable !== undefined && reusable.metadataFetchedAt !== null) {
+    return pickMetadata(reusable, reusable.metadataFetchedAt)
   }
   const result = await deps.metadata(metadataUri, deps.signal)
   if (result.status === 'unavailable') {
     deps.log.warn({ metadataUri }, 'catalog metadata unavailable; will retry')
-    return sameMetadata(existing, metadataUri) ? pickMetadata(existing, null) : emptyMetadata(null)
+    return reusable === undefined ? emptyMetadata(null) : pickMetadata(reusable, null)
   }
   if (result.status === 'invalid') return emptyMetadata(new Date())
   return { ...result.metadata, metadataFetchedAt: new Date() }
@@ -151,17 +160,19 @@ function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata, pledge
   }
 }
 
-function resolveRaised(
+function resolveClaimedRaised(header: CampaignHeader, outcome: CatalogOutcome | null, existing: CatalogRow | undefined): bigint {
+  return outcome === 'claimed' && header.raisedMicroAlgos === 0n && existing !== undefined ? existing.raised : header.raisedMicroAlgos
+}
+
+async function resolveRaised(
+  deps: CampaignDeps,
+  appId: bigint,
   header: CampaignHeader,
   outcome: CatalogOutcome | null,
   existing: CatalogRow | undefined,
-  vaultBalance: bigint | null,
-): bigint {
-  if (outcome === 'claimed') {
-    return header.raisedMicroAlgos === 0n && existing !== undefined ? existing.raised : header.raisedMicroAlgos
-  }
-  if (outcome === 'failed' || outcome === 'aborted') return vaultBalance ?? header.raisedMicroAlgos
-  return header.raisedMicroAlgos
+): Promise<bigint> {
+  if (outcome === 'failed' || outcome === 'aborted') return (await deps.chain.fetchVaultBalance(appId)) ?? 0n
+  return resolveClaimedRaised(header, outcome, existing)
 }
 
 async function deletedWithoutHistory(
@@ -182,10 +193,9 @@ async function deletedWithoutHistory(
     outcome = 'failed'
   } else if (outcome === null && header.status === 'failed') {
     const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
-    const failedByTiming = deleteTimestamp !== null && deleteTimestamp >= existing.deadline
-    outcome = BigInt(ctx.pledgeCount) >= MAX_TREE_SIZE || failedByTiming ? 'failed' : outcome
+    outcome = isCapSaturated(ctx.pledgeCount) || failedByDeleteTiming(deleteTimestamp, existing.deadline) ? 'failed' : outcome
   }
-  const raised = resolveRaised(header, outcome, existing, null)
+  const raised = resolveClaimedRaised(header, outcome, existing)
   const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
   return campaignUpdate(
     {
@@ -244,8 +254,7 @@ async function buildCampaignUpdate(
   const title = postgresSafeText(header.title)
   const metadataUri = postgresSafeText(header.metadataUri).trim()
   const metadata = await loadMetadata(deps, metadataUri, existing)
-  const vaultBalance = outcome === 'failed' || outcome === 'aborted' ? await deps.chain.fetchVaultBalance(appId) : null
-  const raised = resolveRaised(header, outcome, existing, vaultBalance)
+  const raised = await resolveRaised(deps, appId, header, outcome, existing)
   return campaignUpdate(
     {
       appId: appId.toString(),

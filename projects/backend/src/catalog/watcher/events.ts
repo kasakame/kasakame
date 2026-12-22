@@ -104,11 +104,10 @@ function classifyVaultRefund(
 
 function classifyRegister(
   appCall: NonNullable<IndexerTransaction['applicationTransaction']>,
-  callSelector: string | undefined,
   registryAppId: bigint,
   base: Omit<LifecycleEvent, 'appId' | 'type'>,
 ): LifecycleEvent | undefined {
-  if (callSelector !== SELECTOR_REGISTER || appCall.applicationId !== registryAppId) return undefined
+  if (appCall.applicationId !== registryAppId) return undefined
   const campaignId = decodeUint64(appCall.applicationArgs?.[1])
   return campaignId === undefined ? undefined : { ...base, appId: campaignId, type: 'registered' }
 }
@@ -138,7 +137,7 @@ function classifyTransaction(
     return appCall.onCompletion === 'delete' ? { ...base, appId: appCall.applicationId, type: 'deleted' } : undefined
   }
   if (appCall.onCompletion !== 'noop') return undefined
-  if (callSelector === SELECTOR_REGISTER) return classifyRegister(appCall, callSelector, deployment.registryAppId, base)
+  if (callSelector === SELECTOR_REGISTER) return classifyRegister(appCall, deployment.registryAppId, base)
   if (callSelector === SELECTOR_VAULT_REFUND) return classifyVaultRefund(appCall, deployment.vaultAppId, base)
   const type = lifecycleType(callSelector)
   return type === undefined ? undefined : { ...base, appId: appCall.applicationId, type }

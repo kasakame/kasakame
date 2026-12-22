@@ -1187,6 +1187,26 @@ describe('catalog watcher sync', () => {
     expect(await eventTypes('192')).toStrictEqual(['failed', 'refunded'])
   })
 
+  it('sets raised to zero when a failed campaign vault box is gone', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [194n] })
+    state.headers.set(194n, campaignHeader({ id: 194n, status: 'failed', deadlineSeconds: 3_000n, raisedMicroAlgos: 1_000n }))
+    state.abortHistory.add(194n)
+    state.vaultBalances.set(194n, 500n)
+    const metadata = vi
+      .fn<(uri: string) => Promise<MetadataFetchResult>>()
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('194')).toMatchObject({ status: 'ended', outcome: 'aborted', raised: '500', metadata_fetched_at: null })
+
+    state.round = 11n
+    state.vaultBalances.delete(194n)
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('194')).toMatchObject({ status: 'ended', outcome: 'aborted', raised: '0' })
+    expect((await catalogRow('194'))?.metadata_fetched_at).toBeInstanceOf(Date)
+  })
+
   it('resumes from a persisted checkpoint with a fresh watcher instance', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [140n] })
     state.headers.set(140n, campaignHeader({ id: 140n }))
