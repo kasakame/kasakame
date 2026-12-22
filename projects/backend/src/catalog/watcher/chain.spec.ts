@@ -206,11 +206,13 @@ describe('createSdkChain', () => {
       [45n, { params: { approvalProgram: approval } }],
       [46n, {}],
     ])
+    let registryLookups = 0
     const chain = createSdkChain(
       chainConfig({ server: 'http://localhost' }),
       indexer({
         lookupApplications: (appId) => {
           if (appId === REGISTRY_APP_ID) {
+            registryLookups += 1
             return applicationResponse({ params: { globalState: registryState } })
           }
           const application = applications.get(appId)
@@ -223,6 +225,7 @@ describe('createSdkChain', () => {
     for (const appId of [44n, 45n, 46n, 47n]) {
       await expect(chain.isDeploymentCampaign(appId)).resolves.toBeUndefined()
     }
+    expect(registryLookups).toBe(1)
     const noRegistryHash = createSdkChain(
       chainConfig({ server: 'http://localhost' }),
       indexer({ lookupApplications: () => applicationResponse({ params: { globalState: [] } }) }),
@@ -233,5 +236,30 @@ describe('createSdkChain', () => {
       indexer({ lookupApplications: () => applicationResponse({}) }),
     )
     await expect(noRegistryParams.isDeploymentCampaign(42n)).resolves.toBeUndefined()
+  })
+
+  it('retries the registry hash lookup after a transient failure', async () => {
+    const approval = new Uint8Array([1, 2, 3])
+    const clear = new Uint8Array([4, 5])
+    const expected = programHash(approval, clear)
+    let registryCalls = 0
+    const chain = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({
+        lookupApplications: (appId) => {
+          if (appId === REGISTRY_APP_ID) {
+            registryCalls += 1
+            if (registryCalls === 1) throw new Error('indexer unavailable')
+            return applicationResponse({
+              params: { globalState: [{ key: Buffer.from('campaignProgramHash'), value: { bytes: expected } }] },
+            })
+          }
+          return applicationResponse({ params: { approvalProgram: approval, clearStateProgram: clear } })
+        },
+      }),
+    )
+    await expect(chain.isDeploymentCampaign(42n)).rejects.toThrow(/indexer unavailable/u)
+    await expect(chain.isDeploymentCampaign(42n)).resolves.toBe(true)
+    expect(registryCalls).toBe(2)
   })
 })

@@ -348,7 +348,7 @@ describe('catalog watcher sync', () => {
     expect(await eventTypes('42')).toStrictEqual(['created', 'aborted'])
     expect(await eventPayload('42', 'aborted')).toMatchObject({ round: '20', txId: 'abort-42' })
     expect(await catalogRow('43')).toMatchObject({ status: 'ended', outcome: 'claimed' })
-    expect(await eventTypes('43')).toStrictEqual(['created', 'claimed', 'funded', 'claimable'])
+    expect(await eventTypes('43')).toStrictEqual(['created', 'funded', 'claimable', 'claimed'])
     expect(await catalogRow('44')).toMatchObject({ status: 'ended', outcome: 'funded' })
     expect(await eventTypes('44')).toStrictEqual(['created', 'funded', 'claimable'])
     expect(await catalogRow('45')).toMatchObject({ status: 'ended', outcome: 'failed' })
@@ -643,7 +643,7 @@ describe('catalog watcher sync', () => {
     state.headers.set(117n, campaignHeader({ id: 117n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n }))
     state.headers.set(118n, missing(118n))
     state.headers.set(119n, missing(119n))
-    state.headers.set(121n, missing(121n))
+    state.headers.set(121n, missing(121n, { raisedMicroAlgos: 500n }))
     state.headers.set(122n, campaignHeader({ id: 122n }))
     state.notDeploymentCampaign.add(122n)
     state.abortHistory.add(116n)
@@ -742,6 +742,42 @@ describe('catalog watcher sync', () => {
     expect(await eventTypes('153')).toStrictEqual(['created'])
   })
 
+  it('emits derived events before terminal lifecycle events when catching up', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [177n, 178n] })
+    state.headers.set(177n, campaignHeader({ id: 177n, deadlineSeconds: 3_000n }))
+    state.headers.set(178n, campaignHeader({ id: 178n, deadlineSeconds: 3_000n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.headers.set(177n, campaignHeader({ id: 177n, status: 'failed', deadlineSeconds: 3_000n, raisedMicroAlgos: 500n }))
+    state.headers.set(178n, campaignHeader({ id: 178n, status: 'claimed', deadlineSeconds: 3_000n, raisedMicroAlgos: 1_000n }))
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [
+        appCallTx('abort-177', SELECTORS.abort, 177n),
+        appCallTx('refund-177', SELECTORS.refund, 177n),
+        appCallTx('claim-178', SELECTORS.claim, 178n),
+      ],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('177')).toStrictEqual(['aborted', 'refunded'])
+    expect(await eventTypes('178')).toStrictEqual(['funded', 'claimable', 'claimed'])
+  })
+
+  it('emits transition events for blocks whose state bootstrap already folded in', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [179n] })
+    state.headers.set(179n, campaignHeader({ id: 179n, status: 'claimed', deadlineSeconds: 900n, raisedMicroAlgos: 1_000n }))
+    state.blocks.set(11n, { timestamp: 1_100n, transactions: [appCallTx('claim-179', SELECTORS.claim, 179n)] })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('179')).toStrictEqual([])
+    state.round = 11n
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await eventTypes('179')).toStrictEqual(['funded', 'claimable', 'claimed'])
+  })
+
   it('updates backer_count to zero when every pledge on a deleted campaign was refunded', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [124n] })
     state.headers.set(124n, campaignHeader({ id: 124n, raisedMicroAlgos: 500n }))
@@ -758,11 +794,11 @@ describe('catalog watcher sync', () => {
     )
     state.pledges.clear()
     state.blocks.set(11n, {
-      timestamp: 1_100n,
+      timestamp: 2_500n,
       transactions: [appCallTx('delete-124', SELECTORS.delete, 124n, [], 'delete')],
     })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
-    expect(await catalogRow('124')).toMatchObject({ status: 'deleted', outcome: 'failed', raised: '500', backer_count: 0 })
+    expect(await catalogRow('124')).toMatchObject({ status: 'deleted', outcome: 'failed', raised: '0', backer_count: 0 })
   })
 
   it('retries metadata for deleted campaigns and indexes their image CID', async () => {
@@ -910,6 +946,33 @@ describe('catalog watcher sync', () => {
     state.unindexedDeployment.delete(174n)
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('174')).toMatchObject({ status: 'live' })
+  })
+
+  it('stores arbitrary on-chain header text safely and retries trimmed metadata URIs', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [175n, 176n] })
+    state.headers.set(175n, campaignHeader({ id: 175n, title: 'Bad\u0000Title', metadataUri: ` ipfs://${CID_V0} ` }))
+    state.headers.set(176n, campaignHeader({ id: 176n, metadataUri: 'ipfs://\u0000' }))
+    const metadata = vi
+      .fn<(uri: string) => Promise<MetadataFetchResult>>()
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('175')).toMatchObject({
+      title: 'Bad\uFFFDTitle',
+      metadata_uri: `ipfs://${CID_V0}`,
+      metadata_fetched_at: null,
+    })
+    expect(await catalogRow('176')).toMatchObject({ metadata_uri: 'ipfs://\uFFFD' })
+    expect(await catalogRow('176')).toHaveProperty('metadata_fetched_at')
+
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('175')).toHaveProperty('metadata_fetched_at')
+    expect(await cidRows('175')).toStrictEqual([
+      { cid: CID_V1, kind: 'image' },
+      { cid: CID_V0, kind: 'metadata' },
+    ])
+    expect(metadata).toHaveBeenCalledTimes(3)
   })
 
   it('leaves a deleted campaign without recovered fields or delete timing outcome null', async () => {

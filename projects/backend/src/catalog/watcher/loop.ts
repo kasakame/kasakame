@@ -10,6 +10,7 @@ interface WatcherLoopOptions {
   log: WatcherLogger
 }
 
+// Keeps TypeScript from narrowing signal.aborted across awaited steps.
 function isAborted(signal: AbortSignal): boolean {
   return signal.aborted
 }

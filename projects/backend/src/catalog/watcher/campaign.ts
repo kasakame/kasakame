@@ -24,14 +24,16 @@ interface RefreshOptions {
   lifecycle: readonly LifecycleEvent[]
 }
 
-interface CampaignContext {
+interface CampaignContext extends RefreshOptions {
   deps: CampaignDeps
   appId: bigint
   header: CampaignHeader
-  nowSeconds: bigint
   previousOutcome: CatalogOutcome | null
-  abortHint: boolean
-  lifecycle: readonly LifecycleEvent[]
+}
+
+// Postgres text rejects NUL bytes; on-chain title and URI are arbitrary UTF-8 bytes.
+function postgresSafeText(value: string): string {
+  return value.replaceAll('\u0000', '\uFFFD')
 }
 
 /**
@@ -139,7 +141,7 @@ async function deletedWithoutHistory(
 ): Promise<CampaignUpdate> {
   const { header } = ctx
   let { outcome } = existing
-  const raised = header.raisedMicroAlgos > 0n ? header.raisedMicroAlgos : existing.raised
+  const raised = header.raisedMicroAlgos
   if (header.status === 'claimed') {
     outcome = 'claimed'
   } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
@@ -150,7 +152,7 @@ async function deletedWithoutHistory(
     outcome = 'failed'
   } else if (outcome === null && header.status === 'failed') {
     const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
-    if (deleteTimestamp !== null && deleteTimestamp >= existing.deadline) outcome = 'failed'
+    outcome = deleteTimestamp !== null && deleteTimestamp >= existing.deadline ? 'failed' : outcome
   }
   const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
   return {
@@ -200,23 +202,23 @@ async function buildCampaignUpdate(
     deps,
     appId,
     header,
-    nowSeconds: options.nowSeconds,
     previousOutcome: existing?.outcome ?? null,
-    abortHint: options.abortHint,
-    lifecycle: options.lifecycle,
+    ...options,
   }
   if (!isCampaignHeader(header)) {
     if (!header.deleted || existing === undefined) return null
     return deletedWithoutHistory(ctx, existing, pledges, spends)
   }
   const { status, outcome } = await deriveCatalogState(ctx)
-  const metadata = await loadMetadata(deps, header.metadataUri, existing)
+  const title = postgresSafeText(header.title)
+  const metadataUri = postgresSafeText(header.metadataUri).trim()
+  const metadata = await loadMetadata(deps, metadataUri, existing)
   return {
     row: {
       appId: appId.toString(),
       creator: header.creator,
-      title: header.title,
-      metadataUri: header.metadataUri,
+      title,
+      metadataUri,
       description: metadata.description,
       category: metadata.category,
       image: metadata.image,
@@ -230,7 +232,7 @@ async function buildCampaignUpdate(
       backerCount: countLiveBackers(pledges, spends),
       metadataFetchedAt: metadata.metadataFetchedAt,
     },
-    cids: campaignCids(header.metadataUri, metadata.image),
+    cids: campaignCids(metadataUri, metadata.image),
   }
 }
 

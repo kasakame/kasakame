@@ -66,7 +66,7 @@ async function readJsonCapped(response: Response): Promise<unknown> {
     if (done) break
     total += value.byteLength
     if (total > MAX_METADATA_BYTES) {
-      await reader.cancel()
+      await reader.cancel().catch(() => undefined)
       return undefined
     }
     chunks.push(value)

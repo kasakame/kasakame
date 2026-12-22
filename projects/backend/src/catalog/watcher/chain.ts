@@ -108,6 +108,24 @@ function campaignProgramHash(approval: Uint8Array, clear: Uint8Array): Uint8Arra
  */
 function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike = createIndexerClient(config.indexer)): CatalogChain {
   const vaultAddress = getApplicationAddress(config.vaultAppId).toString()
+  let registryHashPromise: Promise<Uint8Array | undefined> | undefined
+  const loadRegistryHash = async (): Promise<Uint8Array | undefined> => {
+    const registry = await indexer.lookupApplications(config.registryAppId).includeAll(true).do()
+    return globalBytes(registry.application?.params?.globalState, REGISTRY_PROGRAM_HASH_KEY)
+  }
+  const expectedProgramHash = (): Promise<Uint8Array | undefined> => {
+    registryHashPromise ??= loadRegistryHash().then(
+      (result) => {
+        if (result === undefined) registryHashPromise = undefined
+        return result
+      },
+      (error: unknown) => {
+        registryHashPromise = undefined
+        throw error
+      },
+    )
+    return registryHashPromise
+  }
   return {
     async listCampaignIds() {
       const ids = await fetchCampaignIds()
@@ -158,8 +176,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       return BigInt(block.timestamp)
     },
     async isDeploymentCampaign(appId) {
-      const registry = await indexer.lookupApplications(config.registryAppId).includeAll(true).do()
-      const expected = globalBytes(registry.application?.params?.globalState, REGISTRY_PROGRAM_HASH_KEY)
+      const expected = await expectedProgramHash()
       if (expected === undefined) return
       const candidate = await indexer.lookupApplications(appId).includeAll(true).do()
       const params = candidate.application?.params

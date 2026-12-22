@@ -45,13 +45,22 @@ function transitionPayload(row: CatalogSyncRow): Record<string, string> {
   }
 }
 
-function outcomeEvents(row: CatalogSyncRow, previousOutcome: CatalogOutcome | null, payload: Record<string, string>): CatalogEventInput[] {
+function outcomeEvents(
+  row: CatalogSyncRow,
+  previousOutcome: CatalogOutcome | null,
+  payload: Record<string, string>,
+  forceFunded: boolean,
+  forceFailed: boolean,
+): CatalogEventInput[] {
   const events: CatalogEventInput[] = []
-  if ((row.outcome === 'funded' || row.outcome === 'claimed') && previousOutcome !== 'funded' && previousOutcome !== 'claimed') {
+  if (
+    (row.outcome === 'funded' || row.outcome === 'claimed') &&
+    (forceFunded || (previousOutcome !== 'funded' && previousOutcome !== 'claimed'))
+  ) {
     events.push({ key: `${row.appId}:funded`, appId: row.appId, type: 'funded', payload })
     events.push({ key: `${row.appId}:claimable`, appId: row.appId, type: 'claimable', payload })
   }
-  if (row.outcome === 'failed' && previousOutcome !== 'failed' && previousOutcome !== 'aborted') {
+  if (row.outcome === 'failed' && (forceFailed || (previousOutcome !== 'failed' && previousOutcome !== 'aborted'))) {
     events.push({ key: `${row.appId}:failed`, appId: row.appId, type: 'failed', payload })
   }
   return events
@@ -77,7 +86,12 @@ function derivedEvents(
 ): CatalogEventInput[] {
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
-  const events = outcomeEvents(row, previousOutcome, payload)
+  // Replayed blocks can follow a bootstrap snapshot that already folded their state.
+  const forceFunded = lifecycle.some((event) => event.type === 'claimed')
+  const forceFailed =
+    lifecycle.some((event) => event.type === 'pledged') ||
+    (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted'))
+  const events = outcomeEvents(row, previousOutcome, payload, forceFunded, forceFailed)
   const aborted = abortedEvent(row, previousOutcome, lifecycle, payload)
   if (aborted !== undefined) events.push(aborted)
   return events
@@ -93,11 +107,11 @@ function lifecycleEventInput(event: Exclude<LifecycleEvent, { type: 'registered'
 }
 
 async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emitDerived: boolean): Promise<void> {
-  const deferredDeletes: Extract<LifecycleEvent, { type: 'deleted' }>[] = []
+  const deferredTerminal: Extract<LifecycleEvent, { type: 'claimed' | 'refunded' | 'deleted' }>[] = []
   for (const event of update.lifecycle) {
     if (event.type === 'registered' || event.type === 'aborted') continue
-    if (event.type === 'deleted') {
-      deferredDeletes.push(event)
+    if (event.type === 'claimed' || event.type === 'refunded' || event.type === 'deleted') {
+      deferredTerminal.push(event)
       continue
     }
     await insertCatalogEvent(client, lifecycleEventInput(event))
@@ -110,7 +124,7 @@ async function writeUpdateEvents(client: PoolClient, update: PlannedUpdate, emit
       await insertCatalogEvent(client, event)
     }
   }
-  for (const event of deferredDeletes) await insertCatalogEvent(client, lifecycleEventInput(event))
+  for (const event of deferredTerminal) await insertCatalogEvent(client, lifecycleEventInput(event))
 }
 
 async function writeUpdates(
