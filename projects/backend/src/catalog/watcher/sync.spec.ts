@@ -1,16 +1,19 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type { CampaignHeader } from '@kasakame/sdk'
+import { Writable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Pool } from 'pg'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createLogger as createPinoLogger } from '../../log-redaction.ts'
 import { CID_V0, CID_V1, testPool } from '../../test-fixtures.ts'
 import type { CatalogChain } from './chain.ts'
 import type { IndexerTransaction } from './events.ts'
-import { runCatalogWatcherLoop, startCatalogWatcher } from './loop.ts'
+import type { WatcherStatus } from './loop.ts'
+import { readWatcherStatus, runCatalogWatcherLoop, startCatalogWatcher } from './loop.ts'
 import type { CachedMetadata, MetadataFetchResult } from './metadata.ts'
-import { saveCheckpoint, withWatcherLock } from './store.ts'
+import { getCatalogCounts, saveCheckpoint, withWatcherLock } from './store.ts'
 import { runCatalogWatcherStep } from './sync.ts'
-import type { CatalogWatcherDeps, WatcherLogger } from './types.ts'
+import type { CatalogWatcherDeps, WatcherLogger, WatcherStepResult } from './types.ts'
 
 const VAULT_APP_ID = 900n
 const REGISTRY_APP_ID = 901n
@@ -112,9 +115,33 @@ function campaignHeader(overrides: Partial<CampaignHeader> = {}): CampaignHeader
 
 function createLogger() {
   return {
+    debug: vi.fn<(details: Record<string, unknown>, message: string) => void>(),
     info: vi.fn<(details: Record<string, unknown>, message: string) => void>(),
     warn: vi.fn<(details: Record<string, unknown>, message: string) => void>(),
     error: vi.fn<(details: Record<string, unknown>, message: string) => void>(),
+  }
+}
+
+function stepResult(overrides: Partial<WatcherStepResult> = {}): WatcherStepResult {
+  return {
+    bootstrapped: false,
+    rounds: 0,
+    campaigns: 0,
+    checkpointRound: '10',
+    indexerRound: '10',
+    lockSkipped: false,
+    ...overrides,
+  }
+}
+
+function watcherStatus(overrides: Partial<WatcherStatus> = {}): WatcherStatus {
+  return {
+    checkpointRound: '10',
+    indexerRound: '10',
+    lag: '0',
+    live: 0,
+    metadataPending: 0,
+    ...overrides,
   }
 }
 
@@ -235,6 +262,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: true,
       rounds: 0,
       campaigns: 1,
+      checkpointRound: '10',
+      indexerRound: '10',
+      lockSkipped: false,
     })
     expect(await catalogRow('42')).toMatchObject({
       creator: 'CREATOR',
@@ -259,6 +289,7 @@ describe('catalog watcher sync', () => {
     expect(await checkpoint()).toBe('10')
     expect(await eventTypes('42')).toStrictEqual([])
     expect(log.info).toHaveBeenCalledWith({ round: '10', campaigns: 1 }, 'catalog watcher bootstrapped')
+    expect(log.debug).toHaveBeenCalledWith({ appId: '42', status: 'live', outcome: null, events: [] }, 'catalog campaign refreshed')
 
     state.round = 11n
     state.headers.set(42n, campaignHeader({ id: 42n, raisedMicroAlgos: 600n, n: 2n }))
@@ -269,16 +300,26 @@ describe('catalog watcher sync', () => {
       bootstrapped: false,
       rounds: 1,
       campaigns: 1,
+      checkpointRound: '11',
+      indexerRound: '11',
+      lockSkipped: false,
     })
     expect(await catalogRow('42')).toMatchObject({ raised: '600', backer_count: 3 })
     expect(await eventTypes('42')).toStrictEqual(['pledged'])
     expect(await checkpoint()).toBe('11')
+    expect(log.debug).toHaveBeenCalledWith(
+      { appId: '42', status: 'live', outcome: null, events: ['pledged'] },
+      'catalog campaign refreshed',
+    )
 
     await testPool().query("UPDATE catalog_watcher_checkpoints SET last_round = 10 WHERE name = 'catalog'")
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toStrictEqual({
       bootstrapped: false,
       rounds: 1,
       campaigns: 1,
+      checkpointRound: '11',
+      indexerRound: '11',
+      lockSkipped: false,
     })
     expect(await catalogRow('42')).toMatchObject({ raised: '600', backer_count: 3 })
     expect(await eventTypes('42')).toStrictEqual(['pledged'])
@@ -350,6 +391,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: false,
       rounds: 9,
       campaigns: 8,
+      checkpointRound: '20',
+      indexerRound: '20',
+      lockSkipped: false,
     })
 
     expect(await catalogRow('42')).toMatchObject({ status: 'ended', outcome: 'aborted' })
@@ -399,6 +443,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: true,
       rounds: 0,
       campaigns: 3,
+      checkpointRound: '10',
+      indexerRound: '10',
+      lockSkipped: false,
     })
     expect(await catalogRow('60')).toMatchObject({ description: null, category: null, image: null, metadata_fetched_at: null })
     expect(await cidRows('60')).toStrictEqual([{ cid: CID_V0, kind: 'metadata' }])
@@ -408,6 +455,7 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('62')).toMatchObject({ description: null })
     expect((await catalogRow('62'))?.metadata_fetched_at).toBeInstanceOf(Date)
     expect(await cidRows('62')).toStrictEqual([])
+    expect(log.warn).toHaveBeenCalledTimes(1)
     expect(log.warn).toHaveBeenCalledWith({ metadataUri: `ipfs://${CID_V0}` }, 'catalog metadata unavailable; will retry')
 
     await testPool().query("UPDATE campaign_catalog SET description = 'Old', category = 'OldCat', image = $1 WHERE app_id = '60'", [
@@ -416,6 +464,8 @@ describe('catalog watcher sync', () => {
     metadata.mockResolvedValueOnce({ status: 'unavailable' })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('60')).toMatchObject({ description: 'Old', category: 'OldCat', image: `ipfs://${CID_V1}` })
+    expect(log.warn).toHaveBeenCalledTimes(1)
+    expect(log.debug).toHaveBeenCalledWith({ metadataUri: `ipfs://${CID_V0}`, attempts: 2 }, 'catalog metadata still unavailable')
 
     metadata.mockResolvedValueOnce(okMetadata())
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
@@ -425,6 +475,7 @@ describe('catalog watcher sync', () => {
       { cid: CID_V1, kind: 'image' },
       { cid: CID_V0, kind: 'metadata' },
     ])
+    expect(log.info).toHaveBeenCalledWith({ metadataUri: `ipfs://${CID_V0}`, attempts: 2 }, 'catalog metadata recovered')
 
     metadata.mockResolvedValueOnce({ status: 'unavailable' })
     state.round = 11n
@@ -432,7 +483,14 @@ describe('catalog watcher sync', () => {
     state.blocks.set(11n, { timestamp: 1_001n, transactions: [appCallTx('pledge-60', SELECTORS.pledge, 60n)] })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('60')).toMatchObject({ description: null, category: null, image: null, metadata_fetched_at: null })
-    expect(metadata).toHaveBeenCalledTimes(6)
+    expect(log.warn).toHaveBeenCalledTimes(2)
+    expect(log.warn).toHaveBeenLastCalledWith({ metadataUri: `ipfs://${CID_V1}` }, 'catalog metadata unavailable; will retry')
+
+    metadata.mockResolvedValueOnce({ status: 'invalid' })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect((await catalogRow('60'))?.metadata_fetched_at).toBeInstanceOf(Date)
+    expect(log.info).not.toHaveBeenCalledWith({ metadataUri: `ipfs://${CID_V1}`, attempts: 1 }, 'catalog metadata recovered')
+    expect(metadata).toHaveBeenCalledTimes(7)
   })
 
   it('bounds round batches at 100 rounds and handles steps without new blocks', async () => {
@@ -453,6 +511,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: false,
       rounds: 0,
       campaigns: 0,
+      checkpointRound: '115',
+      indexerRound: '115',
+      lockSkipped: false,
     })
     expect(await checkpoint()).toBe('115')
   })
@@ -473,6 +534,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: true,
       rounds: 0,
       campaigns: 1,
+      checkpointRound: '10',
+      indexerRound: '10',
+      lockSkipped: false,
     })
     expect(await catalogRow('70')).toMatchObject({ status: 'ended', outcome: 'claimed' })
     expect(await eventTypes('70')).toStrictEqual([])
@@ -486,6 +550,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: true,
       rounds: 0,
       campaigns: 0,
+      checkpointRound: '10',
+      indexerRound: '10',
+      lockSkipped: false,
     })
     expect(await catalogRow('98')).toBeUndefined()
     expect(await checkpoint()).toBe('10')
@@ -519,6 +586,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: true,
       rounds: 0,
       campaigns: entries.length,
+      checkpointRound: '10',
+      indexerRound: '10',
+      lockSkipped: false,
     })
 
     expect(await catalogRow('80')).toMatchObject({ status: 'live', outcome: null })
@@ -709,6 +779,9 @@ describe('catalog watcher sync', () => {
       bootstrapped: false,
       rounds: 2,
       campaigns: 1,
+      checkpointRound: '12',
+      indexerRound: '12',
+      lockSkipped: false,
     })
     expect(await catalogRow('123')).toMatchObject({ status: 'deleted', outcome: null, raised: '0' })
     expect(await eventTypes('123')).toStrictEqual(['created', 'deleted'])
@@ -1226,7 +1299,14 @@ describe('catalog watcher sync', () => {
       metadata: vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata()),
       log: createLogger(),
     }
-    await expect(runCatalogWatcherStep(deps)).resolves.toStrictEqual({ bootstrapped: false, rounds: 1, campaigns: 1 })
+    await expect(runCatalogWatcherStep(deps)).resolves.toStrictEqual({
+      bootstrapped: false,
+      rounds: 1,
+      campaigns: 1,
+      checkpointRound: '11',
+      indexerRound: '11',
+      lockSkipped: false,
+    })
     expect(await catalogRow('140')).toMatchObject({ raised: '500', backer_count: 1 })
     expect(await checkpoint()).toBe('11')
   })
@@ -1245,6 +1325,9 @@ describe('catalog watcher sync', () => {
         bootstrapped: false,
         rounds: 0,
         campaigns: 0,
+        checkpointRound: null,
+        indexerRound: null,
+        lockSkipped: true,
       })
       expect(await checkpoint()).toBe('10')
     } finally {
@@ -1315,29 +1398,133 @@ describe('catalog watcher sync', () => {
     expect(metadata).toHaveBeenCalledTimes(1)
     expect(await checkpoint()).toBeUndefined()
   })
+
+  it('reports checkpoint, indexer lag, and catalog counts for heartbeats', async () => {
+    const state = createState({ round: 10n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>()
+    const deps = watcherDeps(state, metadata)
+    await expect(readWatcherStatus(deps)).resolves.toStrictEqual({
+      checkpointRound: null,
+      indexerRound: '10',
+      lag: null,
+      live: 0,
+      metadataPending: 0,
+    })
+
+    const client = await testPool().connect()
+    try {
+      await saveCheckpoint(client, 15n)
+    } finally {
+      client.release()
+    }
+    await testPool().query(
+      `INSERT INTO campaign_catalog
+         (app_id, creator, title, metadata_uri, goal, deadline, status, outcome, metadata_fetched_at)
+       VALUES
+         ('1', 'CREATOR', 'Live pending', $1, 1000, 2000, 'live', NULL, NULL),
+         ('2', 'CREATOR', 'Live fetched', $1, 1000, 2000, 'live', NULL, now()),
+         ('3', 'CREATOR', 'Live external', 'https://example.com/meta.json', 1000, 2000, 'live', NULL, NULL),
+         ('4', 'CREATOR', 'Ended pending', $1, 1000, 2000, 'ended', 'funded', NULL)`,
+      [`ipfs://${CID_V0}`],
+    )
+
+    state.round = 20n
+    await expect(readWatcherStatus(deps)).resolves.toStrictEqual({
+      checkpointRound: '15',
+      indexerRound: '20',
+      lag: '5',
+      live: 3,
+      metadataPending: 2,
+    })
+
+    state.round = 12n
+    await expect(readWatcherStatus(deps)).resolves.toStrictEqual({
+      checkpointRound: '15',
+      indexerRound: '12',
+      lag: '0',
+      live: 3,
+      metadataPending: 2,
+    })
+  })
+
+  it('defaults catalog counts when the aggregate returns no row', async () => {
+    const query = vi.fn<() => Promise<{ rows: [] }>>().mockResolvedValue({ rows: [] })
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, no-restricted-syntax -- minimal pool stub for the empty aggregate row
+    const pool = { query } as unknown as Pool
+
+    await expect(getCatalogCounts(pool)).resolves.toStrictEqual({ live: 0, metadataPending: 0 })
+  })
+
+  it('redacts sensitive watcher log strings through Pino', async () => {
+    const lines: string[] = []
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        lines.push(chunk.toString())
+        callback()
+      },
+    })
+    const log = createPinoLogger('debug', stream)
+    const state = createState({ round: 10n, campaignIds: [42n] })
+    state.headers.set(42n, campaignHeader({ id: 42n, metadataUri: 'ipfs://token=metadata-secret' }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue({ status: 'unavailable' })
+
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+
+    const output = lines.join('')
+    expect(output).toContain('catalog metadata unavailable; will retry')
+    expect(output).toContain('catalog campaign refreshed')
+    expect(output).not.toContain('metadata-secret')
+    expect(output).toContain('[Redacted]')
+  })
 })
 
 describe('catalog watcher loop', () => {
-  it('logs step failures and stops when aborted during a step', async () => {
+  it('logs step failures with status context, fallback progress, and consecutive failures', async () => {
     const log = createLogger()
     const controller = new AbortController()
+    const firstError = new Error('boom-1')
+    const secondError = new Error('boom-2')
+    const thirdError = new Error('boom-3')
+    const readStatus = vi
+      .fn<() => Promise<WatcherStatus>>()
+      .mockRejectedValueOnce(new Error('status unavailable'))
+      .mockResolvedValueOnce(watcherStatus({ checkpointRound: '10', indexerRound: '12', lag: '2', live: 3, metadataPending: 1 }))
+      .mockRejectedValueOnce(new Error('status unavailable again'))
     let calls = 0
     await runCatalogWatcherLoop({
       runStep: () => {
         calls += 1
-        if (calls === 1) return Promise.reject(new Error('boom'))
+        if (calls === 1) return Promise.reject(firstError)
+        if (calls === 2) return Promise.resolve(stepResult())
+        if (calls === 3) return Promise.reject(secondError)
+        if (calls === 4) return Promise.reject(thirdError)
         controller.abort()
-        return Promise.resolve()
+        return Promise.reject(new Error('stopped'))
       },
+      readStatus,
       pollIntervalMs: 1,
+      heartbeatIntervalMs: 60_000,
       signal: controller.signal,
       log,
     })
-    expect(calls).toBe(2)
-    expect(log.error).toHaveBeenCalledTimes(1)
-    const [details, message] = log.error.mock.calls[0] ?? []
-    expect(details?.['err']).toBeInstanceOf(Error)
-    expect(message).toBe('catalog watcher step failed')
+    expect(calls).toBe(5)
+    expect(readStatus).toHaveBeenCalledTimes(3)
+    expect(log.error).toHaveBeenCalledTimes(3)
+    expect(log.error).toHaveBeenNthCalledWith(
+      1,
+      { err: firstError, consecutiveFailures: 1, retryInMs: 1, checkpointRound: null, indexerRound: null, lag: null },
+      'catalog watcher step failed',
+    )
+    expect(log.error).toHaveBeenNthCalledWith(
+      2,
+      { err: secondError, consecutiveFailures: 1, retryInMs: 1, checkpointRound: '10', indexerRound: '12', lag: '2' },
+      'catalog watcher step failed',
+    )
+    expect(log.error).toHaveBeenNthCalledWith(
+      3,
+      { err: thirdError, consecutiveFailures: 2, retryInMs: 1, checkpointRound: '10', indexerRound: '12', lag: '2' },
+      'catalog watcher step failed',
+    )
   })
 
   it('returns quietly when a failing step aborts the loop', async () => {
@@ -1350,11 +1537,134 @@ describe('catalog watcher loop', () => {
         controller.abort()
         return Promise.reject(new Error('stopped'))
       },
+      readStatus: () => Promise.resolve(watcherStatus()),
       pollIntervalMs: 1,
+      heartbeatIntervalMs: 60_000,
       signal: controller.signal,
       log,
     })
     expect(calls).toBe(1)
+    expect(log.error).not.toHaveBeenCalled()
+  })
+
+  it('logs active steps and idle polls at the right levels without duplicating bootstrap', async () => {
+    const log = createLogger()
+    const controller = new AbortController()
+    const results: WatcherStepResult[] = [
+      stepResult({ bootstrapped: true }),
+      stepResult({ rounds: 2, campaigns: 1, checkpointRound: '12', indexerRound: '15' }),
+      stepResult({ campaigns: 2, checkpointRound: '15', indexerRound: '15' }),
+      stepResult({ checkpointRound: '15', indexerRound: '15' }),
+    ]
+    let calls = 0
+    await runCatalogWatcherLoop({
+      runStep: () => {
+        const result = results[calls]
+        calls += 1
+        if (result === undefined) {
+          controller.abort()
+          return Promise.reject(new Error('stopped'))
+        }
+        return Promise.resolve(result)
+      },
+      readStatus: () => Promise.resolve(watcherStatus()),
+      pollIntervalMs: 1,
+      heartbeatIntervalMs: 60_000,
+      signal: controller.signal,
+      log,
+    })
+    expect(calls).toBe(5)
+    expect(log.info).toHaveBeenCalledTimes(3)
+    expect(log.info).toHaveBeenNthCalledWith(
+      1,
+      { rounds: 0, campaigns: 0, checkpointRound: '10', indexerRound: '10', lag: '0' },
+      'catalog watcher step completed',
+    )
+    expect(log.info).toHaveBeenNthCalledWith(
+      2,
+      { rounds: 2, campaigns: 1, checkpointRound: '12', indexerRound: '15', lag: '3' },
+      'catalog watcher step completed',
+    )
+    expect(log.info).toHaveBeenNthCalledWith(
+      3,
+      { rounds: 0, campaigns: 2, checkpointRound: '15', indexerRound: '15', lag: '0' },
+      'catalog watcher step completed',
+    )
+    expect(log.debug).toHaveBeenCalledWith({ checkpointRound: '15', indexerRound: '15', lag: '0' }, 'catalog watcher step idle')
+  })
+
+  it('logs advisory lock skips distinctly and notes when the lock is acquired', async () => {
+    const log = createLogger()
+    const controller = new AbortController()
+    const results: WatcherStepResult[] = [
+      stepResult({ lockSkipped: true, checkpointRound: null, indexerRound: null }),
+      stepResult({ lockSkipped: true, checkpointRound: null, indexerRound: null }),
+      stepResult(),
+    ]
+    let calls = 0
+    await runCatalogWatcherLoop({
+      runStep: () => {
+        const result = results[calls]
+        calls += 1
+        if (result === undefined) {
+          controller.abort()
+          return Promise.reject(new Error('stopped'))
+        }
+        return Promise.resolve(result)
+      },
+      readStatus: () => Promise.resolve(watcherStatus()),
+      pollIntervalMs: 1,
+      heartbeatIntervalMs: 60_000,
+      signal: controller.signal,
+      log,
+    })
+    expect(log.warn).toHaveBeenCalledWith({ retryInMs: 1 }, 'catalog watcher step skipped; advisory lock held')
+    expect(log.debug).toHaveBeenCalledWith({ skippedPolls: 2, retryInMs: 1 }, 'catalog watcher step skipped; advisory lock still held')
+    expect(log.debug).toHaveBeenCalledWith({ checkpointRound: '10', indexerRound: '10', lag: '0' }, 'catalog watcher step idle')
+    expect(log.info).toHaveBeenCalledWith({ skippedPolls: 2 }, 'catalog watcher lock acquired')
+  })
+
+  it('logs periodic heartbeats with progress and catalog counts', async () => {
+    const log = createLogger()
+    const controller = new AbortController()
+    const status = watcherStatus({ checkpointRound: '10', indexerRound: '14', lag: '4', live: 5, metadataPending: 2 })
+    const readStatus = vi.fn<() => Promise<WatcherStatus>>().mockImplementation(() => {
+      controller.abort()
+      return Promise.resolve(status)
+    })
+    await runCatalogWatcherLoop({
+      runStep: () => Promise.resolve(stepResult()),
+      readStatus,
+      pollIntervalMs: 1,
+      heartbeatIntervalMs: 0,
+      signal: controller.signal,
+      log,
+    })
+    expect(readStatus).toHaveBeenCalledTimes(1)
+    expect(log.info).toHaveBeenCalledWith(status, 'catalog watcher heartbeat')
+    expect(log.warn).not.toHaveBeenCalled()
+  })
+
+  it('logs heartbeat failures and continues polling', async () => {
+    const log = createLogger()
+    const controller = new AbortController()
+    const failure = new Error('status down')
+    const readStatus = vi.fn<() => Promise<WatcherStatus>>().mockRejectedValue(failure)
+    let calls = 0
+    await runCatalogWatcherLoop({
+      runStep: () => {
+        calls += 1
+        if (calls === 2) controller.abort()
+        return Promise.resolve(stepResult())
+      },
+      readStatus,
+      pollIntervalMs: 1,
+      heartbeatIntervalMs: 0,
+      signal: controller.signal,
+      log,
+    })
+    expect(calls).toBe(2)
+    expect(log.warn).toHaveBeenCalledWith({ err: failure, heartbeatIntervalMs: 0 }, 'catalog watcher heartbeat failed')
     expect(log.error).not.toHaveBeenCalled()
   })
 
@@ -1365,9 +1675,11 @@ describe('catalog watcher loop', () => {
     const loop = runCatalogWatcherLoop({
       runStep: () => {
         calls += 1
-        return Promise.resolve()
+        return Promise.resolve(stepResult())
       },
+      readStatus: () => Promise.resolve(watcherStatus()),
       pollIntervalMs: 1_000,
+      heartbeatIntervalMs: 60_000,
       signal: controller.signal,
       log,
     })
@@ -1381,12 +1693,16 @@ describe('catalog watcher loop', () => {
     const state = createState({ round: 10n })
     const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>()
     const log = createLogger()
-    const stop = startCatalogWatcher(watcherDeps(state, metadata, log), 1_000)
+    const stop = startCatalogWatcher(watcherDeps(state, metadata, log), 1, 0)
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      if ((await checkpoint()) === '10') break
+      if (log.info.mock.calls.some(([, message]) => message === 'catalog watcher heartbeat')) break
       await delay(5)
     }
     await stop()
     expect(await checkpoint()).toBe('10')
+    expect(log.info).toHaveBeenCalledWith(
+      { checkpointRound: '10', indexerRound: '10', lag: '0', live: 0, metadataPending: 0 },
+      'catalog watcher heartbeat',
+    )
   })
 })

@@ -13,9 +13,8 @@ import { fileURLToPath } from 'node:url'
 import type { Pool } from 'pg'
 import { createSdkChain } from '../../src/catalog/watcher/chain.ts'
 import { fetchCampaignMetadata } from '../../src/catalog/watcher/metadata.ts'
-import type { WatcherStepResult } from '../../src/catalog/watcher/sync.ts'
 import { runCatalogWatcherStep } from '../../src/catalog/watcher/sync.ts'
-import type { CatalogWatcherDeps, WatcherLogger } from '../../src/catalog/watcher/types.ts'
+import type { CatalogWatcherDeps, WatcherLogger, WatcherStepResult } from '../../src/catalog/watcher/types.ts'
 
 const require = createRequire(import.meta.url)
 const TEST_UTILS_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -157,7 +156,7 @@ function createWatcherDeps(pool: Pool, stack: LocalnetStack): CatalogWatcherDeps
     vaultAppId: stack.vaultAppId,
     indexer: { server: LOCALNET_INDEXER_SERVER, port: LOCALNET_INDEXER_PORT, token: LOCALNET_INDEXER_TOKEN },
   })
-  const log: WatcherLogger = { info: () => undefined, warn: () => undefined, error: () => undefined }
+  const log: WatcherLogger = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined }
   return {
     pool,
     chain,

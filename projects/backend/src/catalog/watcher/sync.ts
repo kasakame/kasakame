@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
 import type { CatalogOutcome } from '../schemas.ts'
 import type { CampaignUpdate, RefreshOptions } from './campaign.ts'
-import { buildCampaignUpdate, isCapSaturated, throwIfAborted } from './campaign.ts'
+import { buildCampaignUpdate, isCapSaturated, logCampaignRefreshed, throwIfAborted } from './campaign.ts'
 import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
 import type { CatalogEventInput, CatalogRow } from './store.ts'
@@ -18,20 +18,17 @@ import {
   upsertCatalogRow,
   withWatcherLock,
 } from './store.ts'
-import type { CatalogWatcherDeps } from './types.ts'
+import type { CatalogWatcherDeps, WatcherStepResult } from './types.ts'
 
 const DEFAULT_ROUND_BATCH = 100
-
-/** Summary of one catalog watcher step. */
-interface WatcherStepResult {
-  bootstrapped: boolean
-  rounds: number
-  campaigns: number
-}
 
 interface PlannedUpdate extends CampaignUpdate {
   existing: CatalogRow | undefined
   lifecycle: readonly LifecycleEvent[]
+}
+
+function stepProgress(checkpointRound: bigint, indexerRound: bigint) {
+  return { checkpointRound: checkpointRound.toString(), indexerRound: indexerRound.toString(), lockSkipped: false }
 }
 
 function transitionPayload(row: CatalogRow): Record<string, string> {
@@ -187,9 +184,8 @@ async function refreshCampaign(
   return update === null ? null : { ...update, existing: existingRow, lifecycle: options.lifecycle }
 }
 
-async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
+async function bootstrapWatcher(deps: CatalogWatcherDeps, targetRound: bigint): Promise<number> {
   throwIfAborted(deps.signal)
-  const targetRound = await deps.chain.getIndexerRound()
   const appIds = await deps.chain.listCampaignIds()
   const existing = await loadCatalogRows(
     deps.pool,
@@ -204,6 +200,7 @@ async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
   }
   throwIfAborted(deps.signal)
   await writeUpdates(deps, updates, targetRound, false, timestamp)
+  for (const update of updates) logCampaignRefreshed(deps.log, update.row, update.lifecycle)
   deps.log.info({ round: targetRound.toString(), campaigns: updates.length }, 'catalog watcher bootstrapped')
   return updates.length
 }
@@ -299,8 +296,10 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
   clearTreeCache()
   const checkpoint = await getCheckpoint(deps.pool)
   if (checkpoint === null) {
-    const campaigns = await bootstrapWatcher(deps)
-    return { bootstrapped: true, rounds: 0, campaigns }
+    throwIfAborted(deps.signal)
+    const targetRound = await deps.chain.getIndexerRound()
+    const campaigns = await bootstrapWatcher(deps, targetRound)
+    return { bootstrapped: true, rounds: 0, campaigns, ...stepProgress(targetRound, targetRound) }
   }
   const targetRound = await deps.chain.getIndexerRound()
   const batchEnd = checkpoint.round + BigInt(DEFAULT_ROUND_BATCH)
@@ -311,19 +310,20 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
   throwIfAborted(deps.signal)
   const rounds = endRound > checkpoint.round ? Number(endRound - checkpoint.round) : 0
   await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true, checkpoint.snapshotTimestamp)
-  return { bootstrapped: false, rounds, campaigns: updates.length }
+  for (const update of updates) logCampaignRefreshed(deps.log, update.row, update.lifecycle)
+  const currentRound = rounds > 0 ? endRound : checkpoint.round
+  return { bootstrapped: false, rounds, campaigns: updates.length, ...stepProgress(currentRound, targetRound) }
 }
 
 /**
  * Run one catalog watcher step under the watcher advisory lock.
  *
  * @param deps Postgres pool, chain reader, metadata loader, and logger.
- * @returns Summary of the step; empty when another process holds the watcher lock.
+ * @returns Summary of the step; empty with `lockSkipped` when another process holds the watcher lock.
  */
 async function runCatalogWatcherStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
   const result = await withWatcherLock(deps.pool, () => runStep(deps))
-  return result ?? { bootstrapped: false, rounds: 0, campaigns: 0 }
+  return result ?? { bootstrapped: false, rounds: 0, campaigns: 0, checkpointRound: null, indexerRound: null, lockSkipped: true }
 }
 
 export { runCatalogWatcherStep }
-export type { WatcherStepResult }
