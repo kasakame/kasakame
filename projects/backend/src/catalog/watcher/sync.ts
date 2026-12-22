@@ -1,10 +1,9 @@
-import { MAX_TREE_SIZE } from '@kasakame/constants'
 import { clearTreeCache } from '@kasakame/sdk'
 import type { PoolClient } from 'pg'
 import { withTransaction } from '../../db.ts'
 import type { CatalogOutcome } from '../schemas.ts'
 import type { CampaignUpdate, RefreshOptions } from './campaign.ts'
-import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
+import { buildCampaignUpdate, isCapSaturated, throwIfAborted } from './campaign.ts'
 import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
 import type { CatalogEventInput, CatalogRow } from './store.ts'
@@ -95,7 +94,7 @@ interface ReplayContext {
 function refundFailureAfterSnapshot(replay: ReplayContext): boolean {
   const { previous, lifecycle, snapshotTimestamp, pledgeCount } = replay
   if (previous === undefined || previous.status === 'deleted') return false
-  if (previous.deadline <= snapshotTimestamp || BigInt(pledgeCount) >= MAX_TREE_SIZE) return false
+  if (previous.deadline <= snapshotTimestamp || isCapSaturated(pledgeCount)) return false
   return lifecycle.some((event) => event.type === 'refunded')
 }
 

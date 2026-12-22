@@ -62,6 +62,12 @@ function countLiveBackers(pledges: readonly { backer: string }[], spends: readon
   return backers.size
 }
 
+/**
+ * Whether a campaign reached the pledge-tree cap.
+ *
+ * @param pledgeCount Number of confirmed pledges.
+ * @returns True when the cap is reached.
+ */
 function isCapSaturated(pledgeCount: number): boolean {
   return BigInt(pledgeCount) >= MAX_TREE_SIZE
 }
@@ -275,5 +281,5 @@ async function buildCampaignUpdate(
   )
 }
 
-export { buildCampaignUpdate, throwIfAborted }
+export { buildCampaignUpdate, isCapSaturated, throwIfAborted }
 export type { CampaignUpdate, RefreshOptions }
