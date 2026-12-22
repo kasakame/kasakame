@@ -6,7 +6,7 @@ Folder layout and import boundaries (`Home.tsx` → feature barrels → `lib`/`c
 
 ## Views and navigation
 
-Lightweight state-based navigation in `Home.tsx` (no router dependency). Browse stays eager; the other views load on first navigation, with a loading line inside `Home` and a full-page loader while `App` resolves the wallet manager.
+URL-based navigation in `Home.tsx` (no router dependency): Browse is `/`, campaign detail is `?campaign=<id>`, and the other views are `?view=create|pledges|profile|settings`. `Home` initializes from `window.location`, re-reads it on `popstate`, malformed campaign ids and unknown views fall back to Browse, and navigation skips pushing when the canonical view URL already matches. It scrolls to the top on view transitions, keeps Back and create Cancel in-app by replacing the current entry with Browse when there is no prior in-app entry, and replaces the create entry with the created campaign so Back returns to Browse. Browse stays eager; the other views load on first navigation, with a loading line inside `Home` and a full-page loader while `App` resolves the wallet manager.
 
 | View | Content | Reads | Writes |
 | --- | --- | --- | --- |

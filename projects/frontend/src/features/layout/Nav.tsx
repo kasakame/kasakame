@@ -10,11 +10,10 @@ interface NavProps {
   onNavigateHome: () => void
   onNavigateProfile: () => void
   onNavigatePledges: () => void
-  onNavigateProjects: () => void
   onNavigateSettings: () => void
 }
 
-const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateProjects, onNavigateSettings }: NavProps) => {
+const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateSettings }: NavProps) => {
   const { activeAddress, activeWallet } = useWallet()
   const [walletOpen, setWalletOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -135,16 +134,6 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateP
                     }}
                   >
                     My Pledges
-                  </button>
-                  <button
-                    type="button"
-                    className="w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      onNavigateProjects()
-                    }}
-                  >
-                    My Projects
                   </button>
                   <button
                     type="button"

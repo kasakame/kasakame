@@ -33,7 +33,6 @@ const defaultProps = {
   onNavigateHome: () => {},
   onNavigateProfile: () => {},
   onNavigatePledges: () => {},
-  onNavigateProjects: () => {},
   onNavigateSettings: () => {},
 }
 
@@ -201,7 +200,6 @@ describe('Nav', () => {
       onNavigateHome: vi.fn<() => void>(),
       onNavigateProfile: vi.fn<() => void>(),
       onNavigatePledges: vi.fn<() => void>(),
-      onNavigateProjects: vi.fn<() => void>(),
       onNavigateSettings: vi.fn<() => void>(),
     }
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
@@ -218,10 +216,7 @@ describe('Nav', () => {
     expect(props.onNavigatePledges).toHaveBeenCalledOnce()
 
     await user.click(screen.getByRole('button', { name: 'Menu' }))
-    await user.click(screen.getByRole('button', { name: 'My Projects' }))
-    expect(props.onNavigateProjects).toHaveBeenCalledOnce()
-
-    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.queryByRole('button', { name: 'My Projects' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(props.onNavigateSettings).toHaveBeenCalledOnce()
   })

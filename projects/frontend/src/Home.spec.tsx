@@ -1,10 +1,11 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Home from './Home'
 import { mockWallet } from './test/wallet'
 
 const useWalletMock = mockWallet()
+const scrollToMock = vi.fn<(x: number, y: number) => void>()
 
 vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
@@ -15,13 +16,11 @@ vi.mock('./features/layout', () => ({
     onNavigateHome,
     onNavigateProfile,
     onNavigatePledges,
-    onNavigateProjects,
     onNavigateSettings,
   }: {
     onNavigateHome: () => void
     onNavigateProfile: () => void
     onNavigatePledges: () => void
-    onNavigateProjects: () => void
     onNavigateSettings: () => void
   }) => (
     <>
@@ -33,9 +32,6 @@ vi.mock('./features/layout', () => ({
       </button>
       <button type="button" onClick={onNavigatePledges}>
         NAV_PLEDGES
-      </button>
-      <button type="button" onClick={onNavigateProjects}>
-        NAV_PROJECTS
       </button>
       <button type="button" onClick={onNavigateSettings}>
         NAV_SETTINGS
@@ -117,15 +113,22 @@ vi.mock('./features/campaigns', () => ({
   ),
 }))
 
+function setUrl(url: string) {
+  globalThis.history.replaceState(null, '', url)
+}
+
 describe('Home', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useWalletMock.mockReturnValue({})
+    setUrl('/')
+    vi.stubGlobal('scrollTo', scrollToMock)
   })
 
   afterEach(() => {
-    // Reset the history state so tests don't leak between cases.
-    globalThis.history.replaceState(null, '')
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    setUrl('/')
   })
 
   it('renders the campaign list by default', () => {
@@ -152,9 +155,11 @@ describe('Home', () => {
     await user.click(button)
 
     expect(screen.getByText('CREATE_FORM')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?view=create')
+    expect(scrollToMock).toHaveBeenCalledWith(0, 0)
   })
 
-  it('opens the created campaign', async () => {
+  it('opens the created campaign and replaces the create entry', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
     const user = userEvent.setup()
     render(<Home />)
@@ -163,9 +168,25 @@ describe('Home', () => {
     await user.click(screen.getByText('CREATED_99'))
 
     expect(screen.getByText('DETAIL_99')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?campaign=99')
   })
 
-  it('cancels creation with a history back', async () => {
+  it('returns to the list after creating a campaign', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
+    const user = userEvent.setup()
+    render(<Home />)
+
+    await user.click(screen.getByRole('button', { name: '+ New campaign' }))
+    await user.click(screen.getByText('CREATED_99'))
+    await user.click(screen.getByText('BACK'))
+
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
+    expect(globalThis.location.search).toBe('')
+  })
+
+  it('cancels creation in-app after navigating from the list', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
     const user = userEvent.setup()
     render(<Home />)
@@ -176,6 +197,34 @@ describe('Home', () => {
     await waitFor(() => {
       expect(screen.getByText('Campaigns')).toBeInTheDocument()
     })
+    expect(globalThis.location.search).toBe('')
+  })
+
+  it('cancels creation in-app when the create view was deep-linked', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
+    setUrl('/?view=create')
+    const user = userEvent.setup()
+    render(<Home />)
+
+    expect(screen.getByText('CREATE_FORM')).toBeInTheDocument()
+    await user.click(screen.getByText('CANCEL'))
+
+    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('')
+  })
+
+  it('returns to the list when backing out of a deep-linked created campaign', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
+    setUrl('/?view=create')
+    const user = userEvent.setup()
+    render(<Home />)
+
+    await user.click(screen.getByText('CREATED_99'))
+    expect(screen.getByText('DETAIL_99')).toBeInTheDocument()
+    await user.click(screen.getByText('BACK'))
+
+    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('')
   })
 
   it('opens the detail view when a campaign is selected', async () => {
@@ -185,6 +234,7 @@ describe('Home', () => {
     await user.click(screen.getByText('OPEN_CAMPAIGN_42'))
 
     expect(screen.getByText('DETAIL_42')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?campaign=42')
   })
 
   it('returns to the list from the detail back button', async () => {
@@ -195,7 +245,22 @@ describe('Home', () => {
     expect(screen.getByText('DETAIL_42')).toBeInTheDocument()
 
     await user.click(screen.getByText('BACK'))
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
+    expect(globalThis.location.search).toBe('')
+  })
+
+  it('falls back to the list when backing out of a deep-linked campaign', async () => {
+    setUrl('/?campaign=42')
+    const user = userEvent.setup()
+    render(<Home />)
+
+    expect(screen.getByText('DETAIL_42')).toBeInTheDocument()
+    await user.click(screen.getByText('BACK'))
+
     expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('')
   })
 
   it('navigates home from the brand button', async () => {
@@ -206,6 +271,7 @@ describe('Home', () => {
     await user.click(screen.getByText('NAV_HOME'))
 
     expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('')
   })
 
   it('navigates to the profile and back', async () => {
@@ -214,9 +280,12 @@ describe('Home', () => {
 
     await user.click(screen.getByText('NAV_PROFILE'))
     expect(screen.getByText('PROFILE')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?view=profile')
 
     await user.click(screen.getByText('PROFILE_BACK'))
-    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
   })
 
   it('opens a campaign from my pledges', async () => {
@@ -224,9 +293,11 @@ describe('Home', () => {
     render(<Home />)
 
     await user.click(screen.getByText('NAV_PLEDGES'))
+    expect(globalThis.location.search).toBe('?view=pledges')
     await user.click(screen.getByText('PLEDGE_7'))
 
     expect(screen.getByText('DETAIL_7')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?campaign=7')
   })
 
   it('returns to the list from my pledges', async () => {
@@ -236,18 +307,9 @@ describe('Home', () => {
     await user.click(screen.getByText('NAV_PLEDGES'))
     await user.click(screen.getByText('PLEDGES_BACK'))
 
-    expect(screen.getByText('Campaigns')).toBeInTheDocument()
-  })
-
-  it('navigates to my projects and back', async () => {
-    const user = userEvent.setup()
-    render(<Home />)
-
-    await user.click(screen.getByText('NAV_PROJECTS'))
-    expect(screen.getByText('My Projects')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
   })
 
   it('navigates to settings and back', async () => {
@@ -256,39 +318,113 @@ describe('Home', () => {
 
     await user.click(screen.getByText('NAV_SETTINGS'))
     expect(screen.getByText('SETTINGS')).toBeInTheDocument()
+    expect(globalThis.location.search).toBe('?view=settings')
 
     await user.click(screen.getByText('SETTINGS_BACK'))
-    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
   })
 
-  it.each([
-    [{ kind: 'list' }, 'Campaigns'],
-    [{ kind: 'create' }, 'CREATE_FORM'],
-    [{ kind: 'detail', appId: 5n }, 'DETAIL_5'],
-    [{ kind: 'profile' }, 'PROFILE'],
-    [{ kind: 'pledges' }, 'MY_PLEDGES'],
-    [{ kind: 'projects' }, 'My Projects'],
-    [{ kind: 'settings' }, 'SETTINGS'],
-  ])('restores %o from browser state', (state, text) => {
+  it('does not push duplicate history entries for the current view', async () => {
+    const user = userEvent.setup()
+    render(<Home />)
+
+    await user.click(screen.getByText('NAV_HOME'))
+    expect(scrollToMock).not.toHaveBeenCalled()
+
+    await user.click(screen.getByText('NAV_PROFILE'))
+    expect(scrollToMock).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByText('NAV_PROFILE'))
+    expect(scrollToMock).toHaveBeenCalledTimes(1)
+    expect(globalThis.location.search).toBe('?view=profile')
+  })
+
+  it('does not push a canonical URL over the same view with extra parameters', async () => {
+    setUrl('/?view=profile&utm_source=x')
+    const user = userEvent.setup()
+    render(<Home />)
+
+    expect(screen.getByText('PROFILE')).toBeInTheDocument()
+    await user.click(screen.getByText('NAV_PROFILE'))
+
+    expect(scrollToMock).not.toHaveBeenCalled()
+    expect(globalThis.location.search).toBe('?view=profile&utm_source=x')
+  })
+
+  it('ignores repeated back requests while a history back is pending', async () => {
+    const user = userEvent.setup()
+    const backSpy = vi.spyOn(globalThis.history, 'back')
+    render(<Home />)
+
+    await user.click(screen.getByText('NAV_PROFILE'))
+    fireEvent.click(screen.getByText('PROFILE_BACK'))
+    fireEvent.click(screen.getByText('PROFILE_BACK'))
+
+    expect(backSpy).toHaveBeenCalledOnce()
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
+  })
+
+  it('scrolls to the top on popstate view transitions', () => {
     render(<Home />)
 
     act(() => {
-      globalThis.dispatchEvent(new PopStateEvent('popstate', { state }))
+      globalThis.history.replaceState(null, '', '/?view=profile')
+      globalThis.dispatchEvent(new PopStateEvent('popstate'))
     })
+
+    expect(screen.getByText('PROFILE')).toBeInTheDocument()
+    expect(scrollToMock).toHaveBeenCalledWith(0, 0)
+  })
+
+  it.each([
+    ['/?campaign=42', 'DETAIL_42'],
+    ['/?view=create', 'CREATE_FORM'],
+    ['/?view=profile', 'PROFILE'],
+    ['/?view=pledges', 'MY_PLEDGES'],
+    ['/?view=settings', 'SETTINGS'],
+  ])('initializes %s on mount', (url, text) => {
+    setUrl(url)
+    render(<Home />)
 
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 
-  it.each([[null], ['list'], [{}], [{ kind: 'detail' }], [{ kind: 'detail', appId: 5 }], [{ kind: 'bogus' }]])(
-    'falls back to the list for %o browser state',
-    (state) => {
-      render(<Home />)
+  it.each([
+    '/?campaign=abc',
+    '/?campaign=0',
+    '/?campaign=-5',
+    '/?campaign=',
+    '/?campaign=abc&view=create',
+    '/?view=bogus',
+    '/?view=list',
+    '/',
+  ])('falls back to the list for %s', (url) => {
+    setUrl(url)
+    render(<Home />)
 
-      act(() => {
-        globalThis.dispatchEvent(new PopStateEvent('popstate', { state }))
-      })
+    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(screen.queryByText('CREATE_FORM')).not.toBeInTheDocument()
+  })
 
-      expect(screen.getByText('Campaigns')).toBeInTheDocument()
-    },
-  )
+  it.each([
+    ['/?campaign=5', 'DETAIL_5'],
+    ['/?view=create', 'CREATE_FORM'],
+    ['/?view=profile', 'PROFILE'],
+    ['/?view=pledges', 'MY_PLEDGES'],
+    ['/?view=settings', 'SETTINGS'],
+    ['/', 'Campaigns'],
+  ])('restores %s from the URL on popstate', (url, text) => {
+    render(<Home />)
+
+    act(() => {
+      globalThis.history.replaceState(null, '', url)
+      globalThis.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
 })

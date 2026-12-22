@@ -18,7 +18,7 @@ import CampaignListToolbar from './CampaignListToolbar'
 import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
 
 interface CampaignListProps {
-  /** Set when the user opens a specific campaign (state-based navigation). */
+  /** Set when the user opens a specific campaign. */
   onSelectCampaign: (id: bigint) => void
 }
 

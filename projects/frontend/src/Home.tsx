@@ -1,5 +1,5 @@
 import { useWallet } from '@txnlab/use-wallet-react'
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Profile, Settings } from './features/account'
 import { CampaignDetail, CampaignList, CreateCampaignForm, MyPledges } from './features/campaigns'
 import { Footer, Nav } from './features/layout'
@@ -10,38 +10,65 @@ type View =
   | { kind: 'create' }
   | { kind: 'profile' }
   | { kind: 'pledges' }
-  | { kind: 'projects' }
   | { kind: 'settings' }
 
-function viewOf(state: unknown): View {
-  if (typeof state !== 'object' || state === null || !('kind' in state)) return { kind: 'list' }
-  switch (state.kind) {
-    case 'list':
+const IN_APP_HISTORY_STATE = 'kasakame'
+const CAMPAIGN_PARAM = 'campaign'
+const VIEW_PARAM = 'view'
+
+function viewFromLocation(): View {
+  const params = new URLSearchParams(globalThis.location.search)
+  const campaign = params.get(CAMPAIGN_PARAM)
+  if (campaign !== null) {
+    return /^[1-9]\d*$/u.test(campaign) ? { kind: 'detail', appId: BigInt(campaign) } : { kind: 'list' }
+  }
+  const view = params.get(VIEW_PARAM)
+  switch (view) {
     case 'create':
     case 'profile':
     case 'pledges':
-    case 'projects':
     case 'settings':
-      return { kind: state.kind }
-    case 'detail':
-      return 'appId' in state && typeof state.appId === 'bigint' ? { kind: 'detail', appId: state.appId } : { kind: 'list' }
+      return { kind: view }
     default:
       return { kind: 'list' }
   }
 }
 
+function urlForView(view: View): string {
+  const params = new URLSearchParams()
+  if (view.kind === 'detail') params.set(CAMPAIGN_PARAM, view.appId.toString())
+  else if (view.kind !== 'list') params.set(VIEW_PARAM, view.kind)
+  const query = params.toString()
+  return query === '' ? globalThis.location.pathname : `${globalThis.location.pathname}?${query}`
+}
+
 const Home = () => {
-  const [view, setView] = useState<View>({ kind: 'list' })
+  const [view, setView] = useState<View>(() => viewFromLocation())
+  const backPending = useRef(false)
   const { activeAddress } = useWallet()
 
-  const navigate = useCallback((next: View) => {
-    globalThis.history.pushState(next, '')
+  const navigate = useCallback((next: View, options?: { replace?: boolean }) => {
+    const url = urlForView(next)
+    if (urlForView(viewFromLocation()) === url) return
+    if (options?.replace) {
+      globalThis.history.replaceState(globalThis.history.state === IN_APP_HISTORY_STATE ? IN_APP_HISTORY_STATE : null, '', url)
+    } else {
+      // Mark pushed entries so Back only calls history.back while it stays in-app.
+      globalThis.history.pushState(IN_APP_HISTORY_STATE, '', url)
+    }
     setView(next)
+    globalThis.scrollTo(0, 0)
   }, [])
 
   const goBack = useCallback(() => {
-    globalThis.history.back()
-  }, [])
+    if (globalThis.history.state === IN_APP_HISTORY_STATE) {
+      if (backPending.current) return
+      backPending.current = true
+      globalThis.history.back()
+      return
+    }
+    navigate({ kind: 'list' }, { replace: true })
+  }, [navigate])
 
   const navigateHome = useCallback(() => {
     navigate({ kind: 'list' })
@@ -51,9 +78,6 @@ const Home = () => {
   }, [navigate])
   const navigatePledges = useCallback(() => {
     navigate({ kind: 'pledges' })
-  }, [navigate])
-  const navigateProjects = useCallback(() => {
-    navigate({ kind: 'projects' })
   }, [navigate])
   const navigateSettings = useCallback(() => {
     navigate({ kind: 'settings' })
@@ -66,8 +90,10 @@ const Home = () => {
   )
 
   useEffect(() => {
-    const handlePopState = (event: PopStateEvent) => {
-      setView(viewOf(event.state))
+    const handlePopState = () => {
+      backPending.current = false
+      setView(viewFromLocation())
+      globalThis.scrollTo(0, 0)
     }
 
     globalThis.addEventListener('popstate', handlePopState)
@@ -82,7 +108,6 @@ const Home = () => {
         onNavigateHome={navigateHome}
         onNavigateProfile={navigateProfile}
         onNavigatePledges={navigatePledges}
-        onNavigateProjects={navigateProjects}
         onNavigateSettings={navigateSettings}
       />
 
@@ -109,66 +134,22 @@ const Home = () => {
             </>
           )}
 
-          {view.kind === 'detail' && (
-            <CampaignDetail
-              appId={view.appId}
-              onBack={() => {
-                navigate({ kind: 'list' })
-              }}
-            />
-          )}
+          {view.kind === 'detail' && <CampaignDetail appId={view.appId} onBack={goBack} />}
 
           {view.kind === 'create' && (
             <CreateCampaignForm
               onCreated={(appId) => {
-                navigate({ kind: 'detail', appId })
+                navigate({ kind: 'detail', appId }, { replace: true })
               }}
-              onCancel={() => {
-                goBack()
-              }}
+              onCancel={goBack}
             />
           )}
 
-          {view.kind === 'profile' && (
-            <Profile
-              onBack={() => {
-                navigate({ kind: 'list' })
-              }}
-            />
-          )}
+          {view.kind === 'profile' && <Profile onBack={goBack} />}
 
-          {view.kind === 'pledges' && (
-            <MyPledges
-              onSelectCampaign={openCampaign}
-              onBack={() => {
-                navigate({ kind: 'list' })
-              }}
-            />
-          )}
+          {view.kind === 'pledges' && <MyPledges onSelectCampaign={openCampaign} onBack={goBack} />}
 
-          {view.kind === 'projects' && (
-            <div className="mx-auto max-w-md py-12 text-center">
-              <h1 className="mb-4 text-2xl font-bold">My Projects</h1>
-              <p className="mb-6 text-muted">Coming soon — will show campaigns you created.</p>
-              <button
-                type="button"
-                className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
-                onClick={() => {
-                  navigate({ kind: 'list' })
-                }}
-              >
-                Back
-              </button>
-            </div>
-          )}
-
-          {view.kind === 'settings' && (
-            <Settings
-              onBack={() => {
-                navigate({ kind: 'list' })
-              }}
-            />
-          )}
+          {view.kind === 'settings' && <Settings onBack={goBack} />}
         </Suspense>
       </main>
 
