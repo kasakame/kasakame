@@ -1,18 +1,12 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ModerationLists } from '../../../lib/backend'
+import type { CatalogMetadata, ModerationLists } from '../../../lib/backend'
 import { fetchModeration } from '../../../lib/backend'
-import type { CampaignHeader, CampaignListOptions, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
-import {
-  campaignFromHeader,
-  fetchCampaignHeader,
-  fetchCampaignIds,
-  fetchMyPledgeTotal,
-  getCachedCampaigns,
-  listCampaigns,
-} from '../../../lib/campaign'
+import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
+import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyPledgeTotal, getCachedCampaigns } from '../../../lib/campaign'
 import { logReadError } from '../../../lib/log'
 import CampaignCard from '../shared/CampaignCard'
+import { isVisible, loadBrowsePage } from './browsePage'
 import BrowseReadNotices from './BrowseReadNotices'
 import CampaignListToolbar from './CampaignListToolbar'
 import { ALL_STATUSES, useCatalogPage } from './useCatalogPage'
@@ -24,8 +18,6 @@ interface CampaignListProps {
 
 const PAGE_SIZE = 24
 const DELETED_READ_CHUNK = 16
-// Bound moderation refills so hidden-only registries cannot turn one browse page into a full registry scan.
-const MAX_REFILL_PAGES = 4
 const EMPTY_MODERATION: ModerationLists = {
   blockedCreators: new Set<string>(),
   hiddenCampaignIds: new Set<bigint>(),
@@ -38,42 +30,6 @@ interface DeletedState {
 
 function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
   return left.size === right.size && [...right].every((value) => left.has(value))
-}
-
-function isVisible(campaign: CampaignViewModel, moderation: ModerationLists): boolean {
-  return !moderation.blockedCreators.has(campaign.creator) && !moderation.hiddenCampaignIds.has(campaign.id)
-}
-
-/**
- * Load one visible browse page, reading a bounded number of further SDK pages when individually hidden campaigns leave the page short.
- *
- * @param options Paging, status, and blocked-creator filters passed to the SDK.
- * @param moderation Blocked creators and hidden campaign ids read from backend moderation.
- * @returns The refilled page with hidden campaigns and their failures removed.
- */
-async function listVisibleCampaigns(
-  options: CampaignListOptions & { offset: number; limit: number },
-  moderation: ModerationLists,
-): Promise<CampaignListResult> {
-  if (moderation.hiddenCampaignIds.size === 0) return listCampaigns(undefined, options)
-  const campaigns: CampaignViewModel[] = []
-  const failures: CampaignListResult['failures'] = []
-  let pageOffset = options.offset
-  let remaining = options.limit
-  let pagesRead = 1
-  let result = await listCampaigns(undefined, { ...options, offset: pageOffset, limit: remaining })
-  for (;;) {
-    campaigns.push(...result.campaigns.filter((campaign) => isVisible(campaign, moderation)))
-    failures.push(...result.failures.filter((failure) => !moderation.hiddenCampaignIds.has(failure.appId)))
-    const { nextOffset } = result
-    if (campaigns.length >= options.limit || nextOffset === undefined || pagesRead >= MAX_REFILL_PAGES) {
-      return { campaigns, nowSeconds: result.nowSeconds, failures, ...(nextOffset === undefined ? {} : { nextOffset }) }
-    }
-    remaining = options.limit - campaigns.length
-    pageOffset = nextOffset
-    pagesRead += 1
-    result = await listCampaigns(undefined, { ...options, offset: pageOffset, limit: remaining })
-  }
 }
 
 const withDeletedFailure =
@@ -116,10 +72,17 @@ async function loadDeletedCampaigns(nowSeconds: bigint): Promise<DeletedState> {
   return { campaigns, failed }
 }
 
+const LOADING_CAMPAIGNS = (
+  <div>
+    <p className="text-muted">Loading campaigns…</p>
+  </div>
+)
+
 const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
   const { activeAddress } = useWallet()
   const { offset, statusFilter, page, nextOffset, setNextOffset, changeStatus, nextPage, previousPage } = useCatalogPage()
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
+  const [catalogMetadata, setCatalogMetadata] = useState<ReadonlyMap<bigint, CatalogMetadata>>(new Map())
   const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
   const [totalsReadFailed, setTotalsReadFailed] = useState(false)
   const [deletedState, setDeletedState] = useState<DeletedState>({ campaigns: [], failed: false })
@@ -161,6 +124,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
       setLoading(true)
       // A failed page or filter load must not leave the previous page's cards under the new page label.
       setBaseCampaigns([])
+      setCatalogMetadata(new Map())
     }
     const currentModeration = moderationRef.current
     const hiddenCreators = currentModeration.blockedCreators.size > 0 ? [...currentModeration.blockedCreators] : undefined
@@ -179,11 +143,12 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
       setModeration(next)
       setReloadKey((key) => key + 1)
     })
-    listVisibleCampaigns(options, currentModeration)
+    loadBrowsePage(options, statusFilter, currentModeration)
       .then((result) => {
         if (!cancelled) {
           setNowSeconds(result.nowSeconds)
           setBaseCampaigns(result.campaigns)
+          setCatalogMetadata(result.metadata)
           setNextOffset(result.nextOffset)
           if (result.failures.length > 0) {
             setError('Some campaigns could not be loaded. Is the indexer reachable?')
@@ -268,13 +233,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
 
   const visibleCampaigns = useMemo(() => campaigns.filter((campaign) => isVisible(campaign, moderation)), [campaigns, moderation])
 
-  if (loading) {
-    return (
-      <div>
-        <p className="text-muted">Loading campaigns…</p>
-      </div>
-    )
-  }
+  if (loading) return LOADING_CAMPAIGNS
 
   if (error && campaigns.length === 0 && deletedState.campaigns.length === 0) {
     return (
@@ -291,13 +250,7 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
 
   // A finished load with no error always sets the timestamp: reaching here with null means a logic bug.
   /* v8 ignore next */
-  if (nowSeconds === null) {
-    return (
-      <div>
-        <p className="text-muted">Loading campaigns…</p>
-      </div>
-    )
-  }
+  if (nowSeconds === null) return LOADING_CAMPAIGNS
 
   return (
     <div>
@@ -317,7 +270,13 @@ const CampaignList = ({ onSelectCampaign }: CampaignListProps) => {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
           {visibleCampaigns.map((campaign) => (
-            <CampaignCard key={campaign.id.toString()} campaign={campaign} nowSeconds={nowSeconds} onSelect={onSelectCampaign} />
+            <CampaignCard
+              key={campaign.id.toString()}
+              campaign={campaign}
+              metadata={catalogMetadata.get(campaign.id)}
+              nowSeconds={nowSeconds}
+              onSelect={onSelectCampaign}
+            />
           ))}
         </div>
       )}

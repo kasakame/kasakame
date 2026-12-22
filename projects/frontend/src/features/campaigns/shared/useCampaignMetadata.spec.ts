@@ -40,6 +40,16 @@ describe('useCampaignMetadata', () => {
     })
   })
 
+  it('returns provided catalog metadata without fetching', () => {
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    const metadata = { description: 'From catalog', image: 'ipfs://QmCover' }
+    const { result } = renderHook(() => useCampaignMetadata(URI, metadata))
+
+    expect(result.current).toBe(metadata)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('returns null for blank URIs without fetching', () => {
     const fetchMock = mockFetch()
     vi.stubGlobal('fetch', fetchMock)

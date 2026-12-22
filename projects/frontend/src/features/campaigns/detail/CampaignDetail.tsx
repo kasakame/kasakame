@@ -12,7 +12,7 @@ interface CampaignDetailProps {
 
 const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const detail = useCampaignDetail(appId, onBack)
-  const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '')
+  const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '', detail.metadata)
 
   if (detail.loading) {
     return (

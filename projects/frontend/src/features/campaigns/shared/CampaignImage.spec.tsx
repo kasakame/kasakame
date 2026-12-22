@@ -13,6 +13,23 @@ describe('CampaignImage', () => {
     vi.unstubAllGlobals()
   })
 
+  it('renders provided catalog metadata without fetching', () => {
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <CampaignImage
+        metadataUri="ipfs://QmMetadata"
+        title="Catalog"
+        metadata={{ image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }}
+      />,
+    )
+
+    expect(screen.getByAltText('Catalog').getAttribute('src')).toBe(
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('renders the blob image through the gateway', async () => {
     vi.stubGlobal(
       'fetch',

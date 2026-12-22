@@ -4,6 +4,8 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
+import type * as Backend from '../../../lib/backend'
+import { fetchCatalogCampaign } from '../../../lib/backend'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
 import { logError, logReadError } from '../../../lib/log'
@@ -23,6 +25,15 @@ import { mockWallet } from '../../../test/wallet'
 import CampaignDetail from './CampaignDetail'
 
 const getCampaignMock = vi.mocked(fetchCampaign)
+const fetchCatalogCampaignMock = vi.mocked(fetchCatalogCampaign)
+
+vi.mock('../../../lib/backend', async (importOriginal) => {
+  const actual = await importOriginal<typeof Backend>()
+  return {
+    ...actual,
+    fetchCatalogCampaign: vi.fn<typeof fetchCatalogCampaign>(),
+  }
+})
 
 const VAULT_BOX_STATUS_FAILED = Number.parseInt(VAULT_BOX_STATUS_FAILED_HEX, 16)
 const APP_ID = 42n
@@ -142,6 +153,7 @@ describe('CampaignDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     clearCachedCampaigns()
+    fetchCatalogCampaignMock.mockResolvedValue(undefined)
     disconnectMock.mockResolvedValue(undefined)
     getWalletManagerMock.mockReturnValue({ getWallet: () => undefined })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
@@ -161,12 +173,98 @@ describe('CampaignDetail', () => {
     expect(screen.getByText('Loading campaign…')).toBeInTheDocument()
   })
 
+  it('loads detail summary and metadata from the backend catalog', async () => {
+    fetchCatalogCampaignMock.mockResolvedValue({
+      campaign: viewModel('open', { title: 'Catalog title', metadataUri: 'ipfs://QmCatalog' }),
+      metadata: { description: 'Catalog story', category: 'books', image: 'ipfs://QmCover' },
+    })
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Catalog title')).toBeInTheDocument()
+    expect(screen.getByText('Catalog story')).toBeInTheDocument()
+    expect(screen.getByText('Category: books')).toBeInTheDocument()
+    expect(screen.getByAltText('Catalog title')).toHaveAttribute('src', 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmCover')
+    expect(fetchCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
+    expect(getCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('falls back to on-chain detail when the catalog is unavailable', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('open', { title: 'Chain title' }))
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Chain title')).toBeInTheDocument()
+    expect(fetchCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
+    expect(getCampaignMock).toHaveBeenCalledWith(APP_ID, 1_000_000_000n)
+  })
+
+  it('refreshes from chain state after a pledge even when the catalog is available', async () => {
+    fetchCatalogCampaignMock.mockResolvedValue({
+      campaign: viewModel('open', { title: 'Catalog title' }),
+      metadata: null,
+    })
+    getCampaignMock.mockResolvedValue(viewModel('open', { title: 'Chain title' }))
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Catalog title')).toBeInTheDocument()
+    await user.click(screen.getByText('PLEDGE_FORM'))
+    await waitFor(() => {
+      expect(getCampaignMock).toHaveBeenCalledOnce()
+    })
+    expect(await screen.findByText('Chain title')).toBeInTheDocument()
+    expect(fetchCatalogCampaignMock).toHaveBeenCalledOnce()
+  })
+
   it('paints a cached campaign instantly without loading', () => {
     setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(screen.getByText('Campaign #42')).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaign/u)).not.toBeInTheDocument()
+  })
+
+  it('loads catalog metadata in the background for a cached campaign', async () => {
+    setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(viewModel('open'))
+    fetchCatalogCampaignMock.mockResolvedValue({
+      campaign: viewModel('open'),
+      metadata: { description: 'Catalog story', category: 'books' },
+    })
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(screen.getByText('Campaign #42')).toBeInTheDocument()
+    expect(await screen.findByText('Catalog story')).toBeInTheDocument()
+    expect(screen.getByText('Category: books')).toBeInTheDocument()
+    expect(getCampaignMock).toHaveBeenCalledWith(APP_ID, 1_000_000_000n)
+  })
+
+  it('ignores catalog metadata that arrives after switching campaigns', async () => {
+    setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(viewModel('open'))
+    let resolveCatalog: ((value: Awaited<ReturnType<typeof fetchCatalogCampaign>>) => void) | undefined
+    fetchCatalogCampaignMock
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveCatalog = resolve
+        }),
+      )
+      .mockResolvedValueOnce(undefined)
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    expect(screen.getByText('Campaign #42')).toBeInTheDocument()
+
+    rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
+    expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
+    await act(async () => {
+      required(
+        resolveCatalog,
+        'catalog read was not requested',
+      )({
+        campaign: viewModel('open', { title: 'Second campaign' }),
+        metadata: { description: 'Stale catalog' },
+      })
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('Stale catalog')).not.toBeInTheDocument()
   })
 
   it('derives the viewer pledge total from the single leaf read', async () => {

@@ -2,6 +2,7 @@ import { memo } from 'react'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import CampaignImage from './CampaignImage'
+import type { CampaignMetadata } from './metadata'
 import ProgressBar from './ProgressBar'
 import { campaignStatusBadge } from './statusBadge'
 
@@ -12,11 +13,13 @@ interface CampaignCardProps {
   onSelect: (id: bigint) => void
   /** Heading element matching the surrounding section. */
   as?: 'h2' | 'h3'
+  /** Metadata already served by the backend catalog, when available. */
+  metadata?: CampaignMetadata | null | undefined
 }
 
 const PERCENT = 100
 
-const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect, as = 'h2' }: CampaignCardProps) {
+const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect, as = 'h2', metadata }: CampaignCardProps) {
   const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
   const pledgeLine =
     campaign.myPledgeMicroAlgos !== undefined && campaign.myPledgeMicroAlgos > 0n
@@ -55,7 +58,12 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
         </button>
       </Heading>
 
-      <CampaignImage metadataUri={campaign.metadataUri} title={campaign.title} className="mb-3 h-40 w-full rounded-md object-cover" />
+      <CampaignImage
+        metadataUri={campaign.metadataUri}
+        title={campaign.title}
+        metadata={metadata}
+        className="mb-3 h-40 w-full rounded-md object-cover"
+      />
 
       <ProgressBar title={campaign.title} percent={percent} />
 
