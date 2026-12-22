@@ -1,10 +1,9 @@
 // Upload a cover image through POST /uploads (export a session cookie with scripts/mint-token.ts first); prints the CID, ipfs:// URI, and gateway URL.
 import { open } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
+import { parseIpfsGateway } from '../src/startup.ts'
 
 const MAX_UPLOAD_BYTES = 5_242_880
-// Mirrors the frontend VITE_IPFS_GATEWAY default while keeping backend independent of frontend code.
-const DEFAULT_IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
 
 const IMAGE_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -40,8 +39,15 @@ async function readImage(file: string): Promise<Uint8Array<ArrayBuffer>> {
 const base = process.env.BASE_URL ?? 'http://localhost:3001'
 const { origin } = new URL(process.env.APP_URI ?? 'http://localhost:5173')
 const cookie = process.env.COOKIE
-const configuredGateway = process.env.IPFS_GATEWAY?.trim() ?? ''
-const gatewayBase = configuredGateway === '' ? DEFAULT_IPFS_GATEWAY : `${configuredGateway.replace(/\/+$/u, '')}/`
+function resolveGateway(): string {
+  try {
+    return parseIpfsGateway(process.env.IPFS_GATEWAY)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
+}
+const gatewayBase = resolveGateway()
 const [file] = process.argv.slice(2)
 
 if (!cookie) {

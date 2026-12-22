@@ -11,7 +11,7 @@ Contract state and methods live in [`campaign.md`](campaign.md); claim-tree math
 | Registry | One ownerless app per deployment | Registers campaigns against the deployment's fixed Campaign hash and official vault |
 | Frontend | React + Vite + TypeScript | Browse, create, pledge, claim, refund; wallet via Pera / Defly (KMD on LocalNet) |
 | CLI | Node.js + TypeScript | Escape hatch: list, refund, withdraw, claim, abort, delete, `settle-open`, `finalize`, `release-claimed` via WalletConnect v1 or mnemonic ([`cli.md`](cli.md)) |
-| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning, and campaign catalog read model ([`backend.md`](backend.md)); creator updates planned |
+| Backend (optional) | Fastify + Postgres | Wallet-signature auth, profiles/settings, IPFS pinning, campaign catalog read model, and catalog chain watcher ([`backend.md`](backend.md)); creator updates planned |
 
 Any Algorand address with a wallet is a creator or backer; no username/password account system exists.
 
@@ -23,13 +23,13 @@ Packages follow a strict upstream-to-downstream order:
 | --- | --- | --- |
 | `@kasakame/constants` | None | Published to npm (`sdk`, `cli`); consumed from workspace via `file:../constants` by private/compile-time packages (`contracts`, `frontend`, `backend`, `utils`) |
 | `@kasakame/contracts` | `@kasakame/constants/source` (`file:../constants`), `@kasakame/utils` (`file:../utils`) | Compiled ARC-56/Puya artifacts published to npm; feeds SDK codegen and CLI LocalNet specs |
-| `@kasakame/sdk` | `@kasakame/contracts` (codegen), `@kasakame/constants` (published), `@kasakame/utils` (`file:../utils`) | Published to npm; feeds CLI, frontend, and `utils` demo scripts |
+| `@kasakame/sdk` | `@kasakame/contracts` (codegen), `@kasakame/constants` (published), `@kasakame/utils` (`file:../utils`) | Published to npm; feeds CLI, frontend, backend, and `utils` demo scripts |
 | `@kasakame/cli` | `@kasakame/sdk` (published), `@kasakame/constants` (published), `@kasakame/contracts` (devDep for LocalNet), `@kasakame/utils` (`file:../utils`) | Published to npm |
 | `frontend` (private) | `@kasakame/sdk` (published), `@kasakame/constants` (`file:../constants`) | Deployed web app |
 | `@kasakame/utils` (private) | `@kasakame/constants` (`file:../constants`), `@kasakame/sdk` (devDep for demo scripts) | Workspace-only helper consumed via `file:../utils` by `contracts`, `sdk`, and `cli` |
-| `backend` (private) | `@kasakame/constants` (`file:../constants`); chain-reading features add `@kasakame/sdk` (published) | Deployed optional service |
+| `backend` (private) | `@kasakame/constants` (`file:../constants`), `@kasakame/sdk` (published) | Deployed optional service |
 
-**Release order:** `@kasakame/contracts` → `@kasakame/constants` → TestNet deploy and ID fan-out (when program hashes, sweep target, or refund window changed) → `@kasakame/sdk` → consumer dependency bump (`projects/cli`, `projects/frontend`, and `projects/utils` where applicable) → `@kasakame/cli` → frontend deploy. Downstream feature PRs consume published upstream versions and land after the upstream release and consumer bump rather than relying on permanent local overrides.
+**Release order:** `@kasakame/contracts` → `@kasakame/constants` → TestNet deploy and ID fan-out (when program hashes, sweep target, or refund window changed) → `@kasakame/sdk` → consumer dependency bump (`projects/cli`, `projects/frontend`, `projects/backend`, and `projects/utils` where applicable) → `@kasakame/cli` → frontend deploy. Downstream feature PRs consume published upstream versions and land after the upstream release and consumer bump rather than relying on permanent local overrides.
 
 ## Deployments
 
@@ -95,7 +95,7 @@ If the contract does not need a piece of data to enforce an outcome, it stays of
 
 ## Optional backend
 
-The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, moderation hiding for blocked creators and individual campaigns, and a read-only campaign catalog for fast browse, search, and detail; the catalog is derived from chain state and never replaces the Registry or indexer as source of truth. Creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)) and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no wallet keys, funds, or outcome authority; its server-side secrets (Postgres credentials, `PINATA_JWT`, and `EMAIL_ENCRYPTION_KEY`) serve database access, IPFS pinning, and notification-email encryption only.
+The Registry and indexer handle campaign discovery and outcome verification without a backend. The optional Fastify + Postgres service ([`backend.md`](backend.md)) adds wallet-signature auth, profiles/settings, authenticated IPFS uploads, moderation hiding for blocked creators and individual campaigns, and a read-only campaign catalog for fast browse, search, and detail; its chain watcher keeps the catalog synchronized from Registry, Campaign, and ClaimsVault state and emits structured transition events, while the catalog remains derived from chain state and never replaces the Registry or indexer as source of truth. Creator updates ([Creator updates](https://github.com/kasakame/kasakame/issues/58)) and notifications ([Notifications](https://github.com/kasakame/kasakame/issues/788)) build on it. It holds no wallet keys, funds, or outcome authority; its server-side secrets (Postgres credentials, `PINATA_JWT`, `EMAIL_ENCRYPTION_KEY`, and optional watcher `ALGOD_TOKEN`/`INDEXER_TOKEN`) serve database access, IPFS pinning, notification-email encryption, and read-only chain access only.
 
 ## Tech stack
 

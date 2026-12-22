@@ -34,7 +34,7 @@ Canonical folder maps and ESLint import zones live in [`docs/conventions.md#code
 - **Contract specs require `.algo.spec.ts`:** plain `.spec.ts` files are skipped by the Puya transformer.
 - **Frontend feature barrel:** cross-feature imports go through `features/<domain>/index.ts`; `lib`, `components`, and `utils` sit below `features`.
 - **CLI direction:** `app -> commands -> auth`, with `src/options.ts` as the shared type module below all three.
-- **Backend direction:** `auth`, `catalog`, `moderation`, `profiles`, and `uploads` sit below `app.ts`.
+- **Backend direction:** `auth`, `catalog` (including `catalog/watcher/`), `moderation`, `profiles`, and `uploads` sit below `app.ts`.
 - **Naming:** kebab-case files and folders across packages (`PascalCase.tsx` for React components, `use*.ts` for hooks, snake_case for `smart_contracts/<name>/`). Rename moved files to their role in the new home.
 
 ## When to split

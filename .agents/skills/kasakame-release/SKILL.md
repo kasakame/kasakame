@@ -15,7 +15,7 @@ Follow the canonical dependency chain in [`docs/architecture.md#package-dependen
 1. `@kasakame/contracts` (`release-contracts.yml`)
 2. `@kasakame/constants` (`release-constants.yml`)
 3. **TestNet deploy and ID fan-out** (when program hashes, sweep target, or refund window changed)
-4. `@kasakame/sdk` (`release-sdk.yml`) and **consumer bump PR** (`projects/cli`, `projects/frontend`, and `projects/utils` where applicable)
+4. `@kasakame/sdk` (`release-sdk.yml`) and **consumer bump PR** (`projects/cli`, `projects/frontend`, `projects/backend`, and `projects/utils` where applicable)
 5. `@kasakame/cli` (`release-cli.yml`)
 6. **Frontend deploy**
 
@@ -61,8 +61,8 @@ Follow the canonical dependency chain in [`docs/architecture.md#package-dependen
    - Update `projects/sdk/README.md` and `docs/sdk.md` if the public surface or dependency ranges changed.
    - Merge to `main` and dispatch `release-sdk.yml` (`dry_run=true`, then `dry_run=false`).
 2. **Consumer bump PR (after `@kasakame/sdk` is live on npm):**
-   - Update `@kasakame/sdk` in `projects/cli/package.json`, `projects/frontend/package.json`, and `projects/utils/package.json` (devDependency); also update `@kasakame/constants` and devDependency `@kasakame/contracts` in `projects/cli/package.json` when bumped (`projects/frontend`, `projects/backend`, and `projects/utils` consume workspace `file:../constants`), then regenerate lockfiles.
-   - Run full checks in affected consumers (`format`, `lint`, `check-types`, `test:coverage`; plus `build` and `test:pack` in `projects/cli`, and `build:testnet` in `projects/frontend`).
+   - Update `@kasakame/sdk` in `projects/cli/package.json`, `projects/frontend/package.json`, `projects/backend/package.json`, and `projects/utils/package.json` (devDependency); also update `@kasakame/constants` and devDependency `@kasakame/contracts` in `projects/cli/package.json` when bumped (`projects/frontend`, `projects/backend`, and `projects/utils` consume workspace `file:../constants`), then regenerate lockfiles.
+   - Run full checks in affected consumers (`format`, `lint`, `check-types`, `test:coverage`; plus `build`, `db:migrate`, `db:check`, `spec:check`, and `test:integration` in `projects/backend`, `build` and `test:pack` in `projects/cli`, and `build:testnet` in `projects/frontend`).
    - Update version references in `docs/ci.md` and `docs/sdk.md` if applicable.
    - *Done when:* consumers pass against published npm versions with no `file:../sdk` link left in lockfiles.
 
