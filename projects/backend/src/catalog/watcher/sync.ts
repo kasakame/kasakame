@@ -6,7 +6,7 @@ import type { CampaignUpdate } from './campaign.ts'
 import { buildCampaignUpdate, throwIfAborted } from './campaign.ts'
 import type { LifecycleEvent } from './events.ts'
 import { collectRoundActivity } from './events.ts'
-import type { CatalogEventInput, CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import type { CatalogEventInput, CatalogRow } from './store.ts'
 import {
   deleteCatalogEvent,
   getCheckpoint,
@@ -30,11 +30,11 @@ interface WatcherStepResult {
 }
 
 interface PlannedUpdate extends CampaignUpdate {
-  existing: ExistingCatalogRow | undefined
+  existing: CatalogRow | undefined
   lifecycle: LifecycleEvent[]
 }
 
-function transitionPayload(row: CatalogSyncRow): Record<string, string> {
+function transitionPayload(row: CatalogRow): Record<string, string> {
   return {
     creator: row.creator,
     title: row.title,
@@ -47,7 +47,7 @@ function transitionPayload(row: CatalogSyncRow): Record<string, string> {
 }
 
 function outcomeEvents(
-  row: CatalogSyncRow,
+  row: CatalogRow,
   previousOutcome: CatalogOutcome | null,
   payload: Record<string, string>,
   forceFunded: boolean,
@@ -68,7 +68,7 @@ function outcomeEvents(
 }
 
 function abortedEvent(
-  row: CatalogSyncRow,
+  row: CatalogRow,
   previousOutcome: CatalogOutcome | null,
   lifecycle: readonly LifecycleEvent[],
   payload: Record<string, string>,
@@ -80,11 +80,7 @@ function abortedEvent(
   return { key: `${row.appId}:aborted`, appId: row.appId, type: 'aborted', payload: abortPayload }
 }
 
-function derivedEvents(
-  row: CatalogSyncRow,
-  previous: ExistingCatalogRow | undefined,
-  lifecycle: readonly LifecycleEvent[],
-): CatalogEventInput[] {
+function derivedEvents(row: CatalogRow, previous: CatalogRow | undefined, lifecycle: readonly LifecycleEvent[]): CatalogEventInput[] {
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
   // Replayed blocks can follow a bootstrap snapshot that already folded their state.
@@ -192,7 +188,7 @@ async function collectLifecycleEvents(
 async function resolveCreatedIds(
   deps: CatalogWatcherDeps,
   lifecycle: readonly LifecycleEvent[],
-  existing: Map<string, ExistingCatalogRow>,
+  existing: Map<string, CatalogRow>,
 ): Promise<Set<string>> {
   const createdIds = new Set<string>()
   for (const event of lifecycle) {

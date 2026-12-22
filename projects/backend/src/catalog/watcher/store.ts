@@ -13,8 +13,8 @@ const CATALOG_ROW_COLUMNS = `app_id, creator, title, status, outcome, metadata_u
 type CatalogEventType =
   'created' | 'pledged' | 'cancelled' | 'aborted' | 'claimed' | 'refunded' | 'deleted' | 'funded' | 'failed' | 'claimable'
 
-/** Existing catalog row fields needed to decide metadata reuse, transition events, and missing-history deletes. */
-interface ExistingCatalogRow {
+/** Normalized catalog row shared by loaded rows and chain snapshots. */
+interface CatalogRow {
   appId: string
   creator: string
   title: string
@@ -31,26 +31,6 @@ interface ExistingCatalogRow {
   deadline: bigint
   raised: bigint
   backerCount: number
-}
-
-/** Complete catalog row produced by one chain snapshot. */
-interface CatalogSyncRow {
-  appId: string
-  creator: string
-  title: string
-  metadataUri: string
-  description: string | null
-  category: string | null
-  image: string | null
-  goal: bigint
-  hardCap: bigint | null
-  startsAt: bigint | null
-  deadline: bigint
-  status: CatalogStatus
-  outcome: CatalogOutcome | null
-  raised: bigint
-  backerCount: number
-  metadataFetchedAt: Date | null
 }
 
 /** One structured event to insert into `catalog_events`. */
@@ -61,7 +41,7 @@ interface CatalogEventInput {
   payload: Record<string, string>
 }
 
-interface CatalogRow {
+interface CatalogDbRow {
   app_id: string
   creator: string
   title: string
@@ -80,7 +60,7 @@ interface CatalogRow {
   backer_count: number
 }
 
-function mapExistingRow(row: CatalogRow): ExistingCatalogRow {
+function mapExistingRow(row: CatalogDbRow): CatalogRow {
   return {
     appId: row.app_id,
     creator: row.creator,
@@ -161,9 +141,9 @@ async function withWatcherLock<T>(pool: Pool, run: () => Promise<T>): Promise<T 
  * @param appIds Decimal campaign app IDs.
  * @returns Existing rows keyed by app ID.
  */
-async function loadCatalogRows(pool: Pool, appIds: readonly string[]): Promise<Map<string, ExistingCatalogRow>> {
+async function loadCatalogRows(pool: Pool, appIds: readonly string[]): Promise<Map<string, CatalogRow>> {
   if (appIds.length === 0) return new Map()
-  const { rows } = await pool.query<CatalogRow>(`SELECT ${CATALOG_ROW_COLUMNS} FROM campaign_catalog WHERE app_id = ANY($1::text[])`, [
+  const { rows } = await pool.query<CatalogDbRow>(`SELECT ${CATALOG_ROW_COLUMNS} FROM campaign_catalog WHERE app_id = ANY($1::text[])`, [
     appIds,
   ])
   return new Map(rows.map((row) => [row.app_id, mapExistingRow(row)]))
@@ -177,8 +157,8 @@ async function loadCatalogRows(pool: Pool, appIds: readonly string[]): Promise<M
  * @param limit Maximum rows per category.
  * @returns Catalog rows needing a refresh.
  */
-async function loadCampaignsNeedingRefresh(pool: Pool, chainTimestamp: bigint, limit = SYNC_BATCH_LIMIT): Promise<ExistingCatalogRow[]> {
-  const { rows } = await pool.query<CatalogRow>(
+async function loadCampaignsNeedingRefresh(pool: Pool, chainTimestamp: bigint, limit = SYNC_BATCH_LIMIT): Promise<CatalogRow[]> {
+  const { rows } = await pool.query<CatalogDbRow>(
     `SELECT ${CATALOG_ROW_COLUMNS}
      FROM campaign_catalog
      WHERE app_id IN (
@@ -203,7 +183,7 @@ async function loadCampaignsNeedingRefresh(pool: Pool, chainTimestamp: bigint, l
  * @param client Transaction client.
  * @param row Snapshot row.
  */
-async function upsertCatalogRow(client: PoolClient, row: CatalogSyncRow): Promise<void> {
+async function upsertCatalogRow(client: PoolClient, row: CatalogRow): Promise<void> {
   await client.query(
     `INSERT INTO campaign_catalog
        (app_id, creator, title, metadata_uri, description, category, image, goal, hard_cap, starts_at, deadline, status, outcome, raised, backer_count, metadata_fetched_at, created_at, updated_at)
@@ -314,4 +294,4 @@ export {
   upsertCatalogRow,
   withWatcherLock,
 }
-export type { CatalogEventInput, CatalogEventType, CatalogSyncRow, ExistingCatalogRow }
+export type { CatalogEventInput, CatalogEventType, CatalogRow }

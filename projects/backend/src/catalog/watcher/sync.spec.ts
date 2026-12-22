@@ -975,6 +975,34 @@ describe('catalog watcher sync', () => {
     expect(metadata).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps failed deleted outcomes for cap-saturated campaigns before their deadline', async () => {
+    const sharedPledge = { backer: 'A' }
+    const capPledges = Array.from({ length: Number(MAX_TREE_SIZE) }, () => sharedPledge)
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [180n, 181n] })
+    state.headers.set(180n, campaignHeader({ id: 180n, status: 'failed', deleted: true, deadlineSeconds: 2_000n }))
+    state.headers.set(181n, campaignHeader({ id: 181n, deadlineSeconds: 2_000n }))
+    state.deleteTimestamps.set(180n, 1_500n)
+    state.pledges.set(180n, capPledges)
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('180')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+
+    state.round = 11n
+    state.headers.set(
+      181n,
+      campaignHeader({ id: 181n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n, status: 'failed', deleted: true }),
+    )
+    state.pledges.set(181n, capPledges)
+    state.deleteTimestamps.set(181n, 1_500n)
+    state.blocks.set(11n, {
+      timestamp: 1_500n,
+      transactions: [appCallTx('delete-181', SELECTORS.delete, 181n, [], 'delete')],
+    })
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('181')).toMatchObject({ status: 'deleted', outcome: 'failed' })
+  })
+
   it('leaves a deleted campaign without recovered fields or delete timing outcome null', async () => {
     const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [173n] })
     state.headers.set(173n, campaignHeader({ id: 173n }))

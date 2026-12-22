@@ -1,9 +1,10 @@
+import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type { CampaignHeader } from '@kasakame/sdk'
 import type { CatalogOutcome, CatalogStatus } from '../schemas.ts'
 import type { LifecycleEvent } from './events.ts'
 import type { CampaignCid } from './metadata.ts'
 import { campaignCids } from './metadata.ts'
-import type { CatalogSyncRow, ExistingCatalogRow } from './store.ts'
+import type { CatalogRow } from './store.ts'
 import type { CampaignDeps } from './types.ts'
 
 interface ResolvedMetadata {
@@ -15,7 +16,7 @@ interface ResolvedMetadata {
 
 /** Catalog row and CID references produced by one campaign refresh. */
 interface CampaignUpdate {
-  row: CatalogSyncRow
+  row: CatalogRow
   cids: CampaignCid[]
 }
 
@@ -30,6 +31,7 @@ interface CampaignContext extends RefreshOptions {
   appId: bigint
   header: CampaignHeader
   previousOutcome: CatalogOutcome | null
+  pledgeCount: number
 }
 
 // Postgres text rejects NUL bytes; on-chain title and URI are arbitrary UTF-8 bytes.
@@ -83,7 +85,7 @@ async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: Cat
   if (header.status !== 'failed') return { status: 'deleted', outcome: null }
   if (await abortConfirmed(ctx)) return { status: 'deleted', outcome: 'aborted' }
   if (ctx.previousOutcome === 'failed') return { status: 'deleted', outcome: 'failed' }
-  if (header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
+  if (BigInt(ctx.pledgeCount) >= MAX_TREE_SIZE || header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
   const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
   const outcome = deleteTimestamp === null || deleteTimestamp < header.deadlineSeconds ? null : 'failed'
   return { status: 'deleted', outcome }
@@ -102,11 +104,11 @@ async function deriveCatalogState(ctx: CampaignContext): Promise<{ status: Catal
   return ctx.header.deleted ? deriveDeletedOutcome(ctx) : deriveNonDeletedState(ctx)
 }
 
-function sameMetadata(existing: ExistingCatalogRow | undefined, metadataUri: string): existing is ExistingCatalogRow {
+function sameMetadata(existing: CatalogRow | undefined, metadataUri: string): existing is CatalogRow {
   return existing?.metadataUri === metadataUri
 }
 
-function pickMetadata(existing: ExistingCatalogRow, metadataFetchedAt: Date | null): ResolvedMetadata {
+function pickMetadata(existing: CatalogRow, metadataFetchedAt: Date | null): ResolvedMetadata {
   return {
     description: existing.description,
     category: existing.category,
@@ -119,7 +121,7 @@ function emptyMetadata(metadataFetchedAt: Date | null): ResolvedMetadata {
   return { description: null, category: null, image: null, metadataFetchedAt }
 }
 
-async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: ExistingCatalogRow | undefined): Promise<ResolvedMetadata> {
+async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: CatalogRow | undefined): Promise<ResolvedMetadata> {
   if (sameMetadata(existing, metadataUri) && existing.metadataFetchedAt !== null) {
     return pickMetadata(existing, existing.metadataFetchedAt)
   }
@@ -132,9 +134,24 @@ async function loadMetadata(deps: CampaignDeps, metadataUri: string, existing: E
   return { ...result.metadata, metadataFetchedAt: new Date() }
 }
 
+type CatalogRowBase = Omit<CatalogRow, 'description' | 'category' | 'image' | 'metadataFetchedAt'>
+
+function campaignUpdate(base: CatalogRowBase, metadata: ResolvedMetadata): CampaignUpdate {
+  return {
+    row: {
+      ...base,
+      description: metadata.description,
+      category: metadata.category,
+      image: metadata.image,
+      metadataFetchedAt: metadata.metadataFetchedAt,
+    },
+    cids: campaignCids(base.metadataUri, metadata.image),
+  }
+}
+
 async function deletedWithoutHistory(
   ctx: CampaignContext,
-  existing: ExistingCatalogRow,
+  existing: CatalogRow,
   pledges: readonly { backer: string }[],
   spends: readonly { position: number }[],
 ): Promise<CampaignUpdate> {
@@ -151,18 +168,16 @@ async function deletedWithoutHistory(
     outcome = 'failed'
   } else if (outcome === null && header.status === 'failed') {
     const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
-    outcome = deleteTimestamp !== null && deleteTimestamp >= existing.deadline ? 'failed' : outcome
+    const failedByTiming = deleteTimestamp !== null && deleteTimestamp >= existing.deadline
+    outcome = BigInt(ctx.pledgeCount) >= MAX_TREE_SIZE || failedByTiming ? 'failed' : outcome
   }
   const metadata = await loadMetadata(ctx.deps, existing.metadataUri, existing)
-  return {
-    row: {
+  return campaignUpdate(
+    {
       appId: ctx.appId.toString(),
       creator: existing.creator,
       title: existing.title,
       metadataUri: existing.metadataUri,
-      description: metadata.description,
-      category: metadata.category,
-      image: metadata.image,
       goal: existing.goal,
       hardCap: existing.hardCap,
       startsAt: existing.startsAt,
@@ -171,10 +186,9 @@ async function deletedWithoutHistory(
       outcome,
       raised,
       backerCount: countLiveBackers(pledges, spends),
-      metadataFetchedAt: metadata.metadataFetchedAt,
     },
-    cids: campaignCids(existing.metadataUri, metadata.image),
-  }
+    metadata,
+  )
 }
 
 /**
@@ -189,7 +203,7 @@ async function deletedWithoutHistory(
 async function buildCampaignUpdate(
   deps: CampaignDeps,
   appId: bigint,
-  existing: ExistingCatalogRow | undefined,
+  existing: CatalogRow | undefined,
   options: RefreshOptions,
 ): Promise<CampaignUpdate | null | undefined> {
   throwIfAborted(deps.signal)
@@ -202,6 +216,7 @@ async function buildCampaignUpdate(
     appId,
     header,
     previousOutcome: existing?.outcome ?? null,
+    pledgeCount: pledges.length,
     ...options,
   }
   if (!isCampaignHeader(header)) {
@@ -212,15 +227,12 @@ async function buildCampaignUpdate(
   const title = postgresSafeText(header.title)
   const metadataUri = postgresSafeText(header.metadataUri).trim()
   const metadata = await loadMetadata(deps, metadataUri, existing)
-  return {
-    row: {
+  return campaignUpdate(
+    {
       appId: appId.toString(),
       creator: header.creator,
       title,
       metadataUri,
-      description: metadata.description,
-      category: metadata.category,
-      image: metadata.image,
       goal: header.goalMicroAlgos,
       hardCap: header.hardCapMicroAlgos ?? null,
       startsAt: header.startsAtSeconds ?? null,
@@ -229,10 +241,9 @@ async function buildCampaignUpdate(
       outcome,
       raised: header.raisedMicroAlgos,
       backerCount: countLiveBackers(pledges, spends),
-      metadataFetchedAt: metadata.metadataFetchedAt,
     },
-    cids: campaignCids(metadataUri, metadata.image),
-  }
+    metadata,
+  )
 }
 
 export { buildCampaignUpdate, throwIfAborted }
