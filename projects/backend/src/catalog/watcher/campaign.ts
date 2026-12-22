@@ -82,7 +82,7 @@ async function abortConfirmed(ctx: CampaignContext): Promise<boolean> {
 
 async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
   const { header } = ctx
-  if (header.status === 'claimed') return { status: 'deleted', outcome: 'claimed' }
+  if (header.status === 'claimed' || ctx.previousOutcome === 'claimed') return { status: 'deleted', outcome: 'claimed' }
   if (header.status !== 'failed') return { status: 'deleted', outcome: null }
   if (await abortConfirmed(ctx)) return { status: 'deleted', outcome: 'aborted' }
   if (ctx.previousOutcome === 'failed') return { status: 'deleted', outcome: 'failed' }
@@ -223,7 +223,8 @@ async function buildCampaignUpdate(
     ...options,
   }
   if (!isCampaignHeader(header)) {
-    if (!header.deleted || existing === undefined) return null
+    if (!header.deleted) return null
+    if (existing === undefined) throw new Error(`catalog campaign ${appId.toString()} header unavailable`)
     return deletedWithoutHistory(ctx, existing, pledges, spends)
   }
   const { status, outcome } = await deriveCatalogState(ctx)

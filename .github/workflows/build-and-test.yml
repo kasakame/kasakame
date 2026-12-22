@@ -113,7 +113,7 @@ jobs:
             dependencies:
               - '**/package.json'
               - '**/package-lock.json'
-            # Compiled contract sources and manifests that cascade to downstream SDK, CLI, frontend, and utils lanes.
+            # Compiled contract sources and manifests that cascade to downstream SDK, CLI, frontend, backend, and utils lanes.
             contracts_artifacts:
               - 'projects/contracts/smart_contracts/**'
               - 'projects/contracts/package.json'

@@ -82,18 +82,19 @@ function mapExistingRow(row: CatalogDbRow): CatalogRow {
 }
 
 /**
- * Read the watcher checkpoint round.
+ * Read the watcher checkpoint round and bootstrap snapshot timestamp.
  *
  * @param pool Postgres pool.
- * @returns Last processed round, or null before the first bootstrap.
+ * @returns Last processed round and snapshot timestamp, or null before the first bootstrap.
  */
-async function getCheckpoint(pool: Pool): Promise<bigint | null> {
-  const { rows } = await pool.query<{ last_round: string }>(
-    'SELECT last_round::text AS last_round FROM catalog_watcher_checkpoints WHERE name = $1',
+async function getCheckpoint(pool: Pool): Promise<{ round: bigint; snapshotTimestamp: bigint } | null> {
+  const { rows } = await pool.query<{ last_round: string; snapshot_timestamp: string }>(
+    `SELECT last_round::text AS last_round, snapshot_timestamp::text AS snapshot_timestamp
+     FROM catalog_watcher_checkpoints WHERE name = $1`,
     [CATALOG_CHECKPOINT],
   )
   const [row] = rows
-  return row === undefined ? null : BigInt(row.last_round)
+  return row === undefined ? null : { round: BigInt(row.last_round), snapshotTimestamp: BigInt(row.snapshot_timestamp) }
 }
 
 /**
@@ -267,19 +268,21 @@ async function deleteCatalogEvent(client: PoolClient, eventKey: string): Promise
 }
 
 /**
- * Persist the watcher checkpoint round without ever moving it backwards.
+ * Persist the watcher checkpoint round without ever moving it backwards, keeping the bootstrap snapshot timestamp.
  *
  * @param client Transaction client.
  * @param lastRound Last processed round.
+ * @param snapshotTimestamp Bootstrap snapshot timestamp, or null on later steps.
  */
-async function saveCheckpoint(client: PoolClient, lastRound: bigint): Promise<void> {
+async function saveCheckpoint(client: PoolClient, lastRound: bigint, snapshotTimestamp: bigint | null = null): Promise<void> {
   await client.query(
-    `INSERT INTO catalog_watcher_checkpoints (name, last_round)
-     VALUES ($1, $2::bigint)
+    `INSERT INTO catalog_watcher_checkpoints (name, last_round, snapshot_timestamp)
+     VALUES ($1, $2::bigint, COALESCE($3::bigint, 0))
      ON CONFLICT (name) DO UPDATE SET
        last_round = GREATEST(catalog_watcher_checkpoints.last_round, EXCLUDED.last_round),
+       snapshot_timestamp = COALESCE($3::bigint, catalog_watcher_checkpoints.snapshot_timestamp),
        updated_at = now()`,
-    [CATALOG_CHECKPOINT, lastRound.toString()],
+    [CATALOG_CHECKPOINT, lastRound.toString(), snapshotTimestamp === null ? null : snapshotTimestamp.toString()],
   )
 }
 

@@ -84,10 +84,10 @@ function abortedEvent(
 function refundFailureAfterSnapshot(
   previous: CatalogRow | undefined,
   lifecycle: readonly LifecycleEvent[],
-  snapshotTimestamp: bigint | null,
+  snapshotTimestamp: bigint,
   pledgeCount: number,
 ): boolean {
-  if (snapshotTimestamp === null || previous === undefined || previous.status === 'deleted') return false
+  if (previous === undefined || previous.status === 'deleted') return false
   if (previous.deadline <= snapshotTimestamp || BigInt(pledgeCount) >= MAX_TREE_SIZE) return false
   return lifecycle.some((event) => event.type === 'refunded')
 }
@@ -96,13 +96,13 @@ function derivedEvents(
   row: CatalogRow,
   previous: CatalogRow | undefined,
   lifecycle: readonly LifecycleEvent[],
-  snapshotTimestamp: bigint | null,
+  snapshotTimestamp: bigint,
   pledgeCount: number,
 ): CatalogEventInput[] {
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
   // Replayed blocks can follow a bootstrap snapshot that already folded their state.
-  const forceFunded = lifecycle.some((event) => event.type === 'claimed')
+  const forceFunded = previousOutcome === 'claimed' && lifecycle.some((event) => event.type === 'claimed')
   const forceFailed =
     lifecycle.some((event) => event.type === 'pledged') ||
     (previous?.status === 'deleted' && lifecycle.some((event) => event.type === 'deleted')) ||
@@ -126,7 +126,7 @@ async function writeUpdateEvents(
   client: PoolClient,
   update: PlannedUpdate,
   emitDerived: boolean,
-  snapshotTimestamp: bigint | null,
+  snapshotTimestamp: bigint,
 ): Promise<void> {
   const deferredTerminal: Extract<LifecycleEvent, { type: 'claimed' | 'refunded' | 'deleted' }>[] = []
   for (const event of update.lifecycle) {
@@ -153,7 +153,7 @@ async function writeUpdates(
   updates: readonly PlannedUpdate[],
   checkpointRound: bigint | null,
   emitDerived: boolean,
-  snapshotTimestamp: bigint | null,
+  snapshotTimestamp: bigint,
 ): Promise<void> {
   await withTransaction(deps.pool, async (client) => {
     for (const update of updates) {
@@ -161,7 +161,10 @@ async function writeUpdates(
       await replaceCampaignCids(client, update.row.appId, update.cids)
       await writeUpdateEvents(client, update, emitDerived, snapshotTimestamp)
     }
-    if (checkpointRound !== null) await saveCheckpoint(client, checkpointRound)
+    if (checkpointRound !== null) {
+      // Only bootstrap records the snapshot timestamp; later steps keep it for replay classification.
+      await saveCheckpoint(client, checkpointRound, emitDerived ? null : snapshotTimestamp)
+    }
   })
 }
 
@@ -193,7 +196,7 @@ async function bootstrapWatcher(deps: CatalogWatcherDeps): Promise<number> {
     if (update !== null) updates.push(update)
   }
   throwIfAborted(deps.signal)
-  await writeUpdates(deps, updates, targetRound, false, null)
+  await writeUpdates(deps, updates, targetRound, false, timestamp)
   deps.log.info({ round: targetRound.toString(), campaigns: updates.length }, 'catalog watcher bootstrapped')
   return updates.length
 }
@@ -293,15 +296,14 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
     return { bootstrapped: true, rounds: 0, campaigns }
   }
   const targetRound = await deps.chain.getIndexerRound()
-  const batchEnd = checkpoint + BigInt(DEFAULT_ROUND_BATCH)
+  const batchEnd = checkpoint.round + BigInt(DEFAULT_ROUND_BATCH)
   const endRound = targetRound < batchEnd ? targetRound : batchEnd
-  const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint + 1n, endRound)
-  const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint))
-  const snapshotTimestamp = lifecycle.some((event) => event.type === 'refunded') ? await deps.chain.getBlockTimestamp(checkpoint) : null
+  const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint.round + 1n, endRound)
+  const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint.round))
   const updates = await buildStepUpdates(deps, lifecycle, chainTimestamp)
   throwIfAborted(deps.signal)
-  const rounds = endRound > checkpoint ? Number(endRound - checkpoint) : 0
-  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true, snapshotTimestamp)
+  const rounds = endRound > checkpoint.round ? Number(endRound - checkpoint.round) : 0
+  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true, checkpoint.snapshotTimestamp)
   return { bootstrapped: false, rounds, campaigns: updates.length }
 }
 
