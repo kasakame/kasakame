@@ -157,4 +157,24 @@ describe('useProfile', () => {
 
     expect(result.current.avatarUploadAvailable).toBe(false)
   })
+
+  it('does not reload when the wallet hook returns new signer functions', async () => {
+    useWalletMock.mockImplementation(() => ({
+      activeAddress: 'ADDRESS',
+      signData: vi.fn<() => Promise<never>>(),
+      signTransactions: vi.fn<() => Promise<never>>(),
+    }))
+    const { result } = renderHook(() => useProfile())
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false)
+    })
+    expect(fetchMyProfileMock).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      result.current.setDisplayName('Changed')
+    })
+
+    expect(result.current.displayName).toBe('Changed')
+    expect(fetchMyProfileMock).toHaveBeenCalledTimes(1)
+  })
 })

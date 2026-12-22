@@ -1,6 +1,6 @@
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   adaptSignData,
   adaptSignTransaction,
@@ -58,6 +58,11 @@ function profileFields(profile: Partial<Record<keyof ProfileFields, string | nul
 export function useProfile(): ProfileState {
   const { activeAddress, signData, signTransactions } = useWallet()
   const { activeNetworkConfig } = useNetwork()
+  // useWallet returns new signer closures on each render; keep refs so the load effect only reruns when the profile scope changes.
+  const signDataRef = useRef(signData)
+  const signTransactionsRef = useRef(signTransactions)
+  signDataRef.current = signData
+  signTransactionsRef.current = signTransactions
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [displayName, setDisplayName] = useState('')
@@ -96,8 +101,8 @@ export function useProfile(): ProfileState {
     void fetchMyProfile({
       address: activeAddress,
       chainId: activeNetworkConfig.caipChainId,
-      sign: adaptSignData(signData),
-      signTxn: adaptSignTransaction(signTransactions),
+      sign: adaptSignData(signDataRef.current),
+      signTxn: adaptSignTransaction(signTransactionsRef.current),
       onFallback: setLoadError,
     })
       .then((p) => {
@@ -116,7 +121,7 @@ export function useProfile(): ProfileState {
     return () => {
       cancelled = true
     }
-  }, [activeAddress, activeNetworkConfig.caipChainId, applySaved, signData, signTransactions, reloadKey])
+  }, [activeAddress, activeNetworkConfig.caipChainId, applySaved, reloadKey])
 
   const save = async (): Promise<void> => {
     // Defensive: the form only renders while connected, so this is unreachable in the UI.
