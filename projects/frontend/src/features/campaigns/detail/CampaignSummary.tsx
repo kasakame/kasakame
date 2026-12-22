@@ -32,7 +32,12 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
       {campaign.metadataUri !== '' && <span className="break-all text-teal-dark"> · {campaign.metadataUri}</span>}
     </div>
 
-    <CampaignImage metadataUri={campaign.metadataUri} title={title} className="mb-4 max-h-80 w-full rounded-md object-cover" />
+    <CampaignImage
+      metadataUri={campaign.metadataUri}
+      title={title}
+      metadata={metadata}
+      className="mb-4 max-h-80 w-full rounded-md object-cover"
+    />
     {metadata?.description && <p className="mb-4 text-sm text-muted">{metadata.description}</p>}
     {metadata?.category && <p className="mb-4 text-sm text-muted">Category: {metadata.category}</p>}
 

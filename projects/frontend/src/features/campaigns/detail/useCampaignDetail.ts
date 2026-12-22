@@ -2,6 +2,7 @@ import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
+import { fetchCatalogCampaign } from '../../../lib/backend'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
 import { errorMessage, sessionRecovery } from '../../../lib/errors'
@@ -10,83 +11,28 @@ import { ensureLiveSessionFor } from '../../../lib/session'
 import type { BackerLeaf, WalletSession, WriteConfirmation } from '../../../lib/transaction'
 import { cancelPledge, claim, deleteCampaign, fetchMyLeaves, refund } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
+import type { CampaignMetadata } from '../shared/metadata'
+import type { LeafState } from './campaignFlags'
+import { campaignFlags, withViewerPledge } from './campaignFlags'
 import type { WindowInfo, WindowRead, WindowState } from './refundWindow'
 import { nextWindowState, readWindowInfo } from './refundWindow'
 
-const PERCENT = 100
-
-interface LeafState {
-  /** Wallet address the leaves were fetched for. */
-  address: string | null
-  /** Live leaves owned by that address. */
-  items: BackerLeaf[]
-  /** True when the latest read for this address failed; items may be stale. */
-  error: boolean
+async function readCampaignCore(appId: bigint) {
+  const [now, catalog] = await Promise.all([fetchChainTimestamp(), fetchCatalogCampaign(appId)])
+  if (catalog !== undefined) return { now, result: catalog.campaign, metadata: catalog.metadata }
+  // Viewer-free: the leaf read below supplies the pledge total, so this read never replays them.
+  const result = await fetchCampaign(appId, now)
+  return { now, result, metadata: null }
 }
 
-interface CampaignFlags {
-  leaves: BackerLeaf[]
-  leavesError: boolean
-  percent: number
-  canPledge: boolean
-  canClaim: boolean
-  canRefund: boolean
-  canCancelPledge: boolean
-  canDelete: boolean
-}
-
-function leavesFor(leafState: LeafState, activeAddress: string | null): { leaves: BackerLeaf[]; error: boolean } {
-  const matches = leafState.address === activeAddress
-  return { leaves: matches ? leafState.items : [], error: matches && leafState.error }
-}
-
-/**
- * Attach the viewer's total from the same leaves the action buttons use, so a detail view replays them once.
- *
- * @param campaign The campaign read, or null.
- * @param leaves The viewer's live leaves.
- * @returns The campaign with the leaf-derived total, or without a total when the viewer has no live leaves.
- */
-function withViewerPledge(campaign: CampaignViewModel | null, leaves: BackerLeaf[]): CampaignViewModel | null {
-  if (campaign === null) return null
-  const base = { ...campaign }
-  delete base.myPledgeMicroAlgos
-  const total = leaves.reduce((sum, leaf) => sum + leaf.amount, 0n)
-  return total > 0n ? { ...base, myPledgeMicroAlgos: total } : base
-}
-
-function isCampaignCreator(campaign: CampaignViewModel | null, activeAddress: string | null, connected: boolean): boolean {
-  return connected && campaign !== null && campaign.creator !== '' && activeAddress === campaign.creator
-}
-
-function campaignFlags(
-  campaign: CampaignViewModel | null,
-  leafState: LeafState,
-  activeAddress: string | null,
-  connected: boolean,
-): CampaignFlags {
-  const isCreator = isCampaignCreator(campaign, activeAddress, connected)
-  const { leaves, error: leavesError } = leavesFor(leafState, activeAddress)
-  if (campaign === null) {
-    return {
-      leaves,
-      leavesError,
-      percent: 0,
-      canPledge: false,
-      canClaim: false,
-      canRefund: false,
-      canCancelPledge: false,
-      canDelete: false,
-    }
-  }
-  const hasPledge = leaves.length > 0
-  const canPledge = campaign.status === 'open' && connected && !isCreator
-  const canClaim = campaign.status === 'successful' && !campaign.claimed && isCreator
-  const canRefund = campaign.status === 'failed' && connected && hasPledge
-  const canCancelPledge = campaign.status === 'open' && connected && hasPledge
-  const canDelete = isCreator && (campaign.status === 'failed' || campaign.claimed || campaign.raisedMicroAlgos === 0n)
-  const percent = campaign.goalMicroAlgos > 0n ? Number((campaign.raisedMicroAlgos * BigInt(PERCENT)) / campaign.goalMicroAlgos) : 0
-  return { leaves, leavesError, percent, canPledge, canClaim, canRefund, canCancelPledge, canDelete }
+function loadCatalogMetadata(
+  appId: bigint,
+  lastAppId: { current: bigint },
+  setMetadata: (metadata: CampaignMetadata | null) => void,
+): Promise<void> {
+  return fetchCatalogCampaign(appId).then((catalog) => {
+    if (catalog !== undefined && lastAppId.current === appId) setMetadata(catalog.metadata)
+  })
 }
 
 function walletSession(address: string | null | undefined, signer: WalletSession['signer']): WalletSession {
@@ -107,6 +53,7 @@ export interface PledgeRunState {
 
 export interface CampaignDetailState extends PledgeRunState {
   campaign: CampaignViewModel | null
+  metadata: CampaignMetadata | null
   nowSeconds: bigint | null
   loading: boolean
   error: string | null
@@ -134,6 +81,7 @@ export interface CampaignDetailState extends PledgeRunState {
 export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDetailState {
   const { activeAddress, activeWallet, transactionSigner } = useWallet()
   const [campaign, setCampaign] = useState<CampaignViewModel | null>(null)
+  const [metadata, setMetadata] = useState<CampaignMetadata | null>(null)
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [leafState, setLeafState] = useState<LeafState>({ address: null, items: [], error: false })
   const latestRequests = useRef({ core: 0, window: 0, action: 0 })
@@ -153,12 +101,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     }
   }, [])
 
-  const readCore = useCallback(async () => {
-    const now = await fetchChainTimestamp()
-    // Viewer-free: the leaf read below supplies the pledge total, so this read never replays them.
-    const result = await fetchCampaign(appId, now)
-    return { now, result }
-  }, [appId])
+  const readCore = useCallback(() => readCampaignCore(appId), [appId])
 
   const readLeaves = useCallback(
     async (status: CampaignViewModel['status']): Promise<LeafState> => {
@@ -191,13 +134,14 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setLoading(true)
     setError(null)
     try {
-      const [{ now, result }, window] = await Promise.all([readCore(), readWindow()])
+      const [{ now, result, metadata: catalogMetadata }, window] = await Promise.all([readCore(), readWindow()])
       const leafResult = await readLeaves(result.status)
       // A newer load (different campaign or wallet) owns the state now.
       if (request !== latestRequests.current.core) return
       if (window.error && window.request === latestRequests.current.window) logReadError(window.action, window.failure, appId)
       setNowSeconds(now)
       setCampaign(result)
+      setMetadata(catalogMetadata)
       applyLeaves(leafResult)
       // The core request owns the view; a newer window read implies a newer core request.
       /* v8 ignore next */
@@ -215,11 +159,12 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     }
   }, [readCore, readLeaves, readWindow, applyLeaves])
 
-  // Post-action refresh: raised, status, and leaves only; metadata, window, and timestamp cannot change, and the old UI stays visible (no spinner).
+  // Post-action refresh: raised, status, and leaves only from chain state; metadata, window, and timestamp cannot change, and the old UI stays visible.
   const refreshSpend = useCallback(async () => {
     const request = ++latestRequests.current.core
     try {
-      const { now, result } = await readCore()
+      const now = await fetchChainTimestamp()
+      const result = await fetchCampaign(appId, now)
       const leafResult = await readLeaves(result.status)
       if (request !== latestRequests.current.core || lastAppId.current !== appId) return
       setNowSeconds(now)
@@ -234,7 +179,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
           : { text: 'Could not refresh data. It will update on your next action.', tone: 'alert' },
       )
     }
-  }, [readCore, readLeaves, applyLeaves])
+  }, [appId, readLeaves, applyLeaves])
 
   // Window banner reload (background only): keep the last good banner when a read fails or a newer view owns it.
   const refreshWindow = useCallback(async () => {
@@ -251,6 +196,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     latestRequests.current.core += 1
     latestRequests.current.window += 1
     setCampaign(null)
+    setMetadata(null)
     setNowSeconds(null)
     setWindowState({ info: null, error: false })
     setLeafState({ address: null, items: [], error: false })
@@ -269,7 +215,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       setCampaign(prefill)
       setNowSeconds(cached.nowSeconds)
       setLoading(false)
-      void Promise.all([refreshSpend(), refreshWindow()])
+      void Promise.all([refreshSpend(), refreshWindow(), loadCatalogMetadata(appId, lastAppId, setMetadata)])
     } else {
       void loadAll()
     }
@@ -343,6 +289,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
 
   return {
     campaign: withViewerPledge(campaign, flags.leaves),
+    metadata,
     nowSeconds,
     loading,
     error,

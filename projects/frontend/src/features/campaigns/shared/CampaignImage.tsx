@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CampaignMetadata } from './metadata'
 import { resolveImageSrc } from './metadata'
 import { useCampaignMetadata } from './useCampaignMetadata'
 
@@ -6,6 +7,7 @@ interface CampaignImageProps {
   metadataUri: string
   title: string
   className?: string
+  metadata?: CampaignMetadata | null | undefined
 }
 
 const FALLBACK_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -19,14 +21,15 @@ const FALLBACK_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
  * @param root0.metadataUri On-chain metadata pointer.
  * @param root0.title Alt text for the image.
  * @param root0.className Optional Tailwind classes for the image.
+ * @param root0.metadata Metadata already served by the backend catalog, when available.
  * @returns The cover image, or the placeholder fallback.
  */
-const CampaignImage = ({ metadataUri, title, className }: CampaignImageProps) => {
-  const metadata = useCampaignMetadata(metadataUri)
+const CampaignImage = ({ metadataUri, title, className, metadata }: CampaignImageProps) => {
+  const loadedMetadata = useCampaignMetadata(metadataUri, metadata)
   // Track the broken source so a new image gets another chance without an effect.
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
 
-  const src = resolveImageSrc(metadataUri, metadata)
+  const src = resolveImageSrc(metadataUri, loadedMetadata)
   const displaySrc = src !== null && src !== brokenSrc ? src : FALLBACK_SRC
 
   return (

@@ -7,7 +7,38 @@ import { parse } from 'yaml'
 import { isRecord } from './record.ts'
 
 type HttpMethod = 'delete' | 'get' | 'post' | 'put'
-type FieldType = 'boolean' | 'nullable-string' | 'string' | 'string-array' | 'theme'
+type FieldType =
+  | 'boolean'
+  | 'catalog-campaign-array'
+  | 'catalog-status'
+  | 'catalog-status-filter'
+  | 'integer'
+  | 'nullable-catalog-outcome'
+  | 'nullable-integer'
+  | 'nullable-string'
+  | 'string'
+  | 'string-array'
+  | 'theme'
+
+const CATALOG_CAMPAIGN_FIELDS: Readonly<Record<string, FieldType>> = {
+  app_id: 'string',
+  creator: 'string',
+  title: 'string',
+  metadata_uri: 'string',
+  description: 'nullable-string',
+  category: 'nullable-string',
+  image: 'nullable-string',
+  goal: 'string',
+  hard_cap: 'nullable-string',
+  starts_at: 'nullable-string',
+  deadline: 'string',
+  status: 'catalog-status',
+  outcome: 'nullable-catalog-outcome',
+  raised: 'string',
+  backer_count: 'integer',
+  created_at: 'string',
+  updated_at: 'string',
+}
 
 interface ResponseContract {
   readonly fields?: Readonly<Record<string, FieldType>>
@@ -16,7 +47,7 @@ interface ResponseContract {
 interface ConsumedOperation {
   readonly method: HttpMethod
   readonly path: string
-  readonly query?: Readonly<Record<string, 'string'>>
+  readonly query?: Readonly<Record<string, FieldType>>
   readonly body?: Readonly<Record<string, FieldType>>
   readonly requiredBody?: readonly string[]
   readonly responses: Readonly<Record<string, ResponseContract>>
@@ -61,6 +92,17 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
   },
   {
     method: 'get',
+    path: '/campaigns',
+    query: { limit: 'string', offset: 'string', status: 'catalog-status-filter' },
+    responses: { 200: { fields: { campaigns: 'catalog-campaign-array', next_offset: 'nullable-integer' } } },
+  },
+  {
+    method: 'get',
+    path: '/campaigns/{appId}',
+    responses: { 200: { fields: CATALOG_CAMPAIGN_FIELDS }, 404: {} },
+  },
+  {
+    method: 'get',
     path: '/profiles/me',
     responses: {
       200: { fields: { display_name: 'nullable-string', avatar_cid: 'nullable-string', bio: 'nullable-string', email: 'nullable-string' } },
@@ -102,6 +144,9 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
 ]
 
 const THEMES = ['light', 'dark', 'system'] as const
+const CATALOG_STATUSES = ['live', 'ended', 'deleted'] as const
+const CATALOG_STATUS_FILTERS = ['live', 'ended', 'deleted', 'funded', 'failed'] as const
+const CATALOG_OUTCOMES = ['funded', 'failed', 'aborted', 'claimed'] as const
 const FRONTEND_DIR = fileURLToPath(new URL('../../frontend/src/lib/backend', import.meta.url))
 const OPENAPI_PATH = fileURLToPath(new URL('../openapi.yaml', import.meta.url))
 
@@ -139,9 +184,26 @@ function frontendSources(): FrontendSource[] {
 function urlText(expression: ts.Expression): string | undefined {
   if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return expression.text
   if (ts.isTemplateExpression(expression)) {
-    return expression.head.text + expression.templateSpans.map((span) => span.literal.text).join('')
+    let { text } = expression.head
+    for (const span of expression.templateSpans) {
+      if (text.startsWith('/') && !text.includes('?')) text += `{${pathParam(span.expression)}}`
+      text += span.literal.text
+    }
+    return text
   }
   return undefined
+}
+
+function pathParam(expression: ts.Expression): string {
+  if (ts.isIdentifier(expression)) return expression.text
+  if (
+    ts.isCallExpression(expression) &&
+    ts.isPropertyAccessExpression(expression.expression) &&
+    ts.isIdentifier(expression.expression.expression)
+  ) {
+    return expression.expression.expression.text
+  }
+  return 'param'
 }
 
 function parseMethod(value: string): HttpMethod {
@@ -326,6 +388,49 @@ function recordMember(value: unknown, key: string): Record<string, unknown> | un
   return isRecord(member) ? member : undefined
 }
 
+function matchesEnumSchema(schema: unknown, allowed: readonly string[]): boolean {
+  if (!isRecord(schema) || !Array.isArray(schema['anyOf'])) return false
+  const values = new Set<string>()
+  for (const branch of schema['anyOf']) {
+    if (!isRecord(branch) || branch['type'] !== 'string' || !Array.isArray(branch['enum'])) return false
+    for (const value of branch['enum']) {
+      if (typeof value !== 'string') return false
+      values.add(value)
+    }
+  }
+  return values.size === allowed.length && allowed.every((value) => values.has(value))
+}
+
+function matchesNullableOutcome(schema: unknown): boolean {
+  if (!isRecord(schema) || !Array.isArray(schema['anyOf'])) return false
+  const branches = schema['anyOf']
+  return (
+    branches.some((branch) => matchesEnumSchema(branch, CATALOG_OUTCOMES)) &&
+    branches.some(
+      (branch) =>
+        isRecord(branch) &&
+        branch['type'] === 'object' &&
+        branch['nullable'] === true &&
+        Array.isArray(branch['enum']) &&
+        branch['enum'].length === 1 &&
+        branch['enum'][0] === null,
+    )
+  )
+}
+
+function matchesCatalogCampaignArray(schema: unknown): boolean {
+  if (!isRecord(schema) || schema['type'] !== 'array') return false
+  const { items } = schema
+  if (!isRecord(items) || items['additionalProperties'] !== false) return false
+  const properties = recordMember(items, 'properties')
+  if (properties === undefined) return false
+  const requiredRaw = items['required']
+  const requiredFields = Array.isArray(requiredRaw) ? requiredRaw.filter((field): field is string => typeof field === 'string') : []
+  return Object.entries(CATALOG_CAMPAIGN_FIELDS).every(
+    ([name, type]) => matchesFieldType(properties[name], type) && requiredFields.includes(name),
+  )
+}
+
 function matchesFieldType(schema: unknown, type: FieldType): boolean {
   if (!isRecord(schema)) return false
   switch (type) {
@@ -338,22 +443,20 @@ function matchesFieldType(schema: unknown, type: FieldType): boolean {
     case 'string-array':
       return schema['type'] === 'array' && matchesFieldType(schema['items'], 'string')
     case 'theme':
-      return isThemeSchema(schema)
+      return matchesEnumSchema(schema, THEMES)
+    case 'catalog-status':
+      return matchesEnumSchema(schema, CATALOG_STATUSES)
+    case 'catalog-status-filter':
+      return matchesEnumSchema(schema, CATALOG_STATUS_FILTERS)
+    case 'nullable-catalog-outcome':
+      return matchesNullableOutcome(schema)
+    case 'catalog-campaign-array':
+      return matchesCatalogCampaignArray(schema)
+    case 'integer':
+      return schema['type'] === 'integer' && schema['nullable'] !== true
+    case 'nullable-integer':
+      return schema['type'] === 'integer' && schema['nullable'] === true
   }
-}
-
-function isThemeSchema(schema: Record<string, unknown>): boolean {
-  const branches = schema['anyOf']
-  if (!Array.isArray(branches)) return false
-  const values = new Set<string>()
-  for (const branch of branches) {
-    if (!isRecord(branch) || branch['type'] !== 'string' || !Array.isArray(branch['enum'])) return false
-    for (const value of branch['enum']) {
-      if (typeof value !== 'string') return false
-      values.add(value)
-    }
-  }
-  return values.size === THEMES.length && THEMES.every((theme) => values.has(theme))
 }
 
 function bodySchema(operation: Record<string, unknown>): Record<string, unknown> | undefined {

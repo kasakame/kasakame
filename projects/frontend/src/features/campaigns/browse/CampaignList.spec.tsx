@@ -2,8 +2,9 @@ import { SdkError } from '@kasakame/sdk'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ModerationLists } from '../../../lib/backend'
-import { fetchModeration } from '../../../lib/backend'
+import { fetchChainTimestamp } from '../../../lib/algorand'
+import type * as Backend from '../../../lib/backend'
+import { fetchCatalogCampaigns, fetchModeration } from '../../../lib/backend'
 import type { CampaignHeader, CampaignListResult, CampaignViewModel } from '../../../lib/campaign'
 import {
   clearCachedCampaigns,
@@ -26,8 +27,17 @@ vi.mock('@txnlab/use-wallet-react', () => ({
   useWallet: () => useWalletMock(),
 }))
 
-vi.mock('../../../lib/backend', () => ({
-  fetchModeration: vi.fn<typeof fetchModeration>(),
+vi.mock('../../../lib/backend', async (importOriginal) => {
+  const actual = await importOriginal<typeof Backend>()
+  return {
+    ...actual,
+    fetchModeration: vi.fn<typeof fetchModeration>(),
+    fetchCatalogCampaigns: vi.fn<typeof fetchCatalogCampaigns>(),
+  }
+})
+
+vi.mock('../../../lib/algorand', () => ({
+  fetchChainTimestamp: vi.fn<typeof fetchChainTimestamp>(),
 }))
 
 vi.mock('../../../lib/log', () => ({
@@ -50,18 +60,23 @@ const fetchMyPledgeMock = vi.mocked(fetchMyPledgeTotal)
 const enumerateCampaignsMock = vi.mocked(fetchCampaignIds)
 const fetchCampaignHeaderMock = vi.mocked(fetchCampaignHeader)
 const fetchModerationMock = vi.mocked(fetchModeration)
+const fetchCatalogCampaignsMock = vi.mocked(fetchCatalogCampaigns)
+const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logReadErrorMock = vi.mocked(logReadError)
 const useWalletMock = mockWallet()
 beforeEach(() => {
   clearCachedCampaigns()
   logReadErrorMock.mockClear()
+  fetchCatalogCampaignsMock.mockClear()
+  fetchCatalogCampaignsMock.mockResolvedValue(undefined)
+  fetchChainTimestampMock.mockResolvedValue(1_000_000_000n)
   useWalletMock.mockReturnValue({ activeAddress: null })
   fetchModerationMock.mockResolvedValue(moderation())
   enumerateCampaignsMock.mockResolvedValue(new Set<bigint>())
   fetchCampaignHeaderMock.mockRejectedValue(new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' }))
 })
 
-function moderation(blockedCreators: readonly string[] = [], hiddenCampaignIds: readonly bigint[] = []): ModerationLists {
+function moderation(blockedCreators: readonly string[] = [], hiddenCampaignIds: readonly bigint[] = []): Backend.ModerationLists {
   return { blockedCreators: new Set(blockedCreators), hiddenCampaignIds: new Set(hiddenCampaignIds) }
 }
 
@@ -119,6 +134,122 @@ describe('CampaignList', () => {
     render(<CampaignList onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText(/No campaigns yet/u)).toBeInTheDocument()
+  })
+
+  it('loads the page from the backend catalog with cached metadata', async () => {
+    fetchCatalogCampaignsMock.mockResolvedValue({
+      campaigns: [
+        {
+          campaign: { ...required(campaigns[0], 'first campaign'), id: 10n, title: 'Catalog campaign', metadataUri: 'ipfs://QmMetadata' },
+          metadata: { description: 'Catalog story', image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' },
+        },
+      ],
+      nextOffset: undefined,
+    })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#10')).toBeInTheDocument()
+    expect(screen.getByAltText('Catalog campaign')).toHaveAttribute(
+      'src',
+      'https://green-cooperative-koi-991.mypinata.cloud/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
+    )
+    expect(fetchCatalogCampaignsMock).toHaveBeenCalledWith({ offset: 0, limit: 24 })
+    expect(listCampaignsMock).not.toHaveBeenCalled()
+    expect(fetchChainTimestampMock).toHaveBeenCalled()
+  })
+
+  it('refills catalog pages when deleted rows leave the page short', async () => {
+    const base = required(campaigns[0], 'first campaign')
+    const live = (id: number) => ({ campaign: { ...base, id: BigInt(id), title: `Catalog ${id.toString()}` }, metadata: null })
+    fetchCatalogCampaignsMock
+      .mockResolvedValueOnce({
+        campaigns: [
+          ...Array.from({ length: 23 }, (_, index) => live(index + 1)),
+          { campaign: { ...base, id: 99n, title: 'Catalog deleted', deleted: true, status: 'failed' }, metadata: null },
+        ],
+        nextOffset: 24,
+      })
+      .mockResolvedValueOnce({ campaigns: [live(24)], nextOffset: 25 })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#24')).toBeInTheDocument()
+    expect(fetchCatalogCampaignsMock).toHaveBeenNthCalledWith(1, { offset: 0, limit: 24 })
+    expect(fetchCatalogCampaignsMock).toHaveBeenNthCalledWith(2, { offset: 24, limit: 1 })
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+
+  it('bounds catalog refills when deleted rows keep pages short', async () => {
+    const base = required(campaigns[0], 'first campaign')
+    fetchCatalogCampaignsMock.mockImplementation((options) =>
+      Promise.resolve({
+        campaigns: [
+          { campaign: { ...base, id: BigInt(options.offset + 10), title: `Catalog ${options.offset.toString()}` }, metadata: null },
+          { campaign: { ...base, id: 99n, title: 'Catalog deleted', deleted: true, status: 'failed' }, metadata: null },
+        ],
+        nextOffset: options.offset + options.limit,
+      }),
+    )
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#10')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(fetchCatalogCampaignsMock).toHaveBeenCalledTimes(4)
+    })
+    expect(listCampaignsMock).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the on-chain page when the catalog is unavailable', async () => {
+    fetchCatalogCampaignsMock.mockResolvedValue(undefined)
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(fetchCatalogCampaignsMock).toHaveBeenCalledWith({ offset: 0, limit: 24 })
+    expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
+  })
+
+  it('maps status filters to the catalog query', async () => {
+    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined })
+    const user = userEvent.setup()
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    await waitFor(() => {
+      expect(fetchCatalogCampaignsMock).toHaveBeenLastCalledWith({ offset: 0, limit: 24 })
+    })
+    await user.click(screen.getByRole('button', { name: 'Active' }))
+    await waitFor(() => {
+      expect(fetchCatalogCampaignsMock).toHaveBeenLastCalledWith({ offset: 0, limit: 24, status: 'live' })
+    })
+    await user.click(screen.getByRole('button', { name: 'Funded' }))
+    await waitFor(() => {
+      expect(fetchCatalogCampaignsMock).toHaveBeenLastCalledWith({ offset: 0, limit: 24, status: 'funded' })
+    })
+    await user.click(screen.getByRole('button', { name: 'Failed' }))
+    await waitFor(() => {
+      expect(fetchCatalogCampaignsMock).toHaveBeenLastCalledWith({ offset: 0, limit: 24, status: 'failed' })
+    })
+    expect(listCampaignsMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps deleted campaigns in the on-chain refund section even when the catalog returns them', async () => {
+    fetchCatalogCampaignsMock.mockResolvedValue({
+      campaigns: [
+        { campaign: { ...required(campaigns[0], 'first campaign'), id: 8n, title: 'Catalog live' }, metadata: null },
+        {
+          campaign: { ...required(campaigns[0], 'first campaign'), id: 9n, title: 'Catalog deleted', deleted: true, status: 'failed' },
+          metadata: null,
+        },
+      ],
+      nextOffset: undefined,
+    })
+    enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
+    fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
+    render(<CampaignList onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#8')).toBeInTheDocument()
+    expect(await screen.findByText('Deleted campaign 9')).toBeInTheDocument()
+    expect(screen.queryByText('Catalog deleted')).not.toBeInTheDocument()
+    expect(listCampaignsMock).not.toHaveBeenCalled()
   })
 
   it('reloads the catalog when the status filter changes', async () => {
@@ -336,7 +467,7 @@ describe('CampaignList', () => {
 
   it('renders the catalog without waiting for the moderation list', async () => {
     fetchModerationMock.mockReturnValue(
-      new Promise<ModerationLists | undefined>(() => {
+      new Promise<Backend.ModerationLists | undefined>(() => {
         // Stays pending: the catalog must not wait for moderation.
       }),
     )
@@ -347,9 +478,9 @@ describe('CampaignList', () => {
   })
 
   it('drops a moderation list that arrives after unmount', async () => {
-    let resolveModeration: ((value: ModerationLists | undefined) => void) | undefined
+    let resolveModeration: ((value: Backend.ModerationLists | undefined) => void) | undefined
     fetchModerationMock.mockReturnValue(
-      new Promise<ModerationLists | undefined>((resolve) => {
+      new Promise<Backend.ModerationLists | undefined>((resolve) => {
         resolveModeration = resolve
       }),
     )
