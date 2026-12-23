@@ -79,12 +79,15 @@ function registerCatalogRoutes(app: BackendApp, catalogSyncer: CatalogSyncer | u
       schema: {
         summary: 'Refresh one campaign from chain',
         description:
-          'Reads authoritative chain state, verifies Registry registration and Campaign program hash, and upserts the catalog row and CID references. Limited to 10 requests per minute per IP; concurrent requests for one appId share one in-flight refresh.',
+          'Reads authoritative chain state, verifies non-deleted apps are registered in the Registry and match the Campaign program hash, and upserts the catalog row and CID references. Existing catalog rows for deleted apps skip registration and program-hash checks because deletion unregisters the app and clears its programs. Limited to 10 requests per minute per IP; concurrent requests for one appId share one in-flight refresh.',
         params: CatalogParamsSchema,
         response: {
           200: CatalogCampaignSchema,
           400: { ...ErrorResponseSchema, description: 'Invalid campaign app ID' },
-          404: { ...ErrorResponseSchema, description: 'Unknown, unregistered, non-deployment, or moderation-hidden campaign' },
+          404: {
+            ...ErrorResponseSchema,
+            description: 'Unknown campaign, or a non-deleted campaign that is unregistered, not a deployment, or moderation-hidden',
+          },
           429: {
             ...ErrorResponseSchema,
             description: 'Rate limit exceeded',

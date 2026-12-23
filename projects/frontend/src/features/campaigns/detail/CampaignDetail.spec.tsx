@@ -7,7 +7,7 @@ import { fetchChainTimestamp } from '../../../lib/algorand'
 import type * as Backend from '../../../lib/backend'
 import { fetchCatalogCampaign, syncCatalogCampaign } from '../../../lib/backend'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
-import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
+import { clearCachedCampaigns, fetchCampaign, getCachedCampaigns, setCachedCampaigns } from '../../../lib/campaign'
 import type { logDebug } from '../../../lib/log'
 import { logError, logReadError } from '../../../lib/log'
 import type { WriteConfirmation } from '../../../lib/transaction'
@@ -1026,6 +1026,7 @@ describe('CampaignDetail', () => {
   it('navigates back after a successful delete', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
     deleteCampaignMock.mockResolvedValue({ txIds: ['DELETETX'] })
+    setCachedCampaigns({ campaigns: [viewModel('failed', { creator: 'ADDRESS' })], nowSeconds: 1_000_000_000n })
     const onBack = vi.fn<() => void>()
     const user = userEvent.setup()
     render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
@@ -1035,7 +1036,78 @@ describe('CampaignDetail', () => {
     expect(deleteCampaignMock).toHaveBeenCalled()
     expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
     expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
-    expect(onBack).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(onBack).toHaveBeenCalled()
+    })
+    expect(getCachedCampaigns()).toBeUndefined()
+  })
+
+  it('waits for the catalog sync before navigating back after a delete', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    let resolveSync: (() => void) | undefined
+    syncCatalogCampaignMock.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveSync = resolve
+      }),
+    )
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
+    expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
+    expect(onBack).not.toHaveBeenCalled()
+
+    await act(async () => {
+      required(resolveSync, 'catalog sync was not requested')()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(onBack).toHaveBeenCalled()
+    })
+  })
+
+  it('navigates back after a delete when the catalog sync fails', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    syncCatalogCampaignMock.mockRejectedValueOnce(new Error('sync failed'))
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    await waitFor(() => {
+      expect(onBack).toHaveBeenCalled()
+    })
+    expect(screen.getByText('Campaign deleted!')).toBeInTheDocument()
+  })
+
+  it('does not navigate back when the campaign changes while the delete sync is pending', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('failed', { creator: 'ADDRESS' }))
+    let resolveSync: (() => void) | undefined
+    syncCatalogCampaignMock.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveSync = resolve
+      }),
+    )
+    const onBack = vi.fn<() => void>()
+    const user = userEvent.setup()
+    const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={onBack} />)
+
+    await user.click(await screen.findByText('Delete campaign'))
+    await user.click(screen.getByText('Confirm delete'))
+    getCampaignMock.mockResolvedValue({ ...viewModel('open'), id: 43n, title: 'Second campaign' })
+    rerender(<CampaignDetail appId={43n} onBack={onBack} />)
+    expect(await screen.findByText('Second campaign')).toBeInTheDocument()
+
+    await act(async () => {
+      required(resolveSync, 'catalog sync was not requested')()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(onBack).not.toHaveBeenCalled()
   })
 
   it('does not navigate back when unmounted while the delete is signing', async () => {

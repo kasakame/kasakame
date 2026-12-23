@@ -28,12 +28,13 @@ async function refreshCatalogRow(appId: bigint, deps: CatalogSyncerDeps): Promis
   const header = await deps.chain.fetchHeader(appId)
   if (header === null) return false
   const existing = (await loadCatalogRows(deps.pool, [key])).get(key)
+  // Deleted apps clear their programs and unregister; an existing catalog row was verified before deletion.
   if (header.deleted) {
     if (existing === undefined) return false
-  } else if (!(await deps.chain.isRegistered(appId))) {
-    return false
+  } else {
+    if (!(await deps.chain.isRegistered(appId))) return false
+    if ((await deps.chain.isDeploymentCampaign(appId)) !== true) return false
   }
-  if ((await deps.chain.isDeploymentCampaign(appId)) !== true) return false
   const update = await buildCampaignUpdateFromHeader(deps, appId, header, existing, {
     nowSeconds: await currentChainTimestamp(deps.chain),
     abortHint: false,

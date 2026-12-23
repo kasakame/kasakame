@@ -228,7 +228,11 @@ describe('on-demand catalog sync', () => {
         isDeploymentCampaign: () => Promise.resolve(undefined),
       }),
       fakeChain({ fetchHeader: () => Promise.resolve(campaignHeader({ title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n })) }),
-      fakeChain({ fetchHeader: () => Promise.resolve(campaignHeader({ deleted: true, status: 'failed' })) }),
+      fakeChain({
+        fetchHeader: () => Promise.resolve(campaignHeader({ deleted: true, status: 'failed' })),
+        isRegistered: () => Promise.resolve(false),
+        isDeploymentCampaign: () => Promise.resolve(false),
+      }),
     ]
 
     for (const chain of cases) {
@@ -249,6 +253,46 @@ describe('on-demand catalog sync', () => {
       const invalid = await testApp().inject({ method: 'POST', url: `/campaigns/${appId}/sync` })
       expect(invalid.statusCode).toBe(400)
     }
+  })
+
+  it('refreshes an existing deleted campaign without registration or deployment checks', async () => {
+    await seedCampaign({
+      appId: '42',
+      title: 'Old title',
+      metadataUri: 'https://example.invalid/meta',
+      status: 'live',
+    })
+    const isRegistered = vi.fn<CatalogChain['isRegistered']>(() => Promise.resolve(false))
+    const isDeploymentCampaign = vi.fn<CatalogChain['isDeploymentCampaign']>(() => Promise.resolve(false))
+    const chain = fakeChain({
+      fetchHeader: () =>
+        Promise.resolve(
+          campaignHeader({
+            id: 42n,
+            title: 'Deleted campaign',
+            metadataUri: 'https://example.invalid/meta',
+            status: 'failed',
+            deleted: true,
+            raisedMicroAlgos: 500n,
+          }),
+        ),
+      isRegistered,
+      isDeploymentCampaign,
+      fetchVaultBalance: () => Promise.resolve(500n),
+    })
+    const app = testApp({}, undefined, chain)
+
+    const response = await app.inject({ method: 'POST', url: '/campaigns/42/sync' })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({
+      app_id: '42',
+      title: 'Deleted campaign',
+      status: 'deleted',
+      outcome: 'failed',
+      raised: '500',
+    })
+    expect(isRegistered).not.toHaveBeenCalled()
+    expect(isDeploymentCampaign).not.toHaveBeenCalled()
   })
 
   it('hides refreshed moderation-hidden live campaigns while keeping refundable deleted campaigns visible', async () => {
