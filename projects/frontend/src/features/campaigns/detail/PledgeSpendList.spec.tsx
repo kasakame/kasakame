@@ -17,6 +17,7 @@ describe('PledgeSpendList', () => {
     const user = userEvent.setup()
     render(<PledgeSpendList leaves={[LEAF]} kind="refund" busy={false} busyAction={null} onSpend={onSpend} />)
 
+    expect(screen.getByRole('heading', { level: 2, name: 'Your pledges' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))
     expect(onSpend).toHaveBeenCalledWith(LEAF, 'refund')
     expect(screen.getByText(/Network fee .* per refund/u)).toBeInTheDocument()

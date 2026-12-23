@@ -25,6 +25,9 @@ const Settings = ({ onBack }: SettingsProps) => {
   if (!activeAddress) {
     return (
       <div className="mx-auto max-w-md py-12 text-center">
+        <h1 id="settings-title" className="mb-2 text-2xl font-bold">
+          Settings
+        </h1>
         <p className="text-muted">Connect your wallet to manage settings.</p>
         <button
           type="button"

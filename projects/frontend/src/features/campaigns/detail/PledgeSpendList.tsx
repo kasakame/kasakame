@@ -21,7 +21,7 @@ const PledgeSpendList = ({ leaves, kind, busy, busyAction, onSpend }: PledgeSpen
   const text = SPEND_TEXT[kind]
   return (
     <div className="mt-5 border-t border-line pt-5">
-      <h3 className="m-0 mb-3 text-lg">Your pledges</h3>
+      <h2 className="m-0 mb-3 text-lg">Your pledges</h2>
       {leaves.map((leaf) => (
         <div key={leaf.position} className="flex items-center justify-between gap-2 py-2">
           <span>

@@ -39,8 +39,9 @@ describe('DeletedCampaign', () => {
       />,
     )
 
-    expect(screen.getByText('Sunk costs has been deleted')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Sunk costs has been deleted' })).toBeInTheDocument()
     expect(screen.getByText(/Created by CREATOR/u)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Your pledges' })).toBeInTheDocument()
     expect(screen.getByText(/1 ALGO in pledges is still unrefunded/u)).toBeInTheDocument()
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
     expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
@@ -67,7 +68,7 @@ describe('DeletedCampaign', () => {
       />,
     )
 
-    expect(screen.getByText('Campaign #42 has been deleted')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaign #42 has been deleted' })).toBeInTheDocument()
     expect(screen.queryByText(/Created by/u)).not.toBeInTheDocument()
     expect(screen.queryByText(/still unrefunded/u)).not.toBeInTheDocument()
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()

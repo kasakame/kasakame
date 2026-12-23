@@ -90,6 +90,7 @@ describe('MyPledges', () => {
     render(<MyPledges onSelectCampaign={() => {}} onBack={onBack} />)
 
     expect(screen.getByText(/Connect your wallet to see your pledges/u)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'My Pledges' })).toBeInTheDocument()
     expect(enumerateCampaignsMock).not.toHaveBeenCalled()
 
     await user.click(screen.getByText('← Back'))

@@ -61,6 +61,7 @@ describe('Profile', () => {
     render(<Profile onBack={onBack} />)
 
     expect(screen.getByText(/Connect your wallet to view your profile/u)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(onBack).toHaveBeenCalledOnce()
   })

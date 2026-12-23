@@ -30,7 +30,7 @@ const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack
       ← Back to campaigns
     </button>
     <div className="rounded-lg border border-line bg-card p-6">
-      <h2 className="m-0 mb-1 text-2xl">{title} has been deleted</h2>
+      <h1 className="m-0 mb-1 text-2xl">{title} has been deleted</h1>
       <p className="mb-4 text-sm text-muted">
         App id {campaign.id.toString()}
         {campaign.creator !== '' && <> · Created by {campaign.creator}</>}

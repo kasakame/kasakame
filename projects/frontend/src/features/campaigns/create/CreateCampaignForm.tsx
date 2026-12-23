@@ -27,9 +27,9 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         void form.handleSubmit()
       }}
     >
-      <h3 id="create-campaign-title" className="m-0 mb-3 text-lg">
+      <h1 id="create-campaign-title" className="m-0 mb-3 text-lg">
         Create a campaign
-      </h3>
+      </h1>
       <p className="m-0 mb-3 text-sm text-muted">
         Title, cover, description, goal, and end date are required. Category, Max Goal, and start date are optional.
       </p>
