@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IndexerApplication, IndexerClientLike, SearchTransactionsLike } from './chain.ts'
 import { createSdkChain } from './chain.ts'
+import { createWatcherRequestCounts } from './counts.ts'
 import type { IndexerTransaction } from './events.ts'
 
 const sdkMocks = vi.hoisted(() => {
@@ -344,5 +345,92 @@ describe('createSdkChain', () => {
     await expect(chain.isDeploymentCampaign(42n)).rejects.toThrow(/indexer unavailable/u)
     await expect(chain.isDeploymentCampaign(42n)).resolves.toBe(true)
     expect(registryCalls).toBe(2)
+  })
+
+  it('counts SDK refresh reads and indexer requests per call', async () => {
+    const counts = createWatcherRequestCounts()
+    sdkMocks.fetchCampaignHeader.mockResolvedValueOnce(header())
+    sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(new sdkMocks.SdkError('missing', sdkMocks.LOOKUP_CODES.campaignNotFound))
+    sdkMocks.fetchPledges.mockResolvedValueOnce([])
+    sdkMocks.fetchSpends.mockResolvedValueOnce([])
+    sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValueOnce(undefined)
+    const chain = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer())
+
+    await expect(chain.fetchHeader(42n, counts)).resolves.toStrictEqual(header())
+    await expect(chain.fetchHeader(43n, counts)).resolves.toBeNull()
+    await chain.fetchPledges(42n, counts)
+    await chain.fetchSpends(42n, counts)
+    await chain.fetchVaultBalance(42n, counts)
+    await chain.getIndexerRound(counts)
+    await chain.getBlockTimestamp(7n, counts)
+    expect(counts).toStrictEqual({
+      ...createWatcherRequestCounts(),
+      indexerHealthChecks: 1,
+      indexerBlockTimestampReads: 1,
+      sdkHeaderReads: 2,
+      sdkPledgeReads: 1,
+      sdkSpendReads: 1,
+      sdkVaultBalanceReads: 1,
+    })
+  })
+
+  it('counts transaction search queries, search pages, and abort-history pages', async () => {
+    const pages = [{ transactions: [], nextToken: 'p2' }, { transactions: [] }]
+    const chain = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({ searchForTransactions: () => searchBuilder(pages) }),
+    )
+    const counts = createWatcherRequestCounts()
+    await expect(chain.fetchAppTransactions(42n, 10n, 20n, counts)).resolves.toStrictEqual([])
+    expect(counts).toStrictEqual({
+      ...createWatcherRequestCounts(),
+      indexerTxSearchQueries: 1,
+      indexerTxSearchPages: 2,
+    })
+    const abortChain = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({ searchForTransactions: () => searchBuilder(pages) }),
+    )
+    await expect(abortChain.hasAbortCall(42n, counts)).resolves.toBe(false)
+    expect(counts).toStrictEqual({
+      ...createWatcherRequestCounts(),
+      indexerTxSearchQueries: 1,
+      indexerTxSearchPages: 2,
+      indexerAbortHistoryPages: 2,
+    })
+  })
+
+  it('counts delete-timestamp, deployment-check, and registry hash lookups', async () => {
+    const approval = new Uint8Array([1, 2, 3])
+    const clear = new Uint8Array([4, 5])
+    const expected = programHash(approval, clear)
+    let registryLookups = 0
+    const chain = createSdkChain(
+      chainConfig({ server: 'http://localhost' }),
+      indexer({
+        lookupApplications: (appId) => {
+          if (appId === REGISTRY_APP_ID) {
+            registryLookups += 1
+            return applicationResponse({
+              params: { globalState: [{ key: Buffer.from('campaignProgramHash'), value: { bytes: expected } }] },
+            })
+          }
+          if (appId === 43n) return applicationResponse({})
+          return applicationResponse({ deletedAtRound: 7n, params: { approvalProgram: approval, clearStateProgram: clear } })
+        },
+      }),
+    )
+    const counts = createWatcherRequestCounts()
+
+    await expect(chain.getDeleteTimestamp(42n, counts)).resolves.toBe(125n)
+    await expect(chain.getDeleteTimestamp(43n, counts)).resolves.toBeNull()
+    await expect(chain.isDeploymentCampaign(44n, counts)).resolves.toBe(true)
+    await expect(chain.isDeploymentCampaign(44n, counts)).resolves.toBe(true)
+    expect(registryLookups).toBe(1)
+    expect(counts).toStrictEqual({
+      ...createWatcherRequestCounts(),
+      indexerBlockTimestampReads: 1,
+      indexerApplicationLookups: 5,
+    })
   })
 })

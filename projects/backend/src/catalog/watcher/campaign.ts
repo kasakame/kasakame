@@ -122,7 +122,7 @@ async function abortConfirmed(ctx: CampaignContext): Promise<boolean> {
   const { header, previousOutcome, abortHint } = ctx
   if (abortHint || previousOutcome === 'aborted') return true
   if (header.status !== 'failed') return false
-  return ctx.deps.chain.hasAbortCall(ctx.appId)
+  return ctx.deps.chain.hasAbortCall(ctx.appId, ctx.deps.counts)
 }
 
 async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: CatalogStatus; outcome: CatalogOutcome | null }> {
@@ -132,7 +132,7 @@ async function deriveDeletedOutcome(ctx: CampaignContext): Promise<{ status: Cat
   if (await abortConfirmed(ctx)) return { status: 'deleted', outcome: 'aborted' }
   if (ctx.previousOutcome === 'failed') return { status: 'deleted', outcome: 'failed' }
   if (isCapSaturated(ctx.pledgeCount) || header.raisedMicroAlgos > 0n) return { status: 'deleted', outcome: 'failed' }
-  const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
+  const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId, ctx.deps.counts))
   const outcome = failedByDeleteTiming(deleteTimestamp, header.deadlineSeconds) ? 'failed' : null
   return { status: 'deleted', outcome }
 }
@@ -224,7 +224,7 @@ async function resolveRaised(
   outcome: CatalogOutcome | null,
   existing: CatalogRow | undefined,
 ): Promise<bigint> {
-  if (outcome === 'failed' || outcome === 'aborted') return (await deps.chain.fetchVaultBalance(appId)) ?? 0n
+  if (outcome === 'failed' || outcome === 'aborted') return (await deps.chain.fetchVaultBalance(appId, deps.counts)) ?? 0n
   return resolveClaimedRaised(header, outcome, existing)
 }
 
@@ -240,12 +240,12 @@ async function deletedWithoutHistory(
     outcome = 'claimed'
   } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
     outcome = 'aborted'
-  } else if (header.status === 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
+  } else if (header.status === 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId, ctx.deps.counts))) {
     outcome = 'aborted'
   } else if (outcome === null && header.raisedMicroAlgos > 0n) {
     outcome = 'failed'
   } else if (outcome === null && header.status === 'failed') {
-    const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId))
+    const deleteTimestamp = latestDeleteTimestamp(ctx.lifecycle) ?? (await ctx.deps.chain.getDeleteTimestamp(ctx.appId, ctx.deps.counts))
     outcome = isCapSaturated(ctx.pledgeCount) || failedByDeleteTiming(deleteTimestamp, existing.deadline) ? 'failed' : outcome
   }
   const raised = resolveClaimedRaised(header, outcome, existing)
@@ -288,7 +288,7 @@ async function buildCampaignUpdateFromHeader(
   options: RefreshOptions,
 ): Promise<CampaignUpdate | null> {
   throwIfAborted(deps.signal)
-  const [pledges, spends] = await Promise.all([deps.chain.fetchPledges(appId), deps.chain.fetchSpends(appId)])
+  const [pledges, spends] = await Promise.all([deps.chain.fetchPledges(appId, deps.counts), deps.chain.fetchSpends(appId, deps.counts)])
   throwIfAborted(deps.signal)
   const ctx: CampaignContext = {
     deps,
@@ -344,7 +344,7 @@ async function buildCampaignUpdate(
   options: RefreshOptions,
 ): Promise<CampaignUpdate | null | undefined> {
   throwIfAborted(deps.signal)
-  const header = await deps.chain.fetchHeader(appId)
+  const header = await deps.chain.fetchHeader(appId, deps.counts)
   if (header === null) return undefined
   return buildCampaignUpdateFromHeader(deps, appId, header, existing, options)
 }

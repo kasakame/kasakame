@@ -31,7 +31,7 @@ async function resolveTransactionTimestamp(
   if (transaction.roundTime !== undefined) return BigInt(transaction.roundTime)
   const cached = cache.get(round)
   if (cached !== undefined) return cached
-  const timestamp = await deps.chain.getBlockTimestamp(round)
+  const timestamp = await deps.chain.getBlockTimestamp(round, deps.counts)
   cache.set(round, timestamp)
   return timestamp
 }
@@ -44,7 +44,7 @@ async function collectTransactions(
 ): Promise<void> {
   for (const appId of appIds) {
     throwIfAborted(deps.signal)
-    const transactions = await deps.chain.fetchAppTransactions(appId, bounds.startRound, bounds.endRound)
+    const transactions = await deps.chain.fetchAppTransactions(appId, bounds.startRound, bounds.endRound, deps.counts)
     for (const transaction of transactions) {
       const round = transaction.confirmedRound
       if (round === undefined) throw new Error('catalog watcher transaction has no confirmed round')
