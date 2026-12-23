@@ -1,4 +1,5 @@
 import { useWallet } from '@txnlab/use-wallet-react'
+import type { CampaignViewModel } from '../../../lib/campaign'
 import ConfirmationLine from './ConfirmationLine'
 import DeleteSection from './DeleteSection'
 import LeavesError from './LeavesError'
@@ -9,17 +10,18 @@ import type { CampaignDetailState } from './useCampaignDetail'
 const CLAIM_FEE_ALGO = '≈0.003 ALGO'
 
 interface CampaignActionsProps {
-  appId: bigint
+  campaign: CampaignViewModel
+  nowSeconds: bigint
   detail: CampaignDetailState
 }
 
-const CampaignActions = ({ appId, detail }: CampaignActionsProps) => {
+const CampaignActions = ({ campaign, nowSeconds, detail }: CampaignActionsProps) => {
   const { activeAddress } = useWallet()
 
   return (
     <>
       {detail.canPledge && activeAddress !== null && (
-        <PledgeForm appId={appId} address={activeAddress} onPledged={() => void detail.refreshSpend()} />
+        <PledgeForm address={activeAddress} campaign={campaign} nowSeconds={nowSeconds} onPledged={() => void detail.refreshSpend()} />
       )}
 
       {detail.canClaim && (

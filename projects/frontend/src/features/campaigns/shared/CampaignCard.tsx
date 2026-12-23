@@ -1,10 +1,11 @@
 import { memo } from 'react'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
+import CampaignBadges from './CampaignBadges'
 import CampaignImage from './CampaignImage'
+import { campaignScheduledStart } from './campaignState'
 import type { CampaignMetadata } from './metadata'
 import ProgressBar from './ProgressBar'
-import { campaignStatusBadge } from './statusBadge'
 
 interface CampaignCardProps {
   campaign: CampaignViewModel
@@ -25,25 +26,15 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
     campaign.myPledgeMicroAlgos !== undefined && campaign.myPledgeMicroAlgos > 0n
       ? `Your pledge: ${formatAlgo(campaign.myPledgeMicroAlgos)} ALGO`
       : null
+  const scheduledStartsAt = campaignScheduledStart(campaign, nowSeconds)
   const titleId = `campaign-title-${campaign.id.toString()}`
   const Heading = as
 
   return (
     <article aria-labelledby={titleId} className="relative rounded-lg border border-line bg-card p-4 hover:border-teal">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-start justify-between gap-2">
         <span className="text-sm font-semibold text-muted">#{campaign.id.toString()}</span>
-        <span className="flex items-center gap-2">
-          {campaign.deleted === true && (
-            <span className="rounded-full border border-line bg-mist px-2 py-0.5 text-badge font-bold tracking-wider text-muted uppercase">
-              deleted
-            </span>
-          )}
-          <span
-            className={`rounded-full px-2 py-0.5 text-badge font-bold tracking-wider text-white uppercase ${campaignStatusBadge[campaign.status]}`}
-          >
-            {campaign.status}
-          </span>
-        </span>
+        <CampaignBadges campaign={campaign} nowSeconds={nowSeconds} />
       </div>
 
       <Heading id={titleId} className="m-0 mb-3 text-lg font-semibold text-ink">
@@ -64,6 +55,10 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
         metadata={metadata}
         className="mb-3 h-40 w-full rounded-md object-cover"
       />
+
+      {scheduledStartsAt !== undefined && (
+        <p className="mt-0 mb-3 text-sm font-semibold text-teal-dark">Pledging opens in {formatCountdown(scheduledStartsAt, nowSeconds)}</p>
+      )}
 
       <ProgressBar title={campaign.title} percent={percent} />
 

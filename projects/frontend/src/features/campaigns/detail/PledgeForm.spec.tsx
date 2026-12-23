@@ -1,15 +1,24 @@
-import { render, screen } from '@testing-library/react'
+import { MAX_PLEDGE_MICRO_ALGOS } from '@kasakame/constants'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchSpendableBalance } from '../../../lib/algorand'
 import { syncCatalogCampaign } from '../../../lib/backend'
+import type { CampaignViewModel } from '../../../lib/campaign'
+import { formatDeadline } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { pledge } from '../../../lib/transaction'
+import { CAMPAIGN_NOW_SECONDS, campaignViewModel } from '../../../test/campaign'
 import type { WalletMock } from '../../../test/wallet'
 import { mockWallet } from '../../../test/wallet'
 import PledgeForm from './PledgeForm'
 
 const pledgeMock = vi.mocked(pledge)
+const OPEN_CAMPAIGN = campaignViewModel('open')
+
+function renderPledgeForm(campaign: CampaignViewModel = OPEN_CAMPAIGN, onPledged: () => void = () => {}): void {
+  render(<PledgeForm address="ADDRESS" campaign={campaign} nowSeconds={CAMPAIGN_NOW_SECONDS} onPledged={onPledged} />)
+}
 const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const logErrorMock = vi.mocked(logError)
 const syncCatalogCampaignMock = vi.mocked(syncCatalogCampaign)
@@ -63,7 +72,7 @@ describe('PledgeForm', () => {
   })
 
   it('wraps the pledge controls in a labelled form with an explicit amount label', () => {
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     expect(screen.getByRole('form', { name: 'Back this campaign' })).toBeInTheDocument()
     expect(screen.getByLabelText('Amount (ALGO)')).toBe(screen.getByPlaceholderText('Amount in ALGO'))
@@ -73,7 +82,7 @@ describe('PledgeForm', () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
     const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
+    renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -90,7 +99,7 @@ describe('PledgeForm', () => {
     syncCatalogCampaignMock.mockReturnValue(new Promise<void>(() => {}))
     const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
+    renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -102,7 +111,7 @@ describe('PledgeForm', () => {
 
   it('rejects a pledge below the 0.1 ALGO minimum', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -115,7 +124,7 @@ describe('PledgeForm', () => {
     pledgeMock.mockResolvedValue({ txIds: ['TX'] })
     const onPledged = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
+    renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.1')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -127,7 +136,7 @@ describe('PledgeForm', () => {
 
   it('rejects a pledge above the 10 billion ALGO cap', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -139,7 +148,7 @@ describe('PledgeForm', () => {
   it('rejects a pledge the wallet cannot cover with fees', async () => {
     fetchSpendableBalanceMock.mockResolvedValue(5_000_000n)
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -151,7 +160,7 @@ describe('PledgeForm', () => {
   it('blocks a pledge when the wallet balance cannot be read', async () => {
     fetchSpendableBalanceMock.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -163,7 +172,7 @@ describe('PledgeForm', () => {
   it('shows an error message when pledge fails', async () => {
     pledgeMock.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -174,7 +183,7 @@ describe('PledgeForm', () => {
   it('suggests reconnecting when the wallet session is dead', async () => {
     pledgeMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -187,7 +196,7 @@ describe('PledgeForm', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: null, transactionSigner: {} })
     pledgeMock.mockRejectedValue(new Error('PeraWalletConnect was not initialized correctly.'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -198,7 +207,7 @@ describe('PledgeForm', () => {
   it('reports a rejection plainly and logs the failure', async () => {
     pledgeMock.mockRejectedValue(new Error('Transaction rejected by user'))
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -210,7 +219,7 @@ describe('PledgeForm', () => {
 
   it('shows an error for invalid amounts', async () => {
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     await user.type(screen.getByPlaceholderText('Amount in ALGO'), '1.1234567')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
@@ -222,11 +231,99 @@ describe('PledgeForm', () => {
   it('disables the button without a transaction signer', async () => {
     useWalletMock.mockReturnValue({ transactionSigner: null })
     const user = userEvent.setup()
-    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={() => {}} />)
+    renderPledgeForm()
 
     const button = screen.getByRole('button', { name: 'Pledge' })
     expect(button).toBeDisabled()
     await user.click(button)
     expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a pledge above the remaining capacity of a capped campaign', async () => {
+    const campaign = campaignViewModel('open', {
+      hardCapMicroAlgos: 20_000_000n,
+      remainingCapacityMicroAlgos: 5_000_000n,
+      raisedMicroAlgos: 15_000_000n,
+    })
+    const user = userEvent.setup()
+    renderPledgeForm(campaign)
+
+    expect(screen.getByText('Remaining capacity: 5 ALGO')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Amount in ALGO')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '6')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText('Pledge must be at most the remaining capacity of 5 ALGO.')).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts a pledge equal to the remaining capacity', async () => {
+    const campaign = campaignViewModel('open', {
+      hardCapMicroAlgos: 20_000_000n,
+      remainingCapacityMicroAlgos: 5_000_000n,
+      raisedMicroAlgos: 15_000_000n,
+    })
+    const onPledged = vi.fn<() => void>()
+    const user = userEvent.setup()
+    renderPledgeForm(campaign, onPledged)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
+    expect(onPledged).toHaveBeenCalled()
+  })
+
+  it('disables pledging and explains the Max Goal is reached at zero capacity', () => {
+    const campaign = campaignViewModel('open', { hardCapMicroAlgos: 20_000_000n, remainingCapacityMicroAlgos: 0n })
+    renderPledgeForm(campaign)
+
+    expect(
+      screen.getByText(
+        /This campaign has reached its Max Goal and no longer accepts pledges\. Cancel and claim rules still follow the deadline\./u,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Remaining capacity:/u)).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeDisabled()
+    expect(screen.getByPlaceholderText('Amount in ALGO')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
+    fireEvent.submit(screen.getByRole('form', { name: 'Back this campaign' }))
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the contract pledge maximum when reported remaining capacity is higher', async () => {
+    const campaign = campaignViewModel('open', {
+      hardCapMicroAlgos: MAX_PLEDGE_MICRO_ALGOS + 1n,
+      remainingCapacityMicroAlgos: MAX_PLEDGE_MICRO_ALGOS + 1n,
+      raisedMicroAlgos: 0n,
+    })
+    const user = userEvent.setup()
+    renderPledgeForm(campaign)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText('Pledge must be 10 billion ALGO or less.')).toBeInTheDocument()
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('disables pledging and shows when a scheduled campaign opens', () => {
+    const startsAt = CAMPAIGN_NOW_SECONDS + 3_600n
+    const campaign = campaignViewModel('open', { startsAtSeconds: startsAt })
+    renderPledgeForm(campaign)
+
+    expect(screen.getByText(`Pledging opens on ${formatDeadline(startsAt)} (in 1h 0m).`)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
+    fireEvent.submit(screen.getByRole('form', { name: 'Back this campaign' }))
+    expect(pledgeMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps pledging enabled once a scheduled campaign has started', () => {
+    const campaign = campaignViewModel('open', { startsAtSeconds: CAMPAIGN_NOW_SECONDS - 60n })
+    renderPledgeForm(campaign)
+
+    expect(screen.queryByText(/Pledging opens/u)).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeEnabled()
   })
 })
