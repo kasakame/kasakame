@@ -86,7 +86,7 @@ const CampaignCard = memo(function CampaignCard({ campaign, nowSeconds, onSelect
         </div>
       </dl>
 
-      <p className={`mt-3 mb-0 text-sm font-semibold text-teal-dark${pledgeLine === null ? ' invisible' : ''}`}>{pledgeLine ?? ' '}</p>
+      {pledgeLine !== null && <p className="mt-3 mb-0 text-sm font-semibold text-teal-dark">{pledgeLine}</p>}
     </article>
   )
 })

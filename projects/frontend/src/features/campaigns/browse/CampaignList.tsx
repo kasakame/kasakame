@@ -1,9 +1,8 @@
-import { useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogMetadata, ModerationLists } from '../../../lib/backend'
 import { fetchModeration } from '../../../lib/backend'
 import type { CampaignHeader, CampaignViewModel } from '../../../lib/campaign'
-import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, fetchMyPledgeTotal, getCachedCampaigns } from '../../../lib/campaign'
+import { campaignFromHeader, fetchCampaignHeader, fetchCampaignIds, getCachedCampaigns } from '../../../lib/campaign'
 import { logReadError } from '../../../lib/log'
 import type { BrowseFilters } from './browseFilters'
 import { ALL_STATUSES } from './browseFilters'
@@ -86,7 +85,6 @@ const LOADING_CAMPAIGNS = (
 )
 
 const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersChange }: CampaignListProps) => {
-  const { activeAddress } = useWallet()
   const {
     offset,
     statusFilter,
@@ -103,8 +101,6 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersCh
   } = useCatalogPage(filters, onFiltersChange)
   const [baseCampaigns, setBaseCampaigns] = useState<CampaignViewModel[]>([])
   const [catalogMetadata, setCatalogMetadata] = useState<ReadonlyMap<bigint, CatalogMetadata>>(new Map())
-  const [pledgeTotals, setPledgeTotals] = useState<ReadonlyMap<bigint, bigint>>(new Map())
-  const [totalsReadFailed, setTotalsReadFailed] = useState(false)
   const [deletedState, setDeletedState] = useState<DeletedState>({ campaigns: [], failed: false })
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(true)
@@ -112,11 +108,9 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersCh
   const [reloadKey, setReloadKey] = useState(0)
   const [moderation, setModeration] = useState<ModerationLists>(EMPTY_MODERATION)
   const moderationRef = useRef<ModerationLists>(EMPTY_MODERATION)
-  const lastViewerKey = useRef<string | null>(null)
   const mounted = useRef(true)
   const deletedLoadStarted = useRef(false)
   const retry = () => {
-    if (totalsReadFailed) lastViewerKey.current = null
     setReloadKey((key) => key + 1)
   }
 
@@ -134,7 +128,7 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersCh
     setError(null)
     if (!isDefaultBrowse) setDeletedState(withDeletedFailure(false))
 
-    // Fast pass without the viewer (~0.2s from global state); pledge totals stream in after a full history replay, and the default first page paints instantly from cache.
+    // Fast pass from global state; the default first page paints instantly from cache while the fresh list loads.
     const cached = isDefaultBrowse ? getCachedCampaigns() : undefined
     setNextOffset(undefined)
     if (cached) {
@@ -210,58 +204,11 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersCh
     }
   }, [offset, statusFilter, categoryFilter, sort, reloadKey, setNextOffset, filters])
 
-  // A wallet change only re-reads pledge totals; the catalog itself is address-independent.
-  const viewerKey = `${activeAddress ?? ''}:${baseCampaigns
-    .map((campaign) => `${campaign.id.toString()}:${campaign.status}`)
-    .sort()
-    .join(',')}`
-  useEffect(() => {
-    if (!activeAddress || baseCampaigns.length === 0) {
-      lastViewerKey.current = null
-      setPledgeTotals(new Map())
-      setTotalsReadFailed(false)
-      return
-    }
-    // The cached paint and the fresh list usually carry the same ids; keep the in-flight batch instead of replaying it.
-    if (lastViewerKey.current === viewerKey) return
-    lastViewerKey.current = viewerKey
-    setTotalsReadFailed(false)
-    const viewer = activeAddress
-    void Promise.all(
-      baseCampaigns.map(async (campaign) => {
-        try {
-          const total = await fetchMyPledgeTotal(campaign.id, viewer, { vaultFallback: campaign.status === 'failed' })
-          return [campaign.id, total] as const
-        } catch (failure) {
-          logReadError('browse-pledge', failure, campaign.id)
-          return [campaign.id, undefined] as const
-        }
-      }),
-    ).then((entries) => {
-      // One state update after the whole batch, so the grid re-renders once instead of once per campaign.
-      if (mounted.current && lastViewerKey.current === viewerKey) {
-        const totals = new Map<bigint, bigint>()
-        for (const [id, total] of entries) if (total !== undefined && total > 0n) totals.set(id, total)
-        setPledgeTotals(totals)
-        setTotalsReadFailed(entries.some(([, total]) => total === undefined))
-      }
-    })
-  }, [activeAddress, baseCampaigns, viewerKey])
-
-  const campaigns = useMemo(
-    () =>
-      baseCampaigns.map((campaign) => {
-        const total = pledgeTotals.get(campaign.id)
-        return total === undefined ? campaign : { ...campaign, myPledgeMicroAlgos: total }
-      }),
-    [baseCampaigns, pledgeTotals],
-  )
-
-  const visibleCampaigns = useMemo(() => campaigns.filter((campaign) => isVisible(campaign, moderation)), [campaigns, moderation])
+  const visibleCampaigns = useMemo(() => baseCampaigns.filter((campaign) => isVisible(campaign, moderation)), [baseCampaigns, moderation])
 
   if (loading) return LOADING_CAMPAIGNS
 
-  if (error && campaigns.length === 0 && deletedState.campaigns.length === 0) {
+  if (error && baseCampaigns.length === 0 && deletedState.campaigns.length === 0) {
     return (
       <div>
         <p role="alert" className="text-badge-failed">
@@ -280,7 +227,7 @@ const CampaignList = ({ onSelectCampaign, searchQuery = '', filters, onFiltersCh
 
   return (
     <div>
-      <BrowseReadNotices error={error} onRetry={retry} deletedReadFailed={deletedState.failed} totalsReadFailed={totalsReadFailed} />
+      <BrowseReadNotices error={error} onRetry={retry} deletedReadFailed={deletedState.failed} />
       <CampaignListToolbar
         statusFilter={statusFilter}
         categoryFilter={categoryFilter}
