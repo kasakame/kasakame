@@ -62,6 +62,7 @@ export const VALIDATION_COPY = {
   hardCapTooLarge: 'Max Goal must be 10 billion ALGO or less.',
   pledgeBelowMinimum: 'Minimum pledge is 0.1 ALGO.',
   pledgeTooLarge: 'Pledge must be 10 billion ALGO or less.',
+  maxGoalReached: 'This campaign has reached its Max Goal and no longer accepts pledges. Cancel and claim rules still follow the deadline.',
   titleTooLong: 'Title must be 123 bytes or fewer.',
   startTimeInvalid: 'Enter a valid start date and time.',
   startTimeTooSoon: 'Start date must be at least 5 minutes from now.',

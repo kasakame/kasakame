@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { formatDeadline } from '../../../lib/format'
 import { CAMPAIGN_NOW_SECONDS, campaignViewModel } from '../../../test/campaign'
 import CampaignSummary from './CampaignSummary'
 import type { WindowInfo } from './refundWindow'
@@ -100,5 +101,93 @@ describe('CampaignSummary', () => {
 
     expect(screen.queryByText(/ipfs:\/\//u)).not.toBeInTheDocument()
     expect(screen.queryByText(/Category:/u)).not.toBeInTheDocument()
+    expect(screen.queryByText('Max Goal')).not.toBeInTheDocument()
+    expect(screen.queryByText('scheduled')).not.toBeInTheDocument()
+  })
+
+  it('shows a scheduled badge, start time, and countdown for a scheduled campaign', () => {
+    const startsAt = CAMPAIGN_NOW_SECONDS + 7_200n
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('open', { startsAtSeconds: startsAt })}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={0}
+        title="Scheduled"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.getByText('scheduled')).toBeInTheDocument()
+    expect(screen.getByText('Starts')).toBeInTheDocument()
+    expect(screen.getByText(formatDeadline(startsAt))).toBeInTheDocument()
+    expect(screen.getByText('Starts in')).toBeInTheDocument()
+    expect(screen.getByText('2h 0m')).toBeInTheDocument()
+  })
+
+  it('shows the Max Goal and remaining capacity for a capped campaign', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('open', {
+          hardCapMicroAlgos: 20_000_000n,
+          remainingCapacityMicroAlgos: 5_000_000n,
+        })}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={50}
+        title="Capped"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.getByText('Max Goal')).toBeInTheDocument()
+    expect(screen.getByText('20 ALGO')).toBeInTheDocument()
+    expect(screen.getByText('Remaining capacity')).toBeInTheDocument()
+    expect(screen.getByText('5 ALGO')).toBeInTheDocument()
+    expect(screen.queryByText('max goal reached')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no longer accepts pledges/u)).not.toBeInTheDocument()
+  })
+
+  it('marks the Max Goal reached and explains the deadline-based rules', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('open', {
+          hardCapMicroAlgos: 20_000_000n,
+          remainingCapacityMicroAlgos: 0n,
+        })}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={100}
+        title="Reached"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.getByText('max goal reached')).toBeInTheDocument()
+    expect(screen.getByText('0 ALGO')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /This campaign has reached its Max Goal and no longer accepts pledges\. Cancel and claim rules still follow the deadline\./u,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('does not mark an ended campaign as cap reached', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('successful', {
+          hardCapMicroAlgos: 20_000_000n,
+          remainingCapacityMicroAlgos: 0n,
+        })}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={100}
+        title="Ended"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.queryByText('max goal reached')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no longer accepts pledges/u)).not.toBeInTheDocument()
   })
 })

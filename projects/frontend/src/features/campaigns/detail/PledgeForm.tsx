@@ -3,34 +3,92 @@ import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
 import { syncCatalogCampaign } from '../../../lib/backend'
+import type { CampaignViewModel } from '../../../lib/campaign'
 import { errorMessage, sessionRecovery, VALIDATION_COPY } from '../../../lib/errors'
-import { formatAlgo } from '../../../lib/format'
+import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { validateAmount } from '../shared/amount'
+import { campaignCapacity, campaignCapReached, campaignScheduledStart } from '../shared/campaignState'
 import ConfirmationLine from './ConfirmationLine'
 
 interface PledgeFormProps {
-  appId: bigint
   /** Connected wallet address; the parent renders the form only when connected. */
   address: string
+  campaign: CampaignViewModel
+  nowSeconds: bigint
   /** Called after a successful pledge so the parent can refresh its state. */
   onPledged: () => void
 }
 
-const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
+function pledgeBlockedMessage(scheduledStartsAt: bigint | undefined, capReached: boolean, nowSeconds: bigint): string | null {
+  if (scheduledStartsAt !== undefined) {
+    return `Pledging opens on ${formatDeadline(scheduledStartsAt)} (in ${formatCountdown(scheduledStartsAt, nowSeconds)}).`
+  }
+  if (capReached) return VALIDATION_COPY.maxGoalReached
+  return null
+}
+
+function pledgeLimit(remainingCapacityMicroAlgos: bigint | undefined): { maxMicroAlgos: bigint; maxMessage: string } {
+  if (remainingCapacityMicroAlgos === undefined || remainingCapacityMicroAlgos >= MAX_PLEDGE_MICRO_ALGOS) {
+    return { maxMicroAlgos: MAX_PLEDGE_MICRO_ALGOS, maxMessage: VALIDATION_COPY.pledgeTooLarge }
+  }
+  return {
+    maxMicroAlgos: remainingCapacityMicroAlgos,
+    maxMessage: `Pledge must be at most the remaining capacity of ${formatAlgo(remainingCapacityMicroAlgos)} ALGO.`,
+  }
+}
+
+interface PledgeGuidance {
+  blockedMessage: string | null
+  remainingNotice: string | null
+  guidanceId: 'pledge-guidance' | undefined
+  maxMicroAlgos: bigint
+  maxMessage: string
+}
+
+function pledgeGuidance(campaign: CampaignViewModel, nowSeconds: bigint): PledgeGuidance {
+  const scheduledStartsAt = campaignScheduledStart(campaign, nowSeconds)
+  const remainingCapacityMicroAlgos = campaignCapacity(campaign)?.remainingCapacityMicroAlgos
+  const blockedMessage = pledgeBlockedMessage(scheduledStartsAt, campaignCapReached(campaign), nowSeconds)
+  const remainingNotice =
+    remainingCapacityMicroAlgos !== undefined && remainingCapacityMicroAlgos > 0n
+      ? `Remaining capacity: ${formatAlgo(remainingCapacityMicroAlgos)} ALGO`
+      : null
+  const hasGuidance = blockedMessage !== null || remainingNotice !== null
+  return {
+    blockedMessage,
+    remainingNotice,
+    guidanceId: hasGuidance ? 'pledge-guidance' : undefined,
+    ...pledgeLimit(remainingCapacityMicroAlgos),
+  }
+}
+
+function canSubmitPledge(blockedMessage: string | null, amount: string, busy: boolean, hasSigner: boolean): boolean {
+  return blockedMessage === null && amount.trim() !== '' && !busy && hasSigner
+}
+
+const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProps) => {
   const { activeWallet, transactionSigner } = useWallet()
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
-
-  const canSubmit = amount.trim() !== '' && !busy && Boolean(transactionSigner)
+  const { id: appId } = campaign
+  const {
+    blockedMessage,
+    remainingNotice,
+    guidanceId,
+    maxMicroAlgos: maxPledgeMicroAlgos,
+    maxMessage: maxPledgeMessage,
+  } = pledgeGuidance(campaign, nowSeconds)
+  const canSubmit = canSubmitPledge(blockedMessage, amount, busy, Boolean(transactionSigner))
 
   const handleSubmit = async () => {
+    if (blockedMessage !== null) return
     setBusy(true)
     setMessage(null)
     setConfirmation(null)
@@ -38,8 +96,8 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
       const microAlgos = await validateAmount(amount, address, {
         min: MIN_PLEDGE_MICRO_ALGOS,
         minMessage: VALIDATION_COPY.pledgeBelowMinimum,
-        max: MAX_PLEDGE_MICRO_ALGOS,
-        maxMessage: VALIDATION_COPY.pledgeTooLarge,
+        max: maxPledgeMicroAlgos,
+        maxMessage: maxPledgeMessage,
         invalidMessage: 'Enter a valid amount in ALGO with up to 6 decimals.',
         requiredBalance: (value) => value + PLEDGE_FEE_HEADROOM_MICRO_ALGOS,
         shortfall: (required) => `Your wallet needs at least ${formatAlgo(required)} ALGO to cover this pledge and its fees.`,
@@ -83,6 +141,12 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
       <h3 id="pledge-form-title" className="m-0 mb-3 text-lg">
         Back this campaign
       </h3>
+      {guidanceId !== undefined && (
+        <div id={guidanceId} className="mb-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">
+          {blockedMessage !== null && <p className="m-0">{blockedMessage}</p>}
+          {remainingNotice !== null && <p className="m-0">{remainingNotice}</p>}
+        </div>
+      )}
       <label htmlFor="pledge-amount" className="mb-1 block text-sm text-muted">
         Amount (ALGO)
       </label>
@@ -92,15 +156,18 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
         inputMode="decimal"
         placeholder="Amount in ALGO"
         value={amount}
+        disabled={blockedMessage !== null}
+        aria-describedby={guidanceId}
         onChange={(e) => {
           setAmount(e.target.value)
         }}
-        className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       />
       <button
         type="submit"
         className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
         disabled={!canSubmit}
+        aria-describedby={guidanceId}
       >
         {busy ? 'Sending…' : 'Pledge'}
       </button>

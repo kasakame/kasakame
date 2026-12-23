@@ -71,4 +71,39 @@ describe('CampaignCard', () => {
     expect(fill.style.width).toBe('0%')
     expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '0')
   })
+
+  it('shows a scheduled badge and countdown before the campaign starts', () => {
+    const nowSeconds = 1_000_000_000n
+    render(<CampaignCard campaign={{ ...campaign, startsAtSeconds: nowSeconds + 3_600n }} nowSeconds={nowSeconds} onSelect={() => {}} />)
+    expect(screen.getByText('scheduled')).toBeInTheDocument()
+    expect(screen.getByText('Pledging opens in 1h 0m')).toBeInTheDocument()
+  })
+
+  it('hides the scheduled state once the start time has passed', () => {
+    const nowSeconds = 1_000_000_000n
+    render(<CampaignCard campaign={{ ...campaign, startsAtSeconds: nowSeconds }} nowSeconds={nowSeconds} onSelect={() => {}} />)
+    expect(screen.queryByText('scheduled')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Pledging opens/u)).not.toBeInTheDocument()
+  })
+
+  it('marks a capped campaign when the Max Goal is reached', () => {
+    const nowSeconds = 1_000_000_000n
+    const { rerender } = render(
+      <CampaignCard
+        campaign={{ ...campaign, hardCapMicroAlgos: 20_000_000n, remainingCapacityMicroAlgos: 0n }}
+        nowSeconds={nowSeconds}
+        onSelect={() => {}}
+      />,
+    )
+    expect(screen.getByText('max goal reached')).toBeInTheDocument()
+
+    rerender(
+      <CampaignCard
+        campaign={{ ...campaign, hardCapMicroAlgos: 20_000_000n, remainingCapacityMicroAlgos: 5_000_000n }}
+        nowSeconds={nowSeconds}
+        onSelect={() => {}}
+      />,
+    )
+    expect(screen.queryByText('max goal reached')).not.toBeInTheDocument()
+  })
 })

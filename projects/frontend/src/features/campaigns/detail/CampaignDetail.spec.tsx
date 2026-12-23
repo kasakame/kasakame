@@ -137,6 +137,9 @@ function viewModel(
     goalMicroAlgos?: bigint
     raisedMicroAlgos?: bigint
     claimed?: boolean
+    startsAtSeconds?: bigint
+    hardCapMicroAlgos?: bigint
+    remainingCapacityMicroAlgos?: bigint
   } = {},
 ): CampaignViewModel {
   return {
@@ -147,6 +150,9 @@ function viewModel(
     goalMicroAlgos: overrides.goalMicroAlgos ?? 10_000_000n,
     raisedMicroAlgos: overrides.raisedMicroAlgos ?? 10_000_000n,
     deadlineSeconds: nowSeconds + 86_400n,
+    ...(overrides.startsAtSeconds === undefined ? {} : { startsAtSeconds: overrides.startsAtSeconds }),
+    ...(overrides.hardCapMicroAlgos === undefined ? {} : { hardCapMicroAlgos: overrides.hardCapMicroAlgos }),
+    ...(overrides.remainingCapacityMicroAlgos === undefined ? {} : { remainingCapacityMicroAlgos: overrides.remainingCapacityMicroAlgos }),
     status,
     claimed: overrides.claimed ?? false,
     myPledgeMicroAlgos: overrides.myPledgeMicroAlgos,
@@ -566,6 +572,32 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
+  })
+
+  it('shows the scheduled state on detail', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('open', { startsAtSeconds: 1_000_000_000n + 3_600n }))
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('scheduled')).toBeInTheDocument()
+    expect(screen.getByText('Starts')).toBeInTheDocument()
+    expect(screen.getByText('Starts in')).toBeInTheDocument()
+    expect(screen.getByText('1h 0m')).toBeInTheDocument()
+  })
+
+  it('shows the Max Goal and remaining capacity on detail', async () => {
+    getCampaignMock.mockResolvedValue(
+      viewModel('open', {
+        raisedMicroAlgos: 15_000_000n,
+        hardCapMicroAlgos: 20_000_000n,
+        remainingCapacityMicroAlgos: 5_000_000n,
+      }),
+    )
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText('Max Goal')).toBeInTheDocument()
+    expect(screen.getByText('20 ALGO')).toBeInTheDocument()
+    expect(screen.getByText('Remaining capacity')).toBeInTheDocument()
+    expect(screen.getByText('5 ALGO')).toBeInTheDocument()
   })
 
   it('renders a zero percent when the goal is zero', async () => {

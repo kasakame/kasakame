@@ -86,7 +86,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         />
         {detail.windowError && <WindowReadError />}
 
-        <CampaignActions key={campaign.id} appId={campaign.id} detail={detail} />
+        <CampaignActions key={campaign.id} campaign={campaign} nowSeconds={nowSeconds} detail={detail} />
       </div>
     </div>
   )

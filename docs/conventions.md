@@ -49,7 +49,7 @@ projects/frontend/src/
 │       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
 │       │              refundWindow.ts, useCampaignDetail.ts, WindowReadError.tsx
 │       ├── pledges/   MyPledges.tsx
-│       └── shared/    CampaignCard.tsx, CampaignImage.tsx, metadata.ts, ProgressBar.tsx, statusBadge.ts, useCampaignMetadata.ts
+│       └── shared/    CampaignBadges.tsx, CampaignCard.tsx, CampaignImage.tsx, campaignState.ts, metadata.ts, ProgressBar.tsx, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, ipfs.ts, log.ts, session.ts, transaction.ts, wallets.ts
 ├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
