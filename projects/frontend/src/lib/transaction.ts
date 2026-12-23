@@ -15,4 +15,4 @@ export {
   refundWindowEndsAt,
   registerCampaign,
 } from '@kasakame/sdk'
-export type { BackerLeaf, WalletSession, WriteConfirmation } from '@kasakame/sdk'
+export type { BackerLeaf, CreateCampaignOptions, CreateCampaignResult, WalletSession, WriteConfirmation } from '@kasakame/sdk'

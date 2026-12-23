@@ -42,8 +42,8 @@ projects/frontend/src/
 │   └── campaigns/
 │       ├── index.ts
 │       ├── browse/    BrowseReadNotices.tsx, CampaignList.tsx, CampaignListResults.tsx, CampaignListToolbar.tsx, browseFilters.ts, browsePage.ts, useCatalogPage.ts
-│       ├── create/    CreateCampaignForm.tsx, failure.ts, pendingRegistration.ts,
-│       │              upload.ts, useCreateCampaign.ts, validation.ts
+│       ├── create/    CampaignTermsFields.tsx, CreateCampaignForm.tsx, failure.ts, formView.ts,
+│       │              pendingRegistration.ts, upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, campaignFlags.ts, CampaignSummary.tsx,
 │       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
 │       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
