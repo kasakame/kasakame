@@ -1,6 +1,6 @@
-import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
 import { useEffect, useState } from 'react'
 import { CATEGORIES } from '../shared/metadata'
+import CampaignTermsFields from './CampaignTermsFields'
 import { useCreateCampaign } from './useCreateCampaign'
 
 interface CreateCampaignFormProps {
@@ -8,8 +8,6 @@ interface CreateCampaignFormProps {
   onCreated: (appId: bigint) => void
   onCancel: () => void
 }
-
-const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
 
 const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) => {
   const form = useCreateCampaign(onCreated)
@@ -32,7 +30,9 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       <h3 id="create-campaign-title" className="m-0 mb-3 text-lg">
         Create a campaign
       </h3>
-      <p className="m-0 mb-3 text-sm text-muted">Title, cover, description, goal, and end date are required. Category is optional.</p>
+      <p className="m-0 mb-3 text-sm text-muted">
+        Title, cover, description, goal, and end date are required. Category, funding cap, and start date are optional.
+      </p>
       <label className="mb-3 block text-sm text-muted">
         Title
         <input
@@ -97,40 +97,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           ))}
         </select>
       </label>
-      <label className="mb-3 block text-sm text-muted">
-        Goal (ALGO)
-        <input
-          type="number"
-          required
-          min="0"
-          max={MAX_GOAL_ALGO}
-          step="any"
-          placeholder="e.g. 100"
-          value={form.goal}
-          onChange={(e) => {
-            form.setGoal(e.target.value)
-          }}
-          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
-        />
-      </label>
-      <label className="mb-3 block text-sm text-muted">
-        End date and time
-        <input
-          type="datetime-local"
-          required
-          min={form.minDeadline}
-          max={form.maxDeadline}
-          value={form.deadline}
-          onChange={(e) => {
-            form.setDeadline(e.target.value)
-          }}
-          className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
-        />
-        <span className="block text-xs text-muted">
-          {form.deadlinePreview === undefined ? 'Choose when the campaign ends.' : `Ends ${form.deadlinePreview}.`} Between 1 and 180 days
-          from now.
-        </span>
-      </label>
+      <CampaignTermsFields form={form} />
       <div className="flex gap-2">
         <button
           type="button"

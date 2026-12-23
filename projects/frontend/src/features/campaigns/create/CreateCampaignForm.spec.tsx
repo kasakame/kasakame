@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
 import type * as Backend from '../../../lib/backend'
 import { clearSession, MAX_IMAGE_BYTES, syncCatalogCampaign } from '../../../lib/backend'
-import { toDateTimeLocal } from '../../../lib/format'
+import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import type { logDebug, logWarn } from '../../../lib/log'
 import { logError } from '../../../lib/log'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
@@ -21,6 +21,7 @@ import { parseDeadline } from './validation'
 const CHAIN_NOW = 1_000_000_020n
 const DAY_SECONDS = BigInt(SECONDS_PER_DAY)
 const VALID_DEADLINE = CHAIN_NOW + 30n * DAY_SECONDS
+const STARTS_AT_SECONDS = CHAIN_NOW + 5n * DAY_SECONDS
 
 const createCampaignMock = vi.mocked(createCampaign)
 const deleteCampaignMock = vi.mocked(deleteCampaign)
@@ -44,6 +45,10 @@ type CreateResult = Awaited<ReturnType<typeof createCampaign>>
  */
 function createResult(registration: CreateResult['registration'] = { ok: true, txIds: [] }): CreateResult {
   return { appId: 99n, appAddress: 'ESCROW', txIds: ['TX'], registration }
+}
+
+function textContaining(text: string): (content: string) => boolean {
+  return (content) => content.includes(text)
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -150,6 +155,10 @@ describe('CreateCampaignForm', () => {
       expect(input).not.toHaveValue('')
     })
     fireEvent.change(input, { target: { value: toDateTimeLocal(seconds) } })
+  }
+
+  function setStartsAt(seconds: bigint): void {
+    fireEvent.change(screen.getByLabelText(/Start date and time/u), { target: { value: toDateTimeLocal(seconds) } })
   }
 
   it('creates a campaign and calls onCreated with the new app id', { timeout: 20_000 }, async () => {
@@ -609,7 +618,7 @@ describe('CreateCampaignForm', () => {
     await setDeadline(CHAIN_NOW + DAY_SECONDS)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/End date must be at least 1 day from now/u)).toBeInTheDocument()
+    expect(await screen.findByText(/End date must be at least 1 day after the campaign starts/u)).toBeInTheDocument()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
@@ -643,7 +652,7 @@ describe('CreateCampaignForm', () => {
     await setDeadline(CHAIN_NOW + 180n * DAY_SECONDS + 60n)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/End date must be 180 days or less from now/u)).toBeInTheDocument()
+    expect(await screen.findByText(/End date must be 180 days or less after the campaign starts/u)).toBeInTheDocument()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
@@ -657,6 +666,179 @@ describe('CreateCampaignForm', () => {
     await waitFor(() => {
       expect(input).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * DAY_SECONDS))
     })
+  })
+
+  it('updates the start and deadline bounds and helper copy when a start time is chosen', async () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const startInput = screen.getByLabelText(/Start date and time/u)
+    const deadlineInput = screen.getByLabelText(/End date and time/u)
+    await waitFor(() => {
+      expect(startInput).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 300n))
+    })
+    expect(startInput).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 90n * DAY_SECONDS))
+    expect(deadlineInput).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + DAY_SECONDS + 300n))
+    expect(screen.getByText(/Must be at least 5 minutes from now and at most 90 days out\./u)).toBeInTheDocument()
+
+    setStartsAt(STARTS_AT_SECONDS)
+
+    expect(deadlineInput).toHaveAttribute('min', toDateTimeLocal(STARTS_AT_SECONDS + DAY_SECONDS))
+    expect(deadlineInput).toHaveAttribute('max', toDateTimeLocal(STARTS_AT_SECONDS + 180n * DAY_SECONDS))
+    expect(screen.getByText(textContaining(`Starts ${formatDeadline(STARTS_AT_SECONDS)}.`))).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        textContaining(
+          `Between ${formatDeadline(STARTS_AT_SECONDS + DAY_SECONDS)} and ${formatDeadline(STARTS_AT_SECONDS + 180n * DAY_SECONDS)}.`,
+        ),
+      ),
+    ).toBeInTheDocument()
+
+    fireEvent.change(startInput, { target: { value: '' } })
+
+    expect(deadlineInput).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + DAY_SECONDS + 300n))
+    expect(deadlineInput).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * DAY_SECONDS))
+    expect(screen.getByText(/Leave blank to start immediately\./u)).toBeInTheDocument()
+    expect(screen.getByText(/Between 1 and 180 days from now\./u)).toBeInTheDocument()
+  })
+
+  it('rounds picker bounds to whole minutes around a non-aligned chain time', async () => {
+    fetchChainTimestampMock.mockResolvedValueOnce(CHAIN_NOW + 30n)
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const startInput = screen.getByLabelText(/Start date and time/u)
+    const deadlineInput = screen.getByLabelText(/End date and time/u)
+
+    await waitFor(() => {
+      expect(startInput).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + 360n))
+    })
+    expect(startInput).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 90n * DAY_SECONDS))
+    expect(deadlineInput).toHaveAttribute('min', toDateTimeLocal(CHAIN_NOW + DAY_SECONDS + 360n))
+    expect(deadlineInput).toHaveAttribute('max', toDateTimeLocal(CHAIN_NOW + 180n * DAY_SECONDS))
+  })
+
+  it('keeps a typed start time while the chain time is loading', async () => {
+    let resolveNow: ((value: bigint) => void) | undefined
+    fetchChainTimestampMock.mockReturnValueOnce(
+      new Promise<bigint>((resolve) => {
+        resolveNow = resolve
+      }),
+    )
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    const deadlineInput = screen.getByLabelText(/End date and time/u)
+
+    expect(screen.getByText(/Leave blank to start immediately\./u)).toBeInTheDocument()
+    expect(screen.getByText(/Between 1 and 180 days after the campaign starts\./u)).toBeInTheDocument()
+    setStartsAt(STARTS_AT_SECONDS)
+    expect(screen.getByText(textContaining(`Starts ${formatDeadline(STARTS_AT_SECONDS)}.`))).toBeInTheDocument()
+    expect(deadlineInput).not.toHaveAttribute('min')
+
+    await act(async () => {
+      required(resolveNow, 'chain time was not requested')(CHAIN_NOW)
+      await Promise.resolve()
+    })
+    expect(deadlineInput).toHaveAttribute('min', toDateTimeLocal(STARTS_AT_SECONDS + DAY_SECONDS))
+  })
+
+  it('passes optional start time and funding cap to the create call', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult())
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.type(screen.getByLabelText(/Funding cap/u), '15')
+    setStartsAt(STARTS_AT_SECONDS)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'My first novel',
+      'ipfs://QmMeta',
+      10_000_000n,
+      VALID_DEADLINE,
+      { startsAtSeconds: STARTS_AT_SECONDS, hardCapMicroAlgos: 15_000_000n },
+    )
+  })
+
+  it('passes only the scheduled start when no funding cap is set', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult())
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    setStartsAt(STARTS_AT_SECONDS)
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'My first novel',
+      'ipfs://QmMeta',
+      10_000_000n,
+      VALID_DEADLINE,
+      { startsAtSeconds: STARTS_AT_SECONDS },
+    )
+  })
+
+  it('passes only the funding cap when no start time is set', async () => {
+    stubPinning()
+    createCampaignMock.mockResolvedValue(createResult())
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    await user.type(screen.getByLabelText(/Funding cap/u), '15')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(createCampaignMock).toHaveBeenCalledWith(
+      { address: 'ADDRESS', signer: {} },
+      'My first novel',
+      'ipfs://QmMeta',
+      10_000_000n,
+      VALID_DEADLINE,
+      { hardCapMicroAlgos: 15_000_000n },
+    )
+  })
+
+  it('rejects a start time in the past', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    setStartsAt(CHAIN_NOW - 60n)
+    expect(screen.getByText(/Choose a valid start date and time to see the allowed end date range\./u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Start date must be at least 5 minutes from now/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a start time more than 90 days out', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await setDeadline(VALID_DEADLINE)
+    setStartsAt(CHAIN_NOW + 91n * DAY_SECONDS)
+    expect(screen.getByText(/Choose a valid start date and time to see the allowed end date range\./u)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Start date must be 90 days or less from now/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a funding cap below the goal', async () => {
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await fillRequired(user)
+    await user.type(screen.getByLabelText(/Funding cap/u), '9')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByText(/Funding cap must be at least the goal/u)).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
   it('sets a default deadline after loading the chain time', async () => {

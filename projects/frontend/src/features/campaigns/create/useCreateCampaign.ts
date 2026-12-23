@@ -3,24 +3,20 @@ import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import { MAX_IMAGE_BYTES, syncCatalogCampaign } from '../../../lib/backend'
-import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
+import { toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
+import type { CreateCampaignOptions, CreateCampaignResult, WalletSession } from '../../../lib/transaction'
 import { createCampaign, deleteCampaign, registerCampaign } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { appIdFromEnv } from '../../../utils/network/getAlgoClientConfigs'
 import { createFailure, REGISTRATION_FAILURE_COPY, RETRY_FAILURE_COPY } from './failure'
+import { createFormView } from './formView'
 import type { PendingRegistration, PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 import { uploadAttachments } from './upload'
-import {
-  DEADLINE_BUFFER_SECONDS,
-  DEFAULT_DURATION_DAYS,
-  MAX_DURATION_DAYS,
-  MIN_DURATION_DAYS,
-  parseDeadline,
-  validateCreate,
-} from './validation'
+import type { ValidatedCreate } from './validation'
+import { DEFAULT_DURATION_DAYS, validateCreate } from './validation'
 
 /**
  * Cover selection with the local size cap.
@@ -60,6 +56,47 @@ function messageFields(state: FormMessage | null): { message: string | null; mes
 
 type CreateBusyAction = 'create' | 'retry' | 'delete'
 
+interface CreateReadyInput {
+  title: string
+  imageFile: File | null
+  description: string
+  goal: string
+  deadline: string
+  busy: boolean
+  pendingSetup: PendingRegistration | null
+  canSign: boolean
+}
+
+function isCreateReady(input: CreateReadyInput): boolean {
+  return (
+    input.title.trim() !== '' &&
+    input.imageFile !== null &&
+    input.description.trim() !== '' &&
+    input.goal.trim() !== '' &&
+    input.deadline !== '' &&
+    !input.busy &&
+    input.pendingSetup === null &&
+    input.canSign
+  )
+}
+
+interface CreateContext {
+  session: WalletSession
+  title: string
+  metadataUri: string
+  validated: ValidatedCreate
+}
+
+async function submitCreate({ session, title, metadataUri, validated }: CreateContext): Promise<CreateCampaignResult> {
+  const options: CreateCampaignOptions = {}
+  if (validated.startsAtSeconds !== undefined) options.startsAtSeconds = validated.startsAtSeconds
+  if (validated.hardCapMicroAlgos !== undefined) options.hardCapMicroAlgos = validated.hardCapMicroAlgos
+  if (Object.keys(options).length === 0) {
+    return createCampaign(session, title, metadataUri, validated.goalMicroAlgos, validated.chosenDeadline)
+  }
+  return createCampaign(session, title, metadataUri, validated.goalMicroAlgos, validated.chosenDeadline, options)
+}
+
 export interface CreateCampaignState {
   title: string
   setTitle: (value: string) => void
@@ -71,6 +108,10 @@ export interface CreateCampaignState {
   setCategory: (value: string) => void
   goal: string
   setGoal: (value: string) => void
+  hardCap: string
+  setHardCap: (value: string) => void
+  startsAt: string
+  setStartsAt: (value: string) => void
   deadline: string
   setDeadline: (value: string) => void
   busy: boolean
@@ -80,6 +121,10 @@ export interface CreateCampaignState {
   pendingSetup: PendingRegistration | null
   canSubmit: boolean
   deadlinePreview: string | undefined
+  deadlineRange: string
+  startsAtPreview: string | undefined
+  minStartsAt: string | undefined
+  maxStartsAt: string | undefined
   minDeadline: string | undefined
   maxDeadline: string | undefined
   handleSubmit: () => Promise<void>
@@ -102,6 +147,8 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('')
   const [goal, setGoal] = useState('')
+  const [hardCap, setHardCap] = useState('')
+  const [startsAt, setStartsAt] = useState('')
   const [deadline, setDeadline] = useState('')
   const [chainNow, setChainNow] = useState<bigint | null>(null)
   const [busyAction, setBusyAction] = useState<CreateBusyAction | null>(null)
@@ -127,15 +174,16 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setDeadline(value)
   }
 
-  const canSubmit =
-    title.trim() !== '' &&
-    imageFile !== null &&
-    description.trim() !== '' &&
-    goal.trim() !== '' &&
-    deadline !== '' &&
-    busyAction === null &&
-    pendingSetup === null &&
-    Boolean(activeAddress && transactionSigner)
+  const canSubmit = isCreateReady({
+    title,
+    imageFile,
+    description,
+    goal,
+    deadline,
+    busy: busyAction !== null,
+    pendingSetup,
+    canSign: Boolean(activeAddress && transactionSigner),
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -160,11 +208,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setPendingSetup(activeAddress === null ? null : loadPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress)))
   }, [activeAddress, activeNetworkConfig.caipChainId])
 
-  const chosenDeadlinePreview = parseDeadline(deadline)
-  const deadlinePreview = chosenDeadlinePreview === undefined ? undefined : formatDeadline(chosenDeadlinePreview)
-  const minDeadline =
-    chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MIN_DURATION_DAYS * SECONDS_PER_DAY + DEADLINE_BUFFER_SECONDS))
-  const maxDeadline = chainNow === null ? undefined : toDateTimeLocal(chainNow + BigInt(MAX_DURATION_DAYS * SECONDS_PER_DAY))
+  const formView = createFormView(chainNow, startsAt, deadline)
 
   const runCreateAction = async (key: CreateBusyAction, action: () => Promise<void>, fallback?: string): Promise<void> => {
     setBusyAction(key)
@@ -189,7 +233,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     if (imageFile === null || description.trim() === '') return
 
     await runCreateAction('create', async () => {
-      const validated = await validateCreate({ title, description, goal, deadline, address: activeAddress })
+      const validated = await validateCreate({ title, description, goal, deadline, startsAt, hardCap, address: activeAddress })
       if ('message' in validated) {
         showError(validated.message)
         return
@@ -210,13 +254,12 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         showError(uploaded.message)
         return
       }
-      const result = await createCampaign(
-        { address: activeAddress, signer: transactionSigner },
-        title.trim(),
-        uploaded.metadataUri.trim(),
-        validated.goalMicroAlgos,
-        validated.chosenDeadline,
-      )
+      const result = await submitCreate({
+        session: { address: activeAddress, signer: transactionSigner },
+        title: title.trim(),
+        metadataUri: uploaded.metadataUri.trim(),
+        validated,
+      })
       if (!result.registration.ok) {
         logError('create-register', result.registration.error)
         savePendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress), result.appId)
@@ -284,6 +327,10 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setCategory,
     goal,
     setGoal,
+    hardCap,
+    setHardCap,
+    startsAt,
+    setStartsAt,
     deadline,
     setDeadline: selectDeadline,
     busy: busyAction !== null,
@@ -291,9 +338,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     ...messageFields(messageState),
     pendingSetup,
     canSubmit,
-    deadlinePreview,
-    minDeadline,
-    maxDeadline,
+    ...formView,
     handleSubmit,
     handleRetryRegistration,
     handleDeletePendingCampaign,
