@@ -174,6 +174,21 @@ async function loadCatalogRows(pool: Pool, appIds: readonly string[]): Promise<M
 }
 
 /**
+ * Load decimal app IDs for catalog campaigns that can still receive lifecycle transactions.
+ *
+ * @param pool Postgres pool.
+ * @returns Non-terminal catalog app IDs in stable order.
+ */
+async function loadNonTerminalCampaignIds(pool: Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ app_id: string }>(
+    `SELECT app_id FROM campaign_catalog
+     WHERE status <> 'deleted'
+     ORDER BY length(app_id), app_id`,
+  )
+  return rows.map((row) => row.app_id)
+}
+
+/**
  * Load live campaigns for deadline and reconciliation refreshes plus campaigns whose metadata fetch is still pending.
  *
  * @param pool Postgres pool.
@@ -316,6 +331,7 @@ export {
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,
   loadCatalogRows,
+  loadNonTerminalCampaignIds,
   replaceCampaignCids,
   saveCheckpoint,
   upsertCatalogRow,

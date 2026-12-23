@@ -257,7 +257,7 @@ describe('loadConfig', () => {
     )
 
     expect(config.watcher).toStrictEqual({
-      pollIntervalMs: 5_000,
+      pollIntervalMs: 60_000,
       algod: { server: 'http://algod.example', port: '80' },
       indexer: { server: 'https://indexer.example', port: '443' },
       registryAppId: 1n,

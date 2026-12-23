@@ -4,8 +4,7 @@ import { withTransaction } from '../../db.ts'
 import type { CatalogOutcome } from '../schemas.ts'
 import type { CampaignUpdate, RefreshOptions } from './campaign.ts'
 import { buildCampaignUpdate, isCapSaturated, logCampaignRefreshed, throwIfAborted } from './campaign.ts'
-import type { LifecycleEvent } from './events.ts'
-import { collectRoundActivity } from './events.ts'
+import type { NormalizedLifecycleEvent } from './events.ts'
 import type { CatalogEventInput, CatalogRow } from './store.ts'
 import {
   deleteCatalogEvent,
@@ -18,13 +17,12 @@ import {
   upsertCatalogRow,
   withWatcherLock,
 } from './store.ts'
+import { collectLifecycleEvents } from './transactions.ts'
 import type { CatalogWatcherDeps, WatcherStepResult } from './types.ts'
-
-const DEFAULT_ROUND_BATCH = 100
 
 interface PlannedUpdate extends CampaignUpdate {
   existing: CatalogRow | undefined
-  lifecycle: readonly LifecycleEvent[]
+  lifecycle: readonly NormalizedLifecycleEvent[]
 }
 
 function stepProgress(checkpointRound: bigint, indexerRound: bigint) {
@@ -71,7 +69,7 @@ function outcomeEvents(
 function abortedEvent(
   row: CatalogRow,
   previousOutcome: CatalogOutcome | null,
-  lifecycle: readonly LifecycleEvent[],
+  lifecycle: readonly NormalizedLifecycleEvent[],
   payload: Record<string, string>,
 ): CatalogEventInput | undefined {
   if (row.outcome !== 'aborted') return undefined
@@ -83,7 +81,7 @@ function abortedEvent(
 
 interface ReplayContext {
   previous: CatalogRow | undefined
-  lifecycle: readonly LifecycleEvent[]
+  lifecycle: readonly NormalizedLifecycleEvent[]
   snapshotTimestamp: bigint
   pledgeCount: number
 }
@@ -99,7 +97,7 @@ function derivedEvents(row: CatalogRow, replay: ReplayContext): CatalogEventInpu
   const { previous, lifecycle } = replay
   const previousOutcome = previous?.outcome ?? null
   const payload = transitionPayload(row)
-  // Replayed blocks can follow a bootstrap snapshot that already folded their state.
+  // Replayed transactions can follow a bootstrap snapshot that already folded their state.
   const forceFunded = previousOutcome === 'claimed' && lifecycle.some((event) => event.type === 'claimed')
   const forceFailed =
     lifecycle.some((event) => event.type === 'pledged') ||
@@ -111,7 +109,7 @@ function derivedEvents(row: CatalogRow, replay: ReplayContext): CatalogEventInpu
   return events
 }
 
-function lifecycleEventInput(event: Exclude<LifecycleEvent, { type: 'registered' }>): CatalogEventInput {
+function lifecycleEventInput(event: NormalizedLifecycleEvent): CatalogEventInput {
   return {
     key: `${event.appId.toString()}:${event.type}:${event.txId}`,
     appId: event.appId.toString(),
@@ -126,9 +124,9 @@ async function writeUpdateEvents(
   emitDerived: boolean,
   snapshotTimestamp: bigint,
 ): Promise<void> {
-  const deferredTerminal: Extract<LifecycleEvent, { type: 'claimed' | 'refunded' | 'deleted' }>[] = []
+  const deferredTerminal: Extract<NormalizedLifecycleEvent, { type: 'claimed' | 'refunded' | 'deleted' }>[] = []
   for (const event of update.lifecycle) {
-    if (event.type === 'registered' || event.type === 'aborted') continue
+    if (event.type === 'aborted') continue
     if (event.type === 'claimed' || event.type === 'refunded' || event.type === 'deleted') {
       deferredTerminal.push(event)
       continue
@@ -205,48 +203,20 @@ async function bootstrapWatcher(deps: CatalogWatcherDeps, targetRound: bigint): 
   return updates.length
 }
 
-async function collectLifecycleEvents(
-  deps: CatalogWatcherDeps,
-  startRound: bigint,
-  endRound: bigint,
-): Promise<{ lifecycle: LifecycleEvent[]; timestamp: bigint | null }> {
-  const lifecycle: LifecycleEvent[] = []
-  let timestamp: bigint | null = null
-  for (let round = startRound; round <= endRound; round += 1n) {
-    throwIfAborted(deps.signal)
-    const block = await deps.chain.getBlock(round)
-    const { timestamp: blockTimestamp } = block
-    timestamp = blockTimestamp
-    lifecycle.push(
-      ...collectRoundActivity(block.transactions, round, blockTimestamp, {
-        vaultAppId: deps.vaultAppId,
-        registryAppId: deps.registryAppId,
-      }),
-    )
-  }
-  return { lifecycle, timestamp }
-}
-
 async function resolveCreatedIds(
   deps: CatalogWatcherDeps,
-  lifecycle: readonly LifecycleEvent[],
+  lifecycle: readonly NormalizedLifecycleEvent[],
   existing: Map<string, CatalogRow>,
 ): Promise<Set<string>> {
   const createdIds = new Set<string>()
-  const deploymentChecks = new Map<bigint, Promise<boolean | undefined>>()
   for (const event of lifecycle) {
-    if (event.type !== 'created' && event.type !== 'registered') continue
+    if (event.type !== 'created') continue
     const id = event.appId.toString()
     if (existing.has(id)) {
       createdIds.add(id)
       continue
     }
-    let check = deploymentChecks.get(event.appId)
-    if (check === undefined) {
-      check = deps.chain.isDeploymentCampaign(event.appId)
-      deploymentChecks.set(event.appId, check)
-    }
-    const isDeployment = await check
+    const isDeployment = await deps.chain.isDeploymentCampaign(event.appId)
     if (isDeployment === undefined) throw new Error(`catalog campaign ${id} not indexed yet`)
     if (isDeployment) createdIds.add(id)
   }
@@ -255,7 +225,7 @@ async function resolveCreatedIds(
 
 async function buildStepUpdates(
   deps: CatalogWatcherDeps,
-  lifecycle: readonly LifecycleEvent[],
+  lifecycle: readonly NormalizedLifecycleEvent[],
   chainTimestamp: bigint,
 ): Promise<PlannedUpdate[]> {
   const dueRows = await loadCampaignsNeedingRefresh(deps.pool, chainTimestamp)
@@ -269,7 +239,7 @@ async function buildStepUpdates(
   })
   const affectedIds = new Set<string>(dueRows.map((row) => row.appId))
   for (const event of relevant) affectedIds.add(event.appId.toString())
-  const lifecycleByApp = new Map<string, LifecycleEvent[]>()
+  const lifecycleByApp = new Map<string, NormalizedLifecycleEvent[]>()
   for (const event of relevant) {
     const id = event.appId.toString()
     const list = lifecycleByApp.get(id) ?? []
@@ -302,16 +272,16 @@ async function runStep(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
     return { bootstrapped: true, rounds: 0, campaigns, ...stepProgress(targetRound, targetRound) }
   }
   const targetRound = await deps.chain.getIndexerRound()
-  const batchEnd = checkpoint.round + BigInt(DEFAULT_ROUND_BATCH)
-  const endRound = targetRound < batchEnd ? targetRound : batchEnd
-  const { lifecycle, timestamp } = await collectLifecycleEvents(deps, checkpoint.round + 1n, endRound)
-  const chainTimestamp = timestamp ?? (await deps.chain.getBlockTimestamp(checkpoint.round))
+  const advancing = targetRound > checkpoint.round
+  const lifecycle = advancing ? await collectLifecycleEvents(deps, checkpoint.round + 1n, targetRound) : []
+  const chainTimestamp = await deps.chain.getBlockTimestamp(advancing ? targetRound : checkpoint.round)
+  throwIfAborted(deps.signal)
   const updates = await buildStepUpdates(deps, lifecycle, chainTimestamp)
   throwIfAborted(deps.signal)
-  const rounds = endRound > checkpoint.round ? Number(endRound - checkpoint.round) : 0
-  await writeUpdates(deps, updates, rounds > 0 ? endRound : null, true, checkpoint.snapshotTimestamp)
+  const rounds = advancing ? Number(targetRound - checkpoint.round) : 0
+  await writeUpdates(deps, updates, advancing ? targetRound : null, true, checkpoint.snapshotTimestamp)
   for (const update of updates) logCampaignRefreshed(deps.log, update.row, update.lifecycle)
-  const currentRound = rounds > 0 ? endRound : checkpoint.round
+  const currentRound = advancing ? targetRound : checkpoint.round
   return { bootstrapped: false, rounds, campaigns: updates.length, ...stepProgress(currentRound, targetRound) }
 }
 

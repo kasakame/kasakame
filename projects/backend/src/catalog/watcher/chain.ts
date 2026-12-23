@@ -53,10 +53,12 @@ interface IndexerClientLike {
   searchForTransactions: () => SearchTransactionsLike
 }
 
-/** Minimal indexer transaction search builder used for abort history checks. */
+/** Minimal indexer transaction search builder used for app-scoped queries. */
 interface SearchTransactionsLike {
   applicationID: (appId: bigint) => SearchTransactionsLike
   txType: (type: string) => SearchTransactionsLike
+  minRound: (round: bigint) => SearchTransactionsLike
+  maxRound: (round: bigint) => SearchTransactionsLike
   limit: (limit: number) => SearchTransactionsLike
   nextToken: (token: string) => SearchTransactionsLike
   do: () => Promise<{ transactions?: readonly IndexerTransaction[]; nextToken?: string }>
@@ -70,8 +72,8 @@ interface CatalogChain {
   fetchSpends: (appId: bigint) => Promise<readonly { position: number }[]>
   statusOf: (header: CampaignHeader, nowSeconds: bigint) => CampaignStatus
   getIndexerRound: () => Promise<bigint>
-  getBlock: (round: bigint) => Promise<{ timestamp: bigint; transactions: readonly IndexerTransaction[] }>
   getBlockTimestamp: (round: bigint) => Promise<bigint>
+  fetchAppTransactions: (appId: bigint, minRound: bigint, maxRound: bigint) => Promise<readonly IndexerTransaction[]>
   hasAbortCall: (appId: bigint) => Promise<boolean>
   getDeleteTimestamp: (appId: bigint) => Promise<bigint | null>
   fetchVaultBalance: (appId: bigint) => Promise<bigint | null>
@@ -89,6 +91,27 @@ function createIndexerClient(endpoint: WatcherEndpointConfig): IndexerClientLike
 
 function isMissingCampaignError(error: unknown): boolean {
   return error instanceof SdkError && error.code !== undefined && MISSING_CAMPAIGN_CODES.has(error.code)
+}
+
+async function searchTransactions(
+  indexer: IndexerClientLike,
+  appId: bigint,
+  bounds?: { minRound: bigint; maxRound: bigint },
+): Promise<IndexerTransaction[]> {
+  let nextToken: string | undefined
+  const seenTokens = new Set<string>()
+  const transactions: IndexerTransaction[] = []
+  for (;;) {
+    let query = indexer.searchForTransactions().applicationID(appId).txType('appl').limit(INDEXER_PAGE_LIMIT)
+    if (bounds !== undefined) query = query.minRound(bounds.minRound).maxRound(bounds.maxRound)
+    if (nextToken !== undefined) query = query.nextToken(nextToken)
+    const { transactions: page = [], nextToken: next } = await query.do()
+    transactions.push(...page)
+    if (next === undefined || next === '') return transactions
+    if (seenTokens.has(next)) throw new Error(`indexer pagination did not advance for app ${appId.toString()}`)
+    seenTokens.add(next)
+    nextToken = next
+  }
 }
 
 function globalBytes(state: readonly IndexerTealKeyValue[] | undefined, keyName: string): Uint8Array | undefined {
@@ -152,27 +175,17 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       const health = await indexer.makeHealthCheck().do()
       return health.round
     },
-    async getBlock(round) {
-      const block = await indexer.lookupBlock(round).do()
-      return { timestamp: BigInt(block.timestamp), transactions: block.transactions ?? [] }
-    },
     async getBlockTimestamp(round) {
       const block = await indexer.lookupBlock(round).headerOnly(true).do()
       return BigInt(block.timestamp)
     },
+    async fetchAppTransactions(appId, minRound, maxRound) {
+      const transactions = await searchTransactions(indexer, appId, { minRound, maxRound })
+      return transactions.filter((transaction) => transaction.applicationTransaction?.applicationId === appId)
+    },
     async hasAbortCall(appId) {
-      let nextToken: string | undefined
-      const seenTokens = new Set<string>()
-      for (;;) {
-        let query = indexer.searchForTransactions().applicationID(appId).txType('appl').limit(INDEXER_PAGE_LIMIT)
-        if (nextToken !== undefined) query = query.nextToken(nextToken)
-        const { transactions = [], nextToken: next } = await query.do()
-        if (transactions.some((transaction) => isAbortCall(transaction, appId))) return true
-        if (next === undefined || next === '') return false
-        if (seenTokens.has(next)) throw new Error(`indexer pagination did not advance for app ${appId.toString()}`)
-        seenTokens.add(next)
-        nextToken = next
-      }
+      const transactions = await searchTransactions(indexer, appId)
+      return transactions.some((transaction) => isAbortCall(transaction, appId))
     },
     async getDeleteTimestamp(appId) {
       const response = await indexer.lookupApplications(appId).includeAll(true).do()

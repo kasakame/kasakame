@@ -65,6 +65,8 @@ function searchBuilder(pages: { transactions?: IndexerTransaction[]; nextToken?:
   const builder: SearchTransactionsLike = {
     applicationID: () => builder,
     txType: () => builder,
+    minRound: () => builder,
+    maxRound: () => builder,
     limit: () => builder,
     nextToken: () => {
       page += 1
@@ -141,8 +143,6 @@ describe('createSdkChain', () => {
     await expect(chain.fetchSpends(42n)).resolves.toStrictEqual([{ position: 0 }])
     expect(chain.statusOf(header(), 2_000n)).toBe('successful')
     await expect(chain.getIndexerRound()).resolves.toBe(7n)
-    await expect(chain.getBlock(7n)).resolves.toStrictEqual({ timestamp: 123n, transactions: [{ id: 'tx', createdApplicationIndex: 42n }] })
-    await expect(chain.getBlock(8n)).resolves.toStrictEqual({ timestamp: 124n, transactions: [] })
     await expect(chain.getBlockTimestamp(7n)).resolves.toBe(125n)
     sdkMocks.fetchVaultBoxOrUndefined.mockResolvedValueOnce({ paidIn: 1_000n, paidOut: 400n, status: 2, settledAt: 10n })
     await expect(chain.fetchVaultBalance(42n)).resolves.toBe(600n)
@@ -164,6 +164,59 @@ describe('createSdkChain', () => {
     await expect(chain.fetchHeader(42n)).rejects.toBe(failure)
     sdkMocks.fetchCampaignHeader.mockRejectedValueOnce(new sdkMocks.SdkError('unknown', 'other'))
     await expect(chain.fetchHeader(42n)).rejects.toMatchObject({ code: 'other' })
+  })
+
+  it('pages app-scoped transactions within round bounds and keeps direct calls', async () => {
+    const queries: Record<string, unknown>[] = []
+    const direct = { id: 'direct', applicationTransaction: { applicationId: 42n, onCompletion: 'noop' } }
+    const foreign = { id: 'foreign', applicationTransaction: { applicationId: 43n, onCompletion: 'noop' } }
+    const missing = { id: 'missing' }
+    const second = { id: 'second', applicationTransaction: { applicationId: 42n, onCompletion: 'noop' } }
+    const pages = [{ transactions: [direct, foreign, missing], nextToken: 'next' }, { transactions: [second] }]
+    let page = 0
+    const builder: SearchTransactionsLike = {
+      applicationID: (appId) => {
+        queries.push({ applicationID: appId })
+        return builder
+      },
+      txType: (type) => {
+        queries.push({ txType: type })
+        return builder
+      },
+      minRound: (round) => {
+        queries.push({ minRound: round })
+        return builder
+      },
+      maxRound: (round) => {
+        queries.push({ maxRound: round })
+        return builder
+      },
+      limit: (limit) => {
+        queries.push({ limit })
+        return builder
+      },
+      nextToken: (token) => {
+        queries.push({ nextToken: token })
+        return builder
+      },
+      do: () => Promise.resolve(pages[page++] ?? {}),
+    }
+    const chain = createSdkChain(chainConfig({ server: 'http://localhost' }), indexer({ searchForTransactions: () => builder }))
+
+    await expect(chain.fetchAppTransactions(42n, 10n, 20n)).resolves.toStrictEqual([direct, second])
+    expect(queries).toStrictEqual([
+      { applicationID: 42n },
+      { txType: 'appl' },
+      { limit: 1000 },
+      { minRound: 10n },
+      { maxRound: 20n },
+      { applicationID: 42n },
+      { txType: 'appl' },
+      { limit: 1000 },
+      { minRound: 10n },
+      { maxRound: 20n },
+      { nextToken: 'next' },
+    ])
   })
 
   it('pages abort history and reads delete timestamps', async () => {
@@ -191,6 +244,8 @@ describe('createSdkChain', () => {
     const repeatedBuilder: SearchTransactionsLike = {
       applicationID: () => repeatedBuilder,
       txType: () => repeatedBuilder,
+      minRound: () => repeatedBuilder,
+      maxRound: () => repeatedBuilder,
       limit: () => repeatedBuilder,
       nextToken: () => repeatedBuilder,
       do: () => Promise.resolve({ transactions: [], nextToken: 'same' }),
@@ -200,6 +255,8 @@ describe('createSdkChain', () => {
     const emptyTokenBuilder: SearchTransactionsLike = {
       applicationID: () => emptyTokenBuilder,
       txType: () => emptyTokenBuilder,
+      minRound: () => emptyTokenBuilder,
+      maxRound: () => emptyTokenBuilder,
       limit: () => emptyTokenBuilder,
       nextToken: () => emptyTokenBuilder,
       do: () => Promise.resolve({ transactions: [], nextToken: '' }),

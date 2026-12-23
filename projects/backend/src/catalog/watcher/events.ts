@@ -19,10 +19,16 @@ const SELECTOR_DELETE = methodSelector('delete()void')
 const SELECTOR_VAULT_REFUND = methodSelector('refund(uint64,uint64,uint64,byte[32],byte[])void')
 const SELECTOR_REGISTER = methodSelector('register(uint64,pay)void')
 
-/** Lifecycle and discovery event types classified from confirmed blocks. */
+/** Lifecycle and discovery event types classified from confirmed transactions. */
 type LifecycleEventType = 'created' | 'pledged' | 'cancelled' | 'aborted' | 'claimed' | 'refunded' | 'deleted' | 'registered'
 
-/** One campaign lifecycle transition or discovery call observed in a confirmed block. */
+/** Lifecycle event types stored after registry registrations are normalized to created events. */
+type NormalizedLifecycleEventType = Exclude<LifecycleEventType, 'registered'>
+
+/** Lifecycle event stored after registry registrations are normalized to created events. */
+type NormalizedLifecycleEvent = Extract<LifecycleEvent, { type: NormalizedLifecycleEventType }>
+
+/** One campaign lifecycle transition or discovery call observed in a confirmed transaction. */
 type LifecycleEvent = {
   [T in LifecycleEventType]: { appId: bigint; type: T; txId: string; round: bigint; timestamp: bigint }
 }[LifecycleEventType]
@@ -31,6 +37,9 @@ type LifecycleEvent = {
 interface IndexerTransaction {
   id?: string
   createdApplicationIndex?: bigint
+  confirmedRound?: bigint
+  roundTime?: number
+  intraRoundOffset?: number
   applicationTransaction?: {
     applicationId: bigint
     onCompletion?: string
@@ -118,6 +127,16 @@ interface DeploymentIds {
   registryAppId: bigint
 }
 
+/**
+ * Classify one confirmed transaction into a lifecycle or discovery event.
+ *
+ * @param transaction Indexer transaction.
+ * @param round Confirmed round.
+ * @param timestamp Block timestamp in seconds.
+ * @param txId Transaction id or synthesized fallback.
+ * @param deployment Configured ClaimsVault and Registry app ids.
+ * @returns The lifecycle event, or undefined when the transaction is unrelated.
+ */
 function classifyTransaction(
   transaction: IndexerTransaction,
   round: bigint,
@@ -143,29 +162,5 @@ function classifyTransaction(
   return type === undefined ? undefined : { ...base, appId: appCall.applicationId, type }
 }
 
-/**
- * Classify campaign lifecycle and discovery calls in one confirmed block.
- *
- * @param transactions Block transactions in chain order.
- * @param round Confirmed round, used to synthesize an id for id-less transactions.
- * @param timestamp Block timestamp in seconds.
- * @param deployment Configured ClaimsVault and Registry app ids.
- * @returns Lifecycle events in block order.
- */
-function collectRoundActivity(
-  transactions: readonly IndexerTransaction[],
-  round: bigint,
-  timestamp: bigint,
-  deployment: DeploymentIds,
-): LifecycleEvent[] {
-  const events: LifecycleEvent[] = []
-  for (const [index, transaction] of transactions.entries()) {
-    const txId = transaction.id ?? `round-${round.toString()}-${String(index)}`
-    const event = classifyTransaction(transaction, round, timestamp, txId, deployment)
-    if (event !== undefined) events.push(event)
-  }
-  return events
-}
-
-export { collectRoundActivity, isAbortCall }
-export type { DeploymentIds, IndexerTransaction, LifecycleEvent, LifecycleEventType }
+export { classifyTransaction, isAbortCall }
+export type { DeploymentIds, IndexerTransaction, LifecycleEvent, LifecycleEventType, NormalizedLifecycleEvent }
