@@ -150,6 +150,17 @@ async function writeUpdateEvents(
   for (const event of deferredTerminal) await insertCatalogEvent(client, lifecycleEventInput(event))
 }
 
+async function writePlannedUpdate(
+  client: PoolClient,
+  update: PlannedUpdate,
+  emitDerived: boolean,
+  snapshotTimestamp: bigint,
+): Promise<void> {
+  await upsertCatalogRow(client, update.row)
+  await replaceCampaignCids(client, update.row.appId, update.cids)
+  await writeUpdateEvents(client, update, emitDerived, snapshotTimestamp)
+}
+
 async function writeUpdates(
   deps: CatalogWatcherDeps,
   updates: readonly PlannedUpdate[],
@@ -159,15 +170,24 @@ async function writeUpdates(
 ): Promise<void> {
   await withTransaction(deps.pool, async (client) => {
     for (const update of updates) {
-      await upsertCatalogRow(client, update.row)
-      await replaceCampaignCids(client, update.row.appId, update.cids)
-      await writeUpdateEvents(client, update, emitDerived, snapshotTimestamp)
+      await writePlannedUpdate(client, update, emitDerived, snapshotTimestamp)
     }
     if (checkpointRound !== null) {
       // Only bootstrap records the snapshot timestamp; later steps keep it for replay classification.
       await saveCheckpoint(client, checkpointRound, emitDerived ? null : snapshotTimestamp)
     }
   })
+}
+
+/**
+ * Persist one on-demand refresh, emitting outcome transition events atomically with its row and CIDs.
+ *
+ * @param client Transaction client.
+ * @param update Refreshed campaign row and CID references.
+ * @param existing Catalog row before the refresh.
+ */
+async function writeOnDemandUpdate(client: PoolClient, update: CampaignUpdate, existing: CatalogRow | undefined): Promise<void> {
+  await writePlannedUpdate(client, { ...update, existing, lifecycle: [] }, true, 0n)
 }
 
 async function refreshCampaign(
@@ -296,4 +316,4 @@ async function runCatalogWatcherStep(deps: CatalogWatcherDeps): Promise<WatcherS
   return result ?? { bootstrapped: false, rounds: 0, campaigns: 0, checkpointRound: null, indexerRound: null, lockSkipped: true }
 }
 
-export { runCatalogWatcherStep }
+export { runCatalogWatcherStep, writeOnDemandUpdate }

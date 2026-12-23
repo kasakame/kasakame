@@ -121,7 +121,7 @@ function latestDeleteTimestamp(lifecycle: readonly LifecycleEvent[]): bigint | n
 async function abortConfirmed(ctx: CampaignContext): Promise<boolean> {
   const { header, previousOutcome, abortHint } = ctx
   if (abortHint || previousOutcome === 'aborted') return true
-  if (header.status !== 'failed' || previousOutcome === 'failed') return false
+  if (header.status !== 'failed') return false
   return ctx.deps.chain.hasAbortCall(ctx.appId)
 }
 
@@ -240,7 +240,7 @@ async function deletedWithoutHistory(
     outcome = 'claimed'
   } else if (ctx.lifecycle.some((event) => event.type === 'aborted') || existing.outcome === 'aborted') {
     outcome = 'aborted'
-  } else if (header.status === 'failed' && outcome !== 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
+  } else if (header.status === 'failed' && (await ctx.deps.chain.hasAbortCall(ctx.appId))) {
     outcome = 'aborted'
   } else if (outcome === null && header.raisedMicroAlgos > 0n) {
     outcome = 'failed'
@@ -271,23 +271,23 @@ async function deletedWithoutHistory(
 }
 
 /**
- * Read one campaign from chain state and build its catalog row and CID references.
+ * Build a catalog row and CID references from an already-fetched chain header.
  *
  * @param deps Chain, metadata, logger, and abort signal.
  * @param appId Campaign application id.
+ * @param header Campaign header read from chain.
  * @param existing Existing catalog row, when present.
  * @param options Current chain timestamp, observed abort hint, and lifecycle events.
- * @returns The update, null when the app is not a catalog campaign, or undefined when its header is not indexed yet.
+ * @returns The update, or null when the header is not a campaign.
  */
-async function buildCampaignUpdate(
+async function buildCampaignUpdateFromHeader(
   deps: CampaignDeps,
   appId: bigint,
+  header: CampaignHeader,
   existing: CatalogRow | undefined,
   options: RefreshOptions,
-): Promise<CampaignUpdate | null | undefined> {
+): Promise<CampaignUpdate | null> {
   throwIfAborted(deps.signal)
-  const header = await deps.chain.fetchHeader(appId)
-  if (header === null) return undefined
   const [pledges, spends] = await Promise.all([deps.chain.fetchPledges(appId), deps.chain.fetchSpends(appId)])
   throwIfAborted(deps.signal)
   const ctx: CampaignContext = {
@@ -328,5 +328,26 @@ async function buildCampaignUpdate(
   )
 }
 
-export { buildCampaignUpdate, isCapSaturated, logCampaignRefreshed, throwIfAborted }
+/**
+ * Read one campaign from chain state and build its catalog row and CID references.
+ *
+ * @param deps Chain, metadata, logger, and abort signal.
+ * @param appId Campaign application id.
+ * @param existing Existing catalog row, when present.
+ * @param options Current chain timestamp, observed abort hint, and lifecycle events.
+ * @returns The update, null when the app is not a catalog campaign, or undefined when its header is not indexed yet.
+ */
+async function buildCampaignUpdate(
+  deps: CampaignDeps,
+  appId: bigint,
+  existing: CatalogRow | undefined,
+  options: RefreshOptions,
+): Promise<CampaignUpdate | null | undefined> {
+  throwIfAborted(deps.signal)
+  const header = await deps.chain.fetchHeader(appId)
+  if (header === null) return undefined
+  return buildCampaignUpdateFromHeader(deps, appId, header, existing, options)
+}
+
+export { buildCampaignUpdate, buildCampaignUpdateFromHeader, isCapSaturated, logCampaignRefreshed, throwIfAborted }
 export type { CampaignUpdate, RefreshOptions }

@@ -12,6 +12,9 @@ import type { Pool } from 'pg'
 import type pino from 'pino'
 import { registerAuthRoutes } from './auth/routes.ts'
 import { registerCatalogRoutes } from './catalog/routes.ts'
+import { createCatalogSyncer } from './catalog/sync.ts'
+import type { CatalogChain } from './catalog/watcher/chain.ts'
+import { fetchCampaignMetadata } from './catalog/watcher/metadata.ts'
 import { closePool } from './db.ts'
 import { PinningError } from './errors.ts'
 import type { BackendApp } from './http.ts'
@@ -48,6 +51,7 @@ declare module 'fastify' {
 interface AppOptions {
   config: BackendConfig
   pool: Pool
+  chain?: CatalogChain | undefined
   logStream?: pino.DestinationStream
   swaggerPlugin?: typeof swaggerPlugin | undefined
 }
@@ -71,11 +75,12 @@ export function requestIdFrom(headers: IncomingHttpHeaders): string {
  * @param options Runtime dependencies.
  * @param options.config Backend configuration.
  * @param options.pool Postgres pool.
+ * @param options.chain Optional chain reader used for on-demand catalog sync.
  * @param options.logStream Optional Pino destination, used by tests to capture log output.
  * @param options.swaggerPlugin Optional `@fastify/swagger` plugin used by the OpenAPI spec generator.
  * @returns The configured Fastify instance (not yet listening).
  */
-export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions): BackendApp {
+export function buildApp({ config, pool, chain, logStream, swaggerPlugin }: AppOptions): BackendApp {
   const logger: FastifyBaseLogger = createLogger(config.logLevel, logStream)
   const app = Fastify({
     loggerInstance: logger,
@@ -162,12 +167,21 @@ export function buildApp({ config, pool, logStream, swaggerPlugin }: AppOptions)
     }
   }
   const healthLimit = createIpRateLimitHook(routeRateLimit(), ROUTE_RATE_MESSAGE)
+  const catalogSyncer =
+    chain === undefined
+      ? undefined
+      : createCatalogSyncer({
+          pool,
+          chain,
+          metadata: (uri, signal) => fetchCampaignMetadata(uri, config.ipfsGateway, signal),
+          log: app.log,
+        })
 
   // Per-route limits need the plugin loaded before the routes register.
   app.register(async (scope) => {
     await scope.register(rateLimit, { global: false, keyGenerator: (request) => ipKey(request.ip) })
     registerAuthRoutes(scope)
-    registerCatalogRoutes(scope)
+    registerCatalogRoutes(scope, catalogSyncer)
     registerModerationRoutes(scope)
     registerProfileRoutes(scope)
     await registerUploadRoutes(scope)

@@ -118,6 +118,7 @@ function createChain(state: FakeChainState): CatalogChain {
     hasAbortCall: (appId) => Promise.resolve(state.abortHistory.has(appId)),
     getDeleteTimestamp: (appId) => Promise.resolve(state.deleteTimestamps.get(appId) ?? null),
     fetchVaultBalance: (appId) => Promise.resolve(state.vaultBalances.get(appId) ?? null),
+    isRegistered: () => Promise.resolve(true),
     isDeploymentCampaign: (appId) => {
       state.deploymentChecks.push(appId)
       return Promise.resolve(state.unindexedDeployment.has(appId) ? undefined : !state.notDeploymentCampaign.has(appId))
