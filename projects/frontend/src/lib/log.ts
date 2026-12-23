@@ -94,7 +94,7 @@ export function logWarn(action: string, error: unknown, context?: Readonly<Recor
 /**
  * Log a read failure with its classified SDK type and code.
  *
- * @param action The read that failed (`browse-load`, `browse-pledge`, ...).
+ * @param action The read that failed (`browse-load`, `detail-load`, ...).
  * @param error The caught failure.
  * @param appId Campaign application id, when known.
  */

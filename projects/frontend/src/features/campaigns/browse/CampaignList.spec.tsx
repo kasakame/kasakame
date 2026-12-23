@@ -932,152 +932,21 @@ describe('CampaignList', () => {
     required(resolveRefresh, 'refresh was not requested')({ campaigns, nowSeconds: 2_000_000_000n, failures: [] })
   })
 
-  it('renders cards fast, then streams pledge totals in', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    let resolvePledge: ((value: bigint) => void) | undefined
-    fetchMyPledgeMock.mockReturnValue(
-      new Promise<bigint>((resolve) => {
-        resolvePledge = resolve
-      }),
-    )
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    // Cards render while pledge totals are still loading.
-    expect(await screen.findByText('#1')).toBeInTheDocument()
-    expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
-    expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
-    expect(fetchMyPledgeMock).toHaveBeenCalledWith(1n, 'CONNECTED', { vaultFallback: false })
-    expect(fetchMyPledgeMock).toHaveBeenCalledWith(2n, 'CONNECTED', { vaultFallback: false })
-
-    required(resolvePledge, 'pledges were not requested')(250_000n)
-    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
-  })
-
-  it('keeps the successful pledge totals when one read fails', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    fetchMyPledgeMock.mockImplementation((id: bigint) => (id === 1n ? Promise.reject(new Error('offline')) : Promise.resolve(250_000n)))
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(1)
-    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
-    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
-  })
-
-  it('retries failed pledge totals from the partial-failure notice', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    fetchMyPledgeMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(250_000n)
-    const user = userEvent.setup()
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    expect(await screen.findByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Try again' }))
-
-    await waitFor(() => {
-      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(4)
-    })
-    await waitFor(() => {
-      expect(screen.queryByText('Some pledge totals could not be loaded.')).not.toBeInTheDocument()
-    })
-    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
-  })
-
-  it('does not replay pledge totals when the cached list matches the refresh', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    setCachedCampaigns({ campaigns, nowSeconds: 1_000_000_000n })
-    listCampaignsMock.mockReturnValue(
-      new Promise<CampaignListResult>((resolve) => {
-        resolveList = resolve
-      }),
-    )
-    let resolvePledge: ((value: bigint) => void) | undefined
-    fetchMyPledgeMock.mockReturnValue(
-      new Promise<bigint>((resolve) => {
-        resolvePledge = resolve
-      }),
-    )
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    await waitFor(() => {
-      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
-    })
-    required(resolveList, 'refresh was not requested')({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    await waitFor(() => {
-      expect(screen.getByText('#1')).toBeInTheDocument()
-    })
-
-    // The refresh replaced the base array while the cached paint's batch was still in flight; its totals must still land.
-    required(resolvePledge, 'pledges were not requested')(250_000n)
-    expect(await screen.findAllByText(/Your pledge/u)).toHaveLength(2)
-    expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('skips pledge totals that fail to load', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    fetchMyPledgeMock.mockRejectedValue(new Error('offline'))
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    expect(await screen.findByText('#1')).toBeInTheDocument()
-    await new Promise((r) => {
-      setTimeout(r, 0)
-    })
-    expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
-    expect(screen.getByText('Some pledge totals could not be loaded.')).toBeInTheDocument()
-    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 1n)
-    expect(logReadErrorMock).toHaveBeenCalledWith('browse-pledge', expect.any(Error), 2n)
-  })
-
-  it('uses the vault fallback only for failed campaigns', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    const failed: CampaignViewModel = { ...required(campaigns[0], 'campaign fixture missing'), status: 'failed' }
-    listCampaignsMock.mockResolvedValue({ campaigns: [failed], nowSeconds: 1_000_000_000n, failures: [] })
-    fetchMyPledgeMock.mockResolvedValue(0n)
-    render(<CampaignListHarness onSelectCampaign={() => {}} />)
-
-    await waitFor(() => {
-      expect(fetchMyPledgeMock).toHaveBeenCalledWith(1n, 'CONNECTED', { vaultFallback: true })
-    })
-  })
-
-  it('re-reads pledge totals without reloading the catalog when the wallet changes', async () => {
+  it('does not fetch or display viewer pledge totals when a wallet connects or changes', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS_A' })
     listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    fetchMyPledgeMock.mockResolvedValue(0n)
     const { rerender } = render(<CampaignListHarness onSelectCampaign={() => {}} />)
+
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    await waitFor(() => {
-      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(2)
-    })
+    expect(fetchMyPledgeMock).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
 
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS_B' })
     rerender(<CampaignListHarness onSelectCampaign={() => {}} />)
 
-    await waitFor(() => {
-      expect(fetchMyPledgeMock).toHaveBeenCalledTimes(4)
-    })
+    expect(fetchMyPledgeMock).not.toHaveBeenCalled()
     expect(listCampaignsMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not merge pledges when unmounted mid-fill', async () => {
-    useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED' })
-    listCampaignsMock.mockResolvedValue({ campaigns, nowSeconds: 1_000_000_000n, failures: [] })
-    let resolvePledge: ((value: bigint) => void) | undefined
-    fetchMyPledgeMock.mockReturnValue(
-      new Promise<bigint>((resolve) => {
-        resolvePledge = resolve
-      }),
-    )
-    const { unmount } = render(<CampaignListHarness onSelectCampaign={() => {}} />)
-    expect(await screen.findByText('#1')).toBeInTheDocument()
-    unmount()
-
-    required(resolvePledge, 'pledges were not requested')(250_000n)
-    await new Promise((r) => {
-      setTimeout(r, 0)
-    })
+    expect(screen.queryByText(/Your pledge/u)).not.toBeInTheDocument()
   })
 
   it('calls onSelectCampaign when a card is clicked', async () => {

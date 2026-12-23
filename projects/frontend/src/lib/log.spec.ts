@@ -89,9 +89,9 @@ describe('logReadError', () => {
   it('logs the action, app id, and classified type and code', () => {
     const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
     const error = new SdkError('lookup', 'not indexed', { code: 'campaign-not-indexed' })
-    logReadError('browse-pledge', error, 42n)
+    logReadError('detail-load', error, 42n)
 
-    expect(consoleMock).toHaveBeenCalledWith('[kasakame:browse-pledge]', {
+    expect(consoleMock).toHaveBeenCalledWith('[kasakame:detail-load]', {
       appId: '42',
       type: 'lookup',
       code: 'campaign-not-indexed',

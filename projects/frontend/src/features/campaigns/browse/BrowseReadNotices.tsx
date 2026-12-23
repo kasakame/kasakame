@@ -2,15 +2,10 @@ interface BrowseReadNoticesProps {
   error: string | null
   onRetry: () => void
   deletedReadFailed: boolean
-  totalsReadFailed: boolean
 }
 
-const BrowseReadNotices = ({ error, onRetry, deletedReadFailed, totalsReadFailed }: BrowseReadNoticesProps) => {
-  const messages = [
-    ...(error === null ? [] : [error]),
-    ...(deletedReadFailed ? ['Some deleted campaigns could not be loaded.'] : []),
-    ...(totalsReadFailed ? ['Some pledge totals could not be loaded.'] : []),
-  ]
+const BrowseReadNotices = ({ error, onRetry, deletedReadFailed }: BrowseReadNoticesProps) => {
+  const messages = [...(error === null ? [] : [error]), ...(deletedReadFailed ? ['Some deleted campaigns could not be loaded.'] : [])]
   if (messages.length === 0) return null
   return (
     <div role="alert" className="mb-4 flex flex-col gap-1 text-sm text-badge-failed">
