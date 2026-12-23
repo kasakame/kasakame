@@ -67,7 +67,9 @@ const Settings = ({ onBack }: SettingsProps) => {
             <span className="relative inline-flex cursor-pointer items-center">
               <input
                 id="notify-funded"
+                name="notifyFunded"
                 type="checkbox"
+                autoComplete="off"
                 checked={notifyFunded}
                 onChange={(e) => {
                   setNotifyFunded(e.target.checked)
@@ -85,7 +87,9 @@ const Settings = ({ onBack }: SettingsProps) => {
             <span className="relative inline-flex cursor-pointer items-center">
               <input
                 id="notify-failed"
+                name="notifyFailed"
                 type="checkbox"
+                autoComplete="off"
                 checked={notifyFailed}
                 onChange={(e) => {
                   setNotifyFailed(e.target.checked)
@@ -108,6 +112,7 @@ const Settings = ({ onBack }: SettingsProps) => {
                     type="radio"
                     name="theme"
                     value={t}
+                    autoComplete="off"
                     checked={theme === t}
                     onChange={() => {
                       setTheme(t)

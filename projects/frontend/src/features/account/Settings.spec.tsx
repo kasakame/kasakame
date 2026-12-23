@@ -87,6 +87,24 @@ describe('Settings', () => {
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
   })
 
+  it('sets stable names and disables autofill on settings controls', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    render(<Settings onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled()
+    })
+
+    const funded = screen.getByLabelText(/Funded campaigns/u)
+    expect(funded).toHaveAttribute('name', 'notifyFunded')
+    expect(funded).toHaveAttribute('autocomplete', 'off')
+    const failed = screen.getByLabelText(/Failed campaigns/u)
+    expect(failed).toHaveAttribute('name', 'notifyFailed')
+    expect(failed).toHaveAttribute('autocomplete', 'off')
+    const dark = screen.getByRole('radio', { name: 'Dark' })
+    expect(dark).toHaveAttribute('name', 'theme')
+    expect(dark).toHaveAttribute('autocomplete', 'off')
+  })
+
   it('resets the form when switching to a wallet with no settings', async () => {
     vi.stubGlobal(
       'fetch',

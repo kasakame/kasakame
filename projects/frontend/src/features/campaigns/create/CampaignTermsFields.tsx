@@ -31,11 +31,13 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       Goal (ALGO)
       <input
         type="number"
+        name="goal"
         required
+        autoComplete="off"
         min={MIN_GOAL_ALGO}
         max={MAX_GOAL_ALGO}
         step="any"
-        placeholder="e.g. 100"
+        placeholder="e.g. 100 ALGO…"
         value={form.goal}
         onChange={(e) => {
           form.setGoal(e.target.value)
@@ -48,10 +50,12 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       Max Goal (ALGO, optional)
       <input
         type="number"
+        name="hardCap"
+        autoComplete="off"
         min="0"
         max={MAX_GOAL_ALGO}
         step="any"
-        placeholder="Uncapped"
+        placeholder="e.g. 500 ALGO…"
         value={form.hardCap}
         onChange={(e) => {
           form.setHardCap(e.target.value)
@@ -66,6 +70,8 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       Start date and time (optional)
       <input
         type="datetime-local"
+        name="startsAt"
+        autoComplete="off"
         min={form.minStartsAt}
         max={form.maxStartsAt}
         value={form.startsAt}
@@ -83,7 +89,9 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       End date and time
       <input
         type="datetime-local"
+        name="deadline"
         required
+        autoComplete="off"
         min={form.minDeadline}
         max={form.maxDeadline}
         value={form.deadline}

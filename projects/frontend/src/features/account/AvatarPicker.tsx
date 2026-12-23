@@ -54,7 +54,9 @@ const AvatarPicker = ({ avatarCid, avatarFile, displayName, available, disabled,
           <div className="flex flex-wrap items-center gap-2">
             <input
               id="avatar-file"
+              name="avatar"
               type="file"
+              autoComplete="off"
               accept={IMAGE_MIME_TYPES.join(',')}
               disabled={disabled}
               onChange={(event) => {
