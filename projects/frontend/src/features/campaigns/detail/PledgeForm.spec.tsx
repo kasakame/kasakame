@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchSpendableBalance } from '../../../lib/algorand'
+import { syncCatalogCampaign } from '../../../lib/backend'
 import { logError } from '../../../lib/log'
 import { pledge } from '../../../lib/transaction'
 import type { WalletMock } from '../../../test/wallet'
@@ -11,6 +12,7 @@ import PledgeForm from './PledgeForm'
 const pledgeMock = vi.mocked(pledge)
 const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const logErrorMock = vi.mocked(logError)
+const syncCatalogCampaignMock = vi.mocked(syncCatalogCampaign)
 
 vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
@@ -22,6 +24,10 @@ vi.mock('../../../lib/algorand', () => ({
 
 vi.mock('../../../lib/transaction', () => ({
   pledge: vi.fn<typeof pledge>(),
+}))
+
+vi.mock('../../../lib/backend', () => ({
+  syncCatalogCampaign: vi.fn<typeof syncCatalogCampaign>(),
 }))
 
 const disconnectMock = vi.fn<() => Promise<void>>()
@@ -52,6 +58,7 @@ describe('PledgeForm', () => {
     disconnectMock.mockResolvedValue(undefined)
     useWalletMock.mockReturnValue(activeWalletSession)
     pledgeMock.mockResolvedValue({ txIds: ['TX'], confirmedRound: 99n })
+    syncCatalogCampaignMock.mockResolvedValue(undefined)
     fetchSpendableBalanceMock.mockResolvedValue(1_000_000_000n)
   })
 
@@ -72,10 +79,25 @@ describe('PledgeForm', () => {
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(42n)
     expect(onPledged).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByText('Pledge sent!')).toHaveAttribute('role', 'status')
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/TX')
+  })
+
+  it('does not block a pledge on a pending catalog sync hint', async () => {
+    syncCatalogCampaignMock.mockReturnValue(new Promise<void>(() => {}))
+    const onPledged = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<PledgeForm appId={42n} address="ADDRESS" onPledged={onPledged} />)
+
+    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.click(screen.getByRole('button', { name: 'Pledge' }))
+
+    expect(await screen.findByText('Pledge sent!')).toBeInTheDocument()
+    expect(onPledged).toHaveBeenCalled()
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(42n)
   })
 
   it('rejects a pledge below the 0.1 ALGO minimum', async () => {
@@ -183,6 +205,7 @@ describe('PledgeForm', () => {
 
     expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
     expect(logErrorMock).toHaveBeenCalledWith('pledge', expect.any(Error))
+    expect(syncCatalogCampaignMock).not.toHaveBeenCalled()
   })
 
   it('shows an error for invalid amounts', async () => {

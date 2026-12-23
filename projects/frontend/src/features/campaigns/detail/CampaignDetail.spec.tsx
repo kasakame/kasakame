@@ -5,9 +5,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type * as Backend from '../../../lib/backend'
-import { fetchCatalogCampaign } from '../../../lib/backend'
+import { fetchCatalogCampaign, syncCatalogCampaign } from '../../../lib/backend'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, setCachedCampaigns } from '../../../lib/campaign'
+import type { logDebug } from '../../../lib/log'
 import { logError, logReadError } from '../../../lib/log'
 import type { WriteConfirmation } from '../../../lib/transaction'
 import {
@@ -32,6 +33,7 @@ vi.mock('../../../lib/backend', async (importOriginal) => {
   return {
     ...actual,
     fetchCatalogCampaign: vi.fn<typeof fetchCatalogCampaign>(),
+    syncCatalogCampaign: vi.fn<typeof syncCatalogCampaign>(),
   }
 })
 
@@ -74,8 +76,10 @@ vi.mock('../../../lib/transaction', async () => {
 
 const logErrorMock = vi.mocked(logError)
 const logReadErrorMock = vi.mocked(logReadError)
+const syncCatalogCampaignMock = vi.mocked(syncCatalogCampaign)
 
 vi.mock('../../../lib/log', () => ({
+  logDebug: vi.fn<typeof logDebug>(),
   logError: vi.fn<typeof logError>(),
   logReadError: vi.fn<typeof logReadError>(),
 }))
@@ -154,6 +158,7 @@ describe('CampaignDetail', () => {
     vi.clearAllMocks()
     clearCachedCampaigns()
     fetchCatalogCampaignMock.mockResolvedValue(undefined)
+    syncCatalogCampaignMock.mockResolvedValue(undefined)
     disconnectMock.mockResolvedValue(undefined)
     getWalletManagerMock.mockReturnValue({ getWallet: () => undefined })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { disconnect: disconnectMock }, transactionSigner: {} })
@@ -824,6 +829,7 @@ describe('CampaignDetail', () => {
 
     await user.click(await screen.findByText('Claim funds'))
     expect(claimMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} })
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/CLAIMTX')
   })
@@ -837,6 +843,7 @@ describe('CampaignDetail', () => {
 
     await user.click(await screen.findByText('Refund my pledge'))
     expect(refundMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} }, { position: 2, amount: 400_000n, txidHex: 'bb' })
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
   })
 
   it('calls cancelPledge with the leaf when the cancel pledge button is clicked', async () => {
@@ -852,6 +859,7 @@ describe('CampaignDetail', () => {
       { address: 'ADDRESS', signer: {} },
       { position: 0, amount: 1_000_000n, txidHex: 'aa' },
     )
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
   })
 
   it('shows an error when claim fails', async () => {
@@ -862,6 +870,7 @@ describe('CampaignDetail', () => {
 
     await user.click(await screen.findByText('Claim funds'))
     expect(await screen.findByText(/Transaction failed/u)).toBeInTheDocument()
+    expect(syncCatalogCampaignMock).not.toHaveBeenCalled()
   })
 
   it('reports a rejection plainly and logs the failure', async () => {
@@ -989,6 +998,7 @@ describe('CampaignDetail', () => {
     await user.click(await screen.findByText('Delete campaign'))
     await user.click(screen.getByText('Confirm delete'))
     expect(deleteCampaignMock).toHaveBeenCalled()
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
     expect(await screen.findByText(/Confirmed ·/u)).toBeInTheDocument()
     expect(onBack).toHaveBeenCalled()
   })

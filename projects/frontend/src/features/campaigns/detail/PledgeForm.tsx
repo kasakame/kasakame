@@ -2,6 +2,7 @@ import { MAX_PLEDGE_MICRO_ALGOS, MIN_PLEDGE_MICRO_ALGOS, PLEDGE_FEE_HEADROOM_MIC
 import { classifyError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useState } from 'react'
+import { syncCatalogCampaign } from '../../../lib/backend'
 import { errorMessage, sessionRecovery, VALIDATION_COPY } from '../../../lib/errors'
 import { formatAlgo } from '../../../lib/format'
 import { logError } from '../../../lib/log'
@@ -49,6 +50,7 @@ const PledgeForm = ({ appId, address, onPledged }: PledgeFormProps) => {
       }
       await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const result = await pledge(appId, { address, signer: transactionSigner }, microAlgos)
+      void syncCatalogCampaign(appId)
       setAmount('')
       setMessage('Pledge sent!')
       setConfirmation(result)

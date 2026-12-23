@@ -96,7 +96,14 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
     method: 'get',
     path: '/campaigns',
     query: { limit: 'string', offset: 'string', status: 'catalog-status-filter', category: 'string', sort: 'catalog-sort' },
-    responses: { 200: { fields: { campaigns: 'catalog-campaign-array', next_offset: 'nullable-integer' } } },
+    responses: {
+      200: { fields: { campaigns: 'catalog-campaign-array', next_offset: 'nullable-integer', stale: 'boolean' } },
+    },
+  },
+  {
+    method: 'post',
+    path: '/campaigns/{appId}/sync',
+    responses: { 200: { fields: CATALOG_CAMPAIGN_FIELDS }, 400: {}, 404: {}, 429: {}, 503: {} },
   },
   {
     method: 'get',

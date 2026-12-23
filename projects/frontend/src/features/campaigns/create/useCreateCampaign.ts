@@ -2,7 +2,7 @@ import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
 import { useEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
-import { MAX_IMAGE_BYTES } from '../../../lib/backend'
+import { MAX_IMAGE_BYTES, syncCatalogCampaign } from '../../../lib/backend'
 import { formatDeadline, toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -224,6 +224,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         showError(REGISTRATION_FAILURE_COPY)
         return
       }
+      void syncCatalogCampaign(result.appId)
       clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
       onCreated(result.appId)
     })
@@ -238,6 +239,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       async () => {
         await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
         await registerCampaign(appId, { address: activeAddress, signer: transactionSigner })
+        void syncCatalogCampaign(appId)
         clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
         setPendingSetup(null)
         onCreated(appId)
@@ -255,6 +257,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
       async () => {
         await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
         await deleteCampaign(pendingSetup.appId, { address: activeAddress, signer: transactionSigner })
+        void syncCatalogCampaign(pendingSetup.appId)
         clearPendingRegistration(scopeFor(activeNetworkConfig.caipChainId, activeAddress))
         setPendingSetup(null)
         showStatus('Campaign deleted. The locked ALGO returns to your wallet.')

@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { ScopeType } from '@txnlab/use-wallet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp, fetchSpendableBalance } from '../../../lib/algorand'
-import { clearSession, MAX_IMAGE_BYTES } from '../../../lib/backend'
+import type * as Backend from '../../../lib/backend'
+import { clearSession, MAX_IMAGE_BYTES, syncCatalogCampaign } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
 import type { logDebug, logWarn } from '../../../lib/log'
 import { logError } from '../../../lib/log'
@@ -27,6 +28,7 @@ const registerCampaignMock = vi.mocked(registerCampaign)
 const fetchSpendableBalanceMock = vi.mocked(fetchSpendableBalance)
 const fetchChainTimestampMock = vi.mocked(fetchChainTimestamp)
 const logErrorMock = vi.mocked(logError)
+const syncCatalogCampaignMock = vi.mocked(syncCatalogCampaign)
 const signDataMock = vi.fn<WalletSignData>()
 
 const COVER = new File(['bytes'], 'cover.png', { type: 'image/png' })
@@ -51,6 +53,14 @@ vi.mock('../../../lib/log', () => ({
   logError: vi.fn<typeof logError>(),
   logWarn: vi.fn<typeof logWarn>(),
 }))
+
+vi.mock('../../../lib/backend', async (importOriginal) => {
+  const actual = await importOriginal<typeof Backend>()
+  return {
+    ...actual,
+    syncCatalogCampaign: vi.fn<typeof syncCatalogCampaign>(),
+  }
+})
 
 vi.mock('../../../lib/transaction', async () => {
   const actual = await vi.importActual('../../../lib/transaction')
@@ -88,6 +98,7 @@ describe('CreateCampaignForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     disconnectMock.mockResolvedValue(undefined)
+    syncCatalogCampaignMock.mockResolvedValue(undefined)
     signDataMock.mockResolvedValue({
       data: '',
       signer: new Uint8Array(),
@@ -173,6 +184,7 @@ describe('CreateCampaignForm', () => {
       VALID_DEADLINE,
     )
     expect(onCreated).toHaveBeenCalledWith(99n)
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(99n)
     // Cover and metadata share the one session: a single wallet signature.
     expect(signDataMock).toHaveBeenCalledTimes(1)
   })
@@ -220,11 +232,13 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByText(/Your campaign was created, but its setup did not finish/u)).toBeInTheDocument()
     expect(screen.queryByText(/registry/u)).not.toBeInTheDocument()
     expect(onCreated).not.toHaveBeenCalled()
+    expect(syncCatalogCampaignMock).not.toHaveBeenCalled()
     expect(logErrorMock).toHaveBeenCalledWith('create-register', registerError)
 
     await user.click(screen.getByRole('button', { name: 'Resume setup' }))
 
     expect(registerCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(99n)
     expect(onCreated).toHaveBeenCalledWith(99n)
   })
 
@@ -374,6 +388,7 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
 
     expect(deleteCampaignMock).toHaveBeenCalledWith(99n, { address: 'ADDRESS', signer: {} })
+    expect(syncCatalogCampaignMock).toHaveBeenCalledWith(99n)
     expect(await screen.findByRole('status')).toHaveTextContent(/Campaign deleted\. The locked ALGO returns/u)
     expect(screen.queryByText(/Your campaign was created/u)).not.toBeInTheDocument()
 
@@ -749,6 +764,7 @@ describe('CreateCampaignForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByText(/Failed to create campaign/u)).toBeInTheDocument()
+    expect(syncCatalogCampaignMock).not.toHaveBeenCalled()
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {
