@@ -79,7 +79,7 @@ projects/backend/src/
 ├── schemas.ts         Shared TypeBox request/response schemas, Ajv formats, and metadata text validators
 ├── test-fixtures.ts   Shared test app, config, and pool fixtures
 ├── auth/              challenge.ts, ed25519.ts, guards.ts, routes.ts, session.ts, verify.ts
-├── catalog/           routes.ts, schemas.ts, store.ts, sync.ts, watcher/ (campaign.ts, chain.ts, events.ts, loop.ts, metadata.ts, store.ts, sync.ts, transactions.ts, types.ts)
+├── catalog/           routes.ts, schemas.ts, store.ts, sync.ts, watcher/ (campaign.ts, chain.ts, counts.ts, events.ts, loop.ts, metadata.ts, store.ts, sync.ts, transactions.ts, types.ts)
 ├── moderation/        routes.ts, store.ts
 ├── profiles/          contacts.ts, routes.ts, store.ts
 └── uploads/           abuse.ts, cover.ts (all upload image presets), pinata.ts, quota.ts, routes.ts

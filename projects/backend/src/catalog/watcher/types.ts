@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import type { CatalogChain } from './chain.ts'
+import type { WatcherRequestCounts } from './counts.ts'
 import type { DeploymentIds } from './events.ts'
 import type { MetadataFetchResult } from './metadata.ts'
 
@@ -27,6 +28,7 @@ interface CampaignDeps {
   metadata: (uri: string, signal?: AbortSignal) => Promise<MetadataFetchResult>
   log: WatcherLogger
   signal?: AbortSignal
+  counts?: WatcherRequestCounts
 }
 
 /** Dependencies for one catalog watcher step. */

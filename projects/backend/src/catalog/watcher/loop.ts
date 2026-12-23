@@ -1,4 +1,6 @@
 import { DEFAULT_WATCHER_POLL_INTERVAL_MS } from '../../startup.ts'
+import type { WatcherRequestCounts } from './counts.ts'
+import { addWatcherRequestCounts, createWatcherRequestCounts } from './counts.ts'
 import { getCatalogCounts, getCheckpoint } from './store.ts'
 import { runCatalogWatcherStep } from './sync.ts'
 import type { CatalogWatcherDeps, WatcherLogger, WatcherStepResult } from './types.ts'
@@ -24,8 +26,8 @@ interface WatcherStatus extends WatcherProgress {
 
 /** Options for the watcher poll loop. */
 interface WatcherLoopOptions {
-  runStep: () => Promise<WatcherStepResult>
-  readStatus: () => Promise<WatcherStatus>
+  runStep: (counts: WatcherRequestCounts) => Promise<WatcherStepResult>
+  readStatus: (counts: WatcherRequestCounts) => Promise<WatcherStatus>
   pollIntervalMs: number
   heartbeatIntervalMs: number
   signal: AbortSignal
@@ -37,6 +39,7 @@ interface WatcherLoopState {
   skippedLockPolls: number
   lastProgress: WatcherProgress | undefined
   lastHeartbeatAt: number
+  recentRequests: WatcherRequestCounts
 }
 
 // Keeps TypeScript from narrowing signal.aborted across awaited steps.
@@ -81,12 +84,13 @@ function progressFields(progress: WatcherProgress | undefined): WatcherProgress 
  * Read the current watcher checkpoint, indexer head, lag, and catalog counts.
  *
  * @param deps Postgres pool, chain reader, and deployment ids.
+ * @param counts Optional request counters for the indexer health check.
  * @returns Current watcher status.
  */
-async function readWatcherStatus(deps: CatalogWatcherDeps): Promise<WatcherStatus> {
-  const [checkpoint, indexerRound, counts] = await Promise.all([
+async function readWatcherStatus(deps: CatalogWatcherDeps, counts?: WatcherRequestCounts): Promise<WatcherStatus> {
+  const [checkpoint, indexerRound, catalogCounts] = await Promise.all([
     getCheckpoint(deps.pool),
-    deps.chain.getIndexerRound(),
+    deps.chain.getIndexerRound(counts),
     getCatalogCounts(deps.pool),
   ])
   const checkpointRound = checkpoint === null ? null : checkpoint.round.toString()
@@ -95,8 +99,8 @@ async function readWatcherStatus(deps: CatalogWatcherDeps): Promise<WatcherStatu
     checkpointRound,
     indexerRound: indexerRoundText,
     lag: lagFrom(checkpointRound, indexerRoundText),
-    live: counts.live,
-    metadataPending: counts.metadataPending,
+    live: catalogCounts.live,
+    metadataPending: catalogCounts.metadataPending,
   }
 }
 
@@ -120,7 +124,12 @@ function logLockSkip(log: WatcherLogger, skippedPolls: number, pollIntervalMs: n
   }
 }
 
-function handleStepResult(options: WatcherLoopOptions, state: WatcherLoopState, result: WatcherStepResult): void {
+function handleStepResult(
+  options: WatcherLoopOptions,
+  state: WatcherLoopState,
+  result: WatcherStepResult,
+  counts: WatcherRequestCounts,
+): void {
   const { log } = options
   if (result.lockSkipped) {
     state.skippedLockPolls += 1
@@ -135,13 +144,13 @@ function handleStepResult(options: WatcherLoopOptions, state: WatcherLoopState, 
   const progress = progressFromResult(result)
   state.lastProgress = progress
   if (result.bootstrapped || result.rounds > 0 || result.campaigns > 0) {
-    log.info({ rounds: result.rounds, campaigns: result.campaigns, ...progress }, 'catalog watcher step completed')
+    log.info({ rounds: result.rounds, campaigns: result.campaigns, ...progress, ...counts }, 'catalog watcher step completed')
   } else {
-    log.debug({ ...progress }, 'catalog watcher step idle')
+    log.debug({ ...progress, ...counts }, 'catalog watcher step idle')
   }
 }
 
-function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopState, error: unknown): void {
+function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopState, error: unknown, counts: WatcherRequestCounts): void {
   state.consecutiveFailures += 1
   options.log.error(
     {
@@ -149,6 +158,7 @@ function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopState, er
       consecutiveFailures: state.consecutiveFailures,
       retryInMs: watcherRetryDelayMs(options.pollIntervalMs, state.consecutiveFailures),
       ...progressFields(state.lastProgress),
+      ...counts,
     },
     'catalog watcher step failed',
   )
@@ -159,12 +169,16 @@ async function maybeLogHeartbeat(options: WatcherLoopOptions, state: WatcherLoop
   const now = Date.now()
   if (now - state.lastHeartbeatAt < options.heartbeatIntervalMs) return
   state.lastHeartbeatAt = now
+  const counts = createWatcherRequestCounts()
   try {
-    const status = await options.readStatus()
+    const status = await options.readStatus(counts)
     // eslint-disable-next-line require-atomic-updates -- the watcher loop serializes heartbeats and owns state.
     state.lastProgress = status
-    options.log.info({ ...status }, 'catalog watcher heartbeat')
+    addWatcherRequestCounts(state.recentRequests, counts)
+    options.log.info({ ...status, ...state.recentRequests }, 'catalog watcher heartbeat')
+    state.recentRequests = createWatcherRequestCounts()
   } catch (error) {
+    addWatcherRequestCounts(state.recentRequests, counts)
     options.log.warn({ err: error, heartbeatIntervalMs: options.heartbeatIntervalMs }, 'catalog watcher heartbeat failed')
   }
 }
@@ -180,13 +194,18 @@ async function runCatalogWatcherLoop(options: WatcherLoopOptions): Promise<void>
     skippedLockPolls: 0,
     lastProgress: undefined,
     lastHeartbeatAt: Date.now(),
+    recentRequests: createWatcherRequestCounts(),
   }
   while (!isAborted(options.signal)) {
+    const counts = createWatcherRequestCounts()
     try {
-      handleStepResult(options, state, await options.runStep())
+      const result = await options.runStep(counts)
+      addWatcherRequestCounts(state.recentRequests, counts)
+      handleStepResult(options, state, result, counts)
     } catch (error) {
+      addWatcherRequestCounts(state.recentRequests, counts)
       if (isAborted(options.signal)) return
-      logStepFailure(options, state, error)
+      logStepFailure(options, state, error, counts)
     }
     if (isAborted(options.signal)) return
     await maybeLogHeartbeat(options, state)
@@ -212,8 +231,8 @@ function startCatalogWatcher(
 ): () => Promise<void> {
   const controller = new AbortController()
   const loop = runCatalogWatcherLoop({
-    runStep: () => runCatalogWatcherStep({ ...deps, signal: controller.signal }),
-    readStatus: () => readWatcherStatus(deps),
+    runStep: (counts) => runCatalogWatcherStep({ ...deps, signal: controller.signal }, counts),
+    readStatus: (counts) => readWatcherStatus(deps, counts),
     pollIntervalMs,
     heartbeatIntervalMs,
     signal: controller.signal,
