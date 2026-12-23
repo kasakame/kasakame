@@ -152,9 +152,11 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
       </label>
       <input
         id="pledge-amount"
+        name="amount"
         type="text"
         inputMode="decimal"
-        placeholder="Amount in ALGO"
+        autoComplete="off"
+        placeholder="e.g. 5 ALGO…"
         value={amount}
         disabled={blockedMessage !== null}
         aria-describedby={guidanceId}

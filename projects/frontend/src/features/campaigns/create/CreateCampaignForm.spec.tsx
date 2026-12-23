@@ -146,7 +146,7 @@ describe('CreateCampaignForm', () => {
     await user.type(screen.getByLabelText(/Title/u), title)
     await user.upload(screen.getByLabelText(/Choose cover/u), COVER)
     await user.type(screen.getByLabelText(/Description/u), DESCRIPTION)
-    await user.type(screen.getByPlaceholderText('e.g. 100'), goal)
+    await user.type(screen.getByPlaceholderText('e.g. 100 ALGO…'), goal)
   }
 
   async function setDeadline(seconds: bigint) {
@@ -206,13 +206,49 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
   })
 
+  it('sets stable names and input hints on every form control', async () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
+    })
+
+    const title = screen.getByLabelText(/Title/u)
+    expect(title).toHaveAttribute('name', 'title')
+    expect(title).toHaveAttribute('autocomplete', 'off')
+    expect(title).toHaveAttribute('placeholder', 'e.g. My first novel…')
+    const cover = screen.getByLabelText(/Choose cover/u)
+    expect(cover).toHaveAttribute('name', 'cover')
+    expect(cover).toHaveAttribute('autocomplete', 'off')
+    const description = screen.getByLabelText(/Description/u)
+    expect(description).toHaveAttribute('name', 'description')
+    expect(description).toHaveAttribute('autocomplete', 'off')
+    expect(description).toHaveAttribute('placeholder', 'e.g. A community art project…')
+    const category = screen.getByLabelText(/Category/u)
+    expect(category).toHaveAttribute('name', 'category')
+    expect(category).toHaveAttribute('autocomplete', 'off')
+    const goal = screen.getByLabelText(/Goal \(ALGO\)/u)
+    expect(goal).toHaveAttribute('name', 'goal')
+    expect(goal).toHaveAttribute('autocomplete', 'off')
+    expect(goal).toHaveAttribute('placeholder', 'e.g. 100 ALGO…')
+    const maxGoal = screen.getByLabelText(/Max Goal/u)
+    expect(maxGoal).toHaveAttribute('name', 'hardCap')
+    expect(maxGoal).toHaveAttribute('autocomplete', 'off')
+    expect(maxGoal).toHaveAttribute('placeholder', 'e.g. 500 ALGO…')
+    const startsAt = screen.getByLabelText(/Start date and time/u)
+    expect(startsAt).toHaveAttribute('name', 'startsAt')
+    expect(startsAt).toHaveAttribute('autocomplete', 'off')
+    const deadline = screen.getByLabelText(/End date and time/u)
+    expect(deadline).toHaveAttribute('name', 'deadline')
+    expect(deadline).toHaveAttribute('autocomplete', 'off')
+  })
+
   it('sets the contract minimum goal bound and shows it beside the goal input', async () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await waitFor(() => {
       expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
     })
-    expect(screen.getByPlaceholderText('e.g. 100')).toHaveAttribute('min', '0.1')
+    expect(screen.getByPlaceholderText('e.g. 100 ALGO…')).toHaveAttribute('min', '0.1')
     expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
   })
 
@@ -221,7 +257,7 @@ describe('CreateCampaignForm', () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100'), '10')
+    await user.type(screen.getByPlaceholderText('e.g. 100 ALGO…'), '10')
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
 
     await user.upload(screen.getByLabelText(/Choose cover/u), COVER)

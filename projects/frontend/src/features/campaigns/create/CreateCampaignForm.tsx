@@ -37,8 +37,10 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         Title
         <input
           type="text"
+          name="title"
           required
-          placeholder="e.g. My first novel"
+          autoComplete="off"
+          placeholder="e.g. My first novel…"
           value={form.title}
           onChange={(e) => {
             form.setTitle(e.target.value)
@@ -49,8 +51,10 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       <div className="mb-1 flex items-center gap-2">
         <input
           id="cover-file"
+          name="cover"
           type="file"
           required
+          autoComplete="off"
           accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={(e) => {
             // Change events carry a FileList, but the DOM type is nullable.
@@ -70,8 +74,10 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       <label className="mb-3 block text-sm text-muted">
         Description
         <textarea
+          name="description"
           required
-          placeholder="What is this campaign about?"
+          autoComplete="off"
+          placeholder="e.g. A community art project…"
           value={form.description}
           onChange={(e) => {
             form.setDescription(e.target.value)
@@ -83,6 +89,8 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       <label className="mb-3 block text-sm text-muted">
         Category (optional)
         <select
+          name="category"
+          autoComplete="off"
           value={form.category}
           onChange={(e) => {
             form.setCategory(e.target.value)

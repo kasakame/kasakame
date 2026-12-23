@@ -90,6 +90,38 @@ describe('Profile', () => {
     expect(screen.getByDisplayValue('kyogre@example.com')).toBeInTheDocument()
   })
 
+  it('sets stable names and autofill hints on the profile controls', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch()
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
+        .mockResolvedValueOnce({ ok: false, status: 404, json: () => Promise.resolve({}) }),
+    )
+    render(<Profile onBack={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save Profile' })).toBeEnabled()
+    })
+
+    const displayName = screen.getByLabelText(/Display Name/u)
+    expect(displayName).toHaveAttribute('name', 'displayName')
+    expect(displayName).toHaveAttribute('autocomplete', 'nickname')
+    expect(displayName).toHaveAttribute('placeholder', 'e.g. Alex Rivera…')
+    const bio = screen.getByLabelText(/Bio/u)
+    expect(bio).toHaveAttribute('name', 'bio')
+    expect(bio).toHaveAttribute('autocomplete', 'off')
+    expect(bio).toHaveAttribute('placeholder', 'e.g. Collector and indie game fan…')
+    const avatar = screen.getByLabelText('Choose avatar')
+    expect(avatar).toHaveAttribute('name', 'avatar')
+    expect(avatar).toHaveAttribute('autocomplete', 'off')
+    const email = screen.getByLabelText(/Email/u)
+    expect(email).toHaveAttribute('type', 'email')
+    expect(email).toHaveAttribute('name', 'email')
+    expect(email).toHaveAttribute('autocomplete', 'email')
+    expect(email).toHaveAttribute('spellcheck', 'false')
+    expect(email).toHaveAttribute('placeholder', 'e.g. you@example.com…')
+  })
+
   it('shows an empty form when no profile exists', async () => {
     vi.stubGlobal(
       'fetch',

@@ -75,7 +75,10 @@ describe('PledgeForm', () => {
     renderPledgeForm()
 
     expect(screen.getByRole('form', { name: 'Back this campaign' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Amount (ALGO)')).toBe(screen.getByPlaceholderText('Amount in ALGO'))
+    const amount = screen.getByLabelText('Amount (ALGO)')
+    expect(amount).toBe(screen.getByPlaceholderText('e.g. 5 ALGO…'))
+    expect(amount).toHaveAttribute('name', 'amount')
+    expect(amount).toHaveAttribute('autocomplete', 'off')
     expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
   })
 
@@ -85,7 +88,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
@@ -102,7 +105,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText('Pledge sent!')).toBeInTheDocument()
@@ -114,7 +117,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.000001')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '0.000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Minimum pledge is 0.1 ALGO/u)).toBeInTheDocument()
@@ -127,7 +130,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm(OPEN_CAMPAIGN, onPledged)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '0.1')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '0.1')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 100_000n)
@@ -139,7 +142,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '10000000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Pledge must be 10 billion ALGO or less/u)).toBeInTheDocument()
@@ -151,7 +154,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/at least 5\.01 ALGO/u)).toBeInTheDocument()
@@ -163,7 +166,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Could not read your wallet balance/u)).toBeInTheDocument()
@@ -175,7 +178,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Failed to pledge/u)
@@ -186,7 +189,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Connect your wallet again/u)).toBeInTheDocument()
@@ -199,7 +202,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Disconnect and reconnect your wallet/u)).toBeInTheDocument()
@@ -210,7 +213,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Transaction rejected in your wallet/u)).toBeInTheDocument()
@@ -222,7 +225,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm()
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '1.1234567')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '1.1234567')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/Enter a valid amount in ALGO with up to 6 decimals/u)).toBeInTheDocument()
@@ -250,8 +253,8 @@ describe('PledgeForm', () => {
     renderPledgeForm(campaign)
 
     expect(screen.getByText('Remaining capacity: 5 ALGO')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Amount in ALGO')).toHaveAttribute('aria-describedby', 'pledge-guidance')
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '6')
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '6')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText('Pledge must be at most the remaining capacity of 5 ALGO.')).toBeInTheDocument()
@@ -268,7 +271,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm(campaign, onPledged)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '5')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(pledgeMock).toHaveBeenCalledWith(42n, { address: 'ADDRESS', signer: {} }, 5_000_000n)
@@ -285,8 +288,8 @@ describe('PledgeForm', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Remaining capacity:/u)).not.toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeDisabled()
-    expect(screen.getByPlaceholderText('Amount in ALGO')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toBeDisabled()
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance')
     expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
     fireEvent.submit(screen.getByRole('form', { name: 'Back this campaign' }))
     expect(pledgeMock).not.toHaveBeenCalled()
@@ -301,7 +304,7 @@ describe('PledgeForm', () => {
     const user = userEvent.setup()
     renderPledgeForm(campaign)
 
-    await user.type(screen.getByPlaceholderText('Amount in ALGO'), '10000000001')
+    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '10000000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText('Pledge must be 10 billion ALGO or less.')).toBeInTheDocument()
@@ -314,7 +317,7 @@ describe('PledgeForm', () => {
     renderPledgeForm(campaign)
 
     expect(screen.getByText(`Pledging opens on ${formatDeadline(startsAt)} (in 1h 0m).`)).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeDisabled()
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
     fireEvent.submit(screen.getByRole('form', { name: 'Back this campaign' }))
     expect(pledgeMock).not.toHaveBeenCalled()
@@ -325,6 +328,6 @@ describe('PledgeForm', () => {
     renderPledgeForm(campaign)
 
     expect(screen.queryByText(/Pledging opens/u)).not.toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Amount in ALGO')).toBeEnabled()
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toBeEnabled()
   })
 })

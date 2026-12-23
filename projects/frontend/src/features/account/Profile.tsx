@@ -75,14 +75,16 @@ const Profile = ({ onBack }: ProfileProps) => {
           </label>
           <input
             id="displayName"
+            name="displayName"
             type="text"
+            autoComplete="nickname"
             maxLength={64}
             value={displayName}
             onChange={(e) => {
               setDisplayName(e.target.value)
             }}
             className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
-            placeholder="Your name"
+            placeholder="e.g. Alex Rivera…"
           />
         </div>
 
@@ -92,6 +94,8 @@ const Profile = ({ onBack }: ProfileProps) => {
           </label>
           <textarea
             id="bio"
+            name="bio"
+            autoComplete="off"
             maxLength={1000}
             value={bio}
             onChange={(e) => {
@@ -99,7 +103,7 @@ const Profile = ({ onBack }: ProfileProps) => {
             }}
             rows={3}
             className="w-full resize-none rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
-            placeholder="Tell us about yourself"
+            placeholder="e.g. Collector and indie game fan…"
           />
         </div>
 
@@ -118,18 +122,21 @@ const Profile = ({ onBack }: ProfileProps) => {
 
         <div>
           <label htmlFor="email" className="mb-1 block text-sm text-muted">
-            Email (for notifications)
+            Email (optional, for notifications)
           </label>
           <input
             id="email"
+            name="email"
             type="email"
+            autoComplete="email"
+            spellCheck={false}
             maxLength={320}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value)
             }}
             className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
-            placeholder="you@example.com (optional)"
+            placeholder="e.g. you@example.com…"
           />
         </div>
 
