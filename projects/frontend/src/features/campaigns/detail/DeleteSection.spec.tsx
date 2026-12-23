@@ -34,7 +34,7 @@ describe('DeleteSection', () => {
     render(
       <DeleteSection
         status="failed"
-        windowInfo={{ endsAt: 1_700_000_000n, sweepTarget: 'TARGET' }}
+        windowInfo={{ endsAt: 1_700_000_000n, windowSeconds: 30n * 86_400n, sweepTarget: 'TARGET' }}
         busy={false}
         busyAction={null}
         onDelete={() => {}}

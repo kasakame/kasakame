@@ -7,6 +7,7 @@ import { campaignCapacity, campaignCapReached, campaignScheduledStart } from '..
 import type { CampaignMetadata } from '../shared/metadata'
 import ProgressBar from '../shared/ProgressBar'
 import type { WindowInfo } from './refundWindow'
+import { refundWindowNotice } from './refundWindow'
 
 interface CampaignSummaryProps {
   campaign: CampaignViewModel
@@ -94,8 +95,7 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
 
       {campaign.status === 'failed' && windowInfo && (
         <p className="rounded-md border border-line bg-mist p-3 text-sm text-muted">
-          Refunds are open until {formatDeadline(windowInfo.endsAt)}. After that, unclaimed funds go to {windowInfo.sweepTarget}. Each
-          refund is one pledge at a time.
+          {refundWindowNotice(windowInfo)} Each refund is one pledge at a time.
         </p>
       )}
     </>

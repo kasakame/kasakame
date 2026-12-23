@@ -243,6 +243,11 @@ describe('errorMessage', () => {
       'This campaign is not ready to accept pledges yet.',
     )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'goal-below-minimum' }), 'create')).toBe('Goal must be at least 0.1 ALGO.')
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'goal-too-large' }), 'create')).toBe('Goal must be 10 billion ALGO or less.')
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'pledge-below-minimum' }), 'pledge')).toBe('Minimum pledge is 0.1 ALGO.')
+    expect(errorMessage(new SdkError('contract', 'x', { code: 'pledge-too-large' }), 'pledge')).toBe(
+      'Pledge must be 10 billion ALGO or less.',
+    )
     expect(errorMessage(new SdkError('contract', 'x', { code: 'cannot-delete-a-campaign-with-live-pledges' }), 'transaction')).toBe(
       'This campaign still has live pledges, so it cannot be deleted.',
     )

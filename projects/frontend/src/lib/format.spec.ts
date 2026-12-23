@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAlgo, formatCountdown, formatDeadline, parseAlgoToMicroAlgos, toDateTimeLocal } from './format'
+import { formatAlgo, formatCountdown, formatDeadline, formatDuration, parseAlgoToMicroAlgos, toDateTimeLocal } from './format'
 
 describe('formatAlgo', () => {
   it('formats whole ALGO amounts without decimals', () => {
@@ -63,6 +63,17 @@ describe('toDateTimeLocal', () => {
     const value = toDateTimeLocal(1_000_000_020n)
     expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u)
     expect(new Date(value).getTime()).toBe(1_000_000_020_000)
+  })
+})
+
+describe('formatDuration', () => {
+  it('formats exact whole days with singular and plural labels', () => {
+    expect(formatDuration(86_400n)).toBe('1 day')
+    expect(formatDuration(30n * 86_400n)).toBe('30 days')
+  })
+
+  it('formats partial days with the countdown helper', () => {
+    expect(formatDuration(90_000n)).toBe('1d 1h')
   })
 })
 

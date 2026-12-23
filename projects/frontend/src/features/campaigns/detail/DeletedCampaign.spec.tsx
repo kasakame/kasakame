@@ -1,3 +1,4 @@
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,7 +8,11 @@ import DeletedCampaign from './DeletedCampaign'
 import type { WindowInfo } from './refundWindow'
 
 const LEAF: BackerLeaf = { position: 3, amount: 1_000_000n, txidHex: 'aa' }
-const WINDOW_INFO: WindowInfo = { endsAt: 2_000_000_000n, sweepTarget: 'SWEEP' }
+const WINDOW_INFO: WindowInfo = {
+  endsAt: 2_000_000_000n,
+  windowSeconds: 45n * BigInt(SECONDS_PER_DAY),
+  sweepTarget: 'SWEEP',
+}
 
 describe('DeletedCampaign', () => {
   it('renders recovered metadata, the refund window, and vault refunds', async () => {
@@ -38,6 +43,7 @@ describe('DeletedCampaign', () => {
     expect(screen.getByText(/Created by CREATOR/u)).toBeInTheDocument()
     expect(screen.getByText(/1 ALGO in pledges is still unrefunded/u)).toBeInTheDocument()
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
     expect(screen.getByText('Refund pending')).toBeInTheDocument()
     expect(screen.getByText(/Confirmed in round 99/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))

@@ -1,4 +1,4 @@
-import { VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
+import { SECONDS_PER_DAY, VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constants'
 import { SdkError } from '@kasakame/sdk'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -654,10 +654,11 @@ describe('CampaignDetail', () => {
   it('shows the refund window banner for settled failed campaigns', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
-    fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(45n * BigInt(SECONDS_PER_DAY), 'TARGET'))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
     expect(screen.getByText(/TARGET/u)).toBeInTheDocument()
   })
 
