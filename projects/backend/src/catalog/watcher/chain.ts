@@ -6,6 +6,7 @@ import {
   fetchPledges,
   fetchSpends,
   fetchVaultBoxOrUndefined,
+  isRegistered as isRegisteredOnChain,
   LOOKUP_CODES,
   SdkError,
 } from '@kasakame/sdk'
@@ -77,6 +78,7 @@ interface CatalogChain {
   hasAbortCall: (appId: bigint) => Promise<boolean>
   getDeleteTimestamp: (appId: bigint) => Promise<bigint | null>
   fetchVaultBalance: (appId: bigint) => Promise<bigint | null>
+  isRegistered: (appId: bigint) => Promise<boolean>
   isDeploymentCampaign: (appId: bigint) => Promise<boolean | undefined>
 }
 
@@ -198,6 +200,7 @@ function createSdkChain(config: WatcherChainConfig, indexer: IndexerClientLike =
       const box = await fetchVaultBoxOrUndefined(appId)
       return box === undefined ? null : box.paidIn - box.paidOut
     },
+    isRegistered: (appId) => isRegisteredOnChain(appId),
     async isDeploymentCampaign(appId) {
       const expected = await expectedProgramHash()
       if (expected === undefined) return

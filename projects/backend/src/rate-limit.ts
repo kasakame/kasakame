@@ -47,6 +47,15 @@ function uploadIpRateLimit(): RouteRateLimit {
 }
 
 /**
+ * Build the per-IP limit applied to on-demand catalog sync requests.
+ *
+ * @returns The catalog sync rate-limit options.
+ */
+function catalogSyncRateLimit(): RouteRateLimit {
+  return { max: 10, timeWindow: 60_000 }
+}
+
+/**
  * Build the per-address limit applied to campaign report submissions.
  *
  * @returns The report rate-limit options.
@@ -206,6 +215,7 @@ function createWalletRateLimitHook(
 }
 
 export {
+  catalogSyncRateLimit,
   createIpRateLimitHook,
   createWalletRateLimitHook,
   ipKey,

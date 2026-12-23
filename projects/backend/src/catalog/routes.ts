@@ -1,11 +1,12 @@
 import type { BackendApp } from '../http.ts'
-import { HTTP_NOT_FOUND } from '../http.ts'
-import { routeRateLimit } from '../rate-limit.ts'
+import { HTTP_NOT_FOUND, HTTP_SERVICE_UNAVAILABLE } from '../http.ts'
+import { catalogSyncRateLimit, routeRateLimit } from '../rate-limit.ts'
 import { ErrorResponseSchema } from '../schemas.ts'
 import type { CatalogListQuery } from './schemas.ts'
 import { CatalogCampaignSchema, CatalogListQuerySchema, CatalogListResponseSchema, CatalogParamsSchema } from './schemas.ts'
 import type { CatalogListOptions } from './store.ts'
 import { getCatalogCampaign, listCatalogCampaigns } from './store.ts'
+import type { CatalogSyncer } from './sync.ts'
 
 const DEFAULT_CATALOG_LIMIT = 24
 
@@ -28,11 +29,12 @@ function catalogListOptions(query: CatalogListQuery): CatalogListOptions {
 }
 
 /**
- * Register the public campaign catalog browse and detail endpoints.
+ * Register the public campaign catalog browse, detail, and on-demand sync endpoints.
  *
  * @param app Fastify instance.
+ * @param catalogSyncer On-demand sync service, or undefined when chain reading is unconfigured.
  */
-function registerCatalogRoutes(app: BackendApp): void {
+function registerCatalogRoutes(app: BackendApp, catalogSyncer: CatalogSyncer | undefined): void {
   app.get(
     '/campaigns',
     {
@@ -50,6 +52,47 @@ function registerCatalogRoutes(app: BackendApp): void {
     },
     async (request, reply) => {
       const campaign = await getCatalogCampaign(request.params.appId, app.pool)
+      if (campaign === null) {
+        await reply.code(HTTP_NOT_FOUND).send({ error: 'campaign not found' })
+        return
+      }
+      await reply.send(campaign)
+    },
+  )
+
+  app.post(
+    '/campaigns/:appId/sync',
+    {
+      config: { rateLimit: catalogSyncRateLimit() },
+      schema: {
+        summary: 'Refresh one campaign from chain',
+        description:
+          'Reads authoritative chain state, verifies Registry registration and Campaign program hash, and upserts the catalog row and CID references. Limited to 10 requests per minute per IP; concurrent requests for one appId share one in-flight refresh.',
+        params: CatalogParamsSchema,
+        response: {
+          200: CatalogCampaignSchema,
+          400: { ...ErrorResponseSchema, description: 'Invalid campaign app ID' },
+          404: { ...ErrorResponseSchema, description: 'Unknown, unregistered, non-deployment, or moderation-hidden campaign' },
+          429: {
+            ...ErrorResponseSchema,
+            description: 'Rate limit exceeded',
+            headers: {
+              'retry-after': { type: 'string', description: 'Seconds until the rate limit resets' },
+              'x-ratelimit-limit': { type: 'string', description: 'Requests allowed per window' },
+              'x-ratelimit-remaining': { type: 'string', description: 'Requests remaining in the window' },
+              'x-ratelimit-reset': { type: 'string', description: 'Seconds until the window resets' },
+            },
+          },
+          503: { ...ErrorResponseSchema, description: 'Chain reading is not configured' },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (catalogSyncer === undefined) {
+        await reply.code(HTTP_SERVICE_UNAVAILABLE).send({ error: 'catalog sync is not configured' })
+        return
+      }
+      const campaign = await catalogSyncer.sync(BigInt(request.params.appId))
       if (campaign === null) {
         await reply.code(HTTP_NOT_FOUND).send({ error: 'campaign not found' })
         return

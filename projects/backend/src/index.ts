@@ -1,5 +1,6 @@
 import { configureSdk } from '@kasakame/sdk'
 import { buildApp } from './app.ts'
+import type { CatalogChain } from './catalog/watcher/chain.ts'
 import { createSdkChain } from './catalog/watcher/chain.ts'
 import { startCatalogWatcher } from './catalog/watcher/loop.ts'
 import { fetchCampaignMetadata } from './catalog/watcher/metadata.ts'
@@ -9,12 +10,8 @@ import { buildStartupSummary, loadConfig } from './startup.ts'
 
 const config = loadConfig()
 const pool = createPool(config)
-const app = buildApp({ config, pool })
-if (config.trustProxy === false) {
-  app.log.warn('TRUST_PROXY is unset; behind a proxy every client shares the proxy IP for per-IP limits.')
-}
-let stopWatcher: (() => Promise<void>) | undefined
 const { watcher } = config
+let chain: CatalogChain | undefined
 if (watcher !== undefined) {
   configureSdk({
     algod: watcher.algod,
@@ -22,10 +19,18 @@ if (watcher !== undefined) {
     registryAppId: watcher.registryAppId,
     vaultAppId: watcher.vaultAppId,
   })
+  chain = createSdkChain({ registryAppId: watcher.registryAppId, vaultAppId: watcher.vaultAppId, indexer: watcher.indexer })
+}
+const app = buildApp({ config, pool, ...(chain === undefined ? {} : { chain }) })
+if (config.trustProxy === false) {
+  app.log.warn('TRUST_PROXY is unset; behind a proxy every client shares the proxy IP for per-IP limits.')
+}
+let stopWatcher: (() => Promise<void>) | undefined
+if (watcher !== undefined && chain !== undefined) {
   stopWatcher = startCatalogWatcher(
     {
       pool,
-      chain: createSdkChain({ registryAppId: watcher.registryAppId, vaultAppId: watcher.vaultAppId, indexer: watcher.indexer }),
+      chain,
       registryAppId: watcher.registryAppId,
       vaultAppId: watcher.vaultAppId,
       metadata: (uri, signal) => fetchCampaignMetadata(uri, config.ipfsGateway, signal),

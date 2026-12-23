@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { afterAll } from 'vitest'
 import { buildApp } from './app.ts'
 import { signEd25519 } from './auth/ed25519.ts'
+import type { CatalogChain } from './catalog/watcher/chain.ts'
 import { closePool, createPool } from './db.ts'
 import type { BackendApp } from './http.ts'
 import { SAFE_METHODS } from './http.ts'
@@ -103,11 +104,17 @@ function parseLogLines(output: string): Record<string, unknown>[] {
  *
  * @param overrides Config field replacements.
  * @param logStream Optional Pino destination used by log assertions.
+ * @param chain Optional chain reader injected for on-demand catalog sync tests.
  * @returns The Fastify instance.
  */
-function testApp(overrides: Partial<BackendConfig> = {}, logStream?: pino.DestinationStream): BackendApp {
+function testApp(overrides: Partial<BackendConfig> = {}, logStream?: pino.DestinationStream, chain?: CatalogChain): BackendApp {
   const config = testConfig(overrides)
-  const app = buildApp({ config, pool: testPool(), ...(logStream === undefined ? {} : { logStream }) })
+  const app = buildApp({
+    config,
+    pool: testPool(),
+    ...(chain === undefined ? {} : { chain }),
+    ...(logStream === undefined ? {} : { logStream }),
+  })
   const { origin } = new URL(config.appUri)
   // eslint-disable-next-line @typescript-eslint/unbound-method -- the Proxy invokes the method with the app as receiver.
   const originalInject = app.inject
