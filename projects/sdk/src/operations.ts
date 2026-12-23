@@ -223,6 +223,16 @@ export const FETCH_MY_PLEDGE_TOTAL = {
   },
 } as const satisfies OperationEvent
 
+/** Operation fetchMyPledges. */
+export const FETCH_MY_PLEDGES = {
+  name: 'fetchMyPledges',
+  kind: 'read',
+  events: {
+    success: EVENTS.myPledgesRead,
+    failure: EVENTS.myPledgesReadFailed,
+  },
+} as const satisfies OperationEvent
+
 /** Operation loadTree. */
 export const LOAD_TREE = {
   name: 'loadTree',
@@ -325,6 +335,7 @@ export const OPERATIONS = {
   listCampaigns: LIST_CAMPAIGNS,
   fetchMyLeaves: FETCH_MY_LEAVES,
   fetchMyPledgeTotal: FETCH_MY_PLEDGE_TOTAL,
+  fetchMyPledges: FETCH_MY_PLEDGES,
   loadTree: LOAD_TREE,
   fetchPledges: FETCH_PLEDGES,
   fetchSpends: FETCH_SPENDS,

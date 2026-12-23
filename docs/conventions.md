@@ -100,7 +100,7 @@ projects/sdk/
     ├── codes.ts       Code maps, types, sorted lists, and contract-code adapters
     ├── operations.ts  Operation constants, OPERATIONS, operation types
     ├── errors.ts      SdkError, lookup table, matcher, classifier
-    ├── campaigns/     decode.ts, view.ts, application.ts, header.ts, discovery.ts, read.ts, cache.ts, index.ts
+    ├── campaigns/     decode.ts, view.ts, application.ts, header.ts, discovery.ts, read.ts, viewer.ts, cache.ts, index.ts
     ├── chain/         clients.ts, bytes.ts, concurrency.ts, selectors.ts, clock.ts, indexer.ts,
     │                  pages.ts, reads.ts, retry.ts, failure-log.ts, fees.ts, vault.ts, verify.ts
     ├── claim-tree/    tree.ts, proof.ts, fees.ts, claim-tree.vectors.ts, index.ts, indexer/

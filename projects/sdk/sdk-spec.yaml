@@ -924,6 +924,18 @@ exports:
       - name: returns
         text: Live leaves owned by the viewer, with positions, amounts, and payment TxIDs for proofs.
     role: operation
+  - name: fetchMyPledges
+    kind: function
+    signature: 'export async function fetchMyPledges(address: string, options: SpendOptions = {}): Promise<Map<bigint, BackerLeaf[]>>'
+    summary: Discover the viewer's deployment campaigns from their vault history and replay live leaves only for those campaigns.
+    tags:
+      - name: param
+        text: address Viewer's Algorand address.
+      - name: param
+        text: options Vault fallback control, passed to each campaign replay.
+      - name: returns
+        text: Live leaves keyed by campaign app id, ascending; fully spent campaigns map to `[]`.
+    role: operation
   - name: fetchMyPledgeTotal
     kind: function
     signature: 'export async function fetchMyPledgeTotal(appId: bigint, address: string, options: SpendOptions = {}): Promise<bigint>'
@@ -2147,6 +2159,20 @@ operations:
         kind: lifecycle
     errors: {}
     contract: []
+  - name: fetchMyPledges
+    kind: read
+    implementation: fetchMyPledges
+    events:
+      success:
+        name: my-pledges.read
+        level: debug
+        kind: lifecycle
+      failure:
+        name: my-pledges.read.failed
+        level: by-error-type
+        kind: lifecycle
+    errors: {}
+    contract: []
   - name: loadTree
     kind: read
     implementation: loadTree
@@ -2468,6 +2494,14 @@ events:
     kind: lifecycle
   - key: leavesReadFailed
     name: leaves.read.failed
+    level: by-error-type
+    kind: lifecycle
+  - key: myPledgesRead
+    name: my-pledges.read
+    level: debug
+    kind: lifecycle
+  - key: myPledgesReadFailed
+    name: my-pledges.read.failed
     level: by-error-type
     kind: lifecycle
   - key: pledgeCancelConfirmed

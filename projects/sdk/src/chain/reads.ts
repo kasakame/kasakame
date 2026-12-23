@@ -50,6 +50,7 @@ export interface ReadSuccessContexts {
   listCampaigns: { registryAppId: string; registeredCount: number; returnedCount: number; failedCount: number }
   fetchMyLeaves: { campaignId: string; address: string; count: number }
   fetchMyPledgeTotal: { hasPledge: boolean; amount: string }
+  fetchMyPledges: { address: string; campaigns: number; count: number }
   loadTree: { campaignId: string; pledges: number; spends: number; n: number; raised: string; cacheHits: number }
   fetchPledges: { campaignId: string; count: number }
   fetchSpends: { campaignId: string; count: number }

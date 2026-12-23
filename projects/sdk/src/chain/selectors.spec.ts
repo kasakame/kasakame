@@ -13,6 +13,7 @@ import {
   SELECTOR_PLEDGE,
   SELECTOR_REFUND,
   SELECTOR_REGISTER,
+  SELECTOR_VAULT_CREDIT,
   SELECTOR_VAULT_NOTIFY_DELETE,
   SELECTOR_VAULT_PAY_CLAIM,
   SELECTOR_VAULT_REFUND,
@@ -50,6 +51,7 @@ describe('lifecycle selectors', () => {
     expect(selectorFor(campaignSpec, 'claim')).toBe(SELECTOR_CAMPAIGN_CLAIM)
     expect(selectorFor(campaignSpec, 'abort')).toBe(SELECTOR_ABORT)
     expect(selectorFor(campaignSpec, 'delete')).toBe(SELECTOR_DELETE)
+    expect(selectorFor(vaultSpec, 'credit')).toBe(SELECTOR_VAULT_CREDIT)
     expect(selectorFor(vaultSpec, 'refund')).toBe(SELECTOR_VAULT_REFUND)
     expect(selectorFor(vaultSpec, 'payClaim')).toBe(SELECTOR_VAULT_PAY_CLAIM)
     expect(selectorFor(vaultSpec, 'notifyDelete')).toBe(SELECTOR_VAULT_NOTIFY_DELETE)
