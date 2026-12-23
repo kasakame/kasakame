@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import { fetchCatalogCampaign, syncCatalogCampaign } from '../../../lib/backend'
 import type { CampaignViewModel } from '../../../lib/campaign'
-import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
+import { clearCachedCampaigns, fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
 import { errorMessage, sessionRecovery } from '../../../lib/errors'
 import { logError, logReadError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -25,6 +25,22 @@ async function readCampaignCore(appId: bigint) {
   return { now, result, metadata: null }
 }
 
+async function readLeavesFor(
+  appId: bigint,
+  activeAddress: string | null | undefined,
+  status: CampaignViewModel['status'],
+): Promise<LeafState> {
+  const address = activeAddress ?? null
+  if (!address) return { address, items: [], error: false }
+  try {
+    // Only failed campaigns can hold vault refunds that campaign history does not show.
+    return { address, items: await fetchMyLeaves(appId, address, { vaultFallback: status === 'failed' }), error: false }
+  } catch (failure) {
+    logReadError('detail-leaves', failure, appId)
+    return { address, items: [], error: true }
+  }
+}
+
 function loadCatalogMetadata(
   appId: bigint,
   lastAppId: { current: bigint },
@@ -40,6 +56,15 @@ function walletSession(address: string | null | undefined, signer: WalletSession
   /* v8 ignore next */
   if (!address) throw new Error('no wallet')
   return { address, signer }
+}
+
+async function startCatalogSync(appId: bigint, waitForCompletion: boolean): Promise<void> {
+  const sync = syncCatalogCampaign(appId)
+  if (!waitForCompletion) {
+    void sync
+    return
+  }
+  await sync.catch(() => undefined)
 }
 
 export interface PledgeRunState {
@@ -104,17 +129,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const readCore = useCallback(() => readCampaignCore(appId), [appId])
 
   const readLeaves = useCallback(
-    async (status: CampaignViewModel['status']): Promise<LeafState> => {
-      const address = activeAddress ?? null
-      if (!address) return { address, items: [], error: false }
-      try {
-        // Only failed campaigns can hold vault refunds that campaign history does not show.
-        return { address, items: await fetchMyLeaves(appId, address, { vaultFallback: status === 'failed' }), error: false }
-      } catch (failure) {
-        logReadError('detail-leaves', failure, appId)
-        return { address, items: [], error: true }
-      }
-    },
+    (status: CampaignViewModel['status']) => readLeavesFor(appId, activeAddress, status),
     [appId, activeAddress],
   )
 
@@ -228,6 +243,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     action: () => Promise<WriteConfirmation>,
     success: string,
     refresh: () => Promise<unknown>,
+    options: { waitForCatalogSync?: boolean } = {},
   ): Promise<boolean> => {
     const request = ++latestRequests.current.action
     setBusyAction(key)
@@ -237,11 +253,13 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
       await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const result = await action()
-      void syncCatalogCampaign(appId)
+      const catalogSync = startCatalogSync(appId, options.waitForCatalogSync === true)
       // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
       if (lastAppId.current !== appId || latestRequests.current.action !== request) return false
       setMessageState({ text: success, tone: 'status' })
       setConfirmation(result)
+      await catalogSync
+      if (lastAppId.current !== appId) return false
       await refresh()
       return true
     } catch (actionError) {
@@ -271,9 +289,13 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       () => deleteCampaign(appId, walletSession(activeAddress, transactionSigner)),
       'Campaign deleted!',
       () => Promise.resolve(),
+      { waitForCatalogSync: true },
     ).then((ok) => {
       // The user may have navigated away while the wallet was signing; do not pull them back.
-      if (ok && mounted.current) onBack()
+      if (ok && mounted.current) {
+        clearCachedCampaigns()
+        onBack()
+      }
     })
   }
 

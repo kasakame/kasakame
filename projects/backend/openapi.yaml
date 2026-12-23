@@ -455,7 +455,7 @@ paths:
   /campaigns/{appId}/sync:
     post:
       summary: Refresh one campaign from chain
-      description: Reads authoritative chain state, verifies Registry registration and Campaign program hash, and upserts the catalog row and CID references. Limited to 10 requests per minute per IP; concurrent requests for one appId share one in-flight refresh.
+      description: Reads authoritative chain state, verifies non-deleted apps are registered in the Registry and match the Campaign program hash, and upserts the catalog row and CID references. Existing catalog rows for deleted apps skip registration and program-hash checks because deletion unregisters the app and clears its programs. Limited to 10 requests per minute per IP; concurrent requests for one appId share one in-flight refresh.
       parameters:
         - schema:
             format: campaign-app-id
@@ -570,7 +570,7 @@ paths:
                     type: string
                 description: Invalid campaign app ID
         '404':
-          description: Unknown, unregistered, non-deployment, or moderation-hidden campaign
+          description: Unknown campaign, or a non-deleted campaign that is unregistered, not a deployment, or moderation-hidden
           content:
             application/json:
               schema:
@@ -581,7 +581,7 @@ paths:
                 properties:
                   error:
                     type: string
-                description: Unknown, unregistered, non-deployment, or moderation-hidden campaign
+                description: Unknown campaign, or a non-deleted campaign that is unregistered, not a deployment, or moderation-hidden
         '429':
           description: Rate limit exceeded
           headers:
