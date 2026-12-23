@@ -2,19 +2,25 @@ import { REGISTRY_BOX_PREFIX } from '@kasakame/constants'
 import algosdk from 'algosdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VAULT_BOX_STATUS } from '../chain/vault.js'
+import { getSdkConfig } from '../runtime/config.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { campaignApp, kv, tealUint } from '../test/campaigns.js'
-import { fakeAlgorand } from '../test/chain.js'
+import type { TransactionQuery } from '../test/chain.js'
+import { algodApplication, fakeAlgorand, missingApplication, transactionSearch } from '../test/chain.js'
 import { loggerMock } from '../test/logger.js'
 import { configureTestSdk } from '../test/sdk.js'
 import { campaignBoxValueMock, vaultBox } from '../transactions/test-fixtures.js'
 import { clearCachedCampaigns, fetchCampaign, fetchMyPledgeTotal, getCachedCampaigns, listCampaigns } from './index.js'
 
+const algodMock = vi.hoisted(() => ({
+  getApplicationByID: vi.fn<(id: bigint) => unknown>(),
+}))
+
 const indexerMock = vi.hoisted(() => ({
   lookupApplications: vi.fn<(id: bigint) => unknown>(),
-  lookupBlock: vi.fn<(...args: unknown[]) => unknown>(),
   searchForApplications: vi.fn<(...args: unknown[]) => unknown>(),
   searchForApplicationBoxes: vi.fn<(...args: unknown[]) => unknown>(),
+  searchForTransactions: vi.fn<(...args: unknown[]) => unknown>(),
 }))
 
 const CAMPAIGN_ID = 42n
@@ -43,6 +49,16 @@ function rejectingBuilder(reason: unknown): unknown {
   // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a non-Error rejection exercises the stringified log path
   const builder = { includeAll: () => builder, do: () => Promise.reject(reason) }
   return builder
+}
+
+const searchQueries: TransactionQuery[] = []
+
+function mockAlgodApp(app: unknown): void {
+  algodMock.getApplicationByID.mockImplementation(() => algodApplication(app))
+}
+
+function mockAlgodApps(app: (id: bigint) => unknown): void {
+  algodMock.getApplicationByID.mockImplementation((id: bigint) => algodApplication(app(id)))
 }
 
 function searchBuilder(getApplications: () => algosdk.indexerModels.Application[]): unknown {
@@ -97,19 +113,29 @@ function mockRegistry(ids: readonly bigint[], app: (id: bigint) => algosdk.index
   indexerMock.searchForApplicationBoxes.mockImplementation(() =>
     boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
   )
-  indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: app(id) }))
+  mockAlgodApps(app)
 }
 
 beforeEach(() => {
   clearCachedCampaigns()
   campaignBoxValueMock.mockResolvedValue(undefined)
-  configureTestSdk({ algorand: fakeAlgorand({ indexer: indexerMock }) })
+  algodMock.getApplicationByID.mockReset()
+  algodMock.getApplicationByID.mockImplementation(() => ({ do: () => Promise.reject(missingApplication()) }))
+  indexerMock.searchForTransactions.mockReset()
+  searchQueries.length = 0
+  indexerMock.searchForTransactions.mockImplementation(() => transactionSearch(() => ({ transactions: [] }), searchQueries))
+  configureTestSdk({
+    algorand: fakeAlgorand({
+      algod: { getApplicationByID: algodMock.getApplicationByID },
+      indexer: indexerMock,
+    }),
+  })
 })
 
 describe('cached base list', () => {
   it('stores the listed campaigns for instant paint', async () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    mockAlgodApp(campaignApp({ id: CAMPAIGN_ID }))
 
     await listCampaigns()
     expect(getCachedCampaigns()?.campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
@@ -128,7 +154,7 @@ describe('cached base list', () => {
 
   it('clears the cached list', async () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    mockAlgodApp(campaignApp({ id: CAMPAIGN_ID }))
 
     await listCampaigns()
     clearCachedCampaigns()
@@ -165,11 +191,13 @@ describe('fetchMyPledgeTotal', () => {
 describe('listCampaigns', () => {
   it('lists registered campaigns by direct lookup without scanning', async () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    mockAlgodApp(campaignApp({ id: CAMPAIGN_ID }))
 
     const { campaigns, truncated } = await listCampaigns()
     expect(campaigns.map((c) => c.id)).toStrictEqual([CAMPAIGN_ID])
     expect(truncated).toBe(false)
+    expect(algodMock.getApplicationByID).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
     expect(indexerMock.searchForApplications).not.toHaveBeenCalled()
   })
 
@@ -192,7 +220,7 @@ describe('listCampaigns', () => {
 
   it('attaches the viewer pledge to live registered campaigns', async () => {
     indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ id: CAMPAIGN_ID }) }))
+    mockAlgodApp(campaignApp({ id: CAMPAIGN_ID }))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const { campaigns } = await listCampaigns('ADDRESS')
@@ -315,6 +343,8 @@ describe('listCampaigns', () => {
       operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
+    expect(algodMock.getApplicationByID).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'lookup' })
   })
 
@@ -329,6 +359,7 @@ describe('listCampaigns', () => {
       operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
+    expect(algodMock.getApplicationByID).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-indexed' })
   })
 
@@ -374,31 +405,30 @@ describe('listCampaigns', () => {
     expect(truncated).toBe(true)
   })
 
-  it('bounds registered lookups to sixteen in flight', async () => {
+  it('bounds registered reads to sixteen in flight', async () => {
     const ids = Array.from({ length: 40 }, (_, index) => 100n + BigInt(index))
     indexerMock.searchForApplicationBoxes.mockImplementation(() =>
       boxSearchBuilder(() => ids.map((id) => ({ name: registrationBoxName(id) }))),
     )
     let inFlight = 0
     let peak = 0
-    indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
-      includeAll: () => ({
-        do: async () => {
-          inFlight += 1
-          peak = Math.max(peak, inFlight)
-          await new Promise((resolve) => {
-            setTimeout(resolve, 0)
-          })
-          inFlight -= 1
-          return { application: campaignApp({ id }) }
-        },
-      }),
+    algodMock.getApplicationByID.mockImplementation((id: bigint) => ({
+      do: async () => {
+        inFlight += 1
+        peak = Math.max(peak, inFlight)
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0)
+        })
+        inFlight -= 1
+        return campaignApp({ id })
+      },
     }))
 
     const { campaigns } = await listCampaigns()
 
     expect(campaigns).toHaveLength(ids.length)
     expect(peak).toBeLessThanOrEqual(16)
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
   })
 
   it('retries a rate-limited registered read with backoff', async () => {
@@ -408,17 +438,15 @@ describe('listCampaigns', () => {
     try {
       indexerMock.searchForApplicationBoxes.mockImplementation(() => boxSearchBuilder(() => [{ name: registrationBoxName(CAMPAIGN_ID) }]))
       let attempts = 0
-      indexerMock.lookupApplications.mockImplementation((id: bigint) => ({
-        includeAll: () => ({
-          do: () => {
-            attempts += 1
-            if (attempts === 1) {
-              // Mirrors an indexer HTTP failure carrying its status.
-              return Promise.reject(Object.assign(new Error('too many requests'), { status: 429 }))
-            }
-            return Promise.resolve({ application: campaignApp({ id }) })
-          },
-        }),
+      algodMock.getApplicationByID.mockImplementation(() => ({
+        do: () => {
+          attempts += 1
+          if (attempts === 1) {
+            // Mirrors an algod HTTP failure carrying its status.
+            return Promise.reject(Object.assign(new Error('too many requests'), { status: 429 }))
+          }
+          return Promise.resolve(campaignApp({ id: CAMPAIGN_ID }))
+        },
       }))
 
       const pending = listCampaigns()
@@ -427,6 +455,7 @@ describe('listCampaigns', () => {
 
       expect(campaigns).toHaveLength(1)
       expect(attempts).toBe(2)
+      expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
       expect(error).not.toHaveBeenCalledWith('campaign.read.failed', expect.objectContaining({ appId: '42' }))
     } finally {
       vi.useRealTimers()
@@ -474,7 +503,7 @@ describe('listCampaigns', () => {
 
     expect(page.campaigns.map((campaign) => campaign.id)).toStrictEqual([110n, 111n, 112n, 113n, 114n])
     expect(page.nextOffset).toBe(15)
-    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(16)
+    expect(algodMock.getApplicationByID).toHaveBeenCalledTimes(16)
   })
 
   it('stops a filtered page at four times its size', async () => {
@@ -484,7 +513,7 @@ describe('listCampaigns', () => {
 
     expect(page.campaigns).toStrictEqual([])
     expect(page.nextOffset).toBe(20)
-    expect(indexerMock.lookupApplications).toHaveBeenCalledTimes(20)
+    expect(algodMock.getApplicationByID).toHaveBeenCalledTimes(20)
   })
 
   it('lists nothing when the offset is past the end', async () => {
@@ -494,7 +523,7 @@ describe('listCampaigns', () => {
 
     expect(page.campaigns).toStrictEqual([])
     expect(page.nextOffset).toBeUndefined()
-    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
+    expect(algodMock.getApplicationByID).not.toHaveBeenCalled()
   })
 
   it('caps the page size at fifty campaigns and one campaign per page below one', async () => {
@@ -594,7 +623,7 @@ describe('listCampaigns', () => {
       }
       return builder
     })
-    indexerMock.lookupApplications.mockImplementation((id: bigint) => lookupBuilder({ application: campaignApp({ id }) }))
+    mockAlgodApps((id) => campaignApp({ id }))
 
     const page = await listCampaigns(undefined, { limit: 5 })
 
@@ -638,19 +667,21 @@ describe('listCampaigns', () => {
 
 describe('fetchCampaign', () => {
   it('returns the campaign with the viewer pledge', async () => {
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    mockAlgodApp(campaignApp())
     campaignBoxValueMock.mockResolvedValue(vaultBox(0n, 0n, 2, 1n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
     expect(vm.id).toBe(CAMPAIGN_ID)
     expect(vm.myPledgeMicroAlgos).toBe(250_000n)
+    expect(algodMock.getApplicationByID).toHaveBeenCalledWith(CAMPAIGN_ID)
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
     expect(loadMyLeavesMock).toHaveBeenCalledWith(CAMPAIGN_ID, 'ADDRESS', { vaultFallback: true })
   })
 
   it('logs campaign.read with the derived status', async () => {
     const { debug } = loggerMock
     setSdkLogger(loggerMock)
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+    mockAlgodApp(campaignApp({ deadline: 5_000n }))
 
     await fetchCampaign(CAMPAIGN_ID, 3_000n)
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
@@ -658,14 +689,27 @@ describe('fetchCampaign', () => {
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
+  it('propagates a non-lookup algod error without rotating the indexer', async () => {
+    const failingAlgod = {
+      getApplicationByID: () => ({ do: () => Promise.reject(new Error('socket hang up')) }),
+    }
+    const first = fakeAlgorand({ algod: failingAlgod, indexer: indexerMock })
+    const second = fakeAlgorand({ algod: failingAlgod, indexer: indexerMock })
+    configureTestSdk({ algorand: first, indexerClients: [first, second] })
+
+    await expect(fetchCampaign(CAMPAIGN_ID, 3_000n)).rejects.toThrow('socket hang up')
+    expect(getSdkConfig().algorand).toBe(first)
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
+  })
+
   it('propagates a non-lookup vault box error for a failed campaign', async () => {
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    mockAlgodApp(campaignApp())
     campaignBoxValueMock.mockRejectedValue(new Error('socket hang up'))
     await expect(fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')).rejects.toThrow('socket hang up')
   })
 
   it('skips the vault fallback for a failed campaign without a settled box', async () => {
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp() }))
+    mockAlgodApp(campaignApp())
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
@@ -674,7 +718,7 @@ describe('fetchCampaign', () => {
   })
 
   it('skips the vault fallback for an open campaign', async () => {
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+    mockAlgodApp(campaignApp({ deadline: 5_000n }))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
@@ -683,7 +727,7 @@ describe('fetchCampaign', () => {
   })
 
   it('leaves the pledge unset when the viewer has no live leaves', async () => {
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: campaignApp({ deadline: 5_000n }) }))
+    mockAlgodApp(campaignApp({ deadline: 5_000n }))
     loadMyLeavesMock.mockResolvedValue([])
 
     const vm = await fetchCampaign(CAMPAIGN_ID, 3_000n, 'ADDRESS')
@@ -704,28 +748,31 @@ describe('fetchCampaign', () => {
       }),
     })
     indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: deleted }))
-    indexerMock.lookupBlock.mockImplementation(() =>
-      lookupBuilder({
-        transactions: [
-          {
-            id: 'tx-create',
-            sender: 'SENDER',
-            createdApplicationIndex: OTHER_CAMPAIGN_ID,
-            applicationTransaction: {
-              applicationId: 0n,
-              // Selector, then the ARC-56 tuple: vault uint64, title, metadataUri, goal, deadline.
-              applicationArgs: [
-                new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd]),
-                new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1]),
-                new Uint8Array([0, 16, ...new TextEncoder().encode('Deleted campaign')]),
-                new Uint8Array([0, 8, ...new TextEncoder().encode('ipfs://x')]),
-                new Uint8Array([0, 0, 0, 0, 0, 0x98, 0x96, 0x80]),
-                new Uint8Array([0, 0, 0, 0, 0, 0, 0x07, 0xd0]),
-              ],
+    indexerMock.searchForTransactions.mockImplementation(() =>
+      transactionSearch(
+        () => ({
+          transactions: [
+            {
+              id: 'tx-create',
+              sender: 'SENDER',
+              createdApplicationIndex: OTHER_CAMPAIGN_ID,
+              applicationTransaction: {
+                applicationId: 0n,
+                // Selector, then the ARC-56 tuple: vault uint64, title, metadataUri, goal, deadline.
+                applicationArgs: [
+                  new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd]),
+                  new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1]),
+                  new Uint8Array([0, 16, ...new TextEncoder().encode('Deleted campaign')]),
+                  new Uint8Array([0, 8, ...new TextEncoder().encode('ipfs://x')]),
+                  new Uint8Array([0, 0, 0, 0, 0, 0x98, 0x96, 0x80]),
+                  new Uint8Array([0, 0, 0, 0, 0, 0, 0x07, 0xd0]),
+                ],
+              },
             },
-          },
-        ],
-      }),
+          ],
+        }),
+        searchQueries,
+      ),
     )
     campaignBoxValueMock.mockResolvedValue(vaultBox(7_000_000n, 1_000_000n, VAULT_BOX_STATUS.claimed, 1_500n))
     loadMyLeavesMock.mockResolvedValue([{ position: 0, amount: 250_000n, txidHex: 'aa' }])
@@ -743,7 +790,10 @@ describe('fetchCampaign', () => {
       myPledgeMicroAlgos: 250_000n,
       deleted: true,
     })
-    expect(indexerMock.lookupBlock).toHaveBeenCalledWith(100n)
+    expect(algodMock.getApplicationByID).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(indexerMock.lookupApplications).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
+    expect(indexerMock.searchForTransactions).toHaveBeenCalledOnce()
+    expect(searchQueries).toStrictEqual([{ address: ZERO_ADDRESS, addressRole: 'sender', minRound: 100n, maxRound: 100n, limit: 1000 }])
     expect(campaignBoxValueMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID)
     expect(loadMyLeavesMock).toHaveBeenCalledWith(OTHER_CAMPAIGN_ID, 'ADDRESS', { vaultFallback: false })
     const read = debug.mock.calls.find(([event]) => event === 'campaign.read')?.[1]
@@ -751,7 +801,7 @@ describe('fetchCampaign', () => {
     expect(read?.durationMs).toStrictEqual(expect.any(Number))
   })
 
-  it('does not nest retries when a deleted campaign block lookup keeps failing', async () => {
+  it('does not nest retries when a deleted campaign creation search keeps failing', async () => {
     vi.useFakeTimers()
     try {
       const deleted = new algosdk.indexerModels.Application({
@@ -765,7 +815,7 @@ describe('fetchCampaign', () => {
         }),
       })
       let appLookups = 0
-      let blockLookups = 0
+      let searchCalls = 0
       indexerMock.lookupApplications.mockImplementation(() => ({
         includeAll: () => ({
           do: () => {
@@ -774,18 +824,18 @@ describe('fetchCampaign', () => {
           },
         }),
       }))
-      indexerMock.lookupBlock.mockImplementation(() => ({
-        do: () => {
-          blockLookups += 1
+      indexerMock.searchForTransactions.mockImplementation(() =>
+        transactionSearch(() => {
+          searchCalls += 1
           return Promise.reject(Object.assign(new Error('service unavailable'), { status: 503 }))
-        },
-      }))
+        }, searchQueries),
+      )
 
       const failed = fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n).catch((error: unknown) => error)
       await vi.runAllTimersAsync()
       await expect(failed).resolves.toMatchObject({ type: 'network', code: 'server-error' })
       expect(appLookups).toBe(1)
-      expect(blockLookups).toBe(3)
+      expect(searchCalls).toBe(3)
     } finally {
       vi.useRealTimers()
     }
@@ -823,7 +873,7 @@ describe('fetchCampaign', () => {
         globalState: [kv('nope', tealUint(1n))],
       }),
     })
-    indexerMock.lookupApplications.mockImplementation(() => lookupBuilder({ application: unrelated }))
+    mockAlgodApp(unrelated)
 
     await expect(fetchCampaign(OTHER_CAMPAIGN_ID, 3_000n)).rejects.toMatchObject({
       type: 'lookup',
@@ -831,6 +881,7 @@ describe('fetchCampaign', () => {
       operation: 'fetchCampaign',
       appId: OTHER_CAMPAIGN_ID,
     })
+    expect(indexerMock.lookupApplications).not.toHaveBeenCalled()
     expect(debug).toHaveBeenCalledWith('campaign.read.skipped', { appId: '44', reason: 'not-campaign' })
   })
 })

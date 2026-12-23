@@ -41,9 +41,11 @@ Pass `indexerFallbacks` to try extra indexer hosts; when a read fails with a
 network error, the SDK rotates to the next endpoint, clears session caches, and
 retries once.
 
-Every read and write uses that session. Reads query the indexer (and algod for
-live vault, registration, and clock state); writes build transaction groups for
-the caller's `WalletSession`.
+Every read and write uses that session. Campaign reads query algod first for
+live applications and fall back to the indexer for deleted-campaign history;
+claim-tree replay reads the indexer, and live vault, registration, and clock
+state read algod. Writes build transaction groups for the caller's
+`WalletSession`.
 
 ### Read and write
 

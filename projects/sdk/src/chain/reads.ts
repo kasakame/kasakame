@@ -15,6 +15,21 @@ interface ReadSkipEventContext extends Record<string, unknown> {
   reason?: LookupSkipReason | DeploymentSkipReason
 }
 
+/**
+ * Run an indexer read, rotating to the next configured endpoint and retrying once when the failure classifies as network.
+ *
+ * @param run The indexer read to attempt.
+ * @returns The first successful result.
+ */
+export async function withIndexerRotation<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (classifyError(error).type !== 'network' || !rotateIndexer()) throw error
+    return run()
+  }
+}
+
 /** Options for a classified public read. */
 export interface ReadOptions {
   /** The public read or deployment operation. */
@@ -23,7 +38,7 @@ export interface ReadOptions {
   appId?: bigint
   /** Return undefined for this expected lookup instead of throwing. */
   skip?: LookupErrorCode
-  /** Chain client the read uses; indexer reads rotate endpoints, algod reads do not. Defaults to indexer. */
+  /** Primary chain client the read uses; indexer reads rotate endpoints, algod reads do not. Defaults to indexer. */
   source?: 'indexer' | 'algod'
 }
 

@@ -1,5 +1,5 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
-import type algosdk from 'algosdk'
+import type { CampaignApplication } from './decode.js'
 import { campaignState, campaignStatusFromRaw, optionalStartsAt } from './decode.js'
 
 /** Display status derived from a campaign's raw status, deadline, and funding. */
@@ -118,15 +118,15 @@ export function campaignFromHeader(header: CampaignHeader, nowSeconds: bigint): 
 }
 
 /**
- * Map an indexer `Application` to a `CampaignViewModel`, or undefined when it is not a campaign.
+ * Map an algod or indexer application to a `CampaignViewModel`, or undefined when it is not a campaign.
  *
- * @param app Indexer application to map.
+ * @param app Application to map.
  * @param nowSeconds Current UNIX timestamp (seconds).
  * @param myPledgeMicroAlgos Viewer's pledge, if already fetched.
  * @returns The campaign view model, or undefined for a non-campaign application.
  */
 export function campaignFromApplication(
-  app: algosdk.indexerModels.Application,
+  app: CampaignApplication,
   nowSeconds: bigint,
   myPledgeMicroAlgos?: bigint,
 ): CampaignViewModel | undefined {
