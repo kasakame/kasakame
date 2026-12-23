@@ -44,6 +44,7 @@ describe('PUBLIC_API', () => {
     expect(PUBLIC_API.configureSdk).toBe('config')
     expect(PUBLIC_API.createLevelLogger).toBe('config')
     expect(PUBLIC_API.campaignFromHeader).toBe('helper')
+    expect(PUBLIC_API.campaignProgramHash).toBe('helper')
     expect(PUBLIC_API.refundWindowEndsAt).toBe('helper')
   })
 })

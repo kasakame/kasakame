@@ -1,4 +1,4 @@
-// ARC-4 selectors of the methods the SDK replays from indexer history and routes on; `selectors.spec.ts` recomputes them from the generated clients' ARC-56 specs.
+// ARC-4 selectors for methods the SDK replays or routes on and for downstream lifecycle classification; `selectors.spec.ts` pins them to the generated clients' ARC-56 specs.
 import { bytesToHex } from 'algosdk'
 
 // ARC-4 selectors are 4 bytes.
@@ -16,6 +16,9 @@ export function selectorOf(args: Uint8Array[] | undefined): string | undefined {
   return bytesToHex(first.subarray(0, SELECTOR_BYTES))
 }
 
+/** Campaign `create(uint64,byte[],byte[],uint64,uint64,uint64,uint64)void` selector. */
+export const SELECTOR_CREATE = 'e33b9637'
+
 /** Campaign `pledge(pay,byte[])void` selector. */
 export const SELECTOR_PLEDGE = 'a4030bd2'
 
@@ -28,6 +31,12 @@ export const SELECTOR_REFUND = 'c5254a4a'
 /** Campaign `claim()void` selector. */
 export const SELECTOR_CAMPAIGN_CLAIM = 'f1577726'
 
+/** Campaign `abort()void` selector. */
+export const SELECTOR_ABORT = '3441bbdf'
+
+/** Campaign `delete()void` selector. */
+export const SELECTOR_DELETE = '24378d3c'
+
 /** ClaimsVault `refund(uint64,uint64,uint64,byte[32],byte[])void` selector. */
 export const SELECTOR_VAULT_REFUND = '283adcab'
 
@@ -36,3 +45,6 @@ export const SELECTOR_VAULT_PAY_CLAIM = 'f8c4e0cb'
 
 /** ClaimsVault `notifyDelete(uint64)void` selector. */
 export const SELECTOR_VAULT_NOTIFY_DELETE = '87060e1d'
+
+/** Registry `register(uint64,pay)void` selector. */
+export const SELECTOR_REGISTER = 'a64fe32b'

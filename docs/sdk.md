@@ -66,6 +66,11 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 - **Replay scaling:** `loadTree` hashes each leaf once, applies spends in place, and computes the frontier once; `treeRoot` and `frontierForPledge` reuse a supplied frontier and rebuild one that no longer matches the leaf count. Parsed pledges are memoized per campaign and vault address, separately from blocks, so campaigns spanning more than 32 rounds reuse their events instead of re-reading blocks.
 - **List bounds and retries:** registered campaigns are read 16 at a time, and application lookups, paginated indexer scans, and pledge-replay block lookups use jittered 100/200 ms retries on `rate-limited`, `timeout`, and `server-error`. A paged call fetches only the registry ids it can reach (`offset + limit × 4`) and reads at most that many, so a filter or a flooded registry cannot turn one view into a registry-wide scan; omitting `limit` lists every match from the offset. A page can return fewer than `limit` campaigns with `nextOffset` set when the scan cap is reached. Every page walk stops on an absent, empty, or repeated `nextToken`; without a Registry the application scan stops after 10 pages and returns `truncated: true`.
 
+### Verification helpers and selectors
+
+- `campaignProgramHash(approval, clear)` computes `sha256(itob(approval.length) ‖ approval ‖ clear)`, the 32-byte hash `Registry.register` verifies; `verifyDeployment` uses the same helper for the packaged Campaign bytecode.
+- Exported ARC-4 selector constants identify lifecycle calls: Campaign `SELECTOR_CREATE`, `SELECTOR_PLEDGE`, `SELECTOR_CANCEL`, `SELECTOR_REFUND`, `SELECTOR_CAMPAIGN_CLAIM`, `SELECTOR_ABORT`, and `SELECTOR_DELETE`; ClaimsVault `SELECTOR_VAULT_REFUND`; and Registry `SELECTOR_REGISTER`. `selectors.spec.ts` pins each value to the generated ARC-56 specs.
+
 ### Writes
 
 | Operation | Returns | Behavior and partial / skip outcomes |

@@ -28,6 +28,18 @@ export type {
 export { fetchChainTimestamp } from './chain/clock.js'
 export { waitForIndexerCatchUp, waitForIndexerRound } from './chain/indexer.js'
 export {
+  SELECTOR_ABORT,
+  SELECTOR_CAMPAIGN_CLAIM,
+  SELECTOR_CANCEL,
+  SELECTOR_CREATE,
+  SELECTOR_DELETE,
+  SELECTOR_PLEDGE,
+  SELECTOR_REFUND,
+  SELECTOR_REGISTER,
+  SELECTOR_VAULT_REFUND,
+} from './chain/selectors.js'
+export { campaignProgramHash } from './chain/verify.js'
+export {
   MAX_TREE_SIZE,
   clearTreeCache,
   fetchMyLeaves,
