@@ -1,16 +1,31 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SdkError } from '../errors.js'
 import { SPECS_VERSION } from '../index.js'
 import { setSdkLogger } from '../runtime/log.js'
 import { configureTestSdk, resetTestSdk } from '../test/sdk.js'
 import * as fixtures from '../transactions/test-fixtures.js'
-import { verifyDeployment } from './verify.js'
+import { campaignProgramHash, verifyDeployment } from './verify.js'
 
 beforeEach(() => {
   fixtures.resetMocks()
   configureTestSdk()
   setSdkLogger(fixtures.loggerMock)
+})
+
+describe('campaignProgramHash', () => {
+  it('binds the approval length and both programs', () => {
+    const approval = new Uint8Array([1, 2, 3])
+    const clear = new Uint8Array([4, 5])
+    const expected = createHash('sha256').update(Buffer.from('0000000000000003', 'hex')).update(approval).update(clear).digest('hex')
+    const hash = campaignProgramHash(approval, clear)
+    expect(hash).toHaveLength(32)
+    expect(Buffer.from(hash).toString('hex')).toBe(expected)
+    expect(campaignProgramHash(new Uint8Array([1, 2]), new Uint8Array([3]))).not.toStrictEqual(
+      campaignProgramHash(new Uint8Array([1]), new Uint8Array([2, 3])),
+    )
+  })
 })
 
 describe('verifyDeployment', () => {

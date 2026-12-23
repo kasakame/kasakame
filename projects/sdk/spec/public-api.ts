@@ -13,6 +13,7 @@ export type PublicFunctionName = {
 export const PUBLIC_API = {
   ...OPERATION_ROLES,
   campaignFromHeader: 'helper',
+  campaignProgramHash: 'helper',
   campaignStatus: 'helper',
   classifyError: 'helper',
   clearCachedCampaigns: 'helper',

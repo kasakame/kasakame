@@ -104,6 +104,18 @@ exports:
       }
     summary: Campaign list with the chain timestamp and any per-campaign failures.
     tags: []
+  - name: campaignProgramHash
+    kind: function
+    signature: 'export function campaignProgramHash(approval: Uint8Array, clear: Uint8Array): Uint8Array'
+    summary: Compute the official Campaign program hash `sha256(itob(approval.length) ‖ approval ‖ clear)`.
+    tags:
+      - name: param
+        text: approval Approval program bytecode.
+      - name: param
+        text: clear Clear-state program bytecode.
+      - name: returns
+        text: The 32-byte program hash the Registry verifies at `register`.
+    role: helper
   - name: CampaignReadFailure
     kind: interface
     signature: |-
@@ -1467,6 +1479,51 @@ exports:
         [N in SdkOperation]: (typeof OPERATIONS)[N]['kind'] extends 'write' ? N : never
       }[SdkOperation]
     summary: SDK write operation that sends a transaction.
+    tags: []
+  - name: SELECTOR_ABORT
+    kind: const
+    signature: export const SELECTOR_ABORT = '3441bbdf'
+    summary: Campaign `abort()void` selector.
+    tags: []
+  - name: SELECTOR_CAMPAIGN_CLAIM
+    kind: const
+    signature: export const SELECTOR_CAMPAIGN_CLAIM = 'f1577726'
+    summary: Campaign `claim()void` selector.
+    tags: []
+  - name: SELECTOR_CANCEL
+    kind: const
+    signature: export const SELECTOR_CANCEL = '75eeee52'
+    summary: Campaign `cancelPledge(uint64,uint64,byte[32],byte[])void` selector.
+    tags: []
+  - name: SELECTOR_CREATE
+    kind: const
+    signature: export const SELECTOR_CREATE = 'e33b9637'
+    summary: Campaign `create(uint64,byte[],byte[],uint64,uint64,uint64,uint64)void` selector.
+    tags: []
+  - name: SELECTOR_DELETE
+    kind: const
+    signature: export const SELECTOR_DELETE = '24378d3c'
+    summary: Campaign `delete()void` selector.
+    tags: []
+  - name: SELECTOR_PLEDGE
+    kind: const
+    signature: export const SELECTOR_PLEDGE = 'a4030bd2'
+    summary: Campaign `pledge(pay,byte[])void` selector.
+    tags: []
+  - name: SELECTOR_REFUND
+    kind: const
+    signature: export const SELECTOR_REFUND = 'c5254a4a'
+    summary: Campaign `refund(uint64,uint64,byte[32],byte[])void` selector.
+    tags: []
+  - name: SELECTOR_REGISTER
+    kind: const
+    signature: export const SELECTOR_REGISTER = 'a64fe32b'
+    summary: Registry `register(uint64,pay)void` selector.
+    tags: []
+  - name: SELECTOR_VAULT_REFUND
+    kind: const
+    signature: export const SELECTOR_VAULT_REFUND = '283adcab'
+    summary: ClaimsVault `refund(uint64,uint64,uint64,byte[32],byte[])void` selector.
     tags: []
   - name: SESSION_CODES
     kind: const

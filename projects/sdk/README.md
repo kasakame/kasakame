@@ -83,6 +83,15 @@ immediately and leaves the campaign uncapped). Follow-up registration returns
 (`REGISTRATION_SKIP_REASONS`), or `{ ok: false, error }` without throwing,
 logging one `campaign.register.failed` on failure.
 
+### Program hash and selectors
+
+`campaignProgramHash(approval, clear)` computes the 32-byte program hash the
+Registry verifies at `register`. The exported `SELECTOR_*` constants
+(`SELECTOR_CREATE`, `SELECTOR_PLEDGE`, `SELECTOR_CANCEL`, `SELECTOR_REFUND`,
+`SELECTOR_CAMPAIGN_CLAIM`, `SELECTOR_ABORT`, `SELECTOR_DELETE`,
+`SELECTOR_VAULT_REFUND`, and `SELECTOR_REGISTER`) identify lifecycle ABI calls
+for downstream indexers and watchers.
+
 ### Results, errors, and logs
 
 Every write resolves with a `WriteConfirmation` carrying the transaction ids,

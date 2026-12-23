@@ -3,11 +3,16 @@ import algosdk from 'algosdk'
 import { describe, expect, it, vi } from 'vitest'
 import { APP_SPEC as campaignSpec } from '../generated/CampaignClient.js'
 import { APP_SPEC as vaultSpec } from '../generated/ClaimsVaultClient.js'
+import { APP_SPEC as registrySpec } from '../generated/RegistryClient.js'
 import {
+  SELECTOR_ABORT,
   SELECTOR_CAMPAIGN_CLAIM,
   SELECTOR_CANCEL,
+  SELECTOR_CREATE,
+  SELECTOR_DELETE,
   SELECTOR_PLEDGE,
   SELECTOR_REFUND,
+  SELECTOR_REGISTER,
   SELECTOR_VAULT_NOTIFY_DELETE,
   SELECTOR_VAULT_PAY_CLAIM,
   SELECTOR_VAULT_REFUND,
@@ -16,6 +21,7 @@ import {
 
 vi.unmock('../generated/CampaignClient.js')
 vi.unmock('../generated/ClaimsVaultClient.js')
+vi.unmock('../generated/RegistryClient.js')
 
 /**
  * Compute an ARC-4 selector from the generated client's embedded ARC-56 method, not from a hand-written signature.
@@ -35,15 +41,19 @@ function selectorFor(spec: Arc56Contract, name: string): string {
   return Buffer.from(abiMethod.getSelector()).toString('hex')
 }
 
-describe('tree selectors', () => {
+describe('lifecycle selectors', () => {
   it('match the generated ARC-56 method signatures', () => {
+    expect(selectorFor(campaignSpec, 'create')).toBe(SELECTOR_CREATE)
     expect(selectorFor(campaignSpec, 'pledge')).toBe(SELECTOR_PLEDGE)
     expect(selectorFor(campaignSpec, 'cancelPledge')).toBe(SELECTOR_CANCEL)
     expect(selectorFor(campaignSpec, 'refund')).toBe(SELECTOR_REFUND)
     expect(selectorFor(campaignSpec, 'claim')).toBe(SELECTOR_CAMPAIGN_CLAIM)
+    expect(selectorFor(campaignSpec, 'abort')).toBe(SELECTOR_ABORT)
+    expect(selectorFor(campaignSpec, 'delete')).toBe(SELECTOR_DELETE)
     expect(selectorFor(vaultSpec, 'refund')).toBe(SELECTOR_VAULT_REFUND)
     expect(selectorFor(vaultSpec, 'payClaim')).toBe(SELECTOR_VAULT_PAY_CLAIM)
     expect(selectorFor(vaultSpec, 'notifyDelete')).toBe(SELECTOR_VAULT_NOTIFY_DELETE)
+    expect(selectorFor(registrySpec, 'register')).toBe(SELECTOR_REGISTER)
   })
 
   it('reads the selector prefix or returns undefined', () => {
