@@ -121,6 +121,42 @@ async function getCatalogCounts(pool: Pool): Promise<CatalogCounts> {
 }
 
 /**
+ * Record that a watcher step completed successfully without changing the checkpoint round.
+ *
+ * @param client Transaction client.
+ */
+async function markCatalogSynced(client: PoolClient): Promise<void> {
+  await client.query(`UPDATE catalog_watcher_checkpoints SET last_synced_at = now() WHERE name = $1`, [CATALOG_CHECKPOINT])
+}
+
+/** Freshness metadata derived from the catalog watcher checkpoint. */
+interface CatalogSyncStatus {
+  lastSyncedAt: Date | null
+  stale: boolean
+}
+
+/**
+ * Read the last successful watcher step time and compare its age with the database clock.
+ *
+ * @param pool Postgres pool.
+ * @param stalenessThresholdMs Maximum accepted age of the last successful sync.
+ * @returns Last successful sync timestamp and whether it is missing or older than the threshold.
+ */
+async function getCatalogSyncStatus(pool: Pool, stalenessThresholdMs: number): Promise<CatalogSyncStatus> {
+  const { rows } = await pool.query<{ last_synced_at: Date | null; stale: boolean }>(
+    `SELECT last_synced_at,
+            (last_synced_at IS NULL OR last_synced_at < now() - ($2::double precision * interval '1 millisecond')) AS stale
+     FROM catalog_watcher_checkpoints WHERE name = $1`,
+    [CATALOG_CHECKPOINT, stalenessThresholdMs],
+  )
+  const [row] = rows
+  return {
+    lastSyncedAt: row?.last_synced_at ?? null,
+    stale: row?.stale ?? true,
+  }
+}
+
+/**
  * Run one watcher step under a session advisory lock so concurrent processes never race the checkpoint.
  *
  * @param pool Postgres pool.
@@ -327,11 +363,13 @@ async function saveCheckpoint(client: PoolClient, lastRound: bigint, snapshotTim
 export {
   deleteCatalogEvent,
   getCatalogCounts,
+  getCatalogSyncStatus,
   getCheckpoint,
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,
   loadCatalogRows,
   loadNonTerminalCampaignIds,
+  markCatalogSynced,
   replaceCampaignCids,
   saveCheckpoint,
   upsertCatalogRow,

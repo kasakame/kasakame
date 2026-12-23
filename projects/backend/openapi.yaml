@@ -156,6 +156,8 @@ paths:
                     type: string
   /campaigns:
     get:
+      summary: Browse the campaign catalog
+      description: Lists visible catalog campaigns with paging, filters, and sorting, plus sync freshness. synced_at records the last successful watcher step and stale compares its age with CATALOG_STALENESS_THRESHOLD_MS (1000..86400000 ms, default 300000) using persisted database state only.
       parameters:
         - schema:
             format: catalog-limit
@@ -232,6 +234,8 @@ paths:
                 required:
                   - campaigns
                   - next_offset
+                  - synced_at
+                  - stale
                 properties:
                   campaigns:
                     type: array
@@ -327,6 +331,13 @@ paths:
                     minimum: 0
                     type: integer
                     nullable: true
+                  synced_at:
+                    description: ISO 8601 timestamp of the last successful catalog watcher step, or null before any sync completes.
+                    type: string
+                    nullable: true
+                  stale:
+                    description: True when no successful watcher sync is recorded or the last sync is older than CATALOG_STALENESS_THRESHOLD_MS (1000..86400000 ms, default 300000).
+                    type: boolean
   /campaigns/{appId}:
     get:
       parameters:

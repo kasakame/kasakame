@@ -118,6 +118,7 @@ async function cidRows(appId: string): Promise<{ cid: string; kind: string }[]> 
 async function resetCatalogState(): Promise<void> {
   await testPool().query('DELETE FROM catalog_campaign_cids')
   await testPool().query('DELETE FROM catalog_events')
+  await testPool().query('DELETE FROM catalog_watcher_checkpoints')
   await testPool().query('DELETE FROM campaign_catalog')
   await testPool().query('DELETE FROM hidden_campaigns')
 }
@@ -190,6 +191,26 @@ describe('on-demand catalog sync', () => {
       backer_count: 2,
     })
     expect(await cidRows('42')).toStrictEqual([{ cid: CID_V1, kind: 'metadata' }])
+  })
+
+  it('does not update watcher freshness on on-demand sync', async () => {
+    const old = new Date('2020-01-01T00:00:00.000Z')
+    await testPool().query(
+      `INSERT INTO catalog_watcher_checkpoints (name, last_round, snapshot_timestamp, last_synced_at)
+       VALUES ('catalog', 10, 1000, $1)`,
+      [old.toISOString()],
+    )
+    const chain = fakeChain({
+      fetchHeader: () => Promise.resolve(campaignHeader({ metadataUri: 'https://example.invalid/meta' })),
+    })
+    const app = testApp({}, undefined, chain)
+
+    const response = await app.inject({ method: 'POST', url: '/campaigns/42/sync' })
+    expect(response.statusCode).toBe(200)
+    const { rows } = await testPool().query<{ last_synced_at: Date }>(
+      "SELECT last_synced_at FROM catalog_watcher_checkpoints WHERE name = 'catalog'",
+    )
+    expect(rows[0]?.last_synced_at.toISOString()).toBe(old.toISOString())
   })
 
   it('returns 404 without writing for unknown, unregistered, non-deployment, or invalid apps', async () => {
