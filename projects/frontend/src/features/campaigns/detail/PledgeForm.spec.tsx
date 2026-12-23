@@ -76,6 +76,7 @@ describe('PledgeForm', () => {
 
     expect(screen.getByRole('form', { name: 'Back this campaign' })).toBeInTheDocument()
     expect(screen.getByLabelText('Amount (ALGO)')).toBe(screen.getByPlaceholderText('Amount in ALGO'))
+    expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
   })
 
   it('submits a pledge and calls onPledged', async () => {

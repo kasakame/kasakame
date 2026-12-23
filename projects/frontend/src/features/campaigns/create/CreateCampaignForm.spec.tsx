@@ -206,6 +206,16 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
   })
 
+  it('sets the contract minimum goal bound and shows it beside the goal input', async () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
+    })
+    expect(screen.getByPlaceholderText('e.g. 100')).toHaveAttribute('min', '0.1')
+    expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
+  })
+
   it('requires a cover image and a description', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)

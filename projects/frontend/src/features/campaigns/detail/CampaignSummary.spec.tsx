@@ -1,3 +1,4 @@
+import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatDeadline } from '../../../lib/format'
@@ -11,7 +12,11 @@ vi.mock('../shared/CampaignImage', () => ({
   ),
 }))
 
-const WINDOW_INFO: WindowInfo = { endsAt: 2_000_000_000n, sweepTarget: 'SWEEP' }
+const WINDOW_INFO: WindowInfo = {
+  endsAt: 2_000_000_000n,
+  windowSeconds: 45n * BigInt(SECONDS_PER_DAY),
+  sweepTarget: 'SWEEP',
+}
 
 describe('CampaignSummary', () => {
   it('renders the title, status, metadata, and viewer pledge', () => {
@@ -53,6 +58,7 @@ describe('CampaignSummary', () => {
     )
 
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
     expect(screen.getByText(/SWEEP/u)).toBeInTheDocument()
   })
 

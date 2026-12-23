@@ -1,10 +1,11 @@
 import type { CampaignViewModel } from '../../../lib/campaign'
-import { formatAlgo, formatDeadline } from '../../../lib/format'
+import { formatAlgo } from '../../../lib/format'
 import type { BackerLeaf } from '../../../lib/transaction'
 import ConfirmationLine from './ConfirmationLine'
 import LeavesError from './LeavesError'
 import PledgeSpendList from './PledgeSpendList'
 import type { WindowInfo } from './refundWindow'
+import { refundWindowNotice } from './refundWindow'
 import type { PledgeRunState } from './useCampaignDetail'
 import WindowReadError from './WindowReadError'
 
@@ -41,11 +42,7 @@ const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack
         Its on-chain state is gone, but the vault still holds live pledges until the refund window closes. Refund below - each refund comes
         straight from the vault.
       </p>
-      {windowInfo && (
-        <p className="mt-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">
-          Refunds are open until {formatDeadline(windowInfo.endsAt)}. After that, unclaimed funds go to {windowInfo.sweepTarget}.
-        </p>
-      )}
+      {windowInfo && <p className="mt-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">{refundWindowNotice(windowInfo)}</p>}
       {windowError && <WindowReadError />}
       {run.leavesError && <LeavesError onRetry={onRetry} />}
       <PledgeSpendList leaves={run.leaves} kind="refund" busy={run.busy} busyAction={run.busyAction} onSpend={onSpend} />

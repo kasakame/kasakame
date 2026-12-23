@@ -70,6 +70,21 @@ export function toDateTimeLocal(seconds: bigint): string {
 }
 
 /**
+ * Format a positive duration in seconds as whole days when exact, otherwise countdown-style.
+ *
+ * @param durationSeconds Duration in seconds.
+ * @returns Human-readable duration.
+ */
+export function formatDuration(durationSeconds: bigint): string {
+  const daySeconds = BigInt(SECONDS_PER_DAY)
+  if (durationSeconds % daySeconds === 0n) {
+    const days = durationSeconds / daySeconds
+    return `${days.toString()} ${days === 1n ? 'day' : 'days'}`
+  }
+  return formatCountdown(durationSeconds, 0n)
+}
+
+/**
  * Human-readable countdown to a UNIX-seconds deadline, e.g. `"2d 3h"` or `"closed"`.
  *
  * @param deadlineSeconds Deadline as a UNIX timestamp (seconds).

@@ -1,7 +1,8 @@
-import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO } from '@kasakame/constants'
+import { MAX_GOAL_MICRO_ALGOS, MICRO_ALGOS_PER_ALGO, MIN_GOAL_MICRO_ALGOS } from '@kasakame/constants'
 import type { CreateCampaignState } from './useCreateCampaign'
 
 const MAX_GOAL_ALGO = Number(MAX_GOAL_MICRO_ALGOS / MICRO_ALGOS_PER_ALGO)
+const MIN_GOAL_ALGO = Number(MIN_GOAL_MICRO_ALGOS) / Number(MICRO_ALGOS_PER_ALGO)
 
 interface CampaignTermsFieldsProps {
   form: Pick<
@@ -31,7 +32,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       <input
         type="number"
         required
-        min="0"
+        min={MIN_GOAL_ALGO}
         max={MAX_GOAL_ALGO}
         step="any"
         placeholder="e.g. 100"
@@ -39,8 +40,9 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
         onChange={(e) => {
           form.setGoal(e.target.value)
         }}
-        className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
       />
+      <span className="block text-xs text-muted">Minimum {MIN_GOAL_ALGO} ALGO.</span>
     </label>
     <label className="mb-3 block text-sm text-muted">
       Max Goal (ALGO, optional)
