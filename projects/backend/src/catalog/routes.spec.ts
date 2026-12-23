@@ -77,9 +77,20 @@ function campaignIds(body: { campaigns: { app_id: string }[] }): string[] {
   return body.campaigns.map((campaign) => campaign.app_id)
 }
 
+async function setLastSyncedAt(value: string | null): Promise<void> {
+  await testPool().query('DELETE FROM catalog_watcher_checkpoints')
+  if (value === null) return
+  await testPool().query(
+    `INSERT INTO catalog_watcher_checkpoints (name, last_round, snapshot_timestamp, last_synced_at)
+     VALUES ('catalog', 10, 1000, $1)`,
+    [value],
+  )
+}
+
 describe('campaign catalog', () => {
   afterEach(async () => {
     await testPool().query('DELETE FROM campaign_catalog')
+    await testPool().query('DELETE FROM catalog_watcher_checkpoints')
     await testPool().query('DELETE FROM blocked_addresses')
     await testPool().query('DELETE FROM hidden_campaigns')
   })
@@ -124,6 +135,28 @@ describe('campaign catalog', () => {
       campaigns: [{ app_id: '1', title: 'Oldest', goal: '1000000', raised: '250000' }],
       next_offset: null,
     })
+  })
+
+  it('reports persisted catalog sync freshness and staleness', async () => {
+    const app = testApp({ catalogStalenessThresholdMs: 60_000 })
+    await seedCampaign({ appId: '1' })
+
+    await setLastSyncedAt(null)
+    const missing = await app.inject({ method: 'GET', url: '/campaigns' })
+    expect(missing.statusCode).toBe(200)
+    expect(missing.json()).toMatchObject({ campaigns: [{ app_id: '1' }], synced_at: null, stale: true })
+
+    const freshAt = new Date().toISOString()
+    await setLastSyncedAt(freshAt)
+    const fresh = await app.inject({ method: 'GET', url: '/campaigns' })
+    expect(fresh.statusCode).toBe(200)
+    expect(fresh.json()).toMatchObject({ synced_at: freshAt, stale: false })
+
+    const oldAt = new Date(Date.now() - 120_000).toISOString()
+    await setLastSyncedAt(oldAt)
+    const stale = await app.inject({ method: 'GET', url: '/campaigns' })
+    expect(stale.statusCode).toBe(200)
+    expect(stale.json()).toMatchObject({ synced_at: oldAt, stale: true })
   })
 
   it('filters by status, category, and search text', async () => {

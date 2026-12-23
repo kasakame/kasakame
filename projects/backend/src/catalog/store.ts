@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import type { CatalogCampaign, CatalogSort, CatalogStatusFilter } from './schemas.ts'
+import { getCatalogSyncStatus } from './watcher/store.ts'
 
 const FUNDED_OUTCOMES = "('funded', 'claimed')"
 const FAILED_OUTCOMES = "('failed', 'aborted')"
@@ -47,6 +48,12 @@ export interface CatalogListOptions {
 interface CatalogListResult {
   campaigns: CatalogCampaign[]
   next_offset: number | null
+}
+
+/** Freshness metadata for the persisted catalog. */
+interface CatalogFreshness {
+  synced_at: string | null
+  stale: boolean
 }
 
 interface CatalogRow extends Omit<CatalogCampaign, 'created_at' | 'updated_at'> {
@@ -102,6 +109,21 @@ export async function listCatalogCampaigns(options: CatalogListOptions, pool: Po
   return {
     campaigns: page.map(mapCatalogRow),
     next_offset: hasMore ? options.offset + options.limit : null,
+  }
+}
+
+/**
+ * Read catalog sync freshness from the persisted watcher checkpoint without calling chain endpoints.
+ *
+ * @param pool Postgres pool.
+ * @param stalenessThresholdMs Maximum accepted age of the last successful sync.
+ * @returns Last sync timestamp and whether it is missing or older than the threshold.
+ */
+export async function getCatalogFreshness(pool: Pool, stalenessThresholdMs: number): Promise<CatalogFreshness> {
+  const { lastSyncedAt, stale } = await getCatalogSyncStatus(pool, stalenessThresholdMs)
+  return {
+    synced_at: lastSyncedAt?.toISOString() ?? null,
+    stale,
   }
 }
 

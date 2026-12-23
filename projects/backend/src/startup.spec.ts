@@ -84,6 +84,7 @@ describe('loadConfig', () => {
       genesisHash: undefined,
       pinataJwt: 'test-jwt',
       pinataApiUrl: 'https://api.pinata.cloud',
+      catalogStalenessThresholdMs: 300_000,
     })
     expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(EMAIL_KEY)
   })
@@ -104,6 +105,7 @@ describe('loadConfig', () => {
         EMAIL_ENCRYPTION_KEY: emailKey.toString('base64'),
         PINATA_JWT: 'another-jwt',
         PINATA_API_URL: 'http://127.0.0.1:9999/',
+        CATALOG_STALENESS_THRESHOLD_MS: '120000',
       }),
     )
 
@@ -118,6 +120,7 @@ describe('loadConfig', () => {
       genesisHash,
       pinataJwt: 'another-jwt',
       pinataApiUrl: 'http://127.0.0.1:9999',
+      catalogStalenessThresholdMs: 120_000,
     })
     expect(Buffer.from(config.emailEncryptionKey)).toStrictEqual(emailKey)
   })
@@ -161,6 +164,15 @@ describe('loadConfig', () => {
     expect(loadConfig(env({ PINATA_API_URL: '   ' })).pinataApiUrl).toBe('https://api.pinata.cloud')
     for (const value of ['not-a-url', 'ftp://pinata.example', 'https://api.pinata.cloud/?x=1', 'https://api.pinata.cloud/#fragment']) {
       expect(() => loadConfig(env({ PINATA_API_URL: value }))).toThrow(/PINATA_API_URL must be a valid http\(s\) URL/u)
+    }
+  })
+
+  it('validates the catalog staleness threshold', () => {
+    expect(loadConfig(env()).catalogStalenessThresholdMs).toBe(300_000)
+    for (const value of ['0', '999', '86400001', 'abc', '']) {
+      expect(() => loadConfig(env({ CATALOG_STALENESS_THRESHOLD_MS: value }))).toThrow(
+        /CATALOG_STALENESS_THRESHOLD_MS must be an integer between 1000 and 86400000/u,
+      )
     }
   })
 

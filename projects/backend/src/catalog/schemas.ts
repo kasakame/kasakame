@@ -42,6 +42,13 @@ const CatalogListResponseSchema = Type.Object(
   {
     campaigns: Type.Array(CatalogCampaignSchema),
     next_offset: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+    synced_at: Type.Union([Type.String(), Type.Null()], {
+      description: 'ISO 8601 timestamp of the last successful catalog watcher step, or null before any sync completes.',
+    }),
+    stale: Type.Boolean({
+      description:
+        'True when no successful watcher sync is recorded or the last sync is older than CATALOG_STALENESS_THRESHOLD_MS (1000..86400000 ms, default 300000).',
+    }),
   },
   { additionalProperties: false },
 )

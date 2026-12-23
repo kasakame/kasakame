@@ -274,6 +274,13 @@ async function checkpoint(): Promise<string | undefined> {
   return rows[0]?.last_round
 }
 
+async function lastSyncedAt(): Promise<string | null> {
+  const { rows } = await testPool().query<{ last_synced_at: Date | null }>(
+    "SELECT last_synced_at FROM catalog_watcher_checkpoints WHERE name = 'catalog'",
+  )
+  return rows[0]?.last_synced_at?.toISOString() ?? null
+}
+
 describe('catalog watcher sync', () => {
   beforeEach(async () => {
     await resetWatcherState()
@@ -365,6 +372,29 @@ describe('catalog watcher sync', () => {
     expect(await catalogRow('42')).toMatchObject({ raised: '400', backer_count: 2 })
     expect(await eventTypes('42')).toStrictEqual(['pledged', 'cancelled'])
     expect(await checkpoint()).toBe('12')
+  })
+
+  it('records last_synced_at only after successful watcher steps', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>()
+    const log = createLogger()
+    expect(await lastSyncedAt()).toBeNull()
+
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    const synced = await lastSyncedAt()
+    expect(synced).not.toBeNull()
+
+    const old = new Date('2020-01-01T00:00:00.000Z').toISOString()
+    await testPool().query("UPDATE catalog_watcher_checkpoints SET last_synced_at = $1 WHERE name = 'catalog'", [old])
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await lastSyncedAt()).not.toBe(old)
+
+    await testPool().query("UPDATE catalog_watcher_checkpoints SET last_synced_at = $1 WHERE name = 'catalog'", [old])
+    state.round = 11n
+    const failingDeps = watcherDeps(state, metadata, log)
+    failingDeps.chain = { ...failingDeps.chain, getIndexerRound: () => Promise.reject(new Error('indexer down')) }
+    await expect(runCatalogWatcherStep(failingDeps)).rejects.toThrow(/indexer down/u)
+    expect(await lastSyncedAt()).toBe(old)
   })
 
   it('tracks lifecycle transitions, deadlines, cap saturation, deletes, and non-campaign calls', async () => {

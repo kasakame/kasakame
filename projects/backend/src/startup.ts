@@ -21,6 +21,9 @@ const DEFAULT_IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/i
 const DEFAULT_WATCHER_POLL_INTERVAL_MS = 60_000
 const MIN_WATCHER_POLL_INTERVAL_MS = 100
 const MAX_WATCHER_POLL_INTERVAL_MS = 300_000
+const DEFAULT_CATALOG_STALENESS_THRESHOLD_MS = 300_000
+const MIN_CATALOG_STALENESS_THRESHOLD_MS = 1_000
+const MAX_CATALOG_STALENESS_THRESHOLD_MS = 86_400_000
 
 type LogLevel = (typeof LOG_LEVELS)[number]
 type TrustProxy = false | string[]
@@ -80,6 +83,7 @@ interface BackendConfig extends DatabaseConfig {
   pinataJwt: string
   pinataApiUrl: string
   ipfsGateway: string
+  catalogStalenessThresholdMs: number
   watcher: WatcherConfig | undefined
 }
 
@@ -371,12 +375,20 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
     pinataJwt: requiredEnv('PINATA_JWT', env),
     pinataApiUrl: parsePinataApiUrl(env.PINATA_API_URL),
     ipfsGateway: watcher === undefined ? DEFAULT_IPFS_GATEWAY : parseIpfsGateway(env.IPFS_GATEWAY),
+    catalogStalenessThresholdMs: integerEnv(
+      'CATALOG_STALENESS_THRESHOLD_MS',
+      DEFAULT_CATALOG_STALENESS_THRESHOLD_MS,
+      MIN_CATALOG_STALENESS_THRESHOLD_MS,
+      MAX_CATALOG_STALENESS_THRESHOLD_MS,
+      env,
+    ),
     watcher,
   }
 }
 
 export {
   buildStartupSummary,
+  DEFAULT_CATALOG_STALENESS_THRESHOLD_MS,
   DEFAULT_WATCHER_POLL_INTERVAL_MS,
   loadConfig,
   loadDatabaseConfig,

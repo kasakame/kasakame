@@ -12,6 +12,7 @@ import {
   insertCatalogEvent,
   loadCampaignsNeedingRefresh,
   loadCatalogRows,
+  markCatalogSynced,
   replaceCampaignCids,
   saveCheckpoint,
   upsertCatalogRow,
@@ -176,6 +177,7 @@ async function writeUpdates(
       // Only bootstrap records the snapshot timestamp; later steps keep it for replay classification.
       await saveCheckpoint(client, checkpointRound, emitDerived ? null : snapshotTimestamp)
     }
+    await markCatalogSynced(client)
   })
 }
 

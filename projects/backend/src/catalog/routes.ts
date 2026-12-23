@@ -5,7 +5,7 @@ import { ErrorResponseSchema } from '../schemas.ts'
 import type { CatalogListQuery } from './schemas.ts'
 import { CatalogCampaignSchema, CatalogListQuerySchema, CatalogListResponseSchema, CatalogParamsSchema } from './schemas.ts'
 import type { CatalogListOptions } from './store.ts'
-import { getCatalogCampaign, listCatalogCampaigns } from './store.ts'
+import { getCatalogCampaign, getCatalogFreshness, listCatalogCampaigns } from './store.ts'
 import type { CatalogSyncer } from './sync.ts'
 
 const DEFAULT_CATALOG_LIMIT = 24
@@ -39,9 +39,21 @@ function registerCatalogRoutes(app: BackendApp, catalogSyncer: CatalogSyncer | u
     '/campaigns',
     {
       config: { rateLimit: routeRateLimit() },
-      schema: { querystring: CatalogListQuerySchema, response: { 200: CatalogListResponseSchema } },
+      schema: {
+        summary: 'Browse the campaign catalog',
+        description:
+          'Lists visible catalog campaigns with paging, filters, and sorting, plus sync freshness. synced_at records the last successful watcher step and stale compares its age with CATALOG_STALENESS_THRESHOLD_MS (1000..86400000 ms, default 300000) using persisted database state only.',
+        querystring: CatalogListQuerySchema,
+        response: { 200: CatalogListResponseSchema },
+      },
     },
-    async (request) => listCatalogCampaigns(catalogListOptions(request.query), app.pool),
+    async (request) => {
+      const [page, freshness] = await Promise.all([
+        listCatalogCampaigns(catalogListOptions(request.query), app.pool),
+        getCatalogFreshness(app.pool, app.config.catalogStalenessThresholdMs),
+      ])
+      return { ...page, ...freshness }
+    },
   )
 
   app.get(

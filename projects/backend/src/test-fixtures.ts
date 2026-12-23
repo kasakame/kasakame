@@ -14,7 +14,7 @@ import type { BackendApp } from './http.ts'
 import { SAFE_METHODS } from './http.ts'
 import { isRecord } from './record.ts'
 import type { BackendConfig } from './startup.ts'
-import { loadDatabaseConfig } from './startup.ts'
+import { DEFAULT_CATALOG_STALENESS_THRESHOLD_MS, loadDatabaseConfig } from './startup.ts'
 
 const CID_V0 = 'QmYwAPJzv9CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -61,6 +61,7 @@ function testConfig(overrides: Partial<BackendConfig> = {}): BackendConfig {
     pinataJwt: 'test-jwt',
     pinataApiUrl: 'https://api.pinata.cloud',
     ipfsGateway: 'https://gateway.example/ipfs/',
+    catalogStalenessThresholdMs: DEFAULT_CATALOG_STALENESS_THRESHOLD_MS,
     watcher: undefined,
     ...overrides,
   }
