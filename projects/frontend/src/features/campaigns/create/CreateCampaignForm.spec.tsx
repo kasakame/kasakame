@@ -745,7 +745,7 @@ describe('CreateCampaignForm', () => {
 
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
-    await user.type(screen.getByLabelText(/Funding cap/u), '15')
+    await user.type(screen.getByLabelText(/Max Goal/u), '15')
     setStartsAt(STARTS_AT_SECONDS)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -788,7 +788,7 @@ describe('CreateCampaignForm', () => {
 
     await fillRequired(user)
     await setDeadline(VALID_DEADLINE)
-    await user.type(screen.getByLabelText(/Funding cap/u), '15')
+    await user.type(screen.getByLabelText(/Max Goal/u), '15')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(createCampaignMock).toHaveBeenCalledWith(
@@ -834,10 +834,10 @@ describe('CreateCampaignForm', () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     await fillRequired(user)
-    await user.type(screen.getByLabelText(/Funding cap/u), '9')
+    await user.type(screen.getByLabelText(/Max Goal/u), '9')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/Funding cap must be at least the goal/u)).toBeInTheDocument()
+    expect(await screen.findByText(/Max Goal must be at least the goal/u)).toBeInTheDocument()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 

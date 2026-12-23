@@ -43,7 +43,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
       />
     </label>
     <label className="mb-3 block text-sm text-muted">
-      Funding cap (ALGO, optional)
+      Max Goal (ALGO, optional)
       <input
         type="number"
         min="0"

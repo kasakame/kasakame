@@ -31,7 +31,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         Create a campaign
       </h3>
       <p className="m-0 mb-3 text-sm text-muted">
-        Title, cover, description, goal, and end date are required. Category, funding cap, and start date are optional.
+        Title, cover, description, goal, and end date are required. Category, Max Goal, and start date are optional.
       </p>
       <label className="mb-3 block text-sm text-muted">
         Title

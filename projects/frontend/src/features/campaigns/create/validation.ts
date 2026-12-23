@@ -113,7 +113,7 @@ function checkSchedule(startsAtSeconds: bigint | undefined, nowSeconds: bigint, 
  * @param input.goal Goal in ALGO text.
  * @param input.deadline Deadline input value.
  * @param input.startsAt Optional start input value; blank starts immediately.
- * @param input.hardCap Optional funding cap in ALGO text; blank leaves funding uncapped.
+ * @param input.hardCap Optional Max Goal in ALGO text; blank leaves funding uncapped.
  * @param input.address Creator address.
  * @returns The transaction inputs, or the first user-facing failure.
  */

@@ -118,25 +118,25 @@ describe('validateCreate', () => {
 
   it('rejects an invalid funding cap', async () => {
     await expect(validateCreate(input({ hardCap: '1.1234567' }))).resolves.toStrictEqual({
-      message: 'Enter a valid funding cap in ALGO with up to 6 decimals.',
+      message: 'Enter a valid Max Goal in ALGO with up to 6 decimals.',
     })
   })
 
   it('rejects a funding cap below the goal', async () => {
     await expect(validateCreate(input({ hardCap: '9.999999' }))).resolves.toStrictEqual({
-      message: 'Funding cap must be at least the goal.',
+      message: 'Max Goal must be at least the goal.',
     })
   })
 
   it('rejects an explicit zero funding cap', async () => {
     await expect(validateCreate(input({ hardCap: '0' }))).resolves.toStrictEqual({
-      message: 'Funding cap must be at least the goal.',
+      message: 'Max Goal must be at least the goal.',
     })
   })
 
   it('rejects a funding cap above the protocol maximum', async () => {
     await expect(validateCreate(input({ hardCap: '10000000001' }))).resolves.toStrictEqual({
-      message: 'Funding cap must be 10 billion ALGO or less.',
+      message: 'Max Goal must be 10 billion ALGO or less.',
     })
   })
 
