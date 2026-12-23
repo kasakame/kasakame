@@ -11,6 +11,7 @@ export {
   fetchCampaignHeader,
   fetchCampaignIds,
   fetchMyPledgeTotal,
+  fetchMyPledges,
   fetchRegisteredCampaignIds,
   getCachedCampaigns,
   isRegistered,

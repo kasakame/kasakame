@@ -65,6 +65,11 @@ and skips campaigns whose creator is listed in `hiddenCreators`. It returns
 `startsAtSeconds`, `hardCapMicroAlgos`, and derived `remainingCapacityMicroAlgos`
 when scheduled or capped.
 
+`fetchMyPledges(address)` discovers the campaigns a viewer pledged to from their
+paginated ClaimsVault transaction history and returns a `Map<bigint, BackerLeaf[]>`
+of live leaves. It replays only the discovered campaigns instead of the whole
+registry; each entry matches `fetchMyLeaves` and its sum matches `fetchMyPledgeTotal`.
+
 ### Campaign lifecycle
 
 Write helpers: `createCampaign`, `registerCampaign`, `pledge`, `cancelPledge`,

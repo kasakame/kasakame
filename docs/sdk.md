@@ -50,6 +50,7 @@ Module layout and import boundaries live in [`conventions.md#sdk`](conventions.m
 | `fetchCampaignHeader` | `CampaignHeader` | Throws `lookup` (`campaign-not-found`, `campaign-not-indexed`); reads live applications from `algod` first with indexer fallback when absent; recovers deleted campaigns from round-scoped create/delete searches, the vault box, and claim history |
 | `listCampaigns` | `CampaignListResult` | Takes `{ offset, limit (1-50), status, hiddenCreators }`; reads registered campaigns through the algod-first path; skips missing registered IDs and returns `nextOffset` for the next page; records per-campaign read failures in `failures` while returning healthy campaigns |
 | `fetchMyPledgeTotal` / `fetchMyLeaves` | `bigint` (`0n`) / `BackerLeaf[]` (`[]`) | Replays top-level pledges and spends for the viewer |
+| `fetchMyPledges` | `Map<bigint, BackerLeaf[]>` | Discovers the viewer's deployment campaigns from their paginated sender calls to the configured vault (`credit` and `refund` calls declaring a campaign id) and replays live leaves only for those campaigns; each entry equals `fetchMyLeaves(campaignId, address)` and its sum equals `fetchMyPledgeTotal`, with fully spent or cancelled campaigns kept as `[]` |
 | `fetchPledges`, `fetchSpends`, `loadTree` | `PledgeEvent[]`, `SpendEvent[]`, `TreeState` | Top-level NoOp calls to the queried app, replayed with parsed-pledge and 32-entry LRU memos (`clearTreeCache()` clears externally); `vaultFallback` scans vault for older refunds |
 | `fetchRegisteredCampaignIds`, `fetchCampaignIds` | `Set<bigint>` | `fetchCampaignIds` unions Registry and vault-box IDs so deleted unfinalized campaigns remain discoverable; `fetchCampaignIds({ includeRegistry: false })` scans only vault boxes |
 | `isRegistered` | `boolean` | Returns `false` when unregistered or no Registry configured |
@@ -135,6 +136,7 @@ Every operation can also fail with `sdk-not-configured` (`validation`), any `net
 | `listCampaigns` | read | state: invalid-box | - |
 | `fetchMyLeaves` | read | none | - |
 | `fetchMyPledgeTotal` | read | none | - |
+| `fetchMyPledges` | read | none | - |
 | `loadTree` | read | none | - |
 | `fetchPledges` | read | none | - |
 | `fetchSpends` | read | none | - |

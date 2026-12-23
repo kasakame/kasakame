@@ -188,6 +188,10 @@ export const OPERATION_SPECS = {
     errors: {},
     contract: [],
   },
+  fetchMyPledges: {
+    errors: {},
+    contract: [],
+  },
   loadTree: {
     errors: {},
     contract: [],
@@ -247,6 +251,7 @@ export const OPERATION_ROLES = {
   listCampaigns: 'operation',
   fetchMyLeaves: 'operation',
   fetchMyPledgeTotal: 'operation',
+  fetchMyPledges: 'operation',
   loadTree: 'operation',
   fetchPledges: 'operation',
   fetchSpends: 'operation',

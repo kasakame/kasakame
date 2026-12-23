@@ -37,6 +37,9 @@ export const SELECTOR_ABORT = '3441bbdf'
 /** Campaign `delete()void` selector. */
 export const SELECTOR_DELETE = '24378d3c'
 
+/** ClaimsVault `credit(uint64,uint64)void` selector. */
+export const SELECTOR_VAULT_CREDIT = '8027a4bb'
+
 /** ClaimsVault `refund(uint64,uint64,uint64,byte[32],byte[])void` selector. */
 export const SELECTOR_VAULT_REFUND = '283adcab'
 

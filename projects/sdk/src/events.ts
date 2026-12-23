@@ -64,6 +64,8 @@ export const EVENTS = {
   indexerWaitStart: { name: 'indexer.wait.start', level: 'debug', kind: 'span' },
   leavesRead: { name: 'leaves.read', level: 'debug', kind: 'lifecycle' },
   leavesReadFailed: { name: 'leaves.read.failed', level: 'by-error-type', kind: 'lifecycle' },
+  myPledgesRead: { name: 'my-pledges.read', level: 'debug', kind: 'lifecycle' },
+  myPledgesReadFailed: { name: 'my-pledges.read.failed', level: 'by-error-type', kind: 'lifecycle' },
   pledgeCancelConfirmed: { name: 'pledge.cancel.confirmed', level: 'info', kind: 'lifecycle' },
   pledgeCancelFailed: { name: 'pledge.cancel.failed', level: 'by-error-type', kind: 'lifecycle' },
   pledgeCancelProofRetry: { name: 'pledge.cancel.proof-retry', level: 'debug', kind: 'lifecycle' },

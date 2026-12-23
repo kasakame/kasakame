@@ -51,6 +51,7 @@ const PUBLIC_EXPORTS = [
   'fetchChainTimestamp',
   'fetchMyLeaves',
   'fetchMyPledgeTotal',
+  'fetchMyPledges',
   'fetchPledges',
   'fetchRegisteredCampaignIds',
   'fetchSpends',
