@@ -1,7 +1,7 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type { CampaignHeader } from '@kasakame/sdk'
 import type { CatalogOutcome, CatalogStatus } from '../schemas.ts'
-import type { LifecycleEvent } from './events.ts'
+import type { LifecycleEvent, NormalizedLifecycleEvent } from './events.ts'
 import type { CampaignCid } from './metadata.ts'
 import { campaignCids } from './metadata.ts'
 import type { CatalogRow } from './store.ts'
@@ -55,7 +55,7 @@ interface CampaignUpdate {
 interface RefreshOptions {
   nowSeconds: bigint
   abortHint: boolean
-  lifecycle: readonly LifecycleEvent[]
+  lifecycle: readonly NormalizedLifecycleEvent[]
 }
 
 interface CampaignContext extends RefreshOptions {
@@ -192,7 +192,7 @@ type CatalogRowBase = Omit<CatalogRow, 'description' | 'category' | 'image' | 'm
  * @param row Refreshed catalog row.
  * @param lifecycle Lifecycle events observed for the campaign.
  */
-function logCampaignRefreshed(log: WatcherLogger, row: CatalogRow, lifecycle: readonly LifecycleEvent[]): void {
+function logCampaignRefreshed(log: WatcherLogger, row: CatalogRow, lifecycle: readonly NormalizedLifecycleEvent[]): void {
   log.debug(
     { appId: row.appId, status: row.status, outcome: row.outcome, events: lifecycle.map((event) => event.type) },
     'catalog campaign refreshed',

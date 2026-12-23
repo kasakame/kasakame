@@ -9,7 +9,7 @@ import { CID_V0, CID_V1, testPool } from '../../test-fixtures.ts'
 import type { CatalogChain } from './chain.ts'
 import type { IndexerTransaction } from './events.ts'
 import type { WatcherStatus } from './loop.ts'
-import { readWatcherStatus, runCatalogWatcherLoop, startCatalogWatcher } from './loop.ts'
+import { readWatcherStatus, runCatalogWatcherLoop, startCatalogWatcher, watcherRetryDelayMs } from './loop.ts'
 import type { CachedMetadata, MetadataFetchResult } from './metadata.ts'
 import { getCatalogCounts, saveCheckpoint, withWatcherLock } from './store.ts'
 import { runCatalogWatcherStep } from './sync.ts'
@@ -44,6 +44,8 @@ interface FakeChainState {
   headerFetches: bigint[]
   deploymentChecks: bigint[]
   vaultBalances: Map<bigint, bigint>
+  queryCalls: { appId: bigint; minRound: bigint; maxRound: bigint }[]
+  blockTimestampReads: bigint[]
 }
 
 function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
@@ -62,6 +64,8 @@ function createState(overrides: Partial<FakeChainState> = {}): FakeChainState {
     headerFetches: [],
     deploymentChecks: [],
     vaultBalances: new Map(),
+    queryCalls: [],
+    blockTimestampReads: [],
     ...overrides,
   }
 }
@@ -86,8 +90,31 @@ function createChain(state: FakeChainState): CatalogChain {
     fetchSpends: (appId) => Promise.resolve(state.spends.get(appId) ?? []),
     statusOf,
     getIndexerRound: () => Promise.resolve(state.round),
-    getBlock: (round) => Promise.resolve(state.blocks.get(round) ?? { timestamp: state.timestamp, transactions: [] }),
-    getBlockTimestamp: (round) => Promise.resolve((state.blocks.get(round) ?? { timestamp: state.timestamp }).timestamp),
+    getBlockTimestamp: (round) => {
+      state.blockTimestampReads.push(round)
+      return Promise.resolve((state.blocks.get(round) ?? { timestamp: state.timestamp }).timestamp)
+    },
+    fetchAppTransactions: (appId, minRound, maxRound) => {
+      state.queryCalls.push({ appId, minRound, maxRound })
+      const transactions = [...state.blocks.entries()]
+        .filter(([round]) => round >= minRound && round <= maxRound)
+        .sort(([left], [right]) => (left < right ? -1 : 1))
+        .flatMap(([round, block]) =>
+          block.transactions.flatMap((transaction, index) =>
+            transaction.applicationTransaction?.applicationId === appId
+              ? [
+                  {
+                    ...transaction,
+                    confirmedRound: round,
+                    roundTime: Number(block.timestamp),
+                    intraRoundOffset: index,
+                  },
+                ]
+              : [],
+          ),
+        )
+      return Promise.resolve(transactions)
+    },
     hasAbortCall: (appId) => Promise.resolve(state.abortHistory.has(appId)),
     getDeleteTimestamp: (appId) => Promise.resolve(state.deleteTimestamps.get(appId) ?? null),
     fetchVaultBalance: (appId) => Promise.resolve(state.vaultBalances.get(appId) ?? null),
@@ -191,6 +218,10 @@ function createTx(id: string, appId: bigint, vaultAppId = VAULT_APP_ID): Indexer
       applicationArgs: [Buffer.from(SELECTORS.create, 'hex'), uint64Arg(vaultAppId)],
     },
   }
+}
+
+function registerTx(id: string, appId: bigint): IndexerTransaction {
+  return appCallTx(id, SELECTORS.register, REGISTRY_APP_ID, [uint64Arg(appId)])
 }
 
 async function resetWatcherState(): Promise<void> {
@@ -362,7 +393,10 @@ describe('catalog watcher sync', () => {
     state.spends.set(42n, [{ position: 0 }])
     state.blocks.set(11n, {
       timestamp: 1_001n,
-      transactions: appIds.map((appId) => createTx(`create-${appId.toString()}`, appId)),
+      transactions: [
+        ...appIds.map((appId) => createTx(`create-${appId.toString()}`, appId)),
+        ...appIds.map((appId) => registerTx(`register-${appId.toString()}`, appId)),
+      ],
     })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('42')).toMatchObject({ hard_cap: '5000', starts_at: '500', status: 'live', backer_count: 2 })
@@ -493,29 +527,122 @@ describe('catalog watcher sync', () => {
     expect(metadata).toHaveBeenCalledTimes(7)
   })
 
-  it('bounds round batches at 100 rounds and handles steps without new blocks', async () => {
+  it('catches up across missed rounds with app-scoped queries and handles steps without new rounds', async () => {
     const state = createState({ round: 10n })
     const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
     const log = createLogger()
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.queryCalls.length = 0
+    state.blockTimestampReads.length = 0
 
-    state.round = 115n
-    for (let round = 11n; round <= 115n; round += 1n) {
+    state.round = 5_115n
+    for (let round = 11n; round <= 5_115n; round += 1n) {
       state.blocks.set(round, { timestamp: round, transactions: [] })
     }
-    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toMatchObject({ rounds: 100 })
-    expect(await checkpoint()).toBe('110')
-    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toMatchObject({ rounds: 5 })
-    expect(await checkpoint()).toBe('115')
+    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toMatchObject({ rounds: 5_105 })
+    expect(await checkpoint()).toBe('5115')
+    expect(state.blockTimestampReads).toStrictEqual([5_115n])
+    expect(state.queryCalls).toStrictEqual([
+      { appId: REGISTRY_APP_ID, minRound: 11n, maxRound: 5_115n },
+      { appId: VAULT_APP_ID, minRound: 11n, maxRound: 5_115n },
+    ])
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toStrictEqual({
       bootstrapped: false,
       rounds: 0,
       campaigns: 0,
-      checkpointRound: '115',
-      indexerRound: '115',
+      checkpointRound: '5115',
+      indexerRound: '5115',
       lockSkipped: false,
     })
-    expect(await checkpoint()).toBe('115')
+    expect(await checkpoint()).toBe('5115')
+    // Idle steps skip transaction searches.
+    expect(state.queryCalls).toHaveLength(2)
+  })
+
+  it('queries non-terminal campaigns and includes newly registered activity in the same step', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [200n, 201n] })
+    state.headers.set(200n, campaignHeader({ id: 200n, deadlineSeconds: 3_000n }))
+    state.headers.set(201n, campaignHeader({ id: 201n, deleted: true }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    expect(await catalogRow('201')).toMatchObject({ status: 'deleted' })
+
+    state.round = 11n
+    state.queryCalls.length = 0
+    state.headers.set(200n, campaignHeader({ id: 200n, deadlineSeconds: 3_000n, raisedMicroAlgos: 100n, n: 1n }))
+    state.headers.set(202n, campaignHeader({ id: 202n, deadlineSeconds: 3_000n, raisedMicroAlgos: 500n, n: 1n }))
+    state.pledges.set(202n, [{ backer: 'A' }])
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [
+        appCallTx('pledge-200', SELECTORS.pledge, 200n),
+        appCallTx('vault-refund-201', SELECTORS.vaultRefund, VAULT_APP_ID, [uint64Arg(201n), uint64Arg(0n)]),
+        registerTx('register-202', 202n),
+        appCallTx('pledge-202', SELECTORS.pledge, 202n),
+      ],
+    })
+    await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).resolves.toMatchObject({ rounds: 1, campaigns: 3 })
+    expect(state.queryCalls.map((call) => call.appId)).toStrictEqual([REGISTRY_APP_ID, VAULT_APP_ID, 200n, 202n])
+    expect(state.queryCalls.every((call) => call.minRound === 11n && call.maxRound === 11n)).toBe(true)
+    expect(await eventTypes('200')).toStrictEqual(['pledged'])
+    expect(await eventTypes('201')).toStrictEqual(['refunded'])
+    expect(await eventTypes('202')).toStrictEqual(['created', 'pledged'])
+    expect(await catalogRow('202')).toMatchObject({ status: 'live', raised: '500', backer_count: 1 })
+  })
+
+  it('falls back to block timestamps once per round and handles id-less app transactions', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n, campaignIds: [196n] })
+    state.headers.set(196n, campaignHeader({ id: 196n, deadlineSeconds: 3_000n }))
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    state.blockTimestampReads.length = 0
+    state.headers.set(196n, campaignHeader({ id: 196n, deadlineSeconds: 3_000n, raisedMicroAlgos: 500n, n: 1n }))
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [
+        appCallTx('unknown-196', 'deadbeef', 196n),
+        appCallTx('pledge-196', SELECTORS.pledge, 196n),
+        appCallTx('cancel-196', SELECTORS.cancel, 196n),
+      ],
+    })
+    const deps = watcherDeps(state, metadata, log)
+    const original = deps.chain.fetchAppTransactions
+    deps.chain = {
+      ...deps.chain,
+      fetchAppTransactions: async (appId, minRound, maxRound) => {
+        const transactions = await original(appId, minRound, maxRound)
+        return transactions.map((transaction) => {
+          if (transaction.id === 'unknown-196') return transaction
+          const stripped = { ...transaction }
+          delete stripped.roundTime
+          delete stripped.intraRoundOffset
+          if (transaction.id !== 'pledge-196') delete stripped.id
+          return stripped
+        })
+      },
+    }
+    await runCatalogWatcherStep(deps)
+    expect(await eventTypes('196')).toStrictEqual(['pledged', 'cancelled'])
+    expect(await eventPayload('196', 'cancelled')).toMatchObject({ round: '11', txId: 'round-11-2' })
+    expect(state.blockTimestampReads).toStrictEqual([11n, 11n])
+  })
+
+  it('fails a step when an app-scoped transaction has no confirmed round', async () => {
+    const state = createState({ round: 10n, timestamp: 1_000n })
+    const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
+    const log = createLogger()
+    await runCatalogWatcherStep(watcherDeps(state, metadata, log))
+    state.round = 11n
+    const deps = watcherDeps(state, metadata, log)
+    deps.chain = {
+      ...deps.chain,
+      fetchAppTransactions: () => Promise.resolve([{ id: 'bad', applicationTransaction: { applicationId: REGISTRY_APP_ID } }]),
+    }
+    await expect(runCatalogWatcherStep(deps)).rejects.toThrow(/confirmed round/u)
+    expect(await checkpoint()).toBe('10')
   })
 
   it('fails bootstrap when a campaign header is not indexed yet', async () => {
@@ -666,7 +793,10 @@ describe('catalog watcher sync', () => {
     // Non-delete activity on a deleted campaign falls back to the recorded delete timestamp.
     state.round = 13n
     state.deleteTimestamps.set(102n, 1_500n)
-    state.blocks.set(13n, { timestamp: 1_300n, transactions: [appCallTx('refund-102', SELECTORS.refund, 102n)] })
+    state.blocks.set(13n, {
+      timestamp: 1_300n,
+      transactions: [appCallTx('vault-refund-102', SELECTORS.vaultRefund, VAULT_APP_ID, [uint64Arg(102n), uint64Arg(0n)])],
+    })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('102')).toMatchObject({ status: 'deleted', outcome: null })
     expect(await eventTypes('102')).toStrictEqual(['deleted', 'refunded'])
@@ -736,6 +866,7 @@ describe('catalog watcher sync', () => {
         appCallTx('delete-119', SELECTORS.delete, 119n, [], 'delete'),
         appCallTx('delete-121', SELECTORS.delete, 121n, [], 'delete'),
         createTx('create-122', 122n),
+        registerTx('register-122', 122n),
       ],
     })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
@@ -770,7 +901,10 @@ describe('catalog watcher sync', () => {
 
     state.round = 12n
     state.headers.set(123n, campaignHeader({ id: 123n, status: 'failed', deleted: true }))
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-123', 123n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [createTx('create-123', 123n), registerTx('register-123', 123n)],
+    })
     state.blocks.set(12n, {
       timestamp: 1_200n,
       transactions: [appCallTx('delete-123', SELECTORS.delete, 123n, [], 'delete')],
@@ -802,7 +936,10 @@ describe('catalog watcher sync', () => {
 
     state.round = 11n
     state.headers.set(160n, campaignHeader({ id: 160n, status: 'failed', deleted: true, raisedMicroAlgos: 0n }))
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [appCallTx('refund-160', SELECTORS.refund, 160n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [appCallTx('vault-refund-160', SELECTORS.vaultRefund, VAULT_APP_ID, [uint64Arg(160n), uint64Arg(0n)])],
+    })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await catalogRow('160')).toMatchObject({ status: 'deleted', outcome: 'failed' })
     expect(await eventTypes('160')).toStrictEqual(['refunded'])
@@ -815,7 +952,10 @@ describe('catalog watcher sync', () => {
     const log = createLogger()
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     state.round = 11n
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-153', 153n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [createTx('create-153', 153n), registerTx('register-153', 153n)],
+    })
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await eventTypes('153')).toStrictEqual(['created'])
   })
@@ -957,7 +1097,10 @@ describe('catalog watcher sync', () => {
     state.round = 11n
     state.unindexedDeployment.add(133n)
     state.headers.set(133n, campaignHeader({ id: 133n }))
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-133', 133n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [createTx('create-133', 133n), registerTx('register-133', 133n)],
+    })
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/not indexed yet/u)
     expect(await checkpoint()).toBe('10')
     expect(await catalogRow('133')).toBeUndefined()
@@ -1019,7 +1162,10 @@ describe('catalog watcher sync', () => {
     state.round = 11n
     state.unindexedDeployment.add(174n)
     state.headers.set(174n, campaignHeader({ id: 174n }))
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-174', 174n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [createTx('create-174', 174n), registerTx('register-174', 174n)],
+    })
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/not indexed yet/u)
     expect(await checkpoint()).toBe('10')
     state.unindexedDeployment.delete(174n)
@@ -1121,6 +1267,7 @@ describe('catalog watcher sync', () => {
         appCallTx('refund-183', SELECTORS.refund, 183n),
         appCallTx('refund-184', SELECTORS.refund, 184n),
         createTx('create-185', 185n),
+        registerTx('register-185', 185n),
         appCallTx('refund-185', SELECTORS.refund, 185n),
       ],
     })
@@ -1180,7 +1327,10 @@ describe('catalog watcher sync', () => {
       191n,
       campaignHeader({ id: 191n, title: '', goalMicroAlgos: 0n, deadlineSeconds: 0n, deleted: true, status: 'failed' }),
     )
-    state.blocks.set(11n, { timestamp: 1_100n, transactions: [createTx('create-191', 191n)] })
+    state.blocks.set(11n, {
+      timestamp: 1_100n,
+      transactions: [createTx('create-191', 191n), registerTx('register-191', 191n)],
+    })
     await expect(runCatalogWatcherStep(watcherDeps(state, metadata, log))).rejects.toThrow(/header unavailable/u)
     expect(await checkpoint()).toBe('10')
     expect(await catalogRow('191')).toBeUndefined()
@@ -1247,11 +1397,11 @@ describe('catalog watcher sync', () => {
     const metadata = vi.fn<(uri: string) => Promise<MetadataFetchResult>>().mockResolvedValue(okMetadata())
     const log = createLogger()
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
-    state.round = 111n
+    state.round = 110n
     state.timestamp = 2_000n
     await runCatalogWatcherStep(watcherDeps(state, metadata, log))
     expect(await checkpoint()).toBe('110')
-    state.round = 112n
+    state.round = 111n
     state.blocks.set(111n, {
       timestamp: 1_600n,
       transactions: [appCallTx('refund-192', SELECTORS.refund, 192n)],
@@ -1479,24 +1629,20 @@ describe('catalog watcher sync', () => {
 })
 
 describe('catalog watcher loop', () => {
-  it('logs step failures with status context, fallback progress, and consecutive failures', async () => {
+  it('backs off consecutive failures, keeps last progress, and resets after a successful step', async () => {
     const log = createLogger()
     const controller = new AbortController()
     const firstError = new Error('boom-1')
     const secondError = new Error('boom-2')
     const thirdError = new Error('boom-3')
-    const readStatus = vi
-      .fn<() => Promise<WatcherStatus>>()
-      .mockRejectedValueOnce(new Error('status unavailable'))
-      .mockResolvedValueOnce(watcherStatus({ checkpointRound: '10', indexerRound: '12', lag: '2', live: 3, metadataPending: 1 }))
-      .mockRejectedValueOnce(new Error('status unavailable again'))
+    const readStatus = vi.fn<() => Promise<WatcherStatus>>().mockResolvedValue(watcherStatus())
     let calls = 0
     await runCatalogWatcherLoop({
       runStep: () => {
         calls += 1
         if (calls === 1) return Promise.reject(firstError)
-        if (calls === 2) return Promise.resolve(stepResult())
-        if (calls === 3) return Promise.reject(secondError)
+        if (calls === 2) return Promise.reject(secondError)
+        if (calls === 3) return Promise.resolve(stepResult({ checkpointRound: '10', indexerRound: '12' }))
         if (calls === 4) return Promise.reject(thirdError)
         controller.abort()
         return Promise.reject(new Error('stopped'))
@@ -1508,7 +1654,7 @@ describe('catalog watcher loop', () => {
       log,
     })
     expect(calls).toBe(5)
-    expect(readStatus).toHaveBeenCalledTimes(3)
+    expect(readStatus).not.toHaveBeenCalled()
     expect(log.error).toHaveBeenCalledTimes(3)
     expect(log.error).toHaveBeenNthCalledWith(
       1,
@@ -1517,14 +1663,45 @@ describe('catalog watcher loop', () => {
     )
     expect(log.error).toHaveBeenNthCalledWith(
       2,
-      { err: secondError, consecutiveFailures: 1, retryInMs: 1, checkpointRound: '10', indexerRound: '12', lag: '2' },
+      { err: secondError, consecutiveFailures: 2, retryInMs: 2, checkpointRound: null, indexerRound: null, lag: null },
       'catalog watcher step failed',
     )
     expect(log.error).toHaveBeenNthCalledWith(
       3,
-      { err: thirdError, consecutiveFailures: 2, retryInMs: 1, checkpointRound: '10', indexerRound: '12', lag: '2' },
+      { err: thirdError, consecutiveFailures: 1, retryInMs: 1, checkpointRound: '10', indexerRound: '12', lag: '2' },
       'catalog watcher step failed',
     )
+  })
+
+  it('caps exponential backoff at fifteen minutes', () => {
+    expect(watcherRetryDelayMs(60_000, 1)).toBe(60_000)
+    expect(watcherRetryDelayMs(60_000, 2)).toBe(120_000)
+    expect(watcherRetryDelayMs(60_000, 5)).toBe(900_000)
+    expect(watcherRetryDelayMs(60_000, 50)).toBe(900_000)
+  })
+
+  it('skips heartbeats while failures are active and resumes after success', async () => {
+    const log = createLogger()
+    const controller = new AbortController()
+    const readStatus = vi.fn<() => Promise<WatcherStatus>>().mockResolvedValue(watcherStatus())
+    let calls = 0
+    await runCatalogWatcherLoop({
+      runStep: () => {
+        calls += 1
+        if (calls <= 2) return Promise.reject(new Error(`boom-${calls.toString()}`))
+        if (calls === 3) return Promise.resolve(stepResult())
+        controller.abort()
+        return Promise.reject(new Error('stopped'))
+      },
+      readStatus,
+      pollIntervalMs: 1,
+      heartbeatIntervalMs: 0,
+      signal: controller.signal,
+      log,
+    })
+    expect(calls).toBe(4)
+    expect(readStatus).toHaveBeenCalledTimes(1)
+    expect(log.warn).not.toHaveBeenCalled()
   })
 
   it('returns quietly when a failing step aborts the loop', async () => {

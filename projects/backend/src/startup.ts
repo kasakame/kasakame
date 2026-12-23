@@ -18,7 +18,7 @@ const MIN_WATCHER_DB_POOL_MAX = 2
 const HTTP_PROTOCOLS = new Set(['http:', 'https:'])
 const DEFAULT_PINATA_API_URL = 'https://api.pinata.cloud'
 const DEFAULT_IPFS_GATEWAY = 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/'
-const DEFAULT_WATCHER_POLL_INTERVAL_MS = 5_000
+const DEFAULT_WATCHER_POLL_INTERVAL_MS = 60_000
 const MIN_WATCHER_POLL_INTERVAL_MS = 100
 const MAX_WATCHER_POLL_INTERVAL_MS = 300_000
 

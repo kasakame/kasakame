@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { IndexerTransaction } from './events.ts'
-import { collectRoundActivity, isAbortCall } from './events.ts'
+import type { IndexerTransaction, LifecycleEvent } from './events.ts'
+import { classifyTransaction, isAbortCall } from './events.ts'
 
 const SELECTOR_CREATE = 'e33b9637'
 const SELECTOR_PLEDGE = 'a4030bd2'
@@ -36,24 +36,29 @@ function appCall(appId: bigint, selector: string, extraArgs: Uint8Array[] = [], 
   return { applicationTransaction }
 }
 
-describe('collectRoundActivity', () => {
-  it('classifies every campaign lifecycle call in block order', () => {
-    const events = collectRoundActivity(
-      [
-        { id: 'create', createdApplicationIndex: 42n, ...appCall(0n, SELECTOR_CREATE, [uint64Arg(VAULT_APP_ID)]) },
-        { id: 'pledge', ...appCall(42n, SELECTOR_PLEDGE) },
-        { id: 'cancel', ...appCall(42n, SELECTOR_CANCEL) },
-        { id: 'refund', ...appCall(42n, SELECTOR_REFUND) },
-        { id: 'claim', ...appCall(42n, SELECTOR_CLAIM) },
-        { id: 'abort', ...appCall(42n, SELECTOR_ABORT) },
-        { id: 'delete', ...appCall(42n, SELECTOR_DELETE, [], 'delete') },
-        { id: 'vault-refund', ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [uint64Arg(42n), uint64Arg(0n)]) },
-        { id: 'register', ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [uint64Arg(42n)]) },
-      ],
-      7n,
-      1_234n,
-      DEPLOYMENT,
-    )
+function eventsOf(transactions: readonly IndexerTransaction[]): LifecycleEvent[] {
+  const events: LifecycleEvent[] = []
+  for (const [index, transaction] of transactions.entries()) {
+    const txId = transaction.id ?? `round-7-${String(index)}`
+    const event = classifyTransaction(transaction, 7n, 1_234n, txId, DEPLOYMENT)
+    if (event !== undefined) events.push(event)
+  }
+  return events
+}
+
+describe('classifyTransaction', () => {
+  it('classifies every campaign lifecycle call', () => {
+    const events = eventsOf([
+      { id: 'create', createdApplicationIndex: 42n, ...appCall(0n, SELECTOR_CREATE, [uint64Arg(VAULT_APP_ID)]) },
+      { id: 'pledge', ...appCall(42n, SELECTOR_PLEDGE) },
+      { id: 'cancel', ...appCall(42n, SELECTOR_CANCEL) },
+      { id: 'refund', ...appCall(42n, SELECTOR_REFUND) },
+      { id: 'claim', ...appCall(42n, SELECTOR_CLAIM) },
+      { id: 'abort', ...appCall(42n, SELECTOR_ABORT) },
+      { id: 'delete', ...appCall(42n, SELECTOR_DELETE, [], 'delete') },
+      { id: 'vault-refund', ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [uint64Arg(42n), uint64Arg(0n)]) },
+      { id: 'register', ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [uint64Arg(42n)]) },
+    ])
 
     expect(events).toStrictEqual([
       { appId: 42n, type: 'created', txId: 'create', round: 7n, timestamp: 1_234n },
@@ -68,33 +73,23 @@ describe('collectRoundActivity', () => {
     ])
   })
 
-  it('synthesizes ids for id-less transactions', () => {
-    const events = collectRoundActivity([{ ...appCall(42n, SELECTOR_PLEDGE) }], 7n, 1_234n, DEPLOYMENT)
-    expect(events).toStrictEqual([{ appId: 42n, type: 'pledged', txId: 'round-7-0', round: 7n, timestamp: 1_234n }])
-  })
-
   it('ignores unrelated, malformed, unknown, and foreign-vault calls', () => {
-    const events = collectRoundActivity(
-      [
-        { createdApplicationIndex: 1n, ...appCall(0n, 'deadbeef') },
-        { createdApplicationIndex: 2n, ...appCall(0n, SELECTOR_CREATE) },
-        { createdApplicationIndex: 3n, ...appCall(0n, SELECTOR_CREATE, [uint64Arg(901n)]) },
-        { ...appCall(42n, SELECTOR_CREATE) },
-        {},
-        { applicationTransaction: { applicationId: 42n } },
-        { applicationTransaction: { applicationId: 42n, applicationArgs: [new Uint8Array(2)] } },
-        { ...appCall(42n, SELECTOR_DELETE) },
-        { ...appCall(42n, 'deadbeef') },
-        { ...appCall(42n, SELECTOR_ABORT, [], 'clear') },
-        { ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [new Uint8Array(7)]) },
-        { ...appCall(43n, SELECTOR_VAULT_REFUND, [uint64Arg(42n)]) },
-        { ...appCall(43n, SELECTOR_REGISTER, [uint64Arg(42n)]) },
-        { ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [new Uint8Array(7)]) },
-      ],
-      7n,
-      1_234n,
-      DEPLOYMENT,
-    )
+    const events = eventsOf([
+      { createdApplicationIndex: 1n, ...appCall(0n, 'deadbeef') },
+      { createdApplicationIndex: 2n, ...appCall(0n, SELECTOR_CREATE) },
+      { createdApplicationIndex: 3n, ...appCall(0n, SELECTOR_CREATE, [uint64Arg(901n)]) },
+      { ...appCall(42n, SELECTOR_CREATE) },
+      {},
+      { applicationTransaction: { applicationId: 42n } },
+      { applicationTransaction: { applicationId: 42n, applicationArgs: [new Uint8Array(2)] } },
+      { ...appCall(42n, SELECTOR_DELETE) },
+      { ...appCall(42n, 'deadbeef') },
+      { ...appCall(42n, SELECTOR_ABORT, [], 'clear') },
+      { ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [new Uint8Array(7)]) },
+      { ...appCall(43n, SELECTOR_VAULT_REFUND, [uint64Arg(42n)]) },
+      { ...appCall(43n, SELECTOR_REGISTER, [uint64Arg(42n)]) },
+      { ...appCall(REGISTRY_APP_ID, SELECTOR_REGISTER, [new Uint8Array(7)]) },
+    ])
     expect(events).toStrictEqual([])
   })
 

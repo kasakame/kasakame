@@ -4,6 +4,10 @@ import { runCatalogWatcherStep } from './sync.ts'
 import type { CatalogWatcherDeps, WatcherLogger, WatcherStepResult } from './types.ts'
 
 const DEFAULT_WATCHER_HEARTBEAT_INTERVAL_MS = 60_000
+const WATCHER_BACKOFF_CAP_MINUTES = 15
+const MILLISECONDS_PER_MINUTE = 60_000
+const WATCHER_BACKOFF_FACTOR = 2
+const MAX_WATCHER_BACKOFF_MS = WATCHER_BACKOFF_CAP_MINUTES * MILLISECONDS_PER_MINUTE
 
 /** Checkpoint and indexer positions included in watcher logs. */
 interface WatcherProgress {
@@ -96,12 +100,16 @@ async function readWatcherStatus(deps: CatalogWatcherDeps): Promise<WatcherStatu
   }
 }
 
-async function tryReadStatus(readStatus: () => Promise<WatcherStatus>): Promise<WatcherStatus | undefined> {
-  try {
-    return await readStatus()
-  } catch {
-    return undefined
-  }
+/**
+ * Delay before retrying a failed watcher step: double the poll interval per consecutive failure, capped.
+ *
+ * @param pollIntervalMs Normal idle poll interval.
+ * @param consecutiveFailures Consecutive failed step count, starting at one.
+ * @returns Delay in milliseconds.
+ */
+function watcherRetryDelayMs(pollIntervalMs: number, consecutiveFailures: number): number {
+  if (consecutiveFailures <= 1) return pollIntervalMs
+  return Math.min(MAX_WATCHER_BACKOFF_MS, pollIntervalMs * WATCHER_BACKOFF_FACTOR ** (consecutiveFailures - 1))
 }
 
 function logLockSkip(log: WatcherLogger, skippedPolls: number, pollIntervalMs: number): void {
@@ -133,16 +141,13 @@ function handleStepResult(options: WatcherLoopOptions, state: WatcherLoopState, 
   }
 }
 
-async function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopState, error: unknown): Promise<void> {
+function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopState, error: unknown): void {
   state.consecutiveFailures += 1
-  const status = await tryReadStatus(options.readStatus)
-  // eslint-disable-next-line require-atomic-updates -- the watcher loop serializes step handling and owns state.
-  if (status !== undefined) state.lastProgress = status
   options.log.error(
     {
       err: error,
       consecutiveFailures: state.consecutiveFailures,
-      retryInMs: options.pollIntervalMs,
+      retryInMs: watcherRetryDelayMs(options.pollIntervalMs, state.consecutiveFailures),
       ...progressFields(state.lastProgress),
     },
     'catalog watcher step failed',
@@ -150,6 +155,7 @@ async function logStepFailure(options: WatcherLoopOptions, state: WatcherLoopSta
 }
 
 async function maybeLogHeartbeat(options: WatcherLoopOptions, state: WatcherLoopState): Promise<void> {
+  if (state.consecutiveFailures > 0) return
   const now = Date.now()
   if (now - state.lastHeartbeatAt < options.heartbeatIntervalMs) return
   state.lastHeartbeatAt = now
@@ -180,12 +186,14 @@ async function runCatalogWatcherLoop(options: WatcherLoopOptions): Promise<void>
       handleStepResult(options, state, await options.runStep())
     } catch (error) {
       if (isAborted(options.signal)) return
-      await logStepFailure(options, state, error)
+      logStepFailure(options, state, error)
     }
     if (isAborted(options.signal)) return
     await maybeLogHeartbeat(options, state)
     if (isAborted(options.signal)) return
-    await waitForNextPoll(options.pollIntervalMs, options.signal)
+    const retryInMs =
+      state.consecutiveFailures > 0 ? watcherRetryDelayMs(options.pollIntervalMs, state.consecutiveFailures) : options.pollIntervalMs
+    await waitForNextPoll(retryInMs, options.signal)
   }
 }
 
@@ -217,5 +225,5 @@ function startCatalogWatcher(
   }
 }
 
-export { readWatcherStatus, runCatalogWatcherLoop, startCatalogWatcher }
+export { readWatcherStatus, runCatalogWatcherLoop, startCatalogWatcher, watcherRetryDelayMs }
 export type { WatcherLoopOptions, WatcherProgress, WatcherStatus }

@@ -176,7 +176,7 @@ function createWatcherDeps(pool: Pool, stack: LocalnetStack): CatalogWatcherDeps
 async function syncWatcher(deps: CatalogWatcherDeps): Promise<WatcherStepResult> {
   await waitForIndexerCatchUp()
   let result = await runCatalogWatcherStep(deps)
-  // Each step scans at most 100 rounds, so keep stepping until the checkpoint reaches the indexer head.
+  // Keep stepping until the checkpoint reaches the indexer head (and catch up if head advances again).
   while (!result.bootstrapped && result.rounds > 0) result = await runCatalogWatcherStep(deps)
   return result
 }
