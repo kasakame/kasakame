@@ -181,6 +181,7 @@ describe('CampaignDetail', () => {
   it('shows a loading state initially', () => {
     getCampaignMock.mockReturnValue(new Promise(() => {}))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaign details' })).toBeInTheDocument()
     expect(screen.getByText('Loading campaign…')).toBeInTheDocument()
   })
 
@@ -230,7 +231,7 @@ describe('CampaignDetail', () => {
     setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
-    expect(screen.getByText('Campaign #42')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaign #42' })).toBeInTheDocument()
     expect(screen.queryByText(/Loading campaign/u)).not.toBeInTheDocument()
   })
 
@@ -852,6 +853,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText(/Campaign not found/u)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaign details' })).toBeInTheDocument()
   })
 
   it('calls claim when the claim button is clicked', async () => {
@@ -974,7 +976,7 @@ describe('CampaignDetail', () => {
     } satisfies CampaignViewModel)
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
-    expect(await screen.findByText('Sunk costs has been deleted')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sunk costs has been deleted' })).toBeInTheDocument()
   })
 
   it('shows the refund window notice on a deleted campaign', async () => {

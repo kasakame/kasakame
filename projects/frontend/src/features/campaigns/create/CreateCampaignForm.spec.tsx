@@ -202,6 +202,7 @@ describe('CreateCampaignForm', () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(screen.getByRole('form', { name: 'Create a campaign' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Create a campaign' })).toBeInTheDocument()
     expect(screen.getByLabelText(/Choose cover/u)).toHaveClass('peer', 'sr-only')
     expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
   })

@@ -13,10 +13,12 @@ interface CampaignDetailProps {
 const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const detail = useCampaignDetail(appId, onBack)
   const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '', detail.metadata)
+  const pageHeading = <h1 className="m-0 mb-4 text-2xl">Campaign details</h1>
 
   if (detail.loading) {
     return (
       <div>
+        {pageHeading}
         <p className="text-muted">Loading campaign…</p>
       </div>
     )
@@ -25,6 +27,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   if (detail.error) {
     return (
       <div>
+        {pageHeading}
         <p role="alert" className="text-badge-failed">
           {detail.error}
         </p>
@@ -37,6 +40,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   if (detail.nowSeconds === null) {
     return (
       <div>
+        {pageHeading}
         <p className="text-muted">Loading campaign…</p>
       </div>
     )

@@ -35,6 +35,7 @@ describe('CampaignSummary', () => {
       />,
     )
 
+    expect(screen.getByRole('heading', { level: 1, name: 'My first novel' })).toBeInTheDocument()
     expect(screen.getByText('My first novel')).toBeInTheDocument()
     expect(screen.getByText('open')).toBeInTheDocument()
     expect(screen.getByText(/ipfs:\/\/QmExample/u)).toBeInTheDocument()

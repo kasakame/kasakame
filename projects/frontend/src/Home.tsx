@@ -59,6 +59,7 @@ const Home = () => {
   const [view, setView] = useState<View>(() => viewFromLocation())
   const [searchQuery, setSearchQuery] = useState('')
   const backPending = useRef(false)
+  const mainRef = useRef<HTMLElement>(null)
   const { activeAddress } = useWallet()
 
   const navigate = useCallback((next: View, options?: { replace?: boolean; scroll?: boolean }) => {
@@ -124,6 +125,17 @@ const Home = () => {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-teal focus:px-4 focus:py-2 focus:text-sm focus:text-white"
+        onClick={(event) => {
+          event.preventDefault()
+          /* v8 ignore next -- main is always mounted beside the skip link. */
+          mainRef.current?.focus()
+        }}
+      >
+        Skip to main content
+      </a>
       <Nav
         onNavigateHome={navigateHome}
         onNavigateProfile={navigateProfile}
@@ -133,7 +145,7 @@ const Home = () => {
         onSearchChange={setSearchQuery}
       />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 p-6">
+      <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-4xl flex-1 p-6">
         <Suspense fallback={<p className="text-muted">Loading…</p>}>
           {view.kind === 'list' && (
             <>

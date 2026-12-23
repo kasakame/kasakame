@@ -138,9 +138,9 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
         void handleSubmit()
       }}
     >
-      <h3 id="pledge-form-title" className="m-0 mb-3 text-lg">
+      <h2 id="pledge-form-title" className="m-0 mb-3 text-lg">
         Back this campaign
-      </h3>
+      </h2>
       {guidanceId !== undefined && (
         <div id={guidanceId} className="mb-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">
           {blockedMessage !== null && <p className="m-0">{blockedMessage}</p>}

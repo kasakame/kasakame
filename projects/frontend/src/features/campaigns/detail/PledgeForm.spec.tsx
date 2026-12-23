@@ -75,6 +75,7 @@ describe('PledgeForm', () => {
     renderPledgeForm()
 
     expect(screen.getByRole('form', { name: 'Back this campaign' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Back this campaign' })).toBeInTheDocument()
     const amount = screen.getByLabelText('Amount (ALGO)')
     expect(amount).toBe(screen.getByPlaceholderText('e.g. 5 ALGO…'))
     expect(amount).toHaveAttribute('name', 'amount')

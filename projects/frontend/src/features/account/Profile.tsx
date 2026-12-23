@@ -32,6 +32,9 @@ const Profile = ({ onBack }: ProfileProps) => {
   if (!activeAddress) {
     return (
       <div className="mx-auto max-w-md py-12 text-center">
+        <h1 id="profile-title" className="mb-2 text-2xl font-bold">
+          Profile
+        </h1>
         <p className="text-muted">Connect your wallet to view your profile.</p>
         <button
           type="button"

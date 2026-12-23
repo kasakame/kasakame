@@ -180,8 +180,24 @@ describe('Home', () => {
 
   it('renders the campaign list by default', () => {
     render(<Home />)
-    expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
     expect(screen.getByText('FOOTER')).toBeInTheDocument()
+  })
+
+  it('provides a skip link to main content as the first focusable element', async () => {
+    const user = userEvent.setup()
+    render(<Home />)
+    const skipLink = screen.getByRole('link', { name: 'Skip to main content' })
+    const main = screen.getByRole('main')
+
+    expect(skipLink).toHaveAttribute('href', '#main-content')
+    expect(skipLink).toHaveClass('sr-only', 'focus:not-sr-only')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(main).toHaveAttribute('tabindex', '-1')
+    await user.tab()
+    expect(skipLink).toHaveFocus()
+    await user.click(skipLink)
+    expect(main).toHaveFocus()
   })
 
   it('shares the navbar search query with the browse list and clears it', async () => {

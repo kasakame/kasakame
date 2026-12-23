@@ -26,7 +26,7 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
   return (
     <>
       <div className="flex items-start justify-between gap-2">
-        <h2 className="m-0 mb-1 text-2xl">{title}</h2>
+        <h1 className="m-0 mb-1 text-2xl">{title}</h1>
         <CampaignBadges campaign={campaign} nowSeconds={nowSeconds} />
       </div>
       <p className="text-sm text-muted">App id {campaign.id.toString()}</p>
