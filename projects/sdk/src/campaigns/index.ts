@@ -1,5 +1,5 @@
 /**
- * Campaign read model: maps indexer responses into a `CampaignViewModel`, derived from the same public state the contract reads and writes (see docs/campaign.md and docs/frontend.md).
+ * Campaign read model: maps algod and indexer responses into a `CampaignViewModel`, derived from the same public state the contract reads and writes (see docs/campaign.md and docs/frontend.md).
  */
 
 export { clearCachedCampaigns, getCachedCampaigns, setCachedCampaigns } from './cache.js'

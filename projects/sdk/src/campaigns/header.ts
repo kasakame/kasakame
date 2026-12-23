@@ -1,7 +1,6 @@
 import type algosdk from 'algosdk'
 import { eachPage } from '../chain/pages.js'
-import { read, startRead } from '../chain/reads.js'
-import { retryTransient } from '../chain/retry.js'
+import { read, startRead, withIndexerRotation } from '../chain/reads.js'
 import { SELECTOR_CAMPAIGN_CLAIM, SELECTOR_VAULT_NOTIFY_DELETE, SELECTOR_VAULT_PAY_CLAIM, selectorOf } from '../chain/selectors.js'
 import { VAULT_BOX_STATUS, fetchVaultBoxOrUndefined } from '../chain/vault.js'
 import { LOOKUP_CODES } from '../codes.js'
@@ -10,6 +9,8 @@ import { EVENTS } from '../events.js'
 import { FETCH_CAMPAIGN_HEADER } from '../operations.js'
 import { getSdkConfig } from '../runtime/config.js'
 import { logEvent } from '../runtime/log.js'
+import { readCampaignApplication } from './application.js'
+import type { CampaignApplication } from './decode.js'
 import { campaignStatusFromRaw, decodeCreateArgs, decodeGlobalState, optionalHardCap, optionalStartsAt } from './decode.js'
 import type { CampaignHeader } from './view.js'
 
@@ -59,40 +60,57 @@ function innerCall(
 }
 
 /**
+ * Find the first transaction matching a predicate in a bounded indexer search, following pages until found or history ends.
+ *
+ * @param buildQuery Bounded search builder without paging.
+ * @param matches Transaction predicate.
+ * @returns The first matching transaction, or undefined.
+ */
+function findTransaction(
+  buildQuery: (indexer: algosdk.Indexer) => ReturnType<algosdk.Indexer['searchForTransactions']>,
+  matches: (transaction: algosdk.indexerModels.Transaction) => boolean,
+): Promise<algosdk.indexerModels.Transaction | undefined> {
+  return withIndexerRotation(async () => {
+    const { indexer } = getSdkConfig().algorand.client
+    let match: algosdk.indexerModels.Transaction | undefined
+    await eachPage(
+      async (nextToken) => {
+        let query = buildQuery(indexer).limit(INDEXER_PAGE_LIMIT)
+        if (nextToken !== undefined) query = query.nextToken(nextToken)
+        const response = await query.do()
+        return { items: response.transactions, nextToken: response.nextToken }
+      },
+      (transactions) => {
+        match = transactions.find(matches)
+        return match === undefined
+      },
+    )
+    return match
+  })
+}
+
+/**
  * Find a campaign's claim call by scanning history between the deadline and deletion, following indexer pages until it is found or history ends.
  *
- * @param indexer Indexer client.
  * @param application Deleted campaign application.
  * @param deadlineSeconds Decoded campaign deadline.
  * @param deletedAtRound Round at which the campaign was deleted.
  * @returns The claim transaction, or undefined when history has none.
  */
-async function claimCallFromHistory(
-  indexer: algosdk.Indexer,
-  application: algosdk.indexerModels.Application,
+function claimCallFromHistory(
+  application: CampaignApplication,
   deadlineSeconds: bigint,
   deletedAtRound: bigint,
 ): Promise<algosdk.indexerModels.Transaction | undefined> {
-  let claimCall: algosdk.indexerModels.Transaction | undefined
-  await eachPage(
-    async (nextToken) => {
-      let query = indexer
+  return findTransaction(
+    (indexer) =>
+      indexer
         .searchForTransactions()
         .applicationID(application.id)
         .afterTime(new Date(Number(deadlineSeconds - 1n) * MILLIS_PER_SECOND))
-        .maxRound(deletedAtRound)
-        .limit(INDEXER_PAGE_LIMIT)
-      if (nextToken !== undefined) query = query.nextToken(nextToken)
-      const response = await query.do()
-      return { items: response.transactions, nextToken: response.nextToken }
-    },
-    (transactions) => {
-      // The search also returns calls that only reference the campaign as a foreign app.
-      claimCall = transactions.find((transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id))
-      return claimCall === undefined
-    },
+        .maxRound(deletedAtRound),
+    (transaction) => hasSelector(transaction, SELECTOR_CAMPAIGN_CLAIM, application.id),
   )
-  return claimCall
 }
 
 /**
@@ -102,20 +120,19 @@ async function claimCallFromHistory(
  * @param deadlineSeconds Decoded campaign deadline, or 0 when the creation args are unavailable.
  * @returns The claim payout, or undefined when the delete transaction does not prove a claim.
  */
-async function claimedFromHistory(application: algosdk.indexerModels.Application, deadlineSeconds: bigint): Promise<bigint | undefined> {
+async function claimedFromHistory(application: CampaignApplication, deadlineSeconds: bigint): Promise<bigint | undefined> {
   const config = getSdkConfig()
-  const { indexer } = config.algorand.client
   const { deletedAtRound } = application
   if (deletedAtRound === undefined) return undefined
-  const block = await retryTransient(() => indexer.lookupBlock(deletedAtRound).do())
-  const deleteCall = (block.transactions ?? []).find(
+  const deleteCall = await findTransaction(
+    (indexer) => indexer.searchForTransactions().applicationID(application.id).minRound(deletedAtRound).maxRound(deletedAtRound),
     (transaction) =>
       transaction.applicationTransaction?.applicationId === application.id && transaction.applicationTransaction.onCompletion === 'delete',
   )
   if (deleteCall === undefined || innerCall(deleteCall, SELECTOR_VAULT_NOTIFY_DELETE, config.vaultAppId) === undefined) return undefined
   // Without a decoded deadline the search would start at genesis; the claimed fact alone is enough then.
   if (deadlineSeconds <= 0n) return 0n
-  const claimCall = await claimCallFromHistory(indexer, application, deadlineSeconds, deletedAtRound)
+  const claimCall = await claimCallFromHistory(application, deadlineSeconds, deletedAtRound)
   const payClaim = claimCall === undefined ? undefined : innerCall(claimCall, SELECTOR_VAULT_PAY_CLAIM, config.vaultAppId)
   const payment = payClaim?.innerTxns?.find((inner) => inner.paymentTransaction !== undefined)
   const amount = payment?.paymentTransaction?.amount
@@ -128,10 +145,10 @@ type HeaderFields = Omit<CampaignHeader, 'id' | 'creator' | 'deleted'>
 /**
  * Header fields from a live campaign's global state.
  *
- * @param application Indexer application.
+ * @param application Application.
  * @returns The decoded fields.
  */
-function liveFields(application: algosdk.indexerModels.Application): HeaderFields {
+function liveFields(application: CampaignApplication): HeaderFields {
   const state = decodeGlobalState(application)
   const fields: HeaderFields = {
     title: state.title ?? '',
@@ -173,16 +190,18 @@ function creationFields(
 /**
  * Header fields from a deleted campaign's creation history, vault box, and claim history.
  *
- * @param application Deleted indexer application.
- * @param indexer Indexer client.
+ * @param application Deleted application.
+ * @param creator Campaign creator address, used as the creation sender.
  * @returns The recovered fields.
  */
-async function deletedFields(application: algosdk.indexerModels.Application, indexer: algosdk.Indexer): Promise<HeaderFields> {
+async function deletedFields(application: CampaignApplication, creator: string): Promise<HeaderFields> {
   const { createdAtRound } = application
   const creation =
-    createdAtRound === undefined
+    createdAtRound === undefined || creator === ''
       ? undefined
-      : (await retryTransient(() => indexer.lookupBlock(createdAtRound).do())).transactions?.find(
+      : await findTransaction(
+          (indexer) =>
+            indexer.searchForTransactions().address(creator).addressRole('sender').minRound(createdAtRound).maxRound(createdAtRound),
           (tx) => tx.createdApplicationIndex === application.id,
         )
   const fields = creationFields(creation?.applicationTransaction?.applicationArgs)
@@ -219,17 +238,15 @@ async function deletedFields(application: algosdk.indexerModels.Application, ind
 }
 
 /**
- * Build a campaign header from an indexer application: global state for live campaigns; creation history, the vault box, and the claim history for deleted ones.
+ * Build a campaign header from an algod or indexer application: global state for live campaigns; creation history, the vault box, and the claim history for deleted ones.
  *
- * @param application Indexer application, live or deleted.
+ * @param application Application, live or deleted.
  * @returns The campaign header.
  */
-export async function headerFromApplication(application: algosdk.indexerModels.Application): Promise<CampaignHeader> {
+export async function headerFromApplication(application: CampaignApplication): Promise<CampaignHeader> {
   const deleted = application.deleted === true
-  const rawCreator = application.params.creator
-  /* v8 ignore next - the indexer always returns a creator string; the Address-object branch is defensive */
-  const creator = creatorString(rawCreator)
-  const fields = deleted ? await deletedFields(application, getSdkConfig().algorand.client.indexer) : liveFields(application)
+  const creator = creatorString(application.params?.creator)
+  const fields = deleted ? await deletedFields(application, creator) : liveFields(application)
   return { id: application.id, creator, deleted, ...fields }
 }
 
@@ -237,7 +254,7 @@ export async function headerFromApplication(application: algosdk.indexerModels.A
 type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
 
 /**
- * Fetch a campaign's header: the immutable creation metadata plus its live total and raw status (deleted campaigns are recovered from history).
+ * Fetch a campaign's header: creation metadata and live state. Live reads use algod first with indexer fallback; deleted campaigns recover from round-scoped history, the vault box, and claim history.
  *
  * @param appId Campaign application id.
  * @returns The campaign header.
@@ -246,11 +263,10 @@ type HeaderLookup = { header: CampaignHeader } | { missing: 'not-indexed' }
 export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader> {
   const readLog = startRead(FETCH_CAMPAIGN_HEADER, { appId })
   const lookup = await read(
-    { operation: FETCH_CAMPAIGN_HEADER, appId, skip: LOOKUP_CODES.campaignNotFound },
+    { operation: FETCH_CAMPAIGN_HEADER, appId, skip: LOOKUP_CODES.campaignNotFound, source: 'algod' },
     async (): Promise<HeaderLookup> => {
-      const response = await getSdkConfig().algorand.client.indexer.lookupApplications(appId).includeAll(true).do()
-      const { application } = response
-      if (!application) {
+      const application = await readCampaignApplication(appId)
+      if (application === undefined) {
         readLog.skip(LOOKUP_CODES.campaignNotIndexed)
         return { missing: 'not-indexed' }
       }

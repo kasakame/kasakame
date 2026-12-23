@@ -37,27 +37,53 @@ function decodeKey(keyBytes: Uint8Array): string {
   return utf8.decode(keyBytes)
 }
 
-// Indexer TealValue types: 1 = bytes, 2 = uint.
+// Indexer and algod TealValue types: 1 = bytes, 2 = uint.
 const TEAL_BYTES = 1
 const TEAL_UINT = 2
+
+/** Global-state value shape shared by algod and indexer responses. */
+interface GlobalStateValue {
+  type: number
+  bytes: Uint8Array
+  uint: bigint
+}
+
+/** Global-state entry shape shared by algod and indexer responses. */
+interface GlobalStateEntry {
+  key: Uint8Array
+  value: GlobalStateValue
+}
+
+/** Application fields shared by algod and indexer responses. */
+export interface CampaignApplication {
+  id: bigint
+  deleted?: boolean
+  createdAtRound?: bigint
+  deletedAtRound?: bigint
+  params?: {
+    /** Indexer returns a string; algod returns an Address. */
+    creator?: string | algosdk.Address
+    globalState?: readonly GlobalStateEntry[]
+  }
+}
 
 /**
  * A teal value's bytes only when it really holds bytes; uint entries can carry an empty bytes array.
  *
- * @param value Indexer teal value.
+ * @param value Teal value.
  * @returns The bytes payload, or undefined for a uint or malformed entry.
  */
-function bytesValue(value: algosdk.indexerModels.TealValue): Uint8Array | undefined {
+function bytesValue(value: GlobalStateValue): Uint8Array | undefined {
   return value.type === TEAL_BYTES && value.bytes instanceof Uint8Array ? value.bytes : undefined
 }
 
 /**
  * A teal value's uint only when it really holds a uint.
  *
- * @param value Indexer teal value.
+ * @param value Teal value.
  * @returns The uint payload, or undefined for a bytes or malformed entry.
  */
-function uintValue(value: algosdk.indexerModels.TealValue): bigint | undefined {
+function uintValue(value: GlobalStateValue): bigint | undefined {
   return value.type === TEAL_UINT && typeof value.uint === 'bigint' ? value.uint : undefined
 }
 
@@ -65,7 +91,7 @@ function isKnownKey(key: string): key is (typeof KNOWN_KEYS)[number] {
   return (KNOWN_KEYS as readonly string[]).includes(key)
 }
 
-/** Campaign global state recovered from indexer values; malformed keys stay absent. */
+/** Campaign global state recovered from chain values; malformed keys stay absent. */
 export interface DecodedGlobalState {
   creator?: string
   title?: string
@@ -85,9 +111,9 @@ export interface DecodedGlobalState {
  *
  * @param state Accumulated state.
  * @param key Known global-state key.
- * @param value Indexer teal value.
+ * @param value Teal value.
  */
-function applyStateValue(state: DecodedGlobalState, key: (typeof KNOWN_KEYS)[number], value: algosdk.indexerModels.TealValue): void {
+function applyStateValue(state: DecodedGlobalState, key: (typeof KNOWN_KEYS)[number], value: GlobalStateValue): void {
   if (key === 'creator') {
     const bytes = bytesValue(value)
     // encodeAddress throws unless the key is a 32-byte address.
@@ -109,14 +135,14 @@ function applyStateValue(state: DecodedGlobalState, key: (typeof KNOWN_KEYS)[num
 }
 
 /**
- * Extract the contract's global state from an indexer `Application`; unknown keys are ignored so other apps are safely filtered out.
+ * Extract the contract's global state from an algod or indexer application; unknown keys are ignored so other apps are safely filtered out.
  *
- * @param app Indexer application with the campaign's global state.
+ * @param app Application with the campaign's global state.
  * @returns Decoded global-state values.
  */
-export function decodeGlobalState(app: algosdk.indexerModels.Application): DecodedGlobalState {
+export function decodeGlobalState(app: CampaignApplication): DecodedGlobalState {
   const state: DecodedGlobalState = {}
-  for (const kv of app.params.globalState ?? []) {
+  for (const kv of app.params?.globalState ?? []) {
     const key = decodeKey(kv.key)
     if (isKnownKey(key)) applyStateValue(state, key, kv.value)
   }
@@ -141,10 +167,10 @@ export interface CampaignState {
 /**
  * Decode a campaign's global state when the application exposes every campaign key.
  *
- * @param app Indexer application to decode.
+ * @param app Application to decode.
  * @returns The decoded state, or undefined when the app is not a campaign.
  */
-export function campaignState(app: algosdk.indexerModels.Application): CampaignState | undefined {
+export function campaignState(app: CampaignApplication): CampaignState | undefined {
   const state = decodeGlobalState(app)
   if (
     state.creator === undefined ||

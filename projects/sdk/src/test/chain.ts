@@ -40,6 +40,97 @@ function builder(response: unknown, methods: readonly string[]): unknown {
   return chain
 }
 
+/** Recorded query fields from a fake indexer transaction search. */
+export interface TransactionQuery {
+  address?: unknown
+  addressRole?: string
+  applicationID?: bigint
+  afterTime?: Date
+  minRound?: bigint
+  maxRound?: bigint
+  limit?: number
+  nextToken?: string
+}
+
+/** One page returned by a fake indexer transaction search. */
+export interface TransactionPage {
+  transactions?: unknown[]
+  nextToken?: string
+}
+
+/** Responder for a fake indexer transaction search. */
+export type TransactionSearchResponder = (query: TransactionQuery) => TransactionPage | Promise<TransactionPage>
+
+/**
+ * Build a chainable fake `searchForTransactions` query that records each query and delegates the page to a responder.
+ *
+ * @param responder Returns the page for a recorded query.
+ * @param queries Receives each recorded query.
+ * @returns A fake search builder.
+ */
+export function transactionSearch(responder: TransactionSearchResponder, queries: TransactionQuery[]): unknown {
+  const query: TransactionQuery = {}
+  const search = {
+    address: (address: unknown) => {
+      query.address = address
+      return search
+    },
+    addressRole: (role: string) => {
+      query.addressRole = role
+      return search
+    },
+    applicationID: (appId: bigint) => {
+      query.applicationID = appId
+      return search
+    },
+    afterTime: (time: Date) => {
+      query.afterTime = time
+      return search
+    },
+    minRound: (round: bigint) => {
+      query.minRound = round
+      return search
+    },
+    maxRound: (round: bigint) => {
+      query.maxRound = round
+      return search
+    },
+    limit: (limit: number) => {
+      query.limit = limit
+      return search
+    },
+    nextToken: (token: string) => {
+      query.nextToken = token
+      return search
+    },
+    do: () => {
+      const recorded = { ...query }
+      queries.push(recorded)
+      return Promise.resolve(responder(recorded))
+    },
+  }
+  return search
+}
+
+/**
+ * The error algod and the indexer return when an application does not exist.
+ *
+ * @returns The classified not-found error.
+ */
+export function missingApplication(): Error {
+  return Object.assign(new Error('application does not exist'), { status: 404 })
+}
+
+/**
+ * Build a fake algod application response.
+ *
+ * @param app Application returned by the call.
+ * @returns A fake algod response builder.
+ */
+export function algodApplication(app: unknown): unknown {
+  return { do: () => Promise.resolve(app) }
+}
+
 const defaultIndexer: Record<string, unknown> = {
   lookupApplications: () => builder({ application: undefined }, ['includeAll']),
   searchForApplications: () => builder({ applications: [], nextToken: undefined }, ['limit', 'nextToken']),
@@ -62,6 +153,7 @@ export function fakeAlgorand(overrides: FakeAlgorandOverrides = {}): AlgorandCli
     block: (round: bigint) => ({
       headerOnly: (headerOnly: boolean) => ({ do: () => chainMocks.algodBlock(round, headerOnly) }),
     }),
+    getApplicationByID: () => ({ do: () => Promise.reject(new Error('application does not exist')) }),
     ...overrides.algod,
   }
   const indexer = { ...defaultIndexer, ...overrides.indexer }

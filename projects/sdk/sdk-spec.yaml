@@ -851,7 +851,7 @@ exports:
   - name: fetchCampaign
     kind: function
     signature: 'export async function fetchCampaign(appId: bigint, nowSeconds: bigint, viewerAddress?: string): Promise<CampaignViewModel>'
-    summary: Fetch a single campaign by app id.
+    summary: 'Fetch a single campaign by app id: live applications come from algod first, falling back to the indexer with deleted apps included when algod reports the app absent.'
     tags:
       - name: param
         text: appId Campaign application id.
@@ -867,7 +867,7 @@ exports:
   - name: fetchCampaignHeader
     kind: function
     signature: 'export async function fetchCampaignHeader(appId: bigint): Promise<CampaignHeader>'
-    summary: "Fetch a campaign's header: the immutable creation metadata plus its live total and raw status (deleted campaigns are recovered from history)."
+    summary: "Fetch a campaign's header: creation metadata and live state. Live reads use algod first with indexer fallback; deleted campaigns recover from round-scoped history, the vault box, and claim history."
     tags:
       - name: param
         text: appId Campaign application id.

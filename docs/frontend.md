@@ -1,6 +1,6 @@
 # Frontend
 
-React + Vite + TypeScript dApp (`projects/frontend/`). The contract is the source of truth; the frontend reads chain state from the indexer via `@kasakame/sdk` and submits unsigned groups to the user's wallet. It holds no keys, funds, or outcome authority.
+React + Vite + TypeScript dApp (`projects/frontend/`). The contract is the source of truth; the frontend reads chain state through `@kasakame/sdk` (algod-first for live campaign/vault state, indexer for indexed history) and submits unsigned groups to the user's wallet. It holds no keys, funds, or outcome authority.
 
 Folder layout and import boundaries (`Home.tsx` → feature barrels → `lib`/`components`/`utils`) live in [`conventions.md#frontend`](conventions.md#frontend).
 
