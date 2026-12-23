@@ -1,8 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/fetch'
-import { fetchCatalogCampaign, fetchCatalogCampaigns } from './catalog'
+import type * as Log from '../log'
+import { logDebug } from '../log'
+import { fetchCatalogCampaign, fetchCatalogCampaigns, syncCatalogCampaign } from './catalog'
 
 const HTTP_OK = 200
+const logDebugMock = vi.mocked(logDebug)
+
+vi.mock('../log', async (importOriginal) => {
+  const actual = await importOriginal<typeof Log>()
+  return {
+    ...actual,
+    logDebug: vi.fn<typeof logDebug>(),
+  }
+})
 
 function okJson(json: unknown): { status: number; json: () => Promise<unknown> } {
   return { status: HTTP_OK, json: () => Promise.resolve(json) }
@@ -27,6 +38,7 @@ function catalogJson(overrides: Record<string, unknown> = {}): Record<string, un
     backer_count: 2,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
+    stale: false,
     ...overrides,
   }
 }
@@ -48,7 +60,7 @@ describe('fetchCatalogCampaigns', () => {
 
   it('maps a catalog page and sends paging parameters', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [catalogJson()], next_offset: 24 }))
+    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [catalogJson()], next_offset: 24, stale: false }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(fetchCatalogCampaigns({ offset: 24, limit: 24 })).resolves.toStrictEqual({
@@ -73,6 +85,7 @@ describe('fetchCatalogCampaigns', () => {
         },
       ],
       nextOffset: 24,
+      stale: false,
     })
     expect(fetchMock.mock.calls[0]?.[0]).toBe('http://backend/campaigns?limit=24&offset=24')
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include' })
@@ -81,19 +94,20 @@ describe('fetchCatalogCampaigns', () => {
 
   it('sends the status filter and maps an empty last page', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null }))
+    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null, stale: false }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(fetchCatalogCampaigns({ offset: 0, limit: 24, status: 'funded' })).resolves.toStrictEqual({
       campaigns: [],
       nextOffset: undefined,
+      stale: false,
     })
     expect(fetchMock).toHaveBeenCalledWith('http://backend/campaigns?limit=24&offset=0&status=funded', expect.anything())
   })
 
   it('sends category and sort filters', async () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
-    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null }))
+    const fetchMock = mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null, stale: false }))
     vi.stubGlobal('fetch', fetchMock)
 
     await fetchCatalogCampaigns({ offset: 0, limit: 24, category: 'Books', sort: 'most-funded' })
@@ -129,9 +143,10 @@ describe('fetchCatalogCampaigns', () => {
       catalogJson({ app_id: '6', status: 'deleted', outcome: null }),
       catalogJson({ app_id: '7', status: 'deleted', outcome: 'claimed' }),
     ]
-    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ campaigns: entries, next_offset: null })))
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ campaigns: entries, next_offset: null, stale: false })))
 
     const page = await fetchCatalogCampaigns({ offset: 0, limit: 24 })
+    expect(page?.stale).toBe(false)
     expect(
       page?.campaigns.map(({ campaign, metadata }) => [
         campaign.id,
@@ -155,13 +170,26 @@ describe('fetchCatalogCampaigns', () => {
     expect(page?.campaigns[0]?.metadata).toBeNull()
   })
 
+  it('preserves a stale catalog response flag', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson({ campaigns: [], next_offset: null, stale: true })))
+
+    await expect(fetchCatalogCampaigns({ offset: 0, limit: 24 })).resolves.toStrictEqual({
+      campaigns: [],
+      nextOffset: undefined,
+      stale: true,
+    })
+  })
+
   it.each([
     ['a non-object body', null],
-    ['a non-array campaigns field', { campaigns: 'x', next_offset: null }],
-    ['a string next offset', { campaigns: [], next_offset: '5' }],
-    ['a fractional next offset', { campaigns: [], next_offset: 1.5 }],
-    ['a negative next offset', { campaigns: [], next_offset: -1 }],
-    ['an invalid campaign entry', { campaigns: [{}], next_offset: null }],
+    ['a non-array campaigns field', { campaigns: 'x', next_offset: null, stale: false }],
+    ['a string next offset', { campaigns: [], next_offset: '5', stale: false }],
+    ['a fractional next offset', { campaigns: [], next_offset: 1.5, stale: false }],
+    ['a negative next offset', { campaigns: [], next_offset: -1, stale: false }],
+    ['an invalid campaign entry', { campaigns: [{}], next_offset: null, stale: false }],
+    ['a missing stale flag', { campaigns: [], next_offset: null }],
+    ['a non-boolean stale flag', { campaigns: [], next_offset: null, stale: 'false' }],
   ])('returns undefined for %s', async (_label, body) => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     vi.stubGlobal('fetch', mockFetch().mockResolvedValue(okJson(body)))
@@ -180,6 +208,55 @@ describe('fetchCatalogCampaigns', () => {
 
     await expect(fetchCatalogCampaigns({ offset: 0, limit: 24 })).resolves.toBeUndefined()
     await expect(fetchCatalogCampaigns({ offset: 0, limit: 24 })).resolves.toBeUndefined()
+  })
+})
+
+describe('syncCatalogCampaign', () => {
+  beforeEach(() => {
+    logDebugMock.mockClear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('does nothing when the backend is unconfigured', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(syncCatalogCampaign(42n)).resolves.toBeUndefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('posts a best-effort sync hint and ignores non-200 responses', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({}))
+      .mockResolvedValueOnce({ status: 429, json: () => Promise.resolve({}) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(syncCatalogCampaign(42n)).resolves.toBeUndefined()
+    await expect(syncCatalogCampaign(43n)).resolves.toBeUndefined()
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'http://backend/campaigns/42/sync',
+      expect.objectContaining({ method: 'POST', credentials: 'include', keepalive: true }),
+    )
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://backend/campaigns/43/sync', expect.objectContaining({ method: 'POST' }))
+    expect(logDebugMock).toHaveBeenCalledWith('catalog-sync', expect.any(Error))
+  })
+
+  it('swallows network failures silently', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const offline = new Error('offline')
+    vi.stubGlobal('fetch', mockFetch().mockRejectedValue(offline))
+
+    await expect(syncCatalogCampaign(42n)).resolves.toBeUndefined()
+    expect(logDebugMock).toHaveBeenCalledWith('catalog-sync', offline)
   })
 })
 

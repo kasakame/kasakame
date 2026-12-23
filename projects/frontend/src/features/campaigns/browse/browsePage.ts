@@ -187,7 +187,7 @@ async function loadCatalogPage(
       ...(filters.category === '' ? {} : { category: filters.category }),
       ...(filters.sort === 'newest' ? {} : { sort: filters.sort }),
     })
-    if (catalog === undefined) return undefined
+    if (catalog === undefined || catalog.stale) return undefined
     collectCatalogEntries(catalog.campaigns, campaigns, metadata)
     const { nextOffset: pageNext } = catalog
     nextOffset = pageNext
@@ -206,7 +206,7 @@ async function loadCatalogPage(
 }
 
 /**
- * Load one browse page from the backend catalog when available, falling back to the on-chain/SDK page.
+ * Load one browse page from the backend catalog when available and fresh, falling back to the on-chain/SDK page.
  *
  * @param options Paging, status, and blocked-creator filters passed to the SDK fallback.
  * @param filters Active browse status, category, and sort selections.

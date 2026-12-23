@@ -2,7 +2,7 @@ import { classifyError, SdkError } from '@kasakame/sdk'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
-import { fetchCatalogCampaign } from '../../../lib/backend'
+import { fetchCatalogCampaign, syncCatalogCampaign } from '../../../lib/backend'
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { fetchCampaign, getCachedCampaigns } from '../../../lib/campaign'
 import { errorMessage, sessionRecovery } from '../../../lib/errors'
@@ -237,6 +237,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       // Fail fast on a dead bridge instead of sending into it: the throw below classifies as a dead session, keeping one handling path.
       await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
       const result = await action()
+      void syncCatalogCampaign(appId)
       // The user may have switched campaigns while the wallet was signing; never write the old app's result into the new view.
       if (lastAppId.current !== appId || latestRequests.current.action !== request) return false
       setMessageState({ text: success, tone: 'status' })

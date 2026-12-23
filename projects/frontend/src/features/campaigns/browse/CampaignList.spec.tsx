@@ -261,6 +261,7 @@ describe('CampaignList', () => {
         },
       ],
       nextOffset: undefined,
+      stale: false,
     })
     render(<CampaignListHarness onSelectCampaign={() => {}} />)
 
@@ -284,8 +285,9 @@ describe('CampaignList', () => {
           { campaign: { ...base, id: 99n, title: 'Catalog deleted', deleted: true, status: 'failed' }, metadata: null },
         ],
         nextOffset: 24,
+        stale: false,
       })
-      .mockResolvedValueOnce({ campaigns: [live(24)], nextOffset: 25 })
+      .mockResolvedValueOnce({ campaigns: [live(24)], nextOffset: 25, stale: false })
     render(<CampaignListHarness onSelectCampaign={() => {}} />)
 
     expect(await screen.findByText('#24')).toBeInTheDocument()
@@ -303,6 +305,7 @@ describe('CampaignList', () => {
           { campaign: { ...base, id: 99n, title: 'Catalog deleted', deleted: true, status: 'failed' }, metadata: null },
         ],
         nextOffset: options.offset + options.limit,
+        stale: false,
       }),
     )
     render(<CampaignListHarness onSelectCampaign={() => {}} />)
@@ -324,8 +327,51 @@ describe('CampaignList', () => {
     expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
   })
 
+  it('falls back to on-chain discovery when the catalog is stale', async () => {
+    fetchCatalogCampaignsMock.mockResolvedValue({
+      campaigns: [
+        {
+          campaign: { ...required(campaigns[0], 'first campaign'), id: 10n, title: 'Stale catalog campaign' },
+          metadata: null,
+        },
+      ],
+      nextOffset: undefined,
+      stale: true,
+    })
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignListHarness onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(screen.queryByText('#10')).not.toBeInTheDocument()
+    expect(fetchCatalogCampaignsMock).toHaveBeenCalledWith({ offset: 0, limit: 24 })
+    expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
+  })
+
+  it('discards a stale later catalog page and falls back to on-chain discovery', async () => {
+    const base = required(campaigns[0], 'first campaign')
+    fetchCatalogCampaignsMock
+      .mockResolvedValueOnce({
+        campaigns: [
+          {
+            campaign: { ...base, id: 99n, title: 'Catalog deleted', deleted: true, status: 'failed' },
+            metadata: null,
+          },
+        ],
+        nextOffset: 24,
+        stale: false,
+      })
+      .mockResolvedValueOnce({ campaigns: [], nextOffset: undefined, stale: true })
+    listCampaignsMock.mockResolvedValue({ campaigns, failures: [], nowSeconds: 1_000_000_000n })
+    render(<CampaignListHarness onSelectCampaign={() => {}} />)
+
+    expect(await screen.findByText('#1')).toBeInTheDocument()
+    expect(fetchCatalogCampaignsMock).toHaveBeenNthCalledWith(1, { offset: 0, limit: 24 })
+    expect(fetchCatalogCampaignsMock).toHaveBeenNthCalledWith(2, { offset: 24, limit: 24 })
+    expect(listCampaignsMock).toHaveBeenCalledWith(undefined, { offset: 0, limit: 24 })
+  })
+
   it('maps status filters to the catalog query', async () => {
-    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined })
+    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined, stale: false })
     const user = userEvent.setup()
     render(<CampaignListHarness onSelectCampaign={() => {}} />)
 
@@ -348,7 +394,7 @@ describe('CampaignList', () => {
   })
 
   it('maps category and sort selections to the catalog query', async () => {
-    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined })
+    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined, stale: false })
     const onFiltersChange = vi.fn<(filters: BrowseFilters) => void>()
     const user = userEvent.setup()
     render(<CampaignListHarness onSelectCampaign={() => {}} onFiltersChange={onFiltersChange} />)
@@ -549,6 +595,7 @@ describe('CampaignList', () => {
         },
       ],
       nextOffset: undefined,
+      stale: false,
     })
     enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
@@ -1103,7 +1150,7 @@ describe('CampaignList', () => {
   })
 
   it('loads the deleted refund section on a filtered deep link and keeps it across filter changes', async () => {
-    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined })
+    fetchCatalogCampaignsMock.mockResolvedValue({ campaigns: [], nextOffset: undefined, stale: false })
     enumerateCampaignsMock.mockResolvedValue(new Set([9n]))
     fetchCampaignHeaderMock.mockResolvedValue(deletedHeader(9n))
     const user = userEvent.setup()

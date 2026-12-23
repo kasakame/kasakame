@@ -1,7 +1,8 @@
 import { MAX_UINT64 } from '@kasakame/constants'
 import { isRecord } from '../../utils/isRecord'
 import type { CampaignStatus, CampaignViewModel } from '../campaign'
-import { backendFetch, backendUrl, HTTP_OK, readJson } from './client'
+import { logDebug } from '../log'
+import { backendFetch, backendUrl, HTTP_OK, readJson, statusFailure } from './client'
 
 const CATALOG_TIMEOUT_MS = 5_000
 const DECIMAL = /^\d+$/u
@@ -24,6 +25,7 @@ export interface CatalogCampaignEntry {
 export interface CatalogCampaignPage {
   campaigns: CatalogCampaignEntry[]
   nextOffset: number | undefined
+  stale: boolean
 }
 
 /** Status filter accepted by the catalog browse endpoint. */
@@ -161,7 +163,7 @@ function parseCatalogCampaign(json: unknown): CatalogCampaignEntry | undefined {
 }
 
 function parseCatalogPage(json: unknown): CatalogCampaignPage | undefined {
-  if (!isRecord(json) || !Array.isArray(json.campaigns)) return undefined
+  if (!isRecord(json) || !Array.isArray(json.campaigns) || typeof json.stale !== 'boolean') return undefined
   const nextOffset = json.next_offset
   if (nextOffset !== null && (typeof nextOffset !== 'number' || !Number.isInteger(nextOffset) || nextOffset < 0)) return undefined
   const campaigns: CatalogCampaignEntry[] = []
@@ -170,7 +172,7 @@ function parseCatalogPage(json: unknown): CatalogCampaignPage | undefined {
     if (entry === undefined) return undefined
     campaigns.push(entry)
   }
-  return { campaigns, nextOffset: nextOffset ?? undefined }
+  return { campaigns, nextOffset: nextOffset ?? undefined, stale: json.stale }
 }
 
 /**
@@ -211,5 +213,26 @@ export async function fetchCatalogCampaign(appId: bigint): Promise<CatalogCampai
     return response.status === HTTP_OK ? parseCatalogCampaign(await readJson(response)) : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Send a best-effort catalog refresh hint after a confirmed campaign mutation.
+ *
+ * @param appId Campaign app id.
+ * @returns Resolves after the hint settles; non-200 and network failures are swallowed.
+ */
+export async function syncCatalogCampaign(appId: bigint): Promise<void> {
+  const base = backendUrl()
+  if (base === '') return
+  try {
+    const response = await backendFetch(`${base}/campaigns/${appId.toString()}/sync`, {
+      method: 'POST',
+      keepalive: true,
+      signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
+    })
+    if (response.status !== HTTP_OK) logDebug('catalog-sync', statusFailure(response.status))
+  } catch (error) {
+    logDebug('catalog-sync', error)
   }
 }
