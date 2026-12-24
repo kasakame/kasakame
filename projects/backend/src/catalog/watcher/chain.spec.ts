@@ -1,6 +1,6 @@
-import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
+import type * as Sdk from '@kasakame/sdk'
+import { campaignProgramHash, SELECTOR_ABORT } from '@kasakame/sdk'
 import { getApplicationAddress } from 'algosdk'
-import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IndexerApplication, IndexerClientLike, SearchTransactionsLike } from './chain.ts'
 import { createSdkChain } from './chain.ts'
@@ -17,8 +17,8 @@ const sdkMocks = vi.hoisted(() => {
     }
   }
   return {
-    campaignStatus: vi.fn<(header: unknown, now: bigint) => CampaignStatus>(),
-    fetchCampaignHeader: vi.fn<(appId: bigint) => Promise<CampaignHeader>>(),
+    campaignStatus: vi.fn<(header: unknown, now: bigint) => Sdk.CampaignStatus>(),
+    fetchCampaignHeader: vi.fn<(appId: bigint) => Promise<Sdk.CampaignHeader>>(),
     fetchCampaignIds: vi.fn<() => Promise<Set<bigint>>>(),
     fetchPledges: vi.fn<(appId: bigint, vaultAddress: string) => Promise<{ backer: string }[]>>(),
     fetchSpends: vi.fn<(appId: bigint, vaultId: bigint) => Promise<{ position: number }[]>>(),
@@ -33,11 +33,14 @@ const sdkMocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('@kasakame/sdk', () => sdkMocks)
+vi.mock('@kasakame/sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof Sdk>()),
+  ...sdkMocks,
+}))
 
 const REGISTRY_APP_ID = 800n
 const VAULT_APP_ID = 900n
-const ABORT_SELECTOR = Buffer.from('3441bbdf', 'hex')
+const ABORT_SELECTOR = Buffer.from(SELECTOR_ABORT, 'hex')
 
 function chainConfig(indexerEndpoint: { server: string; port?: string; token?: string }) {
   return {
@@ -47,7 +50,7 @@ function chainConfig(indexerEndpoint: { server: string; port?: string; token?: s
   }
 }
 
-function header(overrides: Partial<CampaignHeader> = {}): CampaignHeader {
+function header(overrides: Partial<Sdk.CampaignHeader> = {}): Sdk.CampaignHeader {
   return {
     id: 42n,
     creator: 'CREATOR',
@@ -97,12 +100,6 @@ function indexer(overrides: Partial<IndexerClientLike> = {}): IndexerClientLike 
 
 function applicationResponse(application: IndexerApplication) {
   return { includeAll: () => ({ do: () => Promise.resolve({ application }) }) }
-}
-
-function programHash(approval: Uint8Array, clear: Uint8Array): Uint8Array {
-  const prefix = Buffer.alloc(8)
-  prefix.writeBigUInt64BE(BigInt(approval.length))
-  return createHash('sha256').update(prefix).update(approval).update(clear).digest()
 }
 
 describe('createSdkChain', () => {
@@ -278,7 +275,7 @@ describe('createSdkChain', () => {
   it('verifies campaign programs against the Registry hash', async () => {
     const approval = new Uint8Array([1, 2, 3])
     const clear = new Uint8Array([4, 5])
-    const expected = programHash(approval, clear)
+    const expected = campaignProgramHash(approval, clear)
     const registryState = [
       { key: Buffer.from('other'), value: {} },
       { key: Buffer.from('campaignProgramHash'), value: { bytes: expected } },
@@ -325,7 +322,7 @@ describe('createSdkChain', () => {
   it('retries the registry hash lookup after a transient failure', async () => {
     const approval = new Uint8Array([1, 2, 3])
     const clear = new Uint8Array([4, 5])
-    const expected = programHash(approval, clear)
+    const expected = campaignProgramHash(approval, clear)
     let registryCalls = 0
     const chain = createSdkChain(
       chainConfig({ server: 'http://localhost' }),
@@ -403,7 +400,7 @@ describe('createSdkChain', () => {
   it('counts delete-timestamp, deployment-check, and registry hash lookups', async () => {
     const approval = new Uint8Array([1, 2, 3])
     const clear = new Uint8Array([4, 5])
-    const expected = programHash(approval, clear)
+    const expected = campaignProgramHash(approval, clear)
     let registryLookups = 0
     const chain = createSdkChain(
       chainConfig({ server: 'http://localhost' }),
