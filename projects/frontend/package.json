@@ -56,7 +56,7 @@
   "dependencies": {
     "@algorandfoundation/algokit-utils": "^9.2.3",
     "@kasakame/constants": "file:../constants",
-    "@kasakame/sdk": "^0.6.0",
+    "@kasakame/sdk": "^0.7.0",
     "@perawallet/use-wallet-pera": "^1.0.0",
     "@txnlab/use-wallet": "^5.4.3",
     "@txnlab/use-wallet-defly": "^5.4.3",
