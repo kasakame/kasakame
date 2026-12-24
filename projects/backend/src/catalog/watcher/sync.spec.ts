@@ -1,5 +1,16 @@
 import { MAX_TREE_SIZE } from '@kasakame/constants'
 import type { CampaignHeader } from '@kasakame/sdk'
+import {
+  SELECTOR_ABORT,
+  SELECTOR_CAMPAIGN_CLAIM,
+  SELECTOR_CANCEL,
+  SELECTOR_CREATE,
+  SELECTOR_DELETE,
+  SELECTOR_PLEDGE,
+  SELECTOR_REFUND,
+  SELECTOR_REGISTER,
+  SELECTOR_VAULT_REFUND,
+} from '@kasakame/sdk'
 import { Writable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Pool } from 'pg'
@@ -20,15 +31,15 @@ import type { CatalogWatcherDeps, WatcherLogger, WatcherStepResult } from './typ
 const VAULT_APP_ID = 900n
 const REGISTRY_APP_ID = 901n
 const SELECTORS = {
-  create: 'e33b9637',
-  pledge: 'a4030bd2',
-  cancel: '75eeee52',
-  refund: 'c5254a4a',
-  claim: 'f1577726',
-  abort: '3441bbdf',
-  delete: '24378d3c',
-  register: 'a64fe32b',
-  vaultRefund: '283adcab',
+  create: SELECTOR_CREATE,
+  pledge: SELECTOR_PLEDGE,
+  cancel: SELECTOR_CANCEL,
+  refund: SELECTOR_REFUND,
+  claim: SELECTOR_CAMPAIGN_CLAIM,
+  abort: SELECTOR_ABORT,
+  delete: SELECTOR_DELETE,
+  register: SELECTOR_REGISTER,
+  vaultRefund: SELECTOR_VAULT_REFUND,
 } as const
 
 interface FakeChainState {

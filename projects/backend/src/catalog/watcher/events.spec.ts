@@ -1,16 +1,18 @@
+import {
+  SELECTOR_ABORT,
+  SELECTOR_CAMPAIGN_CLAIM,
+  SELECTOR_CANCEL,
+  SELECTOR_CREATE,
+  SELECTOR_DELETE,
+  SELECTOR_PLEDGE,
+  SELECTOR_REFUND,
+  SELECTOR_REGISTER,
+  SELECTOR_VAULT_REFUND,
+} from '@kasakame/sdk'
 import { describe, expect, it } from 'vitest'
 import type { IndexerTransaction, LifecycleEvent } from './events.ts'
 import { classifyTransaction, isAbortCall } from './events.ts'
 
-const SELECTOR_CREATE = 'e33b9637'
-const SELECTOR_PLEDGE = 'a4030bd2'
-const SELECTOR_CANCEL = '75eeee52'
-const SELECTOR_REFUND = 'c5254a4a'
-const SELECTOR_CLAIM = 'f1577726'
-const SELECTOR_ABORT = '3441bbdf'
-const SELECTOR_DELETE = '24378d3c'
-const SELECTOR_VAULT_REFUND = '283adcab'
-const SELECTOR_REGISTER = 'a64fe32b'
 const VAULT_APP_ID = 900n
 const REGISTRY_APP_ID = 901n
 const DEPLOYMENT = { vaultAppId: VAULT_APP_ID, registryAppId: REGISTRY_APP_ID }
@@ -53,7 +55,7 @@ describe('classifyTransaction', () => {
       { id: 'pledge', ...appCall(42n, SELECTOR_PLEDGE) },
       { id: 'cancel', ...appCall(42n, SELECTOR_CANCEL) },
       { id: 'refund', ...appCall(42n, SELECTOR_REFUND) },
-      { id: 'claim', ...appCall(42n, SELECTOR_CLAIM) },
+      { id: 'claim', ...appCall(42n, SELECTOR_CAMPAIGN_CLAIM) },
       { id: 'abort', ...appCall(42n, SELECTOR_ABORT) },
       { id: 'delete', ...appCall(42n, SELECTOR_DELETE, [], 'delete') },
       { id: 'vault-refund', ...appCall(VAULT_APP_ID, SELECTOR_VAULT_REFUND, [uint64Arg(42n), uint64Arg(0n)]) },
@@ -96,7 +98,7 @@ describe('classifyTransaction', () => {
   it('detects abort calls targeting one campaign', () => {
     expect(isAbortCall({ ...appCall(42n, SELECTOR_ABORT) }, 42n)).toBe(true)
     expect(isAbortCall({ ...appCall(43n, SELECTOR_ABORT) }, 42n)).toBe(false)
-    expect(isAbortCall({ ...appCall(42n, SELECTOR_CLAIM) }, 42n)).toBe(false)
+    expect(isAbortCall({ ...appCall(42n, SELECTOR_CAMPAIGN_CLAIM) }, 42n)).toBe(false)
     expect(isAbortCall({ ...appCall(42n, SELECTOR_ABORT, [], 'clear') }, 42n)).toBe(false)
     expect(isAbortCall({}, 42n)).toBe(false)
   })

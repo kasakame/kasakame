@@ -1,5 +1,6 @@
 import type { CampaignHeader, CampaignStatus } from '@kasakame/sdk'
 import {
+  campaignProgramHash,
   campaignStatus,
   fetchCampaignHeader,
   fetchCampaignIds,
@@ -11,7 +12,6 @@ import {
   SdkError,
 } from '@kasakame/sdk'
 import algosdk, { getApplicationAddress } from 'algosdk'
-import { createHash } from 'node:crypto'
 import type { WatcherEndpointConfig } from '../../startup.ts'
 import type { WatcherRequestCounts } from './counts.ts'
 import type { DeploymentIds, IndexerTransaction } from './events.ts'
@@ -19,7 +19,6 @@ import { isAbortCall } from './events.ts'
 
 const INDEXER_PAGE_LIMIT = 1000
 const MISSING_CAMPAIGN_CODES = new Set<string>([LOOKUP_CODES.campaignNotFound, LOOKUP_CODES.campaignNotIndexed])
-const UINT64_BYTES = 8
 const REGISTRY_PROGRAM_HASH_KEY = 'campaignProgramHash'
 
 interface IndexerTealValue {
@@ -132,13 +131,6 @@ function globalBytes(state: readonly IndexerTealKeyValue[] | undefined, keyName:
     if (Buffer.from(entry.key).toString('utf8') === keyName) return entry.value.bytes
   }
   return undefined
-}
-
-// Local copy: @kasakame/sdk does not export its program-hash helper.
-function campaignProgramHash(approval: Uint8Array, clear: Uint8Array): Uint8Array {
-  const lengthPrefix = Buffer.alloc(UINT64_BYTES)
-  lengthPrefix.writeBigUInt64BE(BigInt(approval.length))
-  return createHash('sha256').update(lengthPrefix).update(approval).update(clear).digest()
 }
 
 /**

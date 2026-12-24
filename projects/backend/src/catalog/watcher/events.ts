@@ -1,23 +1,19 @@
-import algosdk from 'algosdk'
+import {
+  SELECTOR_ABORT,
+  SELECTOR_CAMPAIGN_CLAIM,
+  SELECTOR_CANCEL,
+  SELECTOR_CREATE,
+  SELECTOR_DELETE,
+  SELECTOR_PLEDGE,
+  SELECTOR_REFUND,
+  SELECTOR_REGISTER,
+  SELECTOR_VAULT_REFUND,
+} from '@kasakame/sdk'
 
-// Local copies: @kasakame/sdk does not export its selector table or uint64 decoder.
+// Local copies: @kasakame/sdk does not export its selector reader or uint64 decoder.
 const SELECTOR_BYTES = 4
 const UINT64_BYTES = 8
 const BYTE_SHIFT = BigInt(UINT64_BYTES)
-
-function methodSelector(signature: string): string {
-  return Buffer.from(algosdk.ABIMethod.fromSignature(signature).getSelector()).toString('hex')
-}
-
-const SELECTOR_CREATE = methodSelector('create(uint64,byte[],byte[],uint64,uint64,uint64,uint64)void')
-const SELECTOR_PLEDGE = methodSelector('pledge(pay,byte[])void')
-const SELECTOR_CANCEL = methodSelector('cancelPledge(uint64,uint64,byte[32],byte[])void')
-const SELECTOR_REFUND = methodSelector('refund(uint64,uint64,byte[32],byte[])void')
-const SELECTOR_CLAIM = methodSelector('claim()void')
-const SELECTOR_ABORT = methodSelector('abort()void')
-const SELECTOR_DELETE = methodSelector('delete()void')
-const SELECTOR_VAULT_REFUND = methodSelector('refund(uint64,uint64,uint64,byte[32],byte[])void')
-const SELECTOR_REGISTER = methodSelector('register(uint64,pay)void')
 
 /** Lifecycle and discovery event types classified from confirmed transactions. */
 type LifecycleEventType = 'created' | 'pledged' | 'cancelled' | 'aborted' | 'claimed' | 'refunded' | 'deleted' | 'registered'
@@ -68,7 +64,7 @@ function lifecycleType(callSelector: string): Exclude<LifecycleEvent['type'], 'r
       return 'cancelled'
     case SELECTOR_REFUND:
       return 'refunded'
-    case SELECTOR_CLAIM:
+    case SELECTOR_CAMPAIGN_CLAIM:
       return 'claimed'
     case SELECTOR_ABORT:
       return 'aborted'
