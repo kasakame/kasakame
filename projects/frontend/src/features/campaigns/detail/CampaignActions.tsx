@@ -1,5 +1,6 @@
 import { useWallet } from '@txnlab/use-wallet-react'
 import type { CampaignViewModel } from '../../../lib/campaign'
+import { messageToneClass } from '../shared/messageTone'
 import ConfirmationLine from './ConfirmationLine'
 import DeleteSection from './DeleteSection'
 import LeavesError from './LeavesError'
@@ -13,13 +14,27 @@ interface CampaignActionsProps {
   campaign: CampaignViewModel
   nowSeconds: bigint
   detail: CampaignDetailState
+  onConnectWallet: () => void
 }
 
-const CampaignActions = ({ campaign, nowSeconds, detail }: CampaignActionsProps) => {
+const CampaignActions = ({ campaign, nowSeconds, detail, onConnectWallet }: CampaignActionsProps) => {
   const { activeAddress } = useWallet()
 
   return (
     <>
+      {campaign.status === 'open' && activeAddress === null && (
+        <div className="mt-5 rounded-md border border-line bg-mist p-3 text-sm">
+          <p className="m-0 mb-3">Connect your wallet to pledge to this campaign.</p>
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark"
+            onClick={onConnectWallet}
+          >
+            Connect wallet
+          </button>
+        </div>
+      )}
+
       {detail.canPledge && activeAddress !== null && (
         <PledgeForm address={activeAddress} campaign={campaign} nowSeconds={nowSeconds} onPledged={() => void detail.refreshSpend()} />
       )}
@@ -73,7 +88,7 @@ const CampaignActions = ({ campaign, nowSeconds, detail }: CampaignActionsProps)
       )}
 
       {detail.message && (
-        <p role={detail.message.tone} className="mt-3 mb-0 text-sm text-muted">
+        <p role={detail.message.tone} className={`mt-3 mb-0 text-sm ${messageToneClass(detail.message.tone)}`}>
           {detail.message.text}
         </p>
       )}

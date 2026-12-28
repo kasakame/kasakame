@@ -41,8 +41,27 @@ describe('validateCreate', () => {
     await expect(validateCreate(input())).resolves.toStrictEqual({ goalMicroAlgos: 10_000_000n, chosenDeadline })
   })
 
-  it('requires a deadline', async () => {
-    await expect(validateCreate(input({ deadline: '' }))).resolves.toStrictEqual({ message: 'Choose an end date and time.' })
+  it('requires a title, description, goal, and deadline', async () => {
+    await expect(validateCreate(input({ title: '  ' }))).resolves.toStrictEqual({
+      message: 'Title is required.',
+      field: 'title',
+    })
+    await expect(validateCreate(input({ description: '  ' }))).resolves.toStrictEqual({
+      message: 'Description is required.',
+      field: 'description',
+    })
+    await expect(validateCreate(input({ goal: '  ' }))).resolves.toStrictEqual({
+      message: 'Goal is required.',
+      field: 'goal',
+    })
+    await expect(validateCreate(input({ deadline: '' }))).resolves.toStrictEqual({
+      message: 'Choose an end date and time.',
+      field: 'deadline',
+    })
+    await expect(validateCreate(input({ deadline: 'not-a-date' }))).resolves.toStrictEqual({
+      message: 'Choose an end date and time.',
+      field: 'deadline',
+    })
   })
 
   it('forwards a scheduled start and funding cap when provided', async () => {
@@ -73,6 +92,7 @@ describe('validateCreate', () => {
   it('rejects an invalid start time', async () => {
     await expect(validateCreate(input({ startsAt: 'not-a-date' }))).resolves.toStrictEqual({
       message: 'Enter a valid start date and time.',
+      field: 'startsAt',
     })
   })
 
@@ -81,6 +101,7 @@ describe('validateCreate', () => {
     for (const startsAt of tooSoon) {
       await expect(validateCreate(input({ startsAt }))).resolves.toStrictEqual({
         message: 'Start date must be at least 5 minutes from now.',
+        field: 'startsAt',
       })
     }
   })
@@ -101,6 +122,7 @@ describe('validateCreate', () => {
     const tooFar = CHAIN_NOW + BigInt(MAX_CAMPAIGN_LEAD_SECONDS) + 60n
     await expect(validateCreate(input({ startsAt: toDateTimeLocal(tooFar) }))).resolves.toStrictEqual({
       message: 'Start date must be 90 days or less from now.',
+      field: 'startsAt',
     })
   })
 
@@ -119,24 +141,28 @@ describe('validateCreate', () => {
   it('rejects an invalid funding cap', async () => {
     await expect(validateCreate(input({ hardCap: '1.1234567' }))).resolves.toStrictEqual({
       message: 'Enter a valid Max Goal in ALGO with up to 6 decimals.',
+      field: 'hardCap',
     })
   })
 
   it('rejects a funding cap below the goal', async () => {
     await expect(validateCreate(input({ hardCap: '9.999999' }))).resolves.toStrictEqual({
       message: 'Max Goal must be at least the goal.',
+      field: 'hardCap',
     })
   })
 
   it('rejects an explicit zero funding cap', async () => {
     await expect(validateCreate(input({ hardCap: '0' }))).resolves.toStrictEqual({
       message: 'Max Goal must be at least the goal.',
+      field: 'hardCap',
     })
   })
 
   it('rejects a funding cap above the protocol maximum', async () => {
     await expect(validateCreate(input({ hardCap: '10000000001' }))).resolves.toStrictEqual({
       message: 'Max Goal must be 10 billion ALGO or less.',
+      field: 'hardCap',
     })
   })
 
@@ -149,6 +175,7 @@ describe('validateCreate', () => {
     })
     await expect(validateCreate(input({ startsAt: STARTS_AT, deadline: toDateTimeLocal(earliest - 60n) }))).resolves.toStrictEqual({
       message: 'End date must be at least 1 day after the campaign starts.',
+      field: 'deadline',
     })
 
     const latest = STARTS_AT_SECONDS + BigInt(MAX_CAMPAIGN_DURATION_SECONDS)
@@ -159,6 +186,7 @@ describe('validateCreate', () => {
     })
     await expect(validateCreate(input({ startsAt: STARTS_AT, deadline: toDateTimeLocal(latest + 60n) }))).resolves.toStrictEqual({
       message: 'End date must be 180 days or less after the campaign starts.',
+      field: 'deadline',
     })
   })
 
@@ -166,6 +194,7 @@ describe('validateCreate', () => {
     const earliest = CHAIN_NOW + BigInt(MIN_CAMPAIGN_DURATION_SECONDS) + BigInt(CONFIRMATION_BUFFER_SECONDS)
     await expect(validateCreate(input({ deadline: toDateTimeLocal(earliest - 60n) }))).resolves.toStrictEqual({
       message: 'End date must be at least 1 day after the campaign starts.',
+      field: 'deadline',
     })
     await expect(validateCreate(input({ deadline: toDateTimeLocal(earliest) }))).resolves.toStrictEqual({
       goalMicroAlgos: 10_000_000n,

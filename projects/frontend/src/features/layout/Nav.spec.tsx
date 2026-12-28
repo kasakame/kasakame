@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Log from '../../lib/log'
 import { logError } from '../../lib/log'
@@ -38,6 +40,13 @@ const defaultProps = {
   onSearchChange: () => {},
 }
 
+type NavTestProps = Omit<ComponentProps<typeof Nav>, 'walletOpen' | 'onWalletOpenChange'>
+
+function ControlledNav(props: NavTestProps) {
+  const [walletOpen, setWalletOpen] = useState(false)
+  return <Nav {...props} walletOpen={walletOpen} onWalletOpenChange={setWalletOpen} />
+}
+
 const realVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
 
 function showTab() {
@@ -61,7 +70,7 @@ describe('Nav', () => {
   })
 
   it('renders the brand and connect button when disconnected', () => {
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByText('kasakame')).toBeInTheDocument()
     expect(screen.getByText('Connect wallet')).toBeInTheDocument()
@@ -70,7 +79,7 @@ describe('Nav', () => {
   it('reports navbar search input changes and keeps Enter from submitting', async () => {
     const onSearchChange = vi.fn<(query: string) => void>()
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} searchQuery="First" onSearchChange={onSearchChange} />)
+    render(<ControlledNav {...defaultProps} searchQuery="First" onSearchChange={onSearchChange} />)
     const search = screen.getByRole('searchbox', { name: 'Search campaigns by title' })
 
     expect(search).toHaveValue('First')
@@ -81,7 +90,7 @@ describe('Nav', () => {
   it('exposes aria-expanded and dismisses the menu and account dialog with Escape', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
 
     const menuButton = screen.getByRole('button', { name: 'Menu' })
     expect(menuButton).toHaveAttribute('aria-expanded', 'false')
@@ -107,7 +116,7 @@ describe('Nav', () => {
 
   it('renders the ellipsed address and account button when connected', () => {
     useWalletMock.mockReturnValue({ activeAddress: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' })
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     expect(screen.getByText('ABCDEF...456789')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument()
   })
@@ -115,14 +124,14 @@ describe('Nav', () => {
   it('calls onNavigateHome when the brand is clicked', async () => {
     const onNavigateHome = vi.fn<() => void>()
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} onNavigateHome={onNavigateHome} />)
+    render(<ControlledNav {...defaultProps} onNavigateHome={onNavigateHome} />)
     await user.click(screen.getByText('kasakame'))
     expect(onNavigateHome).toHaveBeenCalled()
   })
 
   it('opens the wallet modal when the connect button is clicked', async () => {
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     expect(screen.getByText('Select wallet provider')).toBeInTheDocument()
   })
@@ -134,7 +143,7 @@ describe('Nav', () => {
       wallets: [{ id: 'pera', metadata: { name: 'Pera Wallet', icon: '' }, connect, isActive: false }],
     })
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     await user.click(screen.getByText('Pera Wallet'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -144,11 +153,11 @@ describe('Nav', () => {
   it('keeps the menu open when disconnecting while it is open', async () => {
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
     const user = userEvent.setup()
-    const { rerender } = render(<Nav {...defaultProps} />)
+    const { rerender } = render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByRole('button', { name: 'Account' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     useWalletMock.mockReturnValue({ activeAddress: null, wallets: [] })
-    rerender(<Nav {...defaultProps} />)
+    rerender(<ControlledNav {...defaultProps} />)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
@@ -159,7 +168,7 @@ describe('Nav', () => {
       wallets: [{ id: 'pera', metadata: { name: 'Pera Wallet', icon: '' }, connect, isActive: false }],
     })
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByText('Pera Wallet'))
@@ -169,18 +178,18 @@ describe('Nav', () => {
   it('closes the wallet banner after a successful connect', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null, wallets: [] })
     const user = userEvent.setup()
-    const { rerender } = render(<Nav {...defaultProps} />)
+    const { rerender } = render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     useWalletMock.mockReturnValue({ activeAddress: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', wallets: [] })
-    rerender(<Nav {...defaultProps} />)
+    rerender(<ControlledNav {...defaultProps} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('toggles the wallet banner when the connect button is clicked twice', async () => {
     useWalletMock.mockReturnValue({ activeAddress: null, wallets: [] })
     const user = userEvent.setup()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     await user.click(screen.getByText('Connect wallet'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     await user.click(screen.getByText('Connect wallet'))
@@ -192,7 +201,7 @@ describe('Nav', () => {
     const user = userEvent.setup()
     render(
       <>
-        <Nav {...defaultProps} />
+        <ControlledNav {...defaultProps} />
         <main>page content</main>
       </>,
     )
@@ -204,7 +213,7 @@ describe('Nav', () => {
 
   it('hides the menu button when disconnected', () => {
     useWalletMock.mockReturnValue({ activeAddress: null, wallets: [] })
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
     expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
   })
 
@@ -219,7 +228,7 @@ describe('Nav', () => {
     }
     useWalletMock.mockReturnValue({ activeAddress: 'CONNECTED', wallets: [] })
     const user = userEvent.setup()
-    render(<Nav {...props} />)
+    render(<ControlledNav {...props} />)
 
     await user.click(screen.getByRole('button', { name: 'Menu' }))
     await user.click(screen.getByRole('button', { name: 'Profile' }))
@@ -241,7 +250,7 @@ describe('Nav', () => {
     const user = userEvent.setup()
     render(
       <>
-        <Nav {...defaultProps} />
+        <ControlledNav {...defaultProps} />
         <main>page content</main>
       </>,
     )
@@ -256,7 +265,7 @@ describe('Nav', () => {
     getWalletManagerMock.mockReturnValue({ getWallet: (key: string) => (key === 'defly' ? { resumeSession } : undefined) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
 
     document.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => {
@@ -269,7 +278,7 @@ describe('Nav', () => {
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     hideTab()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
 
     document.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => {
@@ -284,7 +293,7 @@ describe('Nav', () => {
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
-    render(<Nav {...defaultProps} />)
+    render(<ControlledNav {...defaultProps} />)
 
     document.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => {
@@ -300,7 +309,7 @@ describe('Nav', () => {
     getWalletManagerMock.mockReturnValue({ getWallet: () => ({ resumeSession }) })
     useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS', activeWallet: { walletKey: 'defly' }, wallets: [] })
     showTab()
-    const { unmount } = render(<Nav {...defaultProps} />)
+    const { unmount } = render(<ControlledNav {...defaultProps} />)
     unmount()
 
     document.dispatchEvent(new Event('visibilitychange'))

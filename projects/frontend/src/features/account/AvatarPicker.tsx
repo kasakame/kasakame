@@ -59,6 +59,7 @@ const AvatarPicker = ({ avatarCid, avatarFile, displayName, available, disabled,
               autoComplete="off"
               accept={IMAGE_MIME_TYPES.join(',')}
               disabled={disabled}
+              aria-describedby="avatar-file-hint"
               onChange={(event) => {
                 const file = event.target.files?.[0]
                 event.target.value = ''
@@ -83,7 +84,9 @@ const AvatarPicker = ({ avatarCid, avatarFile, displayName, available, disabled,
               </button>
             )}
           </div>
-          <p className="m-0 text-xs text-muted">PNG, JPEG, WebP, or GIF up to 5 MiB. Uploaded and cropped to a square when you save.</p>
+          <p id="avatar-file-hint" className="m-0 text-xs text-muted">
+            PNG, JPEG, WebP, or GIF up to 5 MiB. Uploaded and cropped to a square when you save.
+          </p>
         </div>
       ) : (
         <p className="min-w-0 flex-1 text-sm text-muted">Avatar uploads need the backend configured.</p>

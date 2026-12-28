@@ -1,8 +1,8 @@
 import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { useNetwork, useWallet } from '@txnlab/use-wallet-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fetchChainTimestamp } from '../../../lib/algorand'
-import { MAX_IMAGE_BYTES, syncCatalogCampaign } from '../../../lib/backend'
+import { syncCatalogCampaign } from '../../../lib/backend'
 import { toDateTimeLocal } from '../../../lib/format'
 import { logError } from '../../../lib/log'
 import { ensureLiveSessionFor } from '../../../lib/session'
@@ -15,20 +15,10 @@ import { createFormView } from './formView'
 import type { PendingRegistration, PendingRegistrationScope } from './pendingRegistration'
 import { clearPendingRegistration, loadPendingRegistration, savePendingRegistration } from './pendingRegistration'
 import { uploadAttachments } from './upload'
+import type { CreateFieldsState } from './useCreateFields'
+import { useCreateFields } from './useCreateFields'
 import type { ValidatedCreate } from './validation'
 import { DEFAULT_DURATION_DAYS, validateCreate } from './validation'
-
-/**
- * Cover selection with the local size cap.
- *
- * @param file Chosen file, or null when the picker was cleared.
- * @returns The accepted file and any size message.
- */
-function coverSelection(file: File | null): { file: File | null; message: string | null } {
-  return file !== null && file.size > MAX_IMAGE_BYTES
-    ? { file: null, message: 'Cover images must be 5 MiB or smaller.' }
-    : { file, message: null }
-}
 
 /**
  * Scope one pending registration to the current network, registry, and creator.
@@ -56,30 +46,6 @@ function messageFields(state: FormMessage | null): { message: string | null; mes
 
 type CreateBusyAction = 'create' | 'retry' | 'delete'
 
-interface CreateReadyInput {
-  title: string
-  imageFile: File | null
-  description: string
-  goal: string
-  deadline: string
-  busy: boolean
-  pendingSetup: PendingRegistration | null
-  canSign: boolean
-}
-
-function isCreateReady(input: CreateReadyInput): boolean {
-  return (
-    input.title.trim() !== '' &&
-    input.imageFile !== null &&
-    input.description.trim() !== '' &&
-    input.goal.trim() !== '' &&
-    input.deadline !== '' &&
-    !input.busy &&
-    input.pendingSetup === null &&
-    input.canSign
-  )
-}
-
 interface CreateContext {
   session: WalletSession
   title: string
@@ -97,29 +63,12 @@ async function submitCreate({ session, title, metadataUri, validated }: CreateCo
   return createCampaign(session, title, metadataUri, validated.goalMicroAlgos, validated.chosenDeadline, options)
 }
 
-export interface CreateCampaignState {
-  title: string
-  setTitle: (value: string) => void
-  imageFile: File | null
-  setImageFile: (value: File | null) => void
-  description: string
-  setDescription: (value: string) => void
-  category: string
-  setCategory: (value: string) => void
-  goal: string
-  setGoal: (value: string) => void
-  hardCap: string
-  setHardCap: (value: string) => void
-  startsAt: string
-  setStartsAt: (value: string) => void
-  deadline: string
-  setDeadline: (value: string) => void
+export interface CreateCampaignState extends CreateFieldsState {
   busy: boolean
   busyAction: CreateBusyAction | null
   message: string | null
   messageTone: 'alert' | 'status'
   pendingSetup: PendingRegistration | null
-  canSubmit: boolean
   deadlinePreview: string | undefined
   deadlineRange: string
   startsAtPreview: string | undefined
@@ -142,19 +91,12 @@ export interface CreateCampaignState {
 export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCampaignState {
   const { activeAddress, activeWallet, signData, signTransactions, transactionSigner } = useWallet()
   const { activeNetworkConfig } = useNetwork()
-  const [title, setTitle] = useState('')
-  const [imageFile, setImageFile] = useState<File | null>(null)
-  const [description, setDescription] = useState('')
-  const [category, setCategory] = useState('')
-  const [goal, setGoal] = useState('')
-  const [hardCap, setHardCap] = useState('')
-  const [startsAt, setStartsAt] = useState('')
-  const [deadline, setDeadline] = useState('')
+  const { state, setDefaultDeadline, setFieldErrors, requiredErrors } = useCreateFields()
+  const { title, imageFile, description, category, goal, hardCap, startsAt, deadline, fieldErrors } = state
   const [chainNow, setChainNow] = useState<bigint | null>(null)
   const [busyAction, setBusyAction] = useState<CreateBusyAction | null>(null)
   const [messageState, setMessageState] = useState<FormMessage | null>(null)
   const [pendingSetup, setPendingSetup] = useState<PendingRegistration | null>(null)
-  const deadlineEdited = useRef(false)
 
   const showError = (text: string | null): void => {
     setMessageState(messageEntry(text, 'alert'))
@@ -163,28 +105,6 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
     setMessageState(messageEntry(text, 'status'))
   }
 
-  const selectImageFile = (file: File | null) => {
-    const selection = coverSelection(file)
-    setImageFile(selection.file)
-    showError(selection.message)
-  }
-
-  const selectDeadline = (value: string) => {
-    deadlineEdited.current = true
-    setDeadline(value)
-  }
-
-  const canSubmit = isCreateReady({
-    title,
-    imageFile,
-    description,
-    goal,
-    deadline,
-    busy: busyAction !== null,
-    pendingSetup,
-    canSign: Boolean(activeAddress && transactionSigner),
-  })
-
   useEffect(() => {
     let cancelled = false
     void fetchChainTimestamp()
@@ -192,7 +112,7 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
         if (cancelled) return
         setChainNow(now)
         // Keep a deadline the user already typed; the chain time only sets the default.
-        if (!deadlineEdited.current) setDeadline(toDateTimeLocal(now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)))
+        setDefaultDeadline(toDateTimeLocal(now + BigInt(DEFAULT_DURATION_DAYS * SECONDS_PER_DAY)))
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -225,16 +145,28 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   }
 
   const handleSubmit = async () => {
-    // Defensive: the submit button is disabled while disconnected, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (!activeAddress) return
-    // Defensive: canSubmit requires a cover and description, so this is unreachable in the UI.
-    /* v8 ignore next */
-    if (imageFile === null || description.trim() === '') return
-
+    const missing = requiredErrors()
+    if (imageFile === null && fieldErrors.cover !== undefined) missing.cover = fieldErrors.cover
+    if (Object.keys(missing).length > 0) {
+      setFieldErrors({ ...fieldErrors, ...missing })
+      showError(null)
+      return
+    }
+    const canSign = Boolean(activeAddress && transactionSigner)
+    if (!activeAddress || !canSign) {
+      showError('Connect your wallet to create a campaign.')
+      return
+    }
+    /* v8 ignore next -- requiredFieldErrors rejects a null cover before this point. */
+    if (imageFile === null) return
+    setFieldErrors({})
     await runCreateAction('create', async () => {
       const validated = await validateCreate({ title, description, goal, deadline, startsAt, hardCap, address: activeAddress })
       if ('message' in validated) {
+        if (validated.field !== undefined) {
+          setFieldErrors({ [validated.field]: validated.message })
+          return
+        }
         showError(validated.message)
         return
       }
@@ -317,27 +249,11 @@ export function useCreateCampaign(onCreated: (appId: bigint) => void): CreateCam
   }
 
   return {
-    title,
-    setTitle,
-    imageFile,
-    setImageFile: selectImageFile,
-    description,
-    setDescription,
-    category,
-    setCategory,
-    goal,
-    setGoal,
-    hardCap,
-    setHardCap,
-    startsAt,
-    setStartsAt,
-    deadline,
-    setDeadline: selectDeadline,
+    ...state,
     busy: busyAction !== null,
     busyAction,
     ...messageFields(messageState),
     pendingSetup,
-    canSubmit,
     ...formView,
     handleSubmit,
     handleRetryRegistration,

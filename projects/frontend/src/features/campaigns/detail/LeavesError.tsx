@@ -10,8 +10,8 @@ interface LeavesErrorProps {
  * @returns The notice with its retry button.
  */
 const LeavesError = ({ onRetry }: LeavesErrorProps) => (
-  <div className="mt-5 rounded-md border border-badge-failed p-3 text-sm">
-    <p role="alert" className="m-0">
+  <div className="mt-5 rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
+    <p role="alert" className="m-0 text-danger">
       Could not load your pledges.
     </p>
     <button

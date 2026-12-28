@@ -80,7 +80,9 @@ describe('PledgeForm', () => {
     expect(amount).toBe(screen.getByPlaceholderText('e.g. 5 ALGO…'))
     expect(amount).toHaveAttribute('name', 'amount')
     expect(amount).toHaveAttribute('autocomplete', 'off')
-    expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
+    expect(amount).toHaveAttribute('aria-describedby', 'pledge-minimum')
+    expect(amount).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByText('Minimum 0.1 ALGO.')).toHaveAttribute('id', 'pledge-minimum')
     expect(screen.getByText(/In the final 24 hours, a campaign that has reached its goal is protected/u)).toBeInTheDocument()
     expect(screen.getByText(/One-day campaigns get this protection as soon as they reach their goal/u)).toBeInTheDocument()
   })
@@ -122,12 +124,23 @@ describe('PledgeForm', () => {
   it('rejects a pledge below the 0.1 ALGO minimum', async () => {
     const user = userEvent.setup()
     renderPledgeForm()
+    const amount = screen.getByPlaceholderText('e.g. 5 ALGO…')
 
-    await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '0.000001')
+    await user.type(amount, '0.000001')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByText(/Minimum pledge is 0.1 ALGO/u)).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/Minimum pledge is 0.1 ALGO/u)
+    expect(alert).toHaveAttribute('id', 'pledge-message')
+    expect(alert).toHaveClass('text-danger')
+    expect(amount).toHaveAttribute('aria-invalid', 'true')
+    expect(amount).toHaveAttribute('aria-describedby', 'pledge-minimum pledge-message')
     expect(pledgeMock).not.toHaveBeenCalled()
+
+    await user.type(amount, '1')
+    expect(amount).not.toHaveAttribute('aria-invalid')
+    expect(amount).toHaveAttribute('aria-describedby', 'pledge-minimum')
+    expect(screen.queryByText(/Minimum pledge is 0.1 ALGO/u)).not.toBeInTheDocument()
   })
 
   it('accepts a pledge exactly at the 0.1 ALGO minimum and shows the round when the node omits it', async () => {
@@ -164,6 +177,7 @@ describe('PledgeForm', () => {
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
     expect(await screen.findByText(/at least 5\.01 ALGO/u)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).not.toHaveAttribute('aria-invalid')
     expect(pledgeMock).not.toHaveBeenCalled()
   })
 
@@ -187,7 +201,9 @@ describe('PledgeForm', () => {
     await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '5')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Failed to pledge/u)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/Failed to pledge/u)
+    expect(alert).toHaveClass('text-danger')
   })
 
   it('suggests reconnecting when the wallet session is dead', async () => {
@@ -259,7 +275,7 @@ describe('PledgeForm', () => {
     renderPledgeForm(campaign)
 
     expect(screen.getByText('Remaining capacity: 5 ALGO')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance pledge-minimum')
     await user.type(screen.getByPlaceholderText('e.g. 5 ALGO…'), '6')
     await user.click(screen.getByRole('button', { name: 'Pledge' }))
 
@@ -295,7 +311,7 @@ describe('PledgeForm', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/Remaining capacity:/u)).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toBeDisabled()
-    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance')
+    expect(screen.getByPlaceholderText('e.g. 5 ALGO…')).toHaveAttribute('aria-describedby', 'pledge-guidance pledge-minimum')
     expect(screen.getByRole('button', { name: 'Pledge' })).toBeDisabled()
     fireEvent.submit(screen.getByRole('form', { name: 'Back this campaign' }))
     expect(pledgeMock).not.toHaveBeenCalled()

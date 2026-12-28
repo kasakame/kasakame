@@ -204,7 +204,32 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByRole('form', { name: 'Create a campaign' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Create a campaign' })).toHaveClass('text-page-title')
     expect(screen.getByLabelText(/Choose cover/u)).toHaveClass('peer', 'sr-only')
-    expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
+    expect(screen.getByText('Choose cover (required)')).toHaveClass('peer-focus-visible:ring-2')
+  })
+
+  it('marks required and optional fields and links helper hints', async () => {
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
+    })
+
+    for (const label of [
+      /Title \(required\)/u,
+      /Choose cover \(required\)/u,
+      /Description \(required\)/u,
+      /Goal \(ALGO, required\)/u,
+      /End date and time \(required\)/u,
+      /Category \(optional\)/u,
+      /Max Goal \(ALGO, optional\)/u,
+      /Start date and time \(optional\)/u,
+    ]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    }
+    expect(screen.getByLabelText(/Choose cover/u)).toHaveAttribute('aria-describedby', 'create-cover-hint')
+    expect(screen.getByLabelText(/^Goal /u)).toHaveAttribute('aria-describedby', 'create-goal-hint')
+    expect(screen.getByLabelText(/Max Goal/u)).toHaveAttribute('aria-describedby', 'create-hard-cap-hint')
+    expect(screen.getByLabelText(/Start date and time/u)).toHaveAttribute('aria-describedby', 'create-starts-at-hint')
+    expect(screen.getByLabelText(/End date and time/u)).toHaveAttribute('aria-describedby', 'create-deadline-hint')
   })
 
   it('sets stable names and input hints on every form control', async () => {
@@ -229,7 +254,7 @@ describe('CreateCampaignForm', () => {
     const category = screen.getByLabelText(/Category/u)
     expect(category).toHaveAttribute('name', 'category')
     expect(category).toHaveAttribute('autocomplete', 'off')
-    const goal = screen.getByLabelText(/Goal \(ALGO\)/u)
+    const goal = screen.getByLabelText(/Goal \(ALGO, required\)/u)
     expect(goal).toHaveAttribute('name', 'goal')
     expect(goal).toHaveAttribute('autocomplete', 'off')
     expect(goal).toHaveAttribute('placeholder', 'e.g. 100 ALGO…')
@@ -255,19 +280,67 @@ describe('CreateCampaignForm', () => {
     expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
   })
 
-  it('requires a cover image and a description', async () => {
+  it('shows inline guidance instead of disabling Create when required fields are missing', async () => {
     const user = userEvent.setup()
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
+    })
 
-    await user.type(screen.getByLabelText(/Title/u), 'My first novel')
-    await user.type(screen.getByPlaceholderText('e.g. 100 ALGO…'), '10')
-    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    const createButton = screen.getByRole('button', { name: 'Create' })
+    expect(createButton).toBeEnabled()
+    await user.click(createButton)
+    expect(createCampaignMock).not.toHaveBeenCalled()
 
-    await user.upload(screen.getByLabelText(/Choose cover/u), COVER)
-    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    const title = screen.getByLabelText(/Title/u)
+    expect(title).toHaveAttribute('aria-invalid', 'true')
+    expect(title).toHaveAttribute('aria-describedby', 'create-title-error')
+    expect(screen.getByText('Title is required.')).toHaveAttribute('role', 'alert')
+    expect(screen.getByText('Title is required.')).toHaveClass('text-danger')
 
-    await user.type(screen.getByLabelText(/Description/u), DESCRIPTION)
-    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+    const cover = screen.getByLabelText(/Choose cover/u)
+    expect(cover).toHaveAttribute('aria-invalid', 'true')
+    expect(cover).toHaveAttribute('aria-describedby', 'create-cover-hint create-cover-error')
+    expect(screen.getByText('Cover image is required.')).toBeInTheDocument()
+
+    const description = screen.getByLabelText(/Description/u)
+    expect(description).toHaveAttribute('aria-invalid', 'true')
+    expect(description).toHaveAttribute('aria-describedby', 'create-description-error')
+    expect(screen.getByText('Description is required.')).toBeInTheDocument()
+
+    const goal = screen.getByLabelText(/Goal \(ALGO, required\)/u)
+    expect(goal).toHaveAttribute('aria-invalid', 'true')
+    expect(goal).toHaveAttribute('aria-describedby', 'create-goal-hint create-goal-error')
+    expect(screen.getByText('Goal is required.')).toBeInTheDocument()
+
+    await user.type(title, 'My first novel')
+    expect(title).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Title is required.')).not.toBeInTheDocument()
+    await user.upload(cover, COVER)
+    expect(cover).not.toHaveAttribute('aria-invalid')
+    await user.type(description, DESCRIPTION)
+    expect(description).not.toHaveAttribute('aria-invalid')
+    await user.type(goal, '10')
+    expect(goal).not.toHaveAttribute('aria-invalid')
+  })
+
+  it.each([
+    ['a disconnected wallet', { activeAddress: null, activeWallet: null, signData: signDataMock, transactionSigner: null }],
+    ['a missing signer', { activeAddress: 'ADDRESS', activeWallet: null, signData: signDataMock, transactionSigner: null }],
+  ])('asks to connect when creating with %s', async (_name, wallet) => {
+    useWalletMock.mockReturnValue(wallet)
+    const user = userEvent.setup()
+    render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/End date and time/u)).not.toHaveValue('')
+    })
+    await fillRequired(user)
+
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Connect your wallet to create a campaign.')
+    expect(alert).toHaveClass('text-danger')
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
@@ -527,7 +600,12 @@ describe('CreateCampaignForm', () => {
     await fillRequired(user, 'My first novel', '0.05')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Goal must be at least 0.1 ALGO/u)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/Goal must be at least 0.1 ALGO/u)
+    expect(alert).toHaveClass('text-danger')
+    const goal = screen.getByLabelText(/Goal \(ALGO, required\)/u)
+    expect(goal).toHaveAttribute('aria-invalid', 'true')
+    expect(goal).toHaveAttribute('aria-describedby', 'create-goal-hint create-goal-error')
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
 
@@ -615,7 +693,10 @@ describe('CreateCampaignForm', () => {
     await setDeadline(VALID_DEADLINE)
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    expect(await screen.findByText(/at least 0.56 ALGO/u)).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/at least 0.56 ALGO/u)
+    expect(alert).toHaveClass('text-danger')
+    expect(screen.getByLabelText(/Goal \(ALGO, required\)/u)).not.toHaveAttribute('aria-invalid')
     expect(fetchMock).not.toHaveBeenCalled()
     expect(createCampaignMock).not.toHaveBeenCalled()
   })
@@ -962,7 +1043,7 @@ describe('CreateCampaignForm', () => {
     expect(logErrorMock).not.toHaveBeenCalled()
   })
 
-  it('requires a visible deadline when the chain time failed on load', async () => {
+  it('reports a missing deadline after a chain-time failure and submits after one is picked', async () => {
     stubPinning()
     fetchChainTimestampMock.mockRejectedValueOnce(new Error('offline'))
     createCampaignMock.mockResolvedValue(createResult())
@@ -971,9 +1052,18 @@ describe('CreateCampaignForm', () => {
 
     expect(await screen.findByText(/Could not read the chain time/u)).toBeInTheDocument()
     await fillRequired(user)
-    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    const deadline = screen.getByLabelText(/End date and time/u)
+    expect(deadline).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    fireEvent.change(screen.getByLabelText(/End date and time/u), { target: { value: toDateTimeLocal(VALID_DEADLINE) } })
+    expect(deadline).toHaveAttribute('aria-invalid', 'true')
+    expect(deadline).toHaveAttribute('aria-describedby', 'create-deadline-hint create-deadline-error')
+    expect(screen.getByText('Choose an end date and time.')).toBeInTheDocument()
+    expect(createCampaignMock).not.toHaveBeenCalled()
+
+    fireEvent.change(deadline, { target: { value: toDateTimeLocal(VALID_DEADLINE) } })
+    expect(deadline).not.toHaveAttribute('aria-invalid')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(createCampaignMock).toHaveBeenCalledWith(
@@ -1184,6 +1274,13 @@ describe('CreateCampaignForm', () => {
 
     expect(await screen.findByText(/Cover images must be 5 MiB or smaller/u)).toBeInTheDocument()
     expect(screen.getByText('No file chosen')).toBeInTheDocument()
+    expect(picker).toHaveAttribute('aria-invalid', 'true')
+    expect(picker).toHaveAttribute('aria-describedby', 'create-cover-hint create-cover-error')
+    expect(screen.getByText(/Cover images must be 5 MiB or smaller/u)).toHaveClass('text-danger')
+
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(screen.getByText(/Cover images must be 5 MiB or smaller/u)).toBeInTheDocument()
+    expect(screen.queryByText('Cover image is required.')).not.toBeInTheDocument()
   })
 
   it('accepts a cover at exactly 5 MiB', async () => {

@@ -52,7 +52,7 @@ describe('DeletedCampaign', () => {
     expect(screen.getByText(/1 ALGO in pledges is still unrefunded/u)).toBeInTheDocument()
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
     expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toHaveClass('wrap-break-word')
-    expect(screen.getByText('Refund pending')).toBeInTheDocument()
+    expect(screen.getByText('Refund pending')).toHaveClass('text-muted')
     expect(screen.getByText(/Confirmed in round 99/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))
     expect(onSpend).toHaveBeenCalledWith(LEAF, 'refund')
@@ -99,9 +99,38 @@ describe('DeletedCampaign', () => {
       />,
     )
 
-    expect(screen.getByText('Could not load your pledges.')).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Could not load your pledges.')
+    expect(alert).toHaveClass('text-danger')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('renders action and window errors with the danger token', () => {
+    render(
+      <DeletedCampaign
+        campaign={campaignViewModel('failed', { creator: CREATOR, raisedMicroAlgos: 0n, deleted: true })}
+        creatorDisplayName={null}
+        title="Sunk costs"
+        windowInfo={null}
+        windowError
+        run={{
+          leaves: [],
+          leavesError: false,
+          busy: false,
+          busyAction: null,
+          message: { text: 'Refund failed', tone: 'alert' },
+          confirmation: null,
+        }}
+        onBack={() => {}}
+        onRetry={() => {}}
+        onSpend={() => {}}
+      />,
+    )
+
+    expect(screen.getByText('Refund failed')).toHaveAttribute('role', 'alert')
+    expect(screen.getByText('Refund failed')).toHaveClass('text-danger')
+    expect(screen.getByText(/Could not load the refund window/u)).toHaveClass('text-danger')
   })
 
   it('uses the creator profile display name and the unsettled refund window when available', () => {

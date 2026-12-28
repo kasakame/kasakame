@@ -12,7 +12,7 @@
   --color-badge-open: #2c7a75;
   --color-badge-successful: #276749;
   --color-badge-failed: #c53030;
-  --color-danger: #c53030;
+  --color-danger: #b91c1c;
   --color-warning: #975a16;
 
   /* Repeated one-off values, named so markup reuses them instead of re-declaring arbitrary values. */
