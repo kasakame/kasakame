@@ -9,7 +9,7 @@ describe('CreatorLink', () => {
   it('links the truncated creator address to the block explorer', () => {
     render(<CreatorLink creator={CREATOR} displayName={null} />)
 
-    const link = screen.getByRole('link', { name: 'ABCDEF...XYZ234' })
+    const link = screen.getByRole('link', { name: 'ABCDEF...XYZ234 (opens in a new tab)' })
     expect(link).toHaveAttribute('href', explorerAccountUrl(CREATOR))
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noreferrer')
@@ -19,7 +19,7 @@ describe('CreatorLink', () => {
   it('prefers the creator profile display name when available', () => {
     render(<CreatorLink creator={CREATOR} displayName="Alex Rivera" />)
 
-    expect(screen.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute('href', explorerAccountUrl(CREATOR))
+    expect(screen.getByRole('link', { name: 'Alex Rivera (opens in a new tab)' })).toHaveAttribute('href', explorerAccountUrl(CREATOR))
     expect(screen.queryByText('ABCDEF...XYZ234')).not.toBeInTheDocument()
   })
 })

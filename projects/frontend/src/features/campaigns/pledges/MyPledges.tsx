@@ -127,7 +127,9 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
     return (
       <div>
         {header}
-        <p className="text-muted">Loading your pledges…</p>
+        <p role="status" className="text-muted">
+          Loading your pledges…
+        </p>
       </div>
     )
   }
@@ -138,7 +140,9 @@ const MyPledges = ({ onSelectCampaign, onBack }: MyPledgesProps) => {
     return (
       <div>
         {header}
-        <p className="text-muted">Loading your pledges…</p>
+        <p role="status" className="text-muted">
+          Loading your pledges…
+        </p>
       </div>
     )
   }

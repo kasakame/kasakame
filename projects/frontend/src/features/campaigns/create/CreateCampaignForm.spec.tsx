@@ -202,7 +202,7 @@ describe('CreateCampaignForm', () => {
     render(<CreateCampaignForm onCreated={() => {}} onCancel={() => {}} />)
 
     expect(screen.getByRole('form', { name: 'Create a campaign' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Create a campaign' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Create a campaign' })).toHaveClass('text-page-title')
     expect(screen.getByLabelText(/Choose cover/u)).toHaveClass('peer', 'sr-only')
     expect(screen.getByText('Choose cover')).toHaveClass('peer-focus-visible:ring-2')
   })
@@ -217,6 +217,8 @@ describe('CreateCampaignForm', () => {
     expect(title).toHaveAttribute('name', 'title')
     expect(title).toHaveAttribute('autocomplete', 'off')
     expect(title).toHaveAttribute('placeholder', 'e.g. My first novel…')
+    expect(title).toHaveClass('border-control', 'bg-card')
+    expect(title).not.toHaveClass('focus:outline-none')
     const cover = screen.getByLabelText(/Choose cover/u)
     expect(cover).toHaveAttribute('name', 'cover')
     expect(cover).toHaveAttribute('autocomplete', 'off')

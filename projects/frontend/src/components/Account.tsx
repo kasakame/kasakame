@@ -6,6 +6,7 @@ import { formatAlgo } from '../lib/format'
 import { logError } from '../lib/log'
 import { ellipseAddress } from '../utils/ellipseAddress'
 import { getAlgoNetworkFromViteEnvironment } from '../utils/network/getAlgoClientConfigs'
+import ExternalLink from './ExternalLink'
 
 const Account = () => {
   const { activeAddress } = useWallet()
@@ -36,9 +37,9 @@ const Account = () => {
 
   return (
     <div>
-      <a className="text-xl" target="_blank" rel="noreferrer" href={explorerAccountUrl(activeAddress ?? '')}>
+      <ExternalLink className="text-xl" href={explorerAccountUrl(activeAddress ?? '')}>
         Address: {ellipseAddress(activeAddress)}
-      </a>
+      </ExternalLink>
       <div className="text-xl">Network: {networkName}</div>
       {balanceMicroAlgos !== null && <div className="text-xl">Balance: {formatAlgo(balanceMicroAlgos)} ALGO</div>}
     </div>

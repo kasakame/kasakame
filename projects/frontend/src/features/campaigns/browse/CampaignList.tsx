@@ -80,7 +80,9 @@ async function loadDeletedCampaigns(nowSeconds: bigint): Promise<DeletedState> {
 
 const LOADING_CAMPAIGNS = (
   <div>
-    <p className="text-muted">Loading campaigns…</p>
+    <p role="status" className="text-muted">
+      Loading campaigns…
+    </p>
   </div>
 )
 

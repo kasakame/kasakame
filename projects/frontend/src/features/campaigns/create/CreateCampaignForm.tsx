@@ -27,7 +27,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         void form.handleSubmit()
       }}
     >
-      <h1 id="create-campaign-title" className="m-0 mb-3 text-lg">
+      <h1 id="create-campaign-title" className="m-0 mb-3 text-page-title">
         Create a campaign
       </h1>
       <p className="m-0 mb-3 text-sm text-muted">
@@ -45,7 +45,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           onChange={(e) => {
             form.setTitle(e.target.value)
           }}
-          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
         />
       </label>
       <div className="mb-1 flex items-center gap-2">
@@ -64,7 +64,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         />
         <label
           htmlFor="cover-file"
-          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 hover:border-teal-dark hover:bg-teal-dark"
+          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-dark hover:border-teal-dark hover:bg-teal-dark"
         >
           Choose cover
         </label>
@@ -83,7 +83,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             form.setDescription(e.target.value)
           }}
           rows={3}
-          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
         />
       </label>
       <label className="mb-3 block text-sm text-muted">
@@ -95,7 +95,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
           onChange={(e) => {
             form.setCategory(e.target.value)
           }}
-          className="mb-3 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
         >
           <option value="">Select a category</option>
           {CATEGORIES.map((option) => (
@@ -141,7 +141,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
               <>
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={form.busy}
                   onClick={() => void form.handleDeletePendingCampaign()}
                 >
@@ -149,7 +149,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
                 </button>
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={form.busy}
                   onClick={() => {
                     setConfirmingDelete(false)
@@ -161,7 +161,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             ) : (
               <button
                 type="button"
-                className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={form.busy}
                 onClick={() => {
                   setConfirmingDelete(true)
@@ -172,7 +172,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
             )}
             <button
               type="button"
-              className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
               disabled={form.busy}
               onClick={form.handleDismissRegistration}
             >

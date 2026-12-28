@@ -6,7 +6,9 @@
 export default function AppLoading() {
   return (
     <div className="flex min-h-screen items-center justify-center">
-      <p className="text-muted">Loading KasaKame…</p>
+      <p role="status" className="text-muted">
+        Loading KasaKame…
+      </p>
     </div>
   )
 }

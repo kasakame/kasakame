@@ -42,7 +42,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
         onChange={(e) => {
           form.setGoal(e.target.value)
         }}
-        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2"
       />
       <span className="block text-xs text-muted">Minimum {MIN_GOAL_ALGO} ALGO.</span>
     </label>
@@ -60,7 +60,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
         onChange={(e) => {
           form.setHardCap(e.target.value)
         }}
-        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2"
       />
       <span className="block text-xs text-muted">
         Leave blank for uncapped funding. Must be at least the goal and at most 10 billion ALGO.
@@ -78,7 +78,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
         onChange={(e) => {
           form.setStartsAt(e.target.value)
         }}
-        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2"
       />
       <span className="block text-xs text-muted">
         {form.startsAtPreview === undefined ? 'Leave blank to start immediately.' : `Starts ${form.startsAtPreview}.`} Must be at least 5
@@ -98,7 +98,7 @@ const CampaignTermsFields = ({ form }: CampaignTermsFieldsProps) => (
         onChange={(e) => {
           form.setDeadline(e.target.value)
         }}
-        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none"
+        className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2"
       />
       <span className="block text-xs text-muted">
         {form.deadlinePreview === undefined ? 'Choose when the campaign ends.' : `Ends ${form.deadlinePreview}.`} {form.deadlineRange}

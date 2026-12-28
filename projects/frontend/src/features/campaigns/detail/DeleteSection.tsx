@@ -48,7 +48,7 @@ const DeleteSection = ({ status, windowInfo, busy, busyAction, onDelete }: Delet
             </button>
             <button
               type="button"
-              className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
               disabled={busy}
               onClick={() => {
                 setConfirming(false)

@@ -114,7 +114,7 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
             value={searchQuery}
             placeholder="Search campaigns"
             autoComplete="off"
-            className="w-full rounded-md border border-line bg-mist px-3 py-2 text-sm text-ink placeholder:text-muted"
+            className="w-full rounded-md border border-control bg-card px-3 py-2 text-sm text-ink placeholder:text-muted"
             onChange={(event) => {
               onSearchChange(event.currentTarget.value)
             }}

@@ -68,7 +68,7 @@ const AvatarPicker = ({ avatarCid, avatarFile, displayName, available, disabled,
             />
             <label
               htmlFor="avatar-file"
-              className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 hover:border-teal-dark hover:bg-teal-dark"
+              className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-dark peer-disabled:cursor-not-allowed peer-disabled:opacity-50 hover:border-teal-dark hover:bg-teal-dark"
             >
               {hasAvatar ? 'Change avatar' : 'Choose avatar'}
             </label>
@@ -77,7 +77,7 @@ const AvatarPicker = ({ avatarCid, avatarFile, displayName, available, disabled,
                 type="button"
                 disabled={disabled}
                 onClick={onClear}
-                className="cursor-pointer rounded-md border border-line px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-md border border-control px-4 py-2 text-sm hover:bg-mist disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Remove avatar
               </button>

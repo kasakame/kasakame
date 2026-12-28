@@ -99,7 +99,10 @@ describe('PledgeForm', () => {
     expect(onPledged).toHaveBeenCalled()
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
     expect(screen.getByText('Pledge sent!')).toHaveAttribute('role', 'status')
-    expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/TX')
+    expect(screen.getByRole('link', { name: 'View transaction (opens in a new tab)' })).toHaveAttribute(
+      'href',
+      'https://lora.algokit.io/localnet/tx/TX',
+    )
   })
 
   it('does not block a pledge on a pending catalog sync hint', async () => {

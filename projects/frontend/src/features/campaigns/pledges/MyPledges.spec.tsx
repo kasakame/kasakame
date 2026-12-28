@@ -230,7 +230,7 @@ describe('MyPledges', () => {
     })
     render(<MyPledges onSelectCampaign={() => {}} onBack={() => {}} />)
 
-    expect(await screen.findByText(/Loading your pledges/u)).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading your pledges…')
 
     required(resolveLeaves, 'leaves were not requested')([{ position: 0, amount: PLEDGE_AMOUNT, txidHex: 'aa' }])
     expect(await screen.findByText('CARD_1')).toBeInTheDocument()

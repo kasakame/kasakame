@@ -164,7 +164,7 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
         onChange={(e) => {
           setAmount(e.target.value)
         }}
-        className="mb-1 w-full rounded-md border border-line px-3 py-2 focus:border-teal focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
       />
       <p className="mt-0 mb-3 text-xs text-muted">Minimum {formatAlgo(MIN_PLEDGE_MICRO_ALGOS)} ALGO.</p>
       <button
