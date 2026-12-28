@@ -65,6 +65,7 @@ function urlForView(view: View): string {
 const Home = () => {
   const [view, setView] = useState<View>(() => viewFromLocation())
   const [searchQuery, setSearchQuery] = useState('')
+  const [walletOpen, setWalletOpen] = useState(false)
   const backPending = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
   const { activeAddress } = useWallet()
@@ -156,6 +157,8 @@ const Home = () => {
         onNavigateSettings={navigateSettings}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        walletOpen={walletOpen}
+        onWalletOpenChange={setWalletOpen}
       />
 
       <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-4xl flex-1 p-6">
@@ -192,7 +195,15 @@ const Home = () => {
             </>
           )}
 
-          {view.kind === 'detail' && <CampaignDetail appId={view.appId} onBack={goBack} />}
+          {view.kind === 'detail' && (
+            <CampaignDetail
+              appId={view.appId}
+              onBack={goBack}
+              onConnectWallet={() => {
+                setWalletOpen(true)
+              }}
+            />
+          )}
 
           {view.kind === 'create' && (
             <CreateCampaignForm

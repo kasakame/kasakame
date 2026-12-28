@@ -33,6 +33,51 @@ export interface DeadlineBounds {
   latest: bigint
 }
 
+export type CreateField = 'title' | 'cover' | 'description' | 'goal' | 'hardCap' | 'startsAt' | 'deadline'
+
+export type CreateFieldErrors = Partial<Record<CreateField, string>>
+
+export type CreateValidationResult = ValidatedCreate | { message: string; field?: CreateField }
+
+export const CREATE_REQUIRED_COPY = {
+  title: 'Title is required.',
+  description: 'Description is required.',
+  goal: 'Goal is required.',
+  deadline: 'Choose an end date and time.',
+} as const
+
+/**
+ * Required-field errors for the create-campaign form and validation.
+ *
+ * @param input Required text fields.
+ * @param input.title Campaign title.
+ * @param input.description Off-chain description.
+ * @param input.goal Goal in ALGO text.
+ * @param input.deadline Deadline input value.
+ * @returns Errors keyed by field for every missing value.
+ */
+export function requiredCreateFieldErrors(input: {
+  title: string
+  description: string
+  goal: string
+  deadline: string
+}): CreateFieldErrors {
+  const errors: CreateFieldErrors = {}
+  if (input.title.trim() === '') errors.title = CREATE_REQUIRED_COPY.title
+  if (input.description.trim() === '') errors.description = CREATE_REQUIRED_COPY.description
+  if (input.goal.trim() === '') errors.goal = CREATE_REQUIRED_COPY.goal
+  if (input.deadline === '') errors.deadline = CREATE_REQUIRED_COPY.deadline
+  return errors
+}
+
+function firstRequiredCreateError(errors: CreateFieldErrors): { message: string; field: CreateField } | undefined {
+  if (errors.title !== undefined) return { message: errors.title, field: 'title' }
+  if (errors.description !== undefined) return { message: errors.description, field: 'description' }
+  if (errors.goal !== undefined) return { message: errors.goal, field: 'goal' }
+  if (errors.deadline !== undefined) return { message: errors.deadline, field: 'deadline' }
+  return undefined
+}
+
 /**
  * Parse a `datetime-local` value as a local date and time.
  *
@@ -93,14 +138,22 @@ function parseHardCap(value: string | undefined, goalMicroAlgos: bigint): Result
   return parsed
 }
 
-function checkSchedule(startsAtSeconds: bigint | undefined, nowSeconds: bigint, deadlineSeconds: bigint): { message: string } | undefined {
+function checkSchedule(
+  startsAtSeconds: bigint | undefined,
+  nowSeconds: bigint,
+  deadlineSeconds: bigint,
+): { message: string; field: CreateField } | undefined {
   if (startsAtSeconds !== undefined) {
-    if (startsAtSeconds < nowSeconds + BigInt(CONFIRMATION_BUFFER_SECONDS)) return { message: VALIDATION_COPY.startTimeTooSoon }
-    if (!isScheduledStartInRange(nowSeconds, startsAtSeconds)) return { message: VALIDATION_COPY.startTimeTooFar }
+    if (startsAtSeconds < nowSeconds + BigInt(CONFIRMATION_BUFFER_SECONDS)) {
+      return { message: VALIDATION_COPY.startTimeTooSoon, field: 'startsAt' }
+    }
+    if (!isScheduledStartInRange(nowSeconds, startsAtSeconds)) {
+      return { message: VALIDATION_COPY.startTimeTooFar, field: 'startsAt' }
+    }
   }
   const bounds = createDeadlineBounds(nowSeconds, startsAtSeconds)
-  if (deadlineSeconds < bounds.earliest) return { message: VALIDATION_COPY.deadlineTooSoon }
-  if (deadlineSeconds > bounds.latest) return { message: VALIDATION_COPY.deadlineTooFar }
+  if (deadlineSeconds < bounds.earliest) return { message: VALIDATION_COPY.deadlineTooSoon, field: 'deadline' }
+  if (deadlineSeconds > bounds.latest) return { message: VALIDATION_COPY.deadlineTooFar, field: 'deadline' }
   return undefined
 }
 
@@ -125,16 +178,18 @@ export async function validateCreate(input: {
   startsAt?: string
   hardCap?: string
   address: string
-}): Promise<Result<ValidatedCreate>> {
+}): Promise<CreateValidationResult> {
   // Creating without both deployments produces a campaign whose setup can never finish, which rejects pledges.
   if (appIdFromEnv('VITE_REGISTRY_APP_ID') === 0n || appIdFromEnv('VITE_VAULT_APP_ID') === 0n) {
     return { message: 'Campaign creation is unavailable on this deployment. Try again later.' }
   }
+  const requiredError = firstRequiredCreateError(requiredCreateFieldErrors(input))
+  if (requiredError !== undefined) return requiredError
   if (new TextEncoder().encode(input.title.trim()).length > MAX_TITLE_BYTES) {
-    return { message: VALIDATION_COPY.titleTooLong }
+    return { message: VALIDATION_COPY.titleTooLong, field: 'title' }
   }
   if (input.description.trim().length > MAX_DESCRIPTION_CHARS) {
-    return { message: `Description must be ${String(MAX_DESCRIPTION_CHARS)} characters or fewer.` }
+    return { message: `Description must be ${String(MAX_DESCRIPTION_CHARS)} characters or fewer.`, field: 'description' }
   }
   const goalMicroAlgos = await validateAmount(input.goal, input.address, {
     min: MIN_GOAL_MICRO_ALGOS,
@@ -143,15 +198,17 @@ export async function validateCreate(input: {
     maxMessage: VALIDATION_COPY.goalTooLarge,
     invalidMessage: 'Enter a valid goal in ALGO with up to 6 decimals.',
     requiredBalance: () => CREATE_CAMPAIGN_MIN_BALANCE_MICRO_ALGOS,
-    shortfall: (required) => `Your wallet needs at least ${formatAlgo(required)} ALGO to create a campaign (app storage and fees).`,
+    shortfall: (needed) => `Your wallet needs at least ${formatAlgo(needed)} ALGO to create a campaign (app storage and fees).`,
   })
-  if (typeof goalMicroAlgos !== 'bigint') return { message: goalMicroAlgos.message }
+  if (typeof goalMicroAlgos !== 'bigint') {
+    return goalMicroAlgos.invalid ? { message: goalMicroAlgos.message, field: 'goal' } : { message: goalMicroAlgos.message }
+  }
   const startsAtSeconds = parseStartTime(input.startsAt)
-  if (typeof startsAtSeconds === 'object') return startsAtSeconds
+  if (typeof startsAtSeconds === 'object') return { ...startsAtSeconds, field: 'startsAt' }
   const hardCapMicroAlgos = parseHardCap(input.hardCap, goalMicroAlgos)
-  if (typeof hardCapMicroAlgos === 'object') return hardCapMicroAlgos
+  if (typeof hardCapMicroAlgos === 'object') return { ...hardCapMicroAlgos, field: 'hardCap' }
   const chosenDeadline = parseDeadline(input.deadline)
-  if (chosenDeadline === undefined) return { message: 'Choose an end date and time.' }
+  if (chosenDeadline === undefined) return { message: CREATE_REQUIRED_COPY.deadline, field: 'deadline' }
   const now = await fetchChainTimestamp()
   const timingError = checkSchedule(startsAtSeconds, now, chosenDeadline)
   if (timingError !== undefined) return timingError

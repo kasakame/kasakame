@@ -1,5 +1,4 @@
 import { fetchSpendableBalance } from '../../../lib/algorand'
-import type { Result } from '../../../lib/errors'
 import { parseAlgoToMicroAlgos } from '../../../lib/format'
 
 /** Contract bounds, balance requirement, and copy for one amount check. */
@@ -20,6 +19,11 @@ export interface AmountRules {
   shortfall: (required: bigint) => string
 }
 
+export interface AmountFailure {
+  message: string
+  invalid: boolean
+}
+
 /**
  * Parse an ALGO amount and check it against contract bounds and the spendable balance.
  *
@@ -28,22 +32,22 @@ export interface AmountRules {
  * @param rules Bounds, balance requirement, and copy.
  * @returns The amount in microAlgos, or the user-facing failure.
  */
-export async function validateAmount(value: string, address: string, rules: AmountRules): Promise<Result<bigint>> {
+export async function validateAmount(value: string, address: string, rules: AmountRules): Promise<bigint | AmountFailure> {
   let microAlgos: bigint
   try {
     microAlgos = parseAlgoToMicroAlgos(value)
   } catch {
-    return { message: rules.invalidMessage }
+    return { message: rules.invalidMessage, invalid: true }
   }
-  if (microAlgos < rules.min) return { message: rules.minMessage }
-  if (microAlgos > rules.max) return { message: rules.maxMessage }
+  if (microAlgos < rules.min) return { message: rules.minMessage, invalid: true }
+  if (microAlgos > rules.max) return { message: rules.maxMessage, invalid: true }
   let balance: bigint
   try {
     balance = await fetchSpendableBalance(address)
   } catch {
-    return { message: 'Could not read your wallet balance. Check your connection and try again.' }
+    return { message: 'Could not read your wallet balance. Check your connection and try again.', invalid: false }
   }
   const required = rules.requiredBalance(microAlgos)
-  if (balance < required) return { message: rules.shortfall(required) }
+  if (balance < required) return { message: rules.shortfall(required), invalid: false }
   return microAlgos
 }

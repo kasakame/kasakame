@@ -20,6 +20,7 @@ vi.mock('./features/layout', () => ({
     onNavigateSettings,
     searchQuery,
     onSearchChange,
+    walletOpen,
   }: {
     onNavigateHome: () => void
     onNavigateProfile: () => void
@@ -27,8 +28,11 @@ vi.mock('./features/layout', () => ({
     onNavigateSettings: () => void
     searchQuery: string
     onSearchChange: (query: string) => void
+    walletOpen: boolean
+    onWalletOpenChange: (open: boolean) => void
   }) => (
     <>
+      <span>{`NAV_WALLET:${String(walletOpen)}`}</span>
       <input
         type="search"
         aria-label="NAV_SEARCH"
@@ -117,9 +121,12 @@ vi.mock('./features/campaigns', async (importOriginal) => {
         </button>
       </>
     ),
-    CampaignDetail: ({ appId, onBack }: { appId: bigint; onBack: () => void }) => (
+    CampaignDetail: ({ appId, onBack, onConnectWallet }: { appId: bigint; onBack: () => void; onConnectWallet: () => void }) => (
       <div>
         DETAIL_{appId.toString()}
+        <button type="button" onClick={onConnectWallet}>
+          CONNECT_DETAIL
+        </button>
         <button type="button" onClick={onBack}>
           BACK
         </button>
@@ -184,6 +191,16 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
     expect(screen.getByText('FOOTER')).toBeInTheDocument()
     expect(document.title).toBe('kasakame')
+  })
+
+  it('opens the wallet selector from a campaign detail prompt', async () => {
+    const user = userEvent.setup()
+    render(<Home />)
+    await user.click(screen.getByRole('button', { name: 'OPEN_CAMPAIGN_42' }))
+    expect(screen.getByText('NAV_WALLET:false')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'CONNECT_DETAIL' }))
+    expect(screen.getByText('NAV_WALLET:true')).toBeInTheDocument()
   })
 
   it('updates document.title for each view and resets on Browse', async () => {

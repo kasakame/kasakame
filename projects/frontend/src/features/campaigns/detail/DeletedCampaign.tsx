@@ -2,6 +2,7 @@ import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo } from '../../../lib/format'
 import type { BackerLeaf } from '../../../lib/transaction'
 import CreatorLink from '../shared/CreatorLink'
+import { messageToneClass } from '../shared/messageTone'
 import ConfirmationLine from './ConfirmationLine'
 import LeavesError from './LeavesError'
 import PledgeSpendList from './PledgeSpendList'
@@ -68,7 +69,7 @@ const DeletedCampaign = ({
       {run.leavesError && <LeavesError onRetry={onRetry} />}
       <PledgeSpendList leaves={run.leaves} kind="refund" busy={run.busy} busyAction={run.busyAction} onSpend={onSpend} />
       {run.message && (
-        <p role={run.message.tone} className="mt-3 mb-0 text-sm text-muted">
+        <p role={run.message.tone} className={`mt-3 mb-0 text-sm ${messageToneClass(run.message.tone)}`}>
           {run.message.text}
         </p>
       )}

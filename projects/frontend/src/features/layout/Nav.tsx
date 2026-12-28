@@ -13,11 +13,21 @@ interface NavProps {
   onNavigateSettings: () => void
   searchQuery: string
   onSearchChange: (query: string) => void
+  walletOpen: boolean
+  onWalletOpenChange: (open: boolean) => void
 }
 
-const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateSettings, searchQuery, onSearchChange }: NavProps) => {
+const Nav = ({
+  onNavigateHome,
+  onNavigateProfile,
+  onNavigatePledges,
+  onNavigateSettings,
+  searchQuery,
+  onSearchChange,
+  walletOpen,
+  onWalletOpenChange,
+}: NavProps) => {
   const { activeAddress, activeWallet } = useWallet()
-  const [walletOpen, setWalletOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const navRef = useRef<HTMLElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -45,21 +55,21 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
   useEffect(() => {
     if (prevActiveAddress.current !== activeAddress) {
       prevActiveAddress.current = activeAddress
-      if (activeAddress) setWalletOpen(false)
+      if (activeAddress) onWalletOpenChange(false)
     }
-  }, [activeAddress])
+  }, [activeAddress, onWalletOpenChange])
 
   // The banner is a dropdown: any pointer-down outside the nav closes it.
   useEffect(() => {
     if (!walletOpen) return
     const onPointerDown = (event: PointerEvent) => {
-      if (navRef.current && event.target instanceof Node && !navRef.current.contains(event.target)) setWalletOpen(false)
+      if (navRef.current && event.target instanceof Node && !navRef.current.contains(event.target)) onWalletOpenChange(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [walletOpen])
+  }, [walletOpen, onWalletOpenChange])
 
   // Hamburger menu: any pointer-down outside the menu closes it.
   useEffect(() => {
@@ -83,13 +93,13 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
         /* v8 ignore next -- the menu trigger is mounted whenever the menu can be open. */
         menuButtonRef.current?.focus()
       }
-      setWalletOpen(false)
+      onWalletOpenChange(false)
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [menuOpen, walletOpen])
+  }, [menuOpen, walletOpen, onWalletOpenChange])
 
   return (
     <header ref={navRef} className="border-b border-line bg-card">
@@ -182,7 +192,7 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
             aria-haspopup="dialog"
             className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => {
-              setWalletOpen((open) => !open)
+              onWalletOpenChange(!walletOpen)
             }}
           >
             {activeAddress ? 'Account' : 'Connect wallet'}
@@ -193,10 +203,10 @@ const Nav = ({ onNavigateHome, onNavigateProfile, onNavigatePledges, onNavigateS
       <ConnectWallet
         openModal={walletOpen}
         onHide={() => {
-          setWalletOpen(false)
+          onWalletOpenChange(false)
         }}
         onShow={() => {
-          setWalletOpen(true)
+          onWalletOpenChange(true)
         }}
       />
     </header>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CATEGORIES } from '../shared/metadata'
+import { messageToneClass } from '../shared/messageTone'
+import CampaignDetailsFields from './CampaignDetailsFields'
 import CampaignTermsFields from './CampaignTermsFields'
 import { useCreateCampaign } from './useCreateCampaign'
 
@@ -33,78 +34,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
       <p className="m-0 mb-3 text-sm text-muted">
         Title, cover, description, goal, and end date are required. Category, Max Goal, and start date are optional.
       </p>
-      <label className="mb-3 block text-sm text-muted">
-        Title
-        <input
-          type="text"
-          name="title"
-          required
-          autoComplete="off"
-          placeholder="e.g. My first novel…"
-          value={form.title}
-          onChange={(e) => {
-            form.setTitle(e.target.value)
-          }}
-          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
-        />
-      </label>
-      <div className="mb-1 flex items-center gap-2">
-        <input
-          id="cover-file"
-          name="cover"
-          type="file"
-          required
-          autoComplete="off"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          onChange={(e) => {
-            // Change events carry a FileList, but the DOM type is nullable.
-            form.setImageFile(e.target.files?.[0] ?? null)
-          }}
-          className="peer sr-only"
-        />
-        <label
-          htmlFor="cover-file"
-          className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-dark hover:border-teal-dark hover:bg-teal-dark"
-        >
-          Choose cover
-        </label>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted">{form.imageFile?.name ?? 'No file chosen'}</span>
-      </div>
-      <p className="m-0 mb-3 text-xs text-muted">PNG, JPEG, WebP, or GIF up to 5 MiB.</p>
-      <label className="mb-3 block text-sm text-muted">
-        Description
-        <textarea
-          name="description"
-          required
-          autoComplete="off"
-          placeholder="e.g. A community art project…"
-          value={form.description}
-          onChange={(e) => {
-            form.setDescription(e.target.value)
-          }}
-          rows={3}
-          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
-        />
-      </label>
-      <label className="mb-3 block text-sm text-muted">
-        Category (optional)
-        <select
-          name="category"
-          autoComplete="off"
-          value={form.category}
-          onChange={(e) => {
-            form.setCategory(e.target.value)
-          }}
-          className="mb-3 w-full rounded-md border border-control bg-card px-3 py-2"
-        >
-          <option value="">Select a category</option>
-          {CATEGORIES.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CampaignDetailsFields form={form} />
       <CampaignTermsFields form={form} />
       <div className="flex gap-2">
         <button
@@ -117,7 +47,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         <button
           type="submit"
           className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!form.canSubmit}
+          disabled={form.busy || form.pendingSetup !== null}
         >
           {form.busyAction === 'create' ? 'Creating…' : 'Create'}
         </button>
@@ -182,7 +112,7 @@ const CreateCampaignForm = ({ onCreated, onCancel }: CreateCampaignFormProps) =>
         </div>
       )}
       {form.message && (
-        <p role={form.messageTone} className="mt-3 mb-0 text-sm text-muted">
+        <p role={form.messageTone} className={`mt-3 mb-0 text-sm ${messageToneClass(form.messageTone)}`}>
           {form.message}
         </p>
       )}

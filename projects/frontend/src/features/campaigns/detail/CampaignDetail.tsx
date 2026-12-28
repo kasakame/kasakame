@@ -11,9 +11,10 @@ import WindowReadError from './WindowReadError'
 interface CampaignDetailProps {
   appId: bigint
   onBack: () => void
+  onConnectWallet: () => void
 }
 
-const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
+const CampaignDetail = ({ appId, onBack, onConnectWallet }: CampaignDetailProps) => {
   const detail = useCampaignDetail(appId, onBack)
   const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '', detail.metadata)
   const creatorDisplayName = useCreatorDisplayName(detail.campaign?.creator ?? '')
@@ -39,7 +40,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
     return (
       <div>
         {pageHeading}
-        <p role="alert" className="text-badge-failed">
+        <p role="alert" className="text-danger">
           {detail.error}
         </p>
       </div>
@@ -105,7 +106,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
         />
         {detail.windowError && <WindowReadError />}
 
-        <CampaignActions key={campaign.id} campaign={campaign} nowSeconds={nowSeconds} detail={detail} />
+        <CampaignActions key={campaign.id} campaign={campaign} nowSeconds={nowSeconds} detail={detail} onConnectWallet={onConnectWallet} />
       </div>
     </div>
   )

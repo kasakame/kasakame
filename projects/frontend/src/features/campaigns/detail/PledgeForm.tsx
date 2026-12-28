@@ -13,6 +13,7 @@ import { pledge } from '../../../lib/transaction'
 import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { validateAmount } from '../shared/amount'
 import { campaignCapacity, campaignCapReached, campaignScheduledStart } from '../shared/campaignState'
+import { messageToneClass } from '../shared/messageTone'
 import ConfirmationLine from './ConfirmationLine'
 import { FINAL_DAY_GOAL_PROTECTION_COPY } from './finalDayProtection'
 
@@ -77,6 +78,7 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState(false)
   const [confirmation, setConfirmation] = useState<WriteConfirmation | null>(null)
   const { id: appId } = campaign
   const {
@@ -87,11 +89,17 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
     maxMessage: maxPledgeMessage,
   } = pledgeGuidance(campaign, nowSeconds)
   const canSubmit = canSubmitPledge(blockedMessage, amount, busy, Boolean(transactionSigner))
+  const errorAlert = message !== null && confirmation === null
+  const messageRole = errorAlert ? 'alert' : 'status'
+  const describedBy = [guidanceId, 'pledge-minimum', errorAlert ? 'pledge-message' : undefined]
+    .filter((id): id is string => id !== undefined)
+    .join(' ')
 
   const handleSubmit = async () => {
     if (blockedMessage !== null) return
     setBusy(true)
     setMessage(null)
+    setInvalid(false)
     setConfirmation(null)
     try {
       const microAlgos = await validateAmount(amount, address, {
@@ -105,6 +113,7 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
       })
       if (typeof microAlgos !== 'bigint') {
         setMessage(microAlgos.message)
+        setInvalid(microAlgos.invalid)
         return
       }
       await ensureLiveSessionFor(await loadWalletManager(), activeWallet)
@@ -160,13 +169,20 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
         placeholder="e.g. 5 ALGO…"
         value={amount}
         disabled={blockedMessage !== null}
-        aria-describedby={guidanceId}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
         onChange={(e) => {
           setAmount(e.target.value)
+          if (invalid) {
+            setMessage(null)
+            setInvalid(false)
+          }
         }}
         className="mb-1 w-full rounded-md border border-control bg-card px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
       />
-      <p className="mt-0 mb-3 text-xs text-muted">Minimum {formatAlgo(MIN_PLEDGE_MICRO_ALGOS)} ALGO.</p>
+      <p id="pledge-minimum" className="mt-0 mb-3 text-xs text-muted">
+        Minimum {formatAlgo(MIN_PLEDGE_MICRO_ALGOS)} ALGO.
+      </p>
       <button
         type="submit"
         className="cursor-pointer rounded-md border border-teal bg-teal px-4 py-2 text-sm text-white hover:border-teal-dark hover:bg-teal-dark disabled:cursor-not-allowed disabled:opacity-50"
@@ -180,7 +196,7 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
       </p>
       <p className="text-sm text-muted">{FINAL_DAY_GOAL_PROTECTION_COPY}</p>
       {message && (
-        <p role={confirmation === null ? 'alert' : 'status'} className="mt-3 mb-0 text-sm text-muted">
+        <p id="pledge-message" role={messageRole} className={`mt-3 mb-0 text-sm ${messageToneClass(messageRole)}`}>
           {message}
         </p>
       )}
