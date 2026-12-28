@@ -21,6 +21,7 @@ describe('PledgeSpendList', () => {
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))
     expect(onSpend).toHaveBeenCalledWith(LEAF, 'refund')
     expect(screen.getByText(/Network fee .* per refund/u)).toBeInTheDocument()
+    expect(screen.queryByText(/In the final 24 hours/u)).not.toBeInTheDocument()
   })
 
   it('calls onSpend with the cancel leaf', async () => {
@@ -31,6 +32,7 @@ describe('PledgeSpendList', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel pledge' }))
     expect(onSpend).toHaveBeenCalledWith(LEAF, 'cancel')
     expect(screen.getByText(/Network fee .* per cancellation/u)).toBeInTheDocument()
+    expect(screen.getByText(/In the final 24 hours, a campaign that has reached its goal is protected/u)).toBeInTheDocument()
   })
 
   it('shows the busy label only for the spending leaf', () => {

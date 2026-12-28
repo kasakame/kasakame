@@ -5,7 +5,7 @@ import { logError } from '../log'
 import { clearProfileCache, clearSettingsCache } from './accountCache'
 import { clearSession } from './auth'
 import type { ProfileInput, SettingsInput } from './profiles'
-import { fetchMyProfile, fetchSettings, saveProfile, saveSettings } from './profiles'
+import { fetchMyProfile, fetchPublicDisplayName, fetchSettings, saveProfile, saveSettings } from './profiles'
 
 const logErrorMock = vi.mocked(logError)
 
@@ -226,6 +226,55 @@ describe('fetchMyProfile', () => {
     vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
     await expect(fetchMyProfile({ address: '', chainId: 'algorand:testnet', sign: testSign() })).resolves.toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchPublicDisplayName', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('returns null without a backend or address', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', '')
+    const fetchMock = mockFetch()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    await expect(fetchPublicDisplayName('')).resolves.toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reads the public display name without signing in', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch().mockResolvedValueOnce(
+      okJson({ address: 'ADDRESS', display_name: 'Kyogre Fan', avatar_cid: null, bio: null }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchPublicDisplayName('ADDRESS/../')).resolves.toBe('Kyogre Fan')
+    const { calls } = fetchMock.mock
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.[0]).toBe('http://backend/profiles?address=ADDRESS%2F..%2F')
+    expect(calls[0]?.[1]).toMatchObject({ credentials: 'include' })
+  })
+
+  it('falls back to null for missing, malformed, failed, or unreachable profiles', async () => {
+    vi.stubEnv('VITE_BACKEND_URL', 'http://backend')
+    const fetchMock = mockFetch()
+      .mockResolvedValueOnce(okJson({ address: 'ADDRESS', display_name: null, avatar_cid: null, bio: null }))
+      .mockResolvedValueOnce(notOkJson(404))
+      .mockResolvedValueOnce(okJson('oops'))
+      .mockResolvedValueOnce(okJson({ display_name: '' }))
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
+    await expect(fetchPublicDisplayName('ADDRESS')).resolves.toBeNull()
   })
 })
 

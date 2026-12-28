@@ -14,8 +14,8 @@ import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import type { CampaignMetadata } from '../shared/metadata'
 import type { LeafState } from './campaignFlags'
 import { campaignFlags, withViewerPledge } from './campaignFlags'
-import type { WindowInfo, WindowRead, WindowState } from './refundWindow'
-import { nextWindowState, readWindowInfo } from './refundWindow'
+import type { WindowInfo } from './refundWindow'
+import { useRefundWindow } from './useRefundWindow'
 
 async function readCampaignCore(appId: bigint) {
   const [now, catalog] = await Promise.all([fetchChainTimestamp(), fetchCatalogCampaign(appId)])
@@ -67,6 +67,12 @@ async function startCatalogSync(appId: bigint, waitForCompletion: boolean): Prom
   await sync.catch(() => undefined)
 }
 
+function refreshFailureMessage(error: unknown): string {
+  return error instanceof SdkError && error.type === 'lookup'
+    ? 'This campaign could not be found. It may have been deleted.'
+    : 'Could not refresh data. It will update on your next action.'
+}
+
 export interface PledgeRunState {
   leaves: BackerLeaf[]
   leavesError: boolean
@@ -109,10 +115,11 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
   const [metadata, setMetadata] = useState<CampaignMetadata | null>(null)
   const [nowSeconds, setNowSeconds] = useState<bigint | null>(null)
   const [leafState, setLeafState] = useState<LeafState>({ address: null, items: [], error: false })
-  const latestRequests = useRef({ core: 0, window: 0, action: 0 })
+  const latestRequests = useRef({ core: 0, action: 0 })
   const mounted = useRef(true)
   const lastAppId = useRef(appId)
-  const [windowState, setWindowState] = useState<WindowState>({ info: null, error: false })
+  const lastStatus = useRef<CampaignViewModel['status'] | null>(null)
+  const { info: windowInfo, error: windowError, load: loadWindow, refresh: refreshWindow, reset: resetWindow } = useRefundWindow(appId)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -138,29 +145,21 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     setLeafState((current) => (result.error && current.address === result.address ? { ...current, error: true } : result))
   }, [])
 
-  const readWindow = useCallback(async (): Promise<{ request: number } & WindowRead> => {
-    const request = ++latestRequests.current.window
-    return { request, ...(await readWindowInfo(appId)) }
-  }, [appId])
-
   // Full initial load with a spinner. Later refreshes use refreshSpend so the page never flashes.
   const loadAll = useCallback(async () => {
     const request = ++latestRequests.current.core
     setLoading(true)
     setError(null)
     try {
-      const [{ now, result, metadata: catalogMetadata }, window] = await Promise.all([readCore(), readWindow()])
-      const leafResult = await readLeaves(result.status)
+      const { now, result, metadata: catalogMetadata } = await readCore()
+      const [leafResult] = await Promise.all([readLeaves(result.status), result.status === 'failed' ? loadWindow() : Promise.resolve()])
       // A newer load (different campaign or wallet) owns the state now.
       if (request !== latestRequests.current.core) return
-      if (window.error && window.request === latestRequests.current.window) logReadError(window.action, window.failure, appId)
+      lastStatus.current = result.status
       setNowSeconds(now)
       setCampaign(result)
       setMetadata(catalogMetadata)
       applyLeaves(leafResult)
-      // The core request owns the view; a newer window read implies a newer core request.
-      /* v8 ignore next */
-      if (window.request === latestRequests.current.window) setWindowState((current) => nextWindowState(current, window))
     } catch (loadError) {
       if (request !== latestRequests.current.core) return
       logReadError('detail-load', loadError, appId)
@@ -172,7 +171,7 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     } finally {
       if (request === latestRequests.current.core) setLoading(false)
     }
-  }, [readCore, readLeaves, readWindow, applyLeaves])
+  }, [readCore, readLeaves, loadWindow, applyLeaves])
 
   // Post-action refresh: raised, status, and leaves only from chain state; metadata, window, and timestamp cannot change, and the old UI stays visible.
   const refreshSpend = useCallback(async () => {
@@ -182,38 +181,29 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
       const result = await fetchCampaign(appId, now)
       const leafResult = await readLeaves(result.status)
       if (request !== latestRequests.current.core || lastAppId.current !== appId) return
+      if (result.status === 'failed' && lastStatus.current !== 'failed') void refreshWindow()
+      lastStatus.current = result.status
       setNowSeconds(now)
       setCampaign(result)
       applyLeaves(leafResult)
     } catch (refreshError) {
       if (request !== latestRequests.current.core || lastAppId.current !== appId) return
       logReadError('detail-spend-refresh', refreshError, appId)
-      setMessageState(
-        refreshError instanceof SdkError && refreshError.type === 'lookup'
-          ? { text: 'This campaign could not be found. It may have been deleted.', tone: 'alert' }
-          : { text: 'Could not refresh data. It will update on your next action.', tone: 'alert' },
-      )
+      setMessageState({ text: refreshFailureMessage(refreshError), tone: 'alert' })
     }
-  }, [appId, readLeaves, applyLeaves])
-
-  // Window banner reload (background only): keep the last good banner when a read fails or a newer view owns it.
-  const refreshWindow = useCallback(async () => {
-    const result = await readWindow()
-    if (result.request === latestRequests.current.window) setWindowState((current) => nextWindowState(current, result))
-    if (result.error && result.request === latestRequests.current.window) logReadError('detail-window-refresh', result.failure, appId)
-  }, [appId, readWindow])
+  }, [appId, readLeaves, applyLeaves, refreshWindow])
 
   // Layout effect: invalidate in-flight reads before paint when the campaign changes, so no late result can reach the new view.
   useLayoutEffect(() => {
     if (lastAppId.current === appId) return
     // Drop every in-flight read and every piece of state that belonged to the previous campaign.
     lastAppId.current = appId
+    lastStatus.current = null
     latestRequests.current.core += 1
-    latestRequests.current.window += 1
+    resetWindow()
     setCampaign(null)
     setMetadata(null)
     setNowSeconds(null)
-    setWindowState({ info: null, error: false })
     setLeafState({ address: null, items: [], error: false })
     setLoading(true)
     setError(null)
@@ -228,9 +218,12 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     if (cached && prefill) {
       // Instant paint from the list's data, then background refresh (no spinner).
       setCampaign(prefill)
+      lastStatus.current = prefill.status
       setNowSeconds(cached.nowSeconds)
       setLoading(false)
-      void Promise.all([refreshSpend(), refreshWindow(), loadCatalogMetadata(appId, lastAppId, setMetadata)])
+      void refreshSpend()
+      if (prefill.status === 'failed') void refreshWindow()
+      void loadCatalogMetadata(appId, lastAppId, setMetadata)
     } else {
       void loadAll()
     }
@@ -320,8 +313,8 @@ export function useCampaignDetail(appId: bigint, onBack: () => void): CampaignDe
     busyAction,
     message: messageState,
     confirmation,
-    windowInfo: windowState.info,
-    windowError: windowState.error,
+    windowInfo,
+    windowError,
     ...flags,
     refreshSpend,
     handleClaim,

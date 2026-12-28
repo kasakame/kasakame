@@ -148,6 +148,25 @@ async function requestMyProfile({ address, chainId, sign, signTxn, onFallback }:
 }
 
 /**
+ * Look up a creator's public display name; missing profiles, unconfigured backends, and failures return null.
+ *
+ * @param address Creator address.
+ * @returns Display name, or null when unavailable.
+ */
+export async function fetchPublicDisplayName(address: string): Promise<string | null> {
+  const base = backendUrl()
+  if (base === '' || address === '') return null
+  try {
+    const response = await backendFetch(`${base}/profiles?address=${encodeURIComponent(address)}`)
+    if (!response.ok) return null
+    const json: unknown = await readJson(response)
+    return isRecord(json) ? textField(json.display_name) : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Fetch the caller's settings, cached per address; null without a backend, signing in to share the session cache.
  *
  * @param input Fetch inputs.

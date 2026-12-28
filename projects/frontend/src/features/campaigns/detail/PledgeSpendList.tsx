@@ -1,5 +1,6 @@
 import { formatAlgo } from '../../../lib/format'
 import type { BackerLeaf } from '../../../lib/transaction'
+import { FINAL_DAY_GOAL_PROTECTION_COPY } from './finalDayProtection'
 
 const NETWORK_FEE_ALGO = '≈0.004–0.018 ALGO'
 
@@ -42,6 +43,7 @@ const PledgeSpendList = ({ leaves, kind, busy, busyAction, onSpend }: PledgeSpen
       <p className="text-sm text-muted">
         Network fee {NETWORK_FEE_ALGO} {text.fee}.
       </p>
+      {kind === 'cancel' && <p className="text-sm text-muted">{FINAL_DAY_GOAL_PROTECTION_COPY}</p>}
     </div>
   )
 }

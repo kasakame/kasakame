@@ -14,6 +14,7 @@ import { disconnectQuietly, loadWalletManager } from '../../../lib/wallets'
 import { validateAmount } from '../shared/amount'
 import { campaignCapacity, campaignCapReached, campaignScheduledStart } from '../shared/campaignState'
 import ConfirmationLine from './ConfirmationLine'
+import { FINAL_DAY_GOAL_PROTECTION_COPY } from './finalDayProtection'
 
 interface PledgeFormProps {
   /** Connected wallet address; the parent renders the form only when connected. */
@@ -177,6 +178,7 @@ const PledgeForm = ({ address, campaign, nowSeconds, onPledged }: PledgeFormProp
       <p className="text-sm text-muted">
         Network fee ≈0.004–0.010 ALGO, depending on campaign size. Refunds stay open after failure - no opt-ins needed.
       </p>
+      <p className="text-sm text-muted">{FINAL_DAY_GOAL_PROTECTION_COPY}</p>
       {message && (
         <p role={confirmation === null ? 'alert' : 'status'} className="mt-3 mb-0 text-sm text-muted">
           {message}

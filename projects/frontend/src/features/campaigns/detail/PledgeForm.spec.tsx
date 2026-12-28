@@ -81,6 +81,8 @@ describe('PledgeForm', () => {
     expect(amount).toHaveAttribute('name', 'amount')
     expect(amount).toHaveAttribute('autocomplete', 'off')
     expect(screen.getByText('Minimum 0.1 ALGO.')).toBeInTheDocument()
+    expect(screen.getByText(/In the final 24 hours, a campaign that has reached its goal is protected/u)).toBeInTheDocument()
+    expect(screen.getByText(/One-day campaigns get this protection as soon as they reach their goal/u)).toBeInTheDocument()
   })
 
   it('submits a pledge and calls onPledged', async () => {

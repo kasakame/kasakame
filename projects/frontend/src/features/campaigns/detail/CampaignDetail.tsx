@@ -3,6 +3,7 @@ import CampaignActions from './CampaignActions'
 import CampaignSummary from './CampaignSummary'
 import DeletedCampaign from './DeletedCampaign'
 import { useCampaignDetail } from './useCampaignDetail'
+import { useCreatorDisplayName } from './useCreatorDisplayName'
 import WindowReadError from './WindowReadError'
 
 interface CampaignDetailProps {
@@ -13,6 +14,7 @@ interface CampaignDetailProps {
 const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const detail = useCampaignDetail(appId, onBack)
   const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '', detail.metadata)
+  const creatorDisplayName = useCreatorDisplayName(detail.campaign?.creator ?? '')
   const pageHeading = <h1 className="m-0 mb-4 text-2xl">Campaign details</h1>
 
   if (detail.loading) {
@@ -58,6 +60,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
     return (
       <DeletedCampaign
         campaign={campaign}
+        creatorDisplayName={creatorDisplayName}
         title={title}
         windowInfo={detail.windowInfo}
         windowError={detail.windowError}
@@ -82,6 +85,7 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
       <div className="rounded-lg border border-line bg-card p-6">
         <CampaignSummary
           campaign={campaign}
+          creatorDisplayName={creatorDisplayName}
           nowSeconds={nowSeconds}
           metadata={metadata}
           percent={detail.percent}

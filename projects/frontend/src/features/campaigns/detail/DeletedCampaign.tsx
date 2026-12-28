@@ -1,6 +1,7 @@
 import type { CampaignViewModel } from '../../../lib/campaign'
 import { formatAlgo } from '../../../lib/format'
 import type { BackerLeaf } from '../../../lib/transaction'
+import CreatorLink from '../shared/CreatorLink'
 import ConfirmationLine from './ConfirmationLine'
 import LeavesError from './LeavesError'
 import PledgeSpendList from './PledgeSpendList'
@@ -11,6 +12,7 @@ import WindowReadError from './WindowReadError'
 
 interface DeletedCampaignProps {
   campaign: CampaignViewModel
+  creatorDisplayName: string | null
   title: string
   windowInfo: WindowInfo | null
   windowError: boolean
@@ -20,7 +22,17 @@ interface DeletedCampaignProps {
   onSpend: (leaf: BackerLeaf, kind: 'cancel' | 'refund') => void
 }
 
-const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack, onRetry, onSpend }: DeletedCampaignProps) => (
+const DeletedCampaign = ({
+  campaign,
+  creatorDisplayName,
+  title,
+  windowInfo,
+  windowError,
+  run,
+  onBack,
+  onRetry,
+  onSpend,
+}: DeletedCampaignProps) => (
   <div>
     <button
       type="button"
@@ -33,7 +45,12 @@ const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack
       <h1 className="m-0 mb-1 text-2xl">{title} has been deleted</h1>
       <p className="mb-4 text-sm text-muted">
         App id {campaign.id.toString()}
-        {campaign.creator !== '' && <> · Created by {campaign.creator}</>}
+        {campaign.creator !== '' && (
+          <>
+            {' '}
+            · Created by <CreatorLink creator={campaign.creator} displayName={creatorDisplayName} />
+          </>
+        )}
       </p>
       {campaign.raisedMicroAlgos > 0n && (
         <p className="text-sm text-muted">{formatAlgo(campaign.raisedMicroAlgos)} ALGO in pledges is still unrefunded.</p>
@@ -42,7 +59,11 @@ const DeletedCampaign = ({ campaign, title, windowInfo, windowError, run, onBack
         Its on-chain state is gone, but the vault still holds live pledges until the refund window closes. Refund below - each refund comes
         straight from the vault.
       </p>
-      {windowInfo && <p className="mt-3 rounded-md border border-line bg-mist p-3 text-sm text-muted">{refundWindowNotice(windowInfo)}</p>}
+      {windowInfo && (
+        <p className="mt-3 rounded-md border border-line bg-mist p-3 text-sm wrap-break-word text-muted">
+          {refundWindowNotice(windowInfo)}
+        </p>
+      )}
       {windowError && <WindowReadError />}
       {run.leavesError && <LeavesError onRetry={onRetry} />}
       <PledgeSpendList leaves={run.leaves} kind="refund" busy={run.busy} busyAction={run.busyAction} onSpend={onSpend} />

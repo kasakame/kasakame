@@ -18,9 +18,9 @@ interface DeleteSectionProps {
 
 function refundNote(status: CampaignViewModel['status'], windowInfo: WindowInfo | null): string {
   if (status !== 'failed') return ''
-  return windowInfo
-    ? ` Backers can still refund from the vault until ${formatDeadline(windowInfo.endsAt)}.`
-    : ' Backers can still refund from the vault until the refund window closes.'
+  const endsAt = windowInfo?.endsAt
+  if (endsAt === undefined) return ' Backers can still refund from the vault until the refund window closes.'
+  return ` Backers can still refund from the vault until ${formatDeadline(endsAt)}.`
 }
 
 const DeleteSection = ({ status, windowInfo, busy, busyAction, onDelete }: DeleteSectionProps) => {
