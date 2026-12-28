@@ -2,7 +2,7 @@ import { SECONDS_PER_DAY, VAULT_BOX_STATUS_FAILED_HEX } from '@kasakame/constant
 import { SdkError } from '@kasakame/sdk'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type * as Backend from '../../../lib/backend'
 import { fetchCatalogCampaign, fetchPublicDisplayName, syncCatalogCampaign } from '../../../lib/backend'
@@ -162,6 +162,10 @@ function viewModel(
 }
 
 describe('CampaignDetail', () => {
+  afterEach(() => {
+    document.title = 'kasakame'
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     clearCachedCampaigns()
@@ -185,7 +189,8 @@ describe('CampaignDetail', () => {
     getCampaignMock.mockReturnValue(new Promise(() => {}))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign details' })).toBeInTheDocument()
-    expect(screen.getByText('Loading campaign…')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading campaign…')
+    expect(document.title).toBe('Campaign details · kasakame')
   })
 
   it('loads detail summary and metadata from the backend catalog', async () => {
@@ -196,6 +201,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Catalog title')).toBeInTheDocument()
+    expect(document.title).toBe('Catalog title · kasakame')
     expect(screen.getByText('Catalog story')).toBeInTheDocument()
     expect(screen.getByText('Category: books')).toBeInTheDocument()
     expect(screen.getByAltText('Catalog title')).toHaveAttribute('src', 'https://green-cooperative-koi-991.mypinata.cloud/ipfs/QmCover')
@@ -690,6 +696,7 @@ describe('CampaignDetail', () => {
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     expect(await screen.findByText('Campaign #42')).toBeInTheDocument()
+    expect(document.title).toBe('Campaign #42 · kasakame')
   })
 
   it('hides spend actions when the wallet has no signer (dead session)', async () => {
@@ -752,7 +759,7 @@ describe('CampaignDetail', () => {
     fetchPublicDisplayNameMock.mockResolvedValue('Kyogre Fan')
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
-    const link = await screen.findByRole('link', { name: 'Kyogre Fan' })
+    const link = await screen.findByRole('link', { name: 'Kyogre Fan (opens in a new tab)' })
     expect(link).toHaveAttribute('href', 'https://lora.algokit.io/localnet/account/ADDRESS/')
     expect(fetchPublicDisplayNameMock).toHaveBeenCalledWith('ADDRESS')
   })
@@ -894,7 +901,10 @@ describe('CampaignDetail', () => {
     expect(claimMock).toHaveBeenCalledWith(APP_ID, { address: 'ADDRESS', signer: {} })
     expect(syncCatalogCampaignMock).toHaveBeenCalledWith(APP_ID)
     expect(await screen.findByText(/Confirmed in round 99/u)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/CLAIMTX')
+    expect(screen.getByRole('link', { name: 'View transaction (opens in a new tab)' })).toHaveAttribute(
+      'href',
+      'https://lora.algokit.io/localnet/tx/CLAIMTX',
+    )
   })
 
   it('calls refund with the leaf when the refund button is clicked', async () => {

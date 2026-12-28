@@ -6,6 +6,6 @@ describe('AppLoading', () => {
   it('renders the loading message', () => {
     render(<AppLoading />)
 
-    expect(screen.getByText('Loading KasaKame…')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading KasaKame…')
   })
 })

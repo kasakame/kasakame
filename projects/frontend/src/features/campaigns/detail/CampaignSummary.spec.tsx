@@ -46,7 +46,7 @@ describe('CampaignSummary', () => {
     expect(screen.getByText(/Your pledge/u)).toBeInTheDocument()
     expect(screen.getByTestId('campaign-image')).toHaveAttribute('data-uri', 'ipfs://QmExample')
     expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '50')
-    const creatorLink = screen.getByRole('link', { name: 'CREATO...REATOR' })
+    const creatorLink = screen.getByRole('link', { name: 'CREATO...REATOR (opens in a new tab)' })
     expect(creatorLink).toHaveAttribute('href', explorerAccountUrl('CREATOR'))
     expect(creatorLink).toHaveAttribute('target', '_blank')
   })
@@ -64,7 +64,7 @@ describe('CampaignSummary', () => {
       />,
     )
 
-    expect(screen.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute('href', explorerAccountUrl('CREATOR'))
+    expect(screen.getByRole('link', { name: 'Alex Rivera (opens in a new tab)' })).toHaveAttribute('href', explorerAccountUrl('CREATOR'))
   })
 
   it('renders the refund window banner for a failed campaign', () => {

@@ -45,7 +45,7 @@ describe('DeletedCampaign', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Sunk costs has been deleted' })).toBeInTheDocument()
     expect(screen.queryByText(new RegExp(CREATOR, 'u'))).not.toBeInTheDocument()
-    const creatorLink = screen.getByRole('link', { name: TRUNCATED_CREATOR })
+    const creatorLink = screen.getByRole('link', { name: `${TRUNCATED_CREATOR} (opens in a new tab)` })
     expect(creatorLink).toHaveAttribute('href', explorerAccountUrl(CREATOR))
     expect(screen.getByText(/Created by/u)).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Your pledges' })).toBeInTheDocument()
@@ -119,7 +119,7 @@ describe('DeletedCampaign', () => {
       />,
     )
 
-    expect(screen.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute('href', explorerAccountUrl(CREATOR))
+    expect(screen.getByRole('link', { name: 'Alex Rivera (opens in a new tab)' })).toHaveAttribute('href', explorerAccountUrl(CREATOR))
     expect(screen.getByText(/Refund window: 730 days from settlement \(protocol minimum: 30 days\)/u)).toBeInTheDocument()
     expect(screen.getByText(/SWEEP_TARGET/u)).toHaveClass('wrap-break-word')
   })

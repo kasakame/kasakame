@@ -77,7 +77,7 @@ const Settings = ({ onBack }: SettingsProps) => {
                 }}
                 className="peer sr-only"
               />
-              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white motion-reduce:after:transition-none" />
+              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-dark after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-control after:bg-card after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-card motion-reduce:after:transition-none" />
             </span>
           </label>
           <label className="flex items-center justify-between">
@@ -97,7 +97,7 @@ const Settings = ({ onBack }: SettingsProps) => {
                 }}
                 className="peer sr-only"
               />
-              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white motion-reduce:after:transition-none" />
+              <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-dark after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-control after:bg-card after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-card motion-reduce:after:transition-none" />
             </span>
           </label>
         </fieldset>

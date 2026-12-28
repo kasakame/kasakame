@@ -8,6 +8,7 @@
   --color-mist: #f7fafc;
   --color-card: #ffffff;
   --color-line: #e2e8f0;
+  --color-control: #64748b;
   --color-badge-open: #2c7a75;
   --color-badge-successful: #276749;
   --color-badge-failed: #c53030;
@@ -33,6 +34,12 @@
 :where(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--color-teal-dark);
   outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea):focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 dialog::backdrop {

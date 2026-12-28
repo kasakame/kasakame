@@ -36,7 +36,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
       // You can render any custom fallback UI
       return (
         <div className="flex min-h-screen items-center justify-center bg-teal">
-          <div className="mx-auto max-w-md rounded-lg bg-white p-6 text-center">
+          <div className="mx-auto max-w-md rounded-lg bg-card p-6 text-center">
             <div role="alert" className="max-w-md">
               <h1 className="text-4xl">Error occurred</h1>
               <p className="py-6">{FALLBACK_MESSAGE}</p>

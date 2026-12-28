@@ -12,6 +12,7 @@ import {
   serializeBrowseFilters,
 } from './features/campaigns'
 import { Footer, Nav } from './features/layout'
+import { documentTitle } from './lib/documentTitle'
 
 type View =
   | { kind: 'list'; filters: BrowseFilters }
@@ -24,6 +25,12 @@ type View =
 const IN_APP_HISTORY_STATE = 'kasakame'
 const CAMPAIGN_PARAM = 'campaign'
 const VIEW_PARAM = 'view'
+const VIEW_TITLES = {
+  create: 'Create a campaign',
+  profile: 'Profile',
+  pledges: 'My Pledges',
+  settings: 'Settings',
+} as const
 
 function listView(params: URLSearchParams): View {
   return { kind: 'list', filters: parseBrowseFilters(params) }
@@ -123,6 +130,12 @@ const Home = () => {
     }
   }, [])
 
+  useEffect(() => {
+    if (view.kind === 'list') document.title = documentTitle()
+    else if (view.kind === 'detail') document.title = documentTitle('Campaign details')
+    else document.title = documentTitle(VIEW_TITLES[view.kind])
+  }, [view])
+
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -146,7 +159,13 @@ const Home = () => {
       />
 
       <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-4xl flex-1 p-6">
-        <Suspense fallback={<p className="text-muted">Loading…</p>}>
+        <Suspense
+          fallback={
+            <p role="status" className="text-muted">
+              Loading…
+            </p>
+          }
+        >
           {view.kind === 'list' && (
             <>
               <div className="mb-6 flex items-center justify-between">

@@ -50,9 +50,9 @@ projects/frontend/src/
 │       │              useCampaignDetail.ts, useCreatorDisplayName.ts, useRefundWindow.ts, WindowReadError.tsx
 │       ├── pledges/   MyPledges.tsx
 │       └── shared/    CampaignBadges.tsx, CampaignCard.tsx, CampaignImage.tsx, campaignState.ts, CreatorLink.tsx, metadata.ts, ProgressBar.tsx, statusBadge.ts, useCampaignMetadata.ts
-├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
+├── lib/               backend/, algorand.ts, campaign.ts, documentTitle.ts, errors.ts,
 │                      explorer.ts, format.ts, ipfs.ts, log.ts, session.ts, transaction.ts, wallets.ts
-├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx
+├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx, ExternalLink.tsx
 ├── utils/             csp.ts, devLogClient.ts, devLogPlugin.ts, ellipseAddress.ts, env.ts, isRecord.ts, network/
 ├── interfaces/        network.ts
 ├── styles/            App.css

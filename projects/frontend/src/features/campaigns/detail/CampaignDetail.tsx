@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react'
+import { documentTitle } from '../../../lib/documentTitle'
 import { useCampaignMetadata } from '../shared/useCampaignMetadata'
 import CampaignActions from './CampaignActions'
 import CampaignSummary from './CampaignSummary'
@@ -16,12 +18,19 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
   const metadata = useCampaignMetadata(detail.campaign?.metadataUri ?? '', detail.metadata)
   const creatorDisplayName = useCreatorDisplayName(detail.campaign?.creator ?? '')
   const pageHeading = <h1 className="m-0 mb-4 text-2xl">Campaign details</h1>
+  const pageTitle = detail.campaign === null ? 'Campaign details' : detail.campaign.title || `Campaign #${detail.campaign.id.toString()}`
+
+  useLayoutEffect(() => {
+    document.title = documentTitle(pageTitle)
+  }, [pageTitle])
 
   if (detail.loading) {
     return (
       <div>
         {pageHeading}
-        <p className="text-muted">Loading campaign…</p>
+        <p role="status" className="text-muted">
+          Loading campaign…
+        </p>
       </div>
     )
   }
@@ -43,7 +52,9 @@ const CampaignDetail = ({ appId, onBack }: CampaignDetailProps) => {
     return (
       <div>
         {pageHeading}
-        <p className="text-muted">Loading campaign…</p>
+        <p role="status" className="text-muted">
+          Loading campaign…
+        </p>
       </div>
     )
   }

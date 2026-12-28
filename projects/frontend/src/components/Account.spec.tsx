@@ -42,7 +42,8 @@ describe('Account', () => {
 
   it('renders the ellipsed address and network', () => {
     render(<Account />)
-    expect(screen.getByText(/Address:/u)).toBeInTheDocument()
+    const addressLink = screen.getByRole('link', { name: /Address:.*\(opens in a new tab\)/u })
+    expect(addressLink).toHaveAttribute('target', '_blank')
     expect(screen.getByText('Network: localnet')).toBeInTheDocument()
   })
 

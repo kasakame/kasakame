@@ -12,7 +12,10 @@ describe('ConfirmationLine', () => {
     render(<ConfirmationLine confirmation={{ txIds: ['TXID'], confirmedRound: 99n }} />)
 
     expect(screen.getByText(/Confirmed in round 99/u)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://lora.algokit.io/localnet/tx/TXID')
+    expect(screen.getByRole('link', { name: 'View transaction (opens in a new tab)' })).toHaveAttribute(
+      'href',
+      'https://lora.algokit.io/localnet/tx/TXID',
+    )
   })
 
   it('omits the round when the confirmation has none', () => {

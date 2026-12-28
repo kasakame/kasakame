@@ -36,7 +36,7 @@ const CampaignListToolbar = ({
           type="button"
           aria-pressed={statusFilter === filter.value}
           className={`cursor-pointer rounded-full border px-3 py-1 text-sm ${
-            statusFilter === filter.value ? 'border-teal bg-teal text-white' : 'border-line bg-card text-muted hover:text-ink'
+            statusFilter === filter.value ? 'border-teal bg-teal text-white' : 'border-control bg-card text-muted hover:text-ink'
           }`}
           onClick={() => {
             changeStatus(filter.value)
@@ -50,7 +50,7 @@ const CampaignListToolbar = ({
       Category
       <select
         value={categoryFilter}
-        className="rounded-md border border-line bg-card px-3 py-1 text-sm text-ink"
+        className="rounded-md border border-control bg-card px-3 py-1 text-sm text-ink"
         onChange={(event) => {
           changeCategory(event.currentTarget.value)
         }}
@@ -67,7 +67,7 @@ const CampaignListToolbar = ({
       Sort
       <select
         value={sort}
-        className="rounded-md border border-line bg-card px-3 py-1 text-sm text-ink"
+        className="rounded-md border border-control bg-card px-3 py-1 text-sm text-ink"
         onChange={(event) => {
           changeSort(parseBrowseSort(event.currentTarget.value))
         }}

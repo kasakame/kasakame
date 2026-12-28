@@ -86,7 +86,7 @@ const Profile = ({ onBack }: ProfileProps) => {
             onChange={(e) => {
               setDisplayName(e.target.value)
             }}
-            className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
+            className="w-full rounded-md border border-control bg-card px-3 py-2 text-sm"
             placeholder="e.g. Alex Rivera…"
           />
         </div>
@@ -105,7 +105,7 @@ const Profile = ({ onBack }: ProfileProps) => {
               setBio(e.target.value)
             }}
             rows={3}
-            className="w-full resize-none rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
+            className="w-full resize-y rounded-md border border-control bg-card px-3 py-2 text-sm"
             placeholder="e.g. Collector and indie game fan…"
           />
         </div>
@@ -138,7 +138,7 @@ const Profile = ({ onBack }: ProfileProps) => {
             onChange={(e) => {
               setEmail(e.target.value)
             }}
-            className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm focus:border-teal focus:ring-1 focus:ring-teal focus:outline-none"
+            className="w-full rounded-md border border-control bg-card px-3 py-2 text-sm"
             placeholder="e.g. you@example.com…"
           />
         </div>

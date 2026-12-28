@@ -60,7 +60,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
       ref={dialogRef}
       id="connect_wallet_modal"
       aria-labelledby="connect-wallet-title"
-      className="m-auto w-modal max-w-modal rounded-lg border border-line bg-white p-0 text-ink"
+      className="m-auto w-modal max-w-modal rounded-lg border border-line bg-card p-0 text-ink"
       onCancel={(event) => {
         event.preventDefault()
         onHide()
@@ -73,7 +73,7 @@ const ConnectWallet = ({ openModal, onHide, onShow }: ConnectWalletInterface) =>
           </h2>
           <button
             type="button"
-            className="cursor-pointer rounded-md border border-line px-3 py-1 text-sm text-muted hover:bg-mist"
+            className="cursor-pointer rounded-md border border-control px-3 py-1 text-sm text-muted hover:bg-mist"
             onClick={onHide}
           >
             Close

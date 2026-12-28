@@ -1,3 +1,4 @@
+import ExternalLink from '../../../components/ExternalLink'
 import { explorerAccountUrl } from '../../../lib/explorer'
 import { ellipseAddress } from '../../../utils/ellipseAddress'
 
@@ -7,9 +8,9 @@ interface CreatorLinkProps {
 }
 
 const CreatorLink = ({ creator, displayName }: CreatorLinkProps) => (
-  <a className="wrap-break-word text-teal underline" href={explorerAccountUrl(creator)} target="_blank" rel="noreferrer">
+  <ExternalLink className="wrap-break-word text-teal underline" href={explorerAccountUrl(creator)}>
     {displayName ?? ellipseAddress(creator)}
-  </a>
+  </ExternalLink>
 )
 
 export default CreatorLink

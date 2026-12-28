@@ -169,6 +169,7 @@ describe('Home', () => {
     vi.clearAllMocks()
     useWalletMock.mockReturnValue({})
     setUrl('/')
+    document.title = 'kasakame'
     vi.stubGlobal('scrollTo', scrollToMock)
   })
 
@@ -182,6 +183,35 @@ describe('Home', () => {
     render(<Home />)
     expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
     expect(screen.getByText('FOOTER')).toBeInTheDocument()
+    expect(document.title).toBe('kasakame')
+  })
+
+  it('updates document.title for each view and resets on Browse', async () => {
+    useWalletMock.mockReturnValue({ activeAddress: 'ADDRESS' })
+    const user = userEvent.setup()
+    render(<Home />)
+
+    await user.click(screen.getByRole('button', { name: '+ New campaign' }))
+    expect(document.title).toBe('Create a campaign · kasakame')
+    await user.click(screen.getByText('CANCEL'))
+    await waitFor(() => {
+      expect(screen.getByText('Campaigns')).toBeInTheDocument()
+    })
+    expect(document.title).toBe('kasakame')
+
+    await user.click(screen.getByRole('button', { name: 'OPEN_CAMPAIGN_42' }))
+    expect(document.title).toBe('Campaign details · kasakame')
+    await user.click(screen.getByRole('button', { name: 'BACK' }))
+    expect(document.title).toBe('kasakame')
+
+    await user.click(screen.getByText('NAV_PROFILE'))
+    expect(document.title).toBe('Profile · kasakame')
+    await user.click(screen.getByText('NAV_PLEDGES'))
+    expect(document.title).toBe('My Pledges · kasakame')
+    await user.click(screen.getByText('NAV_SETTINGS'))
+    expect(document.title).toBe('Settings · kasakame')
+    await user.click(screen.getByText('NAV_HOME'))
+    expect(document.title).toBe('kasakame')
   })
 
   it('provides a skip link to main content as the first focusable element', async () => {

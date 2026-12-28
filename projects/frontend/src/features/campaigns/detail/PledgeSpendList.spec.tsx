@@ -18,6 +18,8 @@ describe('PledgeSpendList', () => {
     render(<PledgeSpendList leaves={[LEAF]} kind="refund" busy={false} busyAction={null} onSpend={onSpend} />)
 
     expect(screen.getByRole('heading', { level: 2, name: 'Your pledges' })).toBeInTheDocument()
+    expect(screen.getByRole('list')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))
     expect(onSpend).toHaveBeenCalledWith(LEAF, 'refund')
     expect(screen.getByText(/Network fee .* per refund/u)).toBeInTheDocument()
