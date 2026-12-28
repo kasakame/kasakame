@@ -112,6 +112,15 @@ const CONSUMED_OPERATIONS: readonly ConsumedOperation[] = [
   },
   {
     method: 'get',
+    path: '/profiles',
+    query: { address: 'string' },
+    responses: {
+      200: { fields: { display_name: 'nullable-string' } },
+      404: {},
+    },
+  },
+  {
+    method: 'get',
     path: '/profiles/me',
     responses: {
       200: { fields: { display_name: 'nullable-string', avatar_cid: 'nullable-string', bio: 'nullable-string', email: 'nullable-string' } },

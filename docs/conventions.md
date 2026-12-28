@@ -45,11 +45,11 @@ projects/frontend/src/
 │       ├── create/    CampaignTermsFields.tsx, CreateCampaignForm.tsx, failure.ts, formView.ts,
 │       │              pendingRegistration.ts, upload.ts, useCreateCampaign.ts, validation.ts
 │       ├── detail/    CampaignDetail.tsx, CampaignActions.tsx, campaignFlags.ts, CampaignSummary.tsx,
-│       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx,
-│       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx,
-│       │              refundWindow.ts, useCampaignDetail.ts, WindowReadError.tsx
+│       │              ConfirmationLine.tsx, DeleteSection.tsx, DeletedCampaign.tsx, finalDayProtection.ts,
+│       │              LeavesError.tsx, PledgeForm.tsx, PledgeSpendList.tsx, refundWindow.ts,
+│       │              useCampaignDetail.ts, useCreatorDisplayName.ts, useRefundWindow.ts, WindowReadError.tsx
 │       ├── pledges/   MyPledges.tsx
-│       └── shared/    CampaignBadges.tsx, CampaignCard.tsx, CampaignImage.tsx, campaignState.ts, metadata.ts, ProgressBar.tsx, statusBadge.ts, useCampaignMetadata.ts
+│       └── shared/    CampaignBadges.tsx, CampaignCard.tsx, CampaignImage.tsx, campaignState.ts, CreatorLink.tsx, metadata.ts, ProgressBar.tsx, statusBadge.ts, useCampaignMetadata.ts
 ├── lib/               backend/, algorand.ts, campaign.ts, errors.ts,
 │                      explorer.ts, format.ts, ipfs.ts, log.ts, session.ts, transaction.ts, wallets.ts
 ├── components/        AppLoading.tsx, ConnectWallet.tsx, Account.tsx, ErrorBoundary.tsx

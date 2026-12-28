@@ -4,6 +4,7 @@ import { formatAlgo, formatCountdown, formatDeadline } from '../../../lib/format
 import CampaignBadges from '../shared/CampaignBadges'
 import CampaignImage from '../shared/CampaignImage'
 import { campaignCapacity, campaignCapReached, campaignScheduledStart } from '../shared/campaignState'
+import CreatorLink from '../shared/CreatorLink'
 import type { CampaignMetadata } from '../shared/metadata'
 import ProgressBar from '../shared/ProgressBar'
 import type { WindowInfo } from './refundWindow'
@@ -11,6 +12,7 @@ import { refundWindowNotice } from './refundWindow'
 
 interface CampaignSummaryProps {
   campaign: CampaignViewModel
+  creatorDisplayName: string | null
   nowSeconds: bigint
   metadata: CampaignMetadata | null
   percent: number
@@ -18,7 +20,7 @@ interface CampaignSummaryProps {
   windowInfo: WindowInfo | null
 }
 
-const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windowInfo }: CampaignSummaryProps) => {
+const CampaignSummary = ({ campaign, creatorDisplayName, nowSeconds, metadata, percent, title, windowInfo }: CampaignSummaryProps) => {
   const scheduledStartsAt = campaignScheduledStart(campaign, nowSeconds)
   const capacity = campaignCapacity(campaign)
   const capReached = campaignCapReached(campaign)
@@ -31,10 +33,11 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
       </div>
       <p className="text-sm text-muted">App id {campaign.id.toString()}</p>
 
-      <div className="mb-4 text-sm break-all text-muted">
-        Created by {campaign.creator}
-        {campaign.metadataUri !== '' && <span className="break-all text-teal-dark"> · {campaign.metadataUri}</span>}
-      </div>
+      {campaign.creator !== '' && (
+        <p className="mb-4 text-sm text-muted">
+          Created by <CreatorLink creator={campaign.creator} displayName={creatorDisplayName} />
+        </p>
+      )}
 
       <CampaignImage
         metadataUri={campaign.metadataUri}
@@ -94,7 +97,7 @@ const CampaignSummary = ({ campaign, nowSeconds, metadata, percent, title, windo
       {capReached && <p className="mb-4 rounded-md border border-line bg-mist p-3 text-sm text-muted">{VALIDATION_COPY.maxGoalReached}</p>}
 
       {campaign.status === 'failed' && windowInfo && (
-        <p className="rounded-md border border-line bg-mist p-3 text-sm text-muted">
+        <p className="rounded-md border border-line bg-mist p-3 text-sm wrap-break-word text-muted">
           {refundWindowNotice(windowInfo)} Each refund is one pledge at a time.
         </p>
       )}

@@ -1,6 +1,7 @@
 import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { explorerAccountUrl } from '../../../lib/explorer'
 import { formatDeadline } from '../../../lib/format'
 import { CAMPAIGN_NOW_SECONDS, campaignViewModel } from '../../../test/campaign'
 import CampaignSummary from './CampaignSummary'
@@ -27,6 +28,7 @@ describe('CampaignSummary', () => {
           metadataUri: 'ipfs://QmExample',
           myPledgeMicroAlgos: 1_000_000n,
         })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={{ description: 'A story', category: 'books' }}
         percent={50}
@@ -38,18 +40,38 @@ describe('CampaignSummary', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'My first novel' })).toBeInTheDocument()
     expect(screen.getByText('My first novel')).toBeInTheDocument()
     expect(screen.getByText('open')).toBeInTheDocument()
-    expect(screen.getByText(/ipfs:\/\/QmExample/u)).toBeInTheDocument()
+    expect(screen.queryByText(/ipfs:\/\/QmExample/u)).not.toBeInTheDocument()
     expect(screen.getByText('A story')).toBeInTheDocument()
     expect(screen.getByText('Category: books')).toBeInTheDocument()
     expect(screen.getByText(/Your pledge/u)).toBeInTheDocument()
     expect(screen.getByTestId('campaign-image')).toHaveAttribute('data-uri', 'ipfs://QmExample')
     expect(screen.getByRole('progressbar', { name: 'Funding progress for My first novel' })).toHaveAttribute('aria-valuenow', '50')
+    const creatorLink = screen.getByRole('link', { name: 'CREATO...REATOR' })
+    expect(creatorLink).toHaveAttribute('href', explorerAccountUrl('CREATOR'))
+    expect(creatorLink).toHaveAttribute('target', '_blank')
+  })
+
+  it('uses the creator profile display name when available', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('open')}
+        creatorDisplayName="Alex Rivera"
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={0}
+        title="Named creator"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute('href', explorerAccountUrl('CREATOR'))
   })
 
   it('renders the refund window banner for a failed campaign', () => {
     render(
       <CampaignSummary
         campaign={campaignViewModel('failed')}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={0}
@@ -60,13 +82,31 @@ describe('CampaignSummary', () => {
 
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
     expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
-    expect(screen.getByText(/SWEEP/u)).toBeInTheDocument()
+    expect(screen.getByText(/SWEEP/u)).toHaveClass('wrap-break-word')
+  })
+
+  it('renders the refund window without an end date for an unsettled failed campaign', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('failed')}
+        creatorDisplayName={null}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={0}
+        title="Unsettled"
+        windowInfo={{ windowSeconds: 730n * BigInt(SECONDS_PER_DAY), sweepTarget: 'SWEEP_TARGET_ADDRESS' }}
+      />,
+    )
+
+    expect(screen.getByText(/Refund window: 730 days from settlement \(protocol minimum: 30 days\)/u)).toBeInTheDocument()
+    expect(screen.getByText(/SWEEP_TARGET_ADDRESS/u)).toHaveClass('wrap-break-word')
   })
 
   it('caps the progress bar at 100%, renders zero percent, and hides an absent pledge', () => {
     const { rerender } = render(
       <CampaignSummary
         campaign={campaignViewModel('successful')}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={150}
@@ -83,6 +123,7 @@ describe('CampaignSummary', () => {
     rerender(
       <CampaignSummary
         campaign={campaignViewModel('open', { goalMicroAlgos: 0n, raisedMicroAlgos: 5_000_000n })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={0}
@@ -98,6 +139,7 @@ describe('CampaignSummary', () => {
     render(
       <CampaignSummary
         campaign={campaignViewModel('open', { metadataUri: '' })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={{}}
         percent={0}
@@ -112,11 +154,28 @@ describe('CampaignSummary', () => {
     expect(screen.queryByText('scheduled')).not.toBeInTheDocument()
   })
 
+  it('omits the creator link for an empty creator address', () => {
+    render(
+      <CampaignSummary
+        campaign={campaignViewModel('open', { creator: '' })}
+        creatorDisplayName={null}
+        nowSeconds={CAMPAIGN_NOW_SECONDS}
+        metadata={null}
+        percent={0}
+        title="Anonymous"
+        windowInfo={null}
+      />,
+    )
+
+    expect(screen.queryByText(/Created by/u)).not.toBeInTheDocument()
+  })
+
   it('shows a scheduled badge, start time, and countdown for a scheduled campaign', () => {
     const startsAt = CAMPAIGN_NOW_SECONDS + 7_200n
     render(
       <CampaignSummary
         campaign={campaignViewModel('open', { startsAtSeconds: startsAt })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={0}
@@ -139,6 +198,7 @@ describe('CampaignSummary', () => {
           hardCapMicroAlgos: 20_000_000n,
           remainingCapacityMicroAlgos: 5_000_000n,
         })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={50}
@@ -162,6 +222,7 @@ describe('CampaignSummary', () => {
           hardCapMicroAlgos: 20_000_000n,
           remainingCapacityMicroAlgos: 0n,
         })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={100}
@@ -186,6 +247,7 @@ describe('CampaignSummary', () => {
           hardCapMicroAlgos: 20_000_000n,
           remainingCapacityMicroAlgos: 0n,
         })}
+        creatorDisplayName={null}
         nowSeconds={CAMPAIGN_NOW_SECONDS}
         metadata={null}
         percent={100}

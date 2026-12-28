@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChainTimestamp } from '../../../lib/algorand'
 import type * as Backend from '../../../lib/backend'
-import { fetchCatalogCampaign, syncCatalogCampaign } from '../../../lib/backend'
+import { fetchCatalogCampaign, fetchPublicDisplayName, syncCatalogCampaign } from '../../../lib/backend'
 import type { CampaignStatus, CampaignViewModel } from '../../../lib/campaign'
 import { clearCachedCampaigns, fetchCampaign, getCachedCampaigns, setCachedCampaigns } from '../../../lib/campaign'
 import type { logDebug } from '../../../lib/log'
@@ -27,12 +27,14 @@ import CampaignDetail from './CampaignDetail'
 
 const getCampaignMock = vi.mocked(fetchCampaign)
 const fetchCatalogCampaignMock = vi.mocked(fetchCatalogCampaign)
+const fetchPublicDisplayNameMock = vi.mocked(fetchPublicDisplayName)
 
 vi.mock('../../../lib/backend', async (importOriginal) => {
   const actual = await importOriginal<typeof Backend>()
   return {
     ...actual,
     fetchCatalogCampaign: vi.fn<typeof fetchCatalogCampaign>(),
+    fetchPublicDisplayName: vi.fn<typeof fetchPublicDisplayName>(),
     syncCatalogCampaign: vi.fn<typeof syncCatalogCampaign>(),
   }
 })
@@ -164,6 +166,7 @@ describe('CampaignDetail', () => {
     vi.clearAllMocks()
     clearCachedCampaigns()
     fetchCatalogCampaignMock.mockResolvedValue(undefined)
+    fetchPublicDisplayNameMock.mockResolvedValue(null)
     syncCatalogCampaignMock.mockResolvedValue(undefined)
     disconnectMock.mockResolvedValue(undefined)
     getWalletManagerMock.mockReturnValue({ getWallet: () => undefined })
@@ -171,7 +174,7 @@ describe('CampaignDetail', () => {
     fetchChainTimestampMock.mockResolvedValue(1_000_000_000n)
     fetchMyLeavesMock.mockResolvedValue([])
     fetchVaultBoxOrUndefinedMock.mockResolvedValue(undefined)
-    fetchVaultConfigMock.mockRejectedValue(new Error('no vault config'))
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(730n * BigInt(SECONDS_PER_DAY), 'TARGET'))
     claimMock.mockResolvedValue({ txIds: ['CLAIMTX'], confirmedRound: 99n })
     refundMock.mockResolvedValue({ txIds: ['REFUNDTX'], confirmedRound: 99n })
     cancelPledgeMock.mockResolvedValue({ txIds: ['CANCELTX'], confirmedRound: 99n })
@@ -326,7 +329,7 @@ describe('CampaignDetail', () => {
     )
     const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
-    // The second campaign settles with no refund window; only a leaked first-campaign read could show a banner.
+    // The second campaign is unsettled; only a leaked first-campaign read could show a settled end date.
     getCampaignMock.mockResolvedValue({ ...viewModel('failed'), id: 43n, title: 'Second campaign' })
     fetchVaultBoxOrUndefinedMock.mockResolvedValueOnce({ status: 1, settledAt: 0n, paidIn: 0n, paidOut: 0n })
     rerender(<CampaignDetail appId={43n} onBack={() => {}} />)
@@ -722,26 +725,41 @@ describe('CampaignDetail', () => {
     expect(logReadErrorMock).toHaveBeenCalledWith('detail-vault-config', expect.any(Error), APP_ID)
   })
 
-  it('ignores a vault box that is not failed', async () => {
+  it('shows the unsettled refund window for an open vault box on a failed campaign', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: 1, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
+    expect(await screen.findByText(/Refund window: 730 days from settlement \(protocol minimum: 30 days\)/u)).toBeInTheDocument()
+    expect(screen.getByText(/TARGET/u)).toBeInTheDocument()
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
   })
 
-  it('ignores a failed box with no settle time', async () => {
+  it('shows the unsettled refund window when a failed box has no settle time', async () => {
     getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 0n, paidIn: 0n, paidOut: 0n })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(45n * BigInt(SECONDS_PER_DAY), 'TARGET'))
     render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
 
     await screen.findByText('Campaign #42')
+    expect(await screen.findByText(/Refund window: 45 days from settlement/u)).toBeInTheDocument()
     expect(screen.queryByText(/Refunds are open until/u)).not.toBeInTheDocument()
+  })
+
+  it('shows the creator profile display name when available', async () => {
+    getCampaignMock.mockResolvedValue(viewModel('open', { creator: 'ADDRESS' }))
+    fetchPublicDisplayNameMock.mockResolvedValue('Kyogre Fan')
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    const link = await screen.findByRole('link', { name: 'Kyogre Fan' })
+    expect(link).toHaveAttribute('href', 'https://lora.algokit.io/localnet/account/ADDRESS/')
+    expect(fetchPublicDisplayNameMock).toHaveBeenCalledWith('ADDRESS')
   })
 
   it('keeps the refund window banner when a later window read fails', async () => {
     setCachedCampaigns({ campaigns: [viewModel('failed')], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
     fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
     fetchVaultConfigMock.mockResolvedValue(vaultConfig(200n, 'TARGET'))
     const { rerender } = render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
@@ -782,6 +800,16 @@ describe('CampaignDetail', () => {
       await Promise.resolve()
     })
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
+  })
+
+  it('loads the refund window when a cached open campaign refreshes as failed', async () => {
+    setCachedCampaigns({ campaigns: [viewModel('open')], nowSeconds: 1_000_000_000n })
+    getCampaignMock.mockResolvedValue(viewModel('failed'))
+    fetchVaultBoxOrUndefinedMock.mockResolvedValue({ status: VAULT_BOX_STATUS_FAILED, settledAt: 100n, paidIn: 0n, paidOut: 0n })
+    fetchVaultConfigMock.mockResolvedValue(vaultConfig(730n * BigInt(SECONDS_PER_DAY), 'TARGET'))
+    render(<CampaignDetail appId={APP_ID} onBack={() => {}} />)
+
+    expect(await screen.findByText(/Refunds are open until/u)).toBeInTheDocument()
   })
 
   it('hides the pledge form when the viewer is the creator', async () => {

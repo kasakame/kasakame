@@ -1,4 +1,4 @@
-import { THEMES, useSettings } from './useSettings'
+import { useSettings } from './useSettings'
 
 interface SettingsProps {
   onBack: () => void
@@ -13,8 +13,6 @@ const Settings = ({ onBack }: SettingsProps) => {
     setNotifyFunded,
     notifyFailed,
     setNotifyFailed,
-    theme,
-    setTheme,
     error,
     success,
     loadError,
@@ -102,37 +100,6 @@ const Settings = ({ onBack }: SettingsProps) => {
               <span className="peer block h-6 w-11 rounded-full bg-muted/50 peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:outline-none after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white motion-reduce:after:transition-none" />
             </span>
           </label>
-        </fieldset>
-
-        <fieldset className="space-y-4 rounded-lg border border-line p-4">
-          <legend className="px-2 text-sm font-medium text-muted">Appearance</legend>
-          <div>
-            <span className="mb-2 block text-sm">Theme</span>
-            <div className="flex gap-4">
-              {THEMES.map((t) => (
-                <label key={t} className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={t}
-                    autoComplete="off"
-                    checked={theme === t}
-                    onChange={() => {
-                      setTheme(t)
-                    }}
-                    className="peer sr-only"
-                  />
-                  <div
-                    className={`rounded-md border px-4 py-2 text-sm transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 motion-reduce:transition-none ${
-                      theme === t ? 'border-teal bg-teal/10 text-teal-dark' : 'border-line hover:border-teal/50'
-                    }`}
-                  >
-                    {t.charAt(0).toUpperCase() + t.slice(1)}
-                  </div>
-                </label>
-              ))}
-            </div>
-          </div>
         </fieldset>
 
         {loadError && (

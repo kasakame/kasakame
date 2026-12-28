@@ -85,7 +85,8 @@ describe('Settings', () => {
       expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
     })
     expect(screen.getByLabelText(/Failed campaigns/u)).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.queryByText('Theme')).not.toBeInTheDocument()
   })
 
   it('sets stable names and disables autofill on settings controls', async () => {
@@ -101,9 +102,6 @@ describe('Settings', () => {
     const failed = screen.getByLabelText(/Failed campaigns/u)
     expect(failed).toHaveAttribute('name', 'notifyFailed')
     expect(failed).toHaveAttribute('autocomplete', 'off')
-    const dark = screen.getByRole('radio', { name: 'Dark' })
-    expect(dark).toHaveAttribute('name', 'theme')
-    expect(dark).toHaveAttribute('autocomplete', 'off')
   })
 
   it('resets the form when switching to a wallet with no settings', async () => {
@@ -135,31 +133,11 @@ describe('Settings', () => {
       expect(screen.getByLabelText(/Funded campaigns/u)).toBeChecked()
     })
     expect(screen.getByLabelText(/Failed campaigns/u)).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Save Settings' })).toBeEnabled()
     })
     await userEvent.setup().click(screen.getByRole('button', { name: 'Save Settings' }))
     expect(await screen.findByText('No changes.')).toBeInTheDocument()
-  })
-
-  it('falls back to the system theme for an unknown value', async () => {
-    vi.stubGlobal(
-      'fetch',
-      mockFetch()
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ nonce: 'abc123' }) })
-        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ address: 'ADDRESS' }) })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ notify_funded: true, notify_failed: true, theme: 'neon' }),
-        }),
-    )
-    render(<Settings onBack={() => {}} />)
-
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
-    })
   })
 
   it('saves toggled settings and shows success', async () => {
@@ -180,12 +158,10 @@ describe('Settings', () => {
 
     await user.click(screen.getByLabelText(/Funded campaigns/u))
     await user.click(screen.getByLabelText(/Failed campaigns/u))
-    await user.click(screen.getByRole('radio', { name: 'Dark' }))
     await user.click(screen.getByRole('button', { name: 'Save Settings' }))
 
     expect(screen.getByRole('form', { name: 'Settings' })).toBeInTheDocument()
     expect(await screen.findByRole('status')).toHaveTextContent('Settings saved.')
-    expect(screen.getByText('Dark')).toHaveClass('peer-focus-visible:ring-2', 'motion-reduce:transition-none')
   })
 
   it('saves only the settings the user changed', async () => {
@@ -302,7 +278,6 @@ describe('Settings', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Funded campaigns/u)).not.toBeChecked()
     })
-    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
     expect(screen.queryByText(/Could not load settings/u)).not.toBeInTheDocument()
   })
 

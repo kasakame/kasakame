@@ -45,6 +45,22 @@ describe('DeleteSection', () => {
     expect(screen.getByText(/refund from the vault until .*2023/u)).toBeInTheDocument()
   })
 
+  it('names the refund window for an unsettled failed campaign', async () => {
+    const user = userEvent.setup()
+    render(
+      <DeleteSection
+        status="failed"
+        windowInfo={{ windowSeconds: 730n * 86_400n, sweepTarget: 'TARGET' }}
+        busy={false}
+        busyAction={null}
+        onDelete={() => {}}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(screen.getByText(/refund from the vault until the refund window closes/u)).toBeInTheDocument()
+  })
+
   it('omits the refund window for a claimed campaign', async () => {
     const user = userEvent.setup()
     render(<DeleteSection status="successful" windowInfo={null} busy={false} busyAction={null} onDelete={() => {}} />)

@@ -2,12 +2,15 @@ import { SECONDS_PER_DAY } from '@kasakame/constants'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { explorerAccountUrl } from '../../../lib/explorer'
 import type { BackerLeaf } from '../../../lib/transaction'
 import { campaignViewModel } from '../../../test/campaign'
 import DeletedCampaign from './DeletedCampaign'
 import type { WindowInfo } from './refundWindow'
 
 const LEAF: BackerLeaf = { position: 3, amount: 1_000_000n, txidHex: 'aa' }
+const CREATOR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ234'
+const TRUNCATED_CREATOR = 'ABCDEF...XYZ234'
 const WINDOW_INFO: WindowInfo = {
   endsAt: 2_000_000_000n,
   windowSeconds: 45n * BigInt(SECONDS_PER_DAY),
@@ -21,7 +24,8 @@ describe('DeletedCampaign', () => {
     const user = userEvent.setup()
     render(
       <DeletedCampaign
-        campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 1_000_000n, deleted: true })}
+        campaign={campaignViewModel('failed', { creator: CREATOR, raisedMicroAlgos: 1_000_000n, deleted: true })}
+        creatorDisplayName={null}
         title="Sunk costs"
         windowInfo={WINDOW_INFO}
         windowError={false}
@@ -40,11 +44,14 @@ describe('DeletedCampaign', () => {
     )
 
     expect(screen.getByRole('heading', { level: 1, name: 'Sunk costs has been deleted' })).toBeInTheDocument()
-    expect(screen.getByText(/Created by CREATOR/u)).toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(CREATOR, 'u'))).not.toBeInTheDocument()
+    const creatorLink = screen.getByRole('link', { name: TRUNCATED_CREATOR })
+    expect(creatorLink).toHaveAttribute('href', explorerAccountUrl(CREATOR))
+    expect(screen.getByText(/Created by/u)).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Your pledges' })).toBeInTheDocument()
     expect(screen.getByText(/1 ALGO in pledges is still unrefunded/u)).toBeInTheDocument()
     expect(screen.getByText(/Refunds are open until/u)).toBeInTheDocument()
-    expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toBeInTheDocument()
+    expect(screen.getByText(/refund window: 45 days; protocol minimum: 30 days/u)).toHaveClass('wrap-break-word')
     expect(screen.getByText('Refund pending')).toBeInTheDocument()
     expect(screen.getByText(/Confirmed in round 99/u)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Refund my pledge' }))
@@ -58,6 +65,7 @@ describe('DeletedCampaign', () => {
     render(
       <DeletedCampaign
         campaign={campaignViewModel('failed', { creator: '', raisedMicroAlgos: 0n, deleted: true })}
+        creatorDisplayName={null}
         title="Campaign #42"
         windowInfo={null}
         windowError={false}
@@ -79,7 +87,8 @@ describe('DeletedCampaign', () => {
     const user = userEvent.setup()
     render(
       <DeletedCampaign
-        campaign={campaignViewModel('failed', { creator: 'CREATOR', raisedMicroAlgos: 0n, deleted: true })}
+        campaign={campaignViewModel('failed', { creator: CREATOR, raisedMicroAlgos: 0n, deleted: true })}
+        creatorDisplayName={null}
         title="Sunk costs"
         windowInfo={null}
         windowError={false}
@@ -93,5 +102,25 @@ describe('DeletedCampaign', () => {
     expect(screen.getByText('Could not load your pledges.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('uses the creator profile display name and the unsettled refund window when available', () => {
+    render(
+      <DeletedCampaign
+        campaign={campaignViewModel('failed', { creator: CREATOR, raisedMicroAlgos: 0n, deleted: true })}
+        creatorDisplayName="Alex Rivera"
+        title="Sunk costs"
+        windowInfo={{ windowSeconds: 730n * BigInt(SECONDS_PER_DAY), sweepTarget: 'SWEEP_TARGET' }}
+        windowError={false}
+        run={{ leaves: [], leavesError: false, busy: false, busyAction: null, message: null, confirmation: null }}
+        onBack={() => {}}
+        onRetry={() => {}}
+        onSpend={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute('href', explorerAccountUrl(CREATOR))
+    expect(screen.getByText(/Refund window: 730 days from settlement \(protocol minimum: 30 days\)/u)).toBeInTheDocument()
+    expect(screen.getByText(/SWEEP_TARGET/u)).toHaveClass('wrap-break-word')
   })
 })
